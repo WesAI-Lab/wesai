@@ -82,14 +82,17 @@ export const streamChatResponse = async (
 export const generateImage = async (prompt: string): Promise<{ url: string, mimeType: string }> => {
   const ai = getClient();
 
-  // Using gemini-2.5-flash-image for generation as requested in guidelines for general tasks
+  // Using gemini-2.5-flash-image for generation
+  // We MUST provide imageConfig to reliably trigger the image generation capability
   const response = await ai.models.generateContent({
     model: IMAGE_MODEL,
     contents: {
       parts: [{ text: prompt }]
     },
     config: {
-        // No responseMimeType for this model
+        imageConfig: {
+            aspectRatio: "1:1",
+        }
     }
   });
 
@@ -103,6 +106,12 @@ export const generateImage = async (prompt: string): Promise<{ url: string, mime
         mimeType: mime
       };
     }
+  }
+  
+  // If no image found, check if the model returned a text refusal (e.g. "I cannot generate that...")
+  const textPart = response.candidates?.[0]?.content?.parts?.find(p => p.text);
+  if (textPart && textPart.text) {
+      throw new Error(`Generation failed: ${textPart.text}`);
   }
   
   throw new Error("No image generated. The prompt might have violated safety guidelines.");
