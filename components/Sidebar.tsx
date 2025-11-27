@@ -1,18 +1,21 @@
-import React, { memo } from 'react';
+import React, { memo, useState } from 'react';
 import { Session, AppMode } from '../types';
-import { MessageSquare, Image, Plus, Trash2, Github, Database, Video, LogOut } from 'lucide-react';
+import { MessageSquare, Image, Plus, Trash2, Settings, Database, Video, LogOut } from 'lucide-react';
 import WesAILogo from './WesAILogo';
+import SettingsModal from './SettingsModal';
 import clsx from 'clsx';
 
 interface SidebarProps {
   sessions: Session[];
   currentSessionId: string | null;
   currentMode: AppMode;
+  user: any;
   onSelectSession: (id: string) => void;
   onDeleteSession: (id: string, e: React.MouseEvent) => void;
   onNewSession: () => void;
   onSetMode: (mode: AppMode) => void;
   onLogout: () => void;
+  onClearAllHistory: () => void;
   isOpen: boolean; // Mobile state
   isDesktopOpen: boolean; // Desktop state
   onCloseMobile: () => void;
@@ -21,18 +24,31 @@ interface SidebarProps {
 const Sidebar: React.FC<SidebarProps> = ({ 
   sessions, 
   currentSessionId, 
+  user,
   onSelectSession, 
   onDeleteSession,
   onNewSession,
   onSetMode,
   onLogout,
+  onClearAllHistory,
   currentMode,
   isOpen,
   isDesktopOpen,
   onCloseMobile
 }) => {
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+
   return (
     <>
+      {/* Settings Modal */}
+      <SettingsModal 
+        isOpen={isSettingsOpen}
+        onClose={() => setIsSettingsOpen(false)}
+        user={user}
+        onSignOut={onLogout}
+        onClearAllHistory={onClearAllHistory}
+      />
+
       {/* Mobile Overlay */}
       {isOpen && (
         <div 
@@ -147,12 +163,12 @@ const Sidebar: React.FC<SidebarProps> = ({
             {/* Footer */}
             <div className="p-4 border-t border-white/5 mt-auto space-y-2">
                 <button 
-                    onClick={onLogout}
-                    className="w-full flex items-center gap-3 text-gray-400 hover:text-red-400 transition-colors text-xs p-2 rounded hover:bg-white/5"
-                    aria-label="Sign Out"
+                    onClick={() => setIsSettingsOpen(true)}
+                    className="w-full flex items-center gap-3 text-gray-400 hover:text-white transition-colors text-xs p-2 rounded hover:bg-white/5"
+                    aria-label="Open Settings"
                 >
-                    <LogOut size={16} />
-                    <span>Sign Out</span>
+                    <Settings size={16} />
+                    <span>Settings</span>
                 </button>
 
                 <div className="flex flex-col gap-3">
@@ -161,17 +177,6 @@ const Sidebar: React.FC<SidebarProps> = ({
                         <span>Sync Active</span>
                         <span className="w-1.5 h-1.5 bg-green-500 rounded-full ml-auto animate-pulse"></span>
                     </div>
-                    
-                    <a 
-                        href="https://github.com/johnwesleyquintero/wesai-genx" 
-                        target="_blank" 
-                        rel="noreferrer" 
-                        className="flex items-center gap-3 text-gray-400 hover:text-white transition-colors text-xs p-2 rounded hover:bg-white/5"
-                        aria-label="View Source Code on GitHub"
-                    >
-                        <Github size={16} />
-                        <span>View Source</span>
-                    </a>
                 </div>
             </div>
         </div>
@@ -186,7 +191,8 @@ const areSidebarPropsEqual = (prev: SidebarProps, next: SidebarProps) => {
     prev.isDesktopOpen !== next.isDesktopOpen ||
     prev.currentSessionId !== next.currentSessionId ||
     prev.currentMode !== next.currentMode ||
-    prev.sessions.length !== next.sessions.length
+    prev.sessions.length !== next.sessions.length ||
+    prev.user?.id !== next.user?.id
   ) {
     return false;
   }

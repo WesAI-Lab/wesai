@@ -5,7 +5,7 @@ import ChatMessage from './components/ChatMessage';
 import InputArea from './components/InputArea';
 import { LoginPage } from './LoginPage';
 import { Session, Message, Role, MessageType, AppMode, Attachment } from './types';
-import { loadSessions, saveSession, createNewSession, deleteSession, updateSessionTitle } from './services/storageService';
+import { loadSessions, saveSession, createNewSession, deleteSession, deleteAllSessions, updateSessionTitle } from './services/storageService';
 import { streamChatResponse, generateImage } from './services/geminiService';
 import { getSession, getSupabaseClient, signOut } from './services/supabaseService';
 import { INITIAL_GREETING, STREAMING_UPDATE_INTERVAL_MS } from './constants';
@@ -179,6 +179,14 @@ const App: React.FC = () => {
       }
     }
     await deleteSession(id);
+  };
+
+  const handleClearAllHistory = async () => {
+      setSessions([]);
+      setCurrentSessionId(null);
+      await deleteAllSessions();
+      // Re-initiate a fresh session after clear
+      handleNewSession();
   };
 
   const handleModeChange = (mode: AppMode) => {
@@ -359,6 +367,8 @@ const App: React.FC = () => {
         onNewSession={handleNewSession}
         onSetMode={handleModeChange}
         onLogout={handleLogout}
+        onClearAllHistory={handleClearAllHistory}
+        user={user}
         currentMode={currentMode}
         isOpen={sidebarOpen}
         isDesktopOpen={desktopSidebarOpen}

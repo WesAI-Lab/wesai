@@ -84,6 +84,29 @@ export const deleteSession = async (id: string): Promise<void> => {
 };
 
 /**
+ * Deletes ALL sessions for the current user.
+ */
+export const deleteAllSessions = async (): Promise<void> => {
+  try {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return;
+
+    // We rely on RLS policies (using auth.uid() = user_id) to ensure
+    // we only delete the current user's rows.
+    const { error } = await supabase
+        .from(TABLE_NAME)
+        .delete()
+        .eq('user_id', user.id);
+
+    if (error) {
+      console.error('Error deleting all sessions:', error.message);
+    }
+  } catch (e) {
+    console.error('Unexpected error deleting all sessions:', e);
+  }
+};
+
+/**
  * Factory for new session objects.
  */
 export const createNewSession = (mode: 'chat' | 'image' | 'video' = 'chat'): Session => {
