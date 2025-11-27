@@ -2,10 +2,24 @@ import { GoogleGenAI, GenerateContentResponse, Part } from "@google/genai";
 import { Message, Role, Attachment } from '../types';
 import { getSystemInstruction, TEXT_MODEL, IMAGE_MODEL, VIDEO_MODEL } from '../constants';
 
+// Safe accessor for environment variables
+const getEnv = (key: string) => {
+  try {
+    // @ts-ignore
+    if (typeof import.meta !== 'undefined' && import.meta.env) {
+       // @ts-ignore
+       return import.meta.env[key];
+    }
+  } catch (e) {}
+  
+  if (typeof process !== 'undefined' && process.env) {
+    return process.env[key];
+  }
+  return undefined;
+};
+
 const getClient = () => {
-  // Update: API Key retrieval to support VITE_ prefix (standard for Vite)
-  // We check import.meta.env.VITE_API_KEY first, then fallbacks.
-  const apiKey = import.meta.env.VITE_API_KEY || process.env.VITE_API_KEY || process.env.API_KEY;
+  const apiKey = getEnv('VITE_API_KEY') || getEnv('API_KEY');
   
   if (!apiKey) {
     throw new Error("API Key not found. Please set VITE_API_KEY in your environment.");
@@ -134,26 +148,30 @@ export const streamChatResponse = async (
     parts.push({ text: newMessage });
   }
 
-  const responseStream = await chat.sendMessageStream({ 
-    message: parts
-  });
+  try {
+    const responseStream = await chat.sendMessageStream({ 
+      message: parts
+    });
 
-  let fullText = "";
+    let fullText = "";
 
-  for await (const chunk of responseStream) {
-    const c = chunk as GenerateContentResponse;
-    try {
-        if (c.text) {
-            fullText += c.text;
-            onChunk(fullText);
-        }
-    } catch (e) {
-        // Suppress specific "candidate" errors from SDK if model blocks content
-        console.warn("Skipping malformed or blocked chunk", e);
+    for await (const chunk of responseStream) {
+      const c = chunk as GenerateContentResponse;
+      try {
+          if (c.text) {
+              fullText += c.text;
+              onChunk(fullText);
+          }
+      } catch (e) {
+          // Suppress specific "candidate" errors from SDK if model blocks content
+          console.warn("Skipping malformed or blocked chunk", e);
+      }
     }
-  }
 
-  return fullText;
+    return fullText;
+  } catch (error: any) {
+    throw parseGeminiError(error);
+  }
 };
 
 export const generateImage = async (prompt: string): Promise<{ url: string, mimeType: string }> => {
@@ -194,5 +212,28 @@ export const generateImage = async (prompt: string): Promise<{ url: string, mime
 
   } catch (e: any) {
       throw parseGeminiError(e);
+  }
+};
+
+/**
+ * Generates a short title for a session based on the user's first message.
+ */
+export const generateSessionTitle = async (message: string): Promise<string> => {
+  if (!message || message.length < 2) return "New Conversation";
+  
+  const ai = getClient();
+  try {
+    const response = await ai.models.generateContent({
+      model: TEXT_MODEL,
+      contents: `Generate a concise, engaging 3-6 word title for a chat session that starts with this user message. Output ONLY the title, no quotes, no preamble. Message: "${message.substring(0, 500)}"`,
+      config: {
+        temperature: 0.7,
+        maxOutputTokens: 20
+      }
+    });
+    return response.text?.trim() || "New Conversation";
+  } catch (e) {
+    console.error("Failed to generate title:", e);
+    return "New Conversation";
   }
 };

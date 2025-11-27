@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { Menu, PanelLeft, Loader2 } from 'lucide-react';
 import Sidebar from './components/Sidebar';
 import ChatMessage from './components/ChatMessage';
@@ -6,7 +6,7 @@ import InputArea from './components/InputArea';
 import { LoginPage } from './LoginPage';
 import { Session, Message, Role, MessageType, AppMode, Attachment } from './types';
 import { loadSessions, saveSession, createNewSession, deleteSession, deleteAllSessions, updateSessionTitle } from './services/storageService';
-import { streamChatResponse, generateImage } from './services/geminiService';
+import { streamChatResponse, generateImage, generateSessionTitle } from './services/geminiService';
 import { getSession, getSupabaseClient, signOut } from './services/supabaseService';
 import { getInitialGreeting, STREAMING_UPDATE_INTERVAL_MS } from './constants';
 import { v4 as uuidv4 } from 'uuid';
@@ -19,7 +19,7 @@ const App: React.FC = () => {
   // App State
   const [sessions, setSessions] = useState<Session[]>([]);
   const [currentSessionId, setCurrentSessionId] = useState<string | null>(null);
-  const [isInitializing, setIsInitializing] = useState(false); // Used for data loading
+  const [isInitializing, setIsInitializing] = useState(false);
   
   // Sidebar State
   const [sidebarOpen, setSidebarOpen] = useState(false); // Mobile
@@ -73,7 +73,6 @@ const App: React.FC = () => {
       
       if (loaded.length > 0) {
         setCurrentSessionId(loaded[0].id);
-        // Map stored mode string to enum
         const modeMap: Record<string, AppMode> = {
             'chat': AppMode.CHAT,
             'image': AppMode.IMAGE,
@@ -82,7 +81,6 @@ const App: React.FC = () => {
         const loadedMode = modeMap[loaded[0].mode] || AppMode.CHAT;
         setCurrentMode(loadedMode);
       } else {
-        // Create initial session if none exist
         const newSession = createNewSession('chat');
         newSession.messages.push({
             id: uuidv4(),
@@ -93,33 +91,35 @@ const App: React.FC = () => {
         });
         setSessions([newSession]);
         setCurrentSessionId(newSession.id);
-        saveSession(newSession); // Background save
+        saveSession(newSession);
       }
       setIsInitializing(false);
     };
     initData();
-  }, [user]);
+  }, [user, userName]);
 
   // Memoize current session
   const currentSession = useMemo(() => 
     sessions.find(s => s.id === currentSessionId), 
   [sessions, currentSessionId]);
 
-  // Auto-scroll
+  // Optimized Auto-scroll
+  const lastMessage = currentSession?.messages[currentSession.messages.length - 1];
+  
   useEffect(() => {
     if (!currentSession) return;
+    
     const id = requestAnimationFrame(() => {
         bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
     });
     return () => cancelAnimationFrame(id);
-  }, [currentSessionId, sessions, isLoading]);
+  }, [currentSession?.id, lastMessage?.id, lastMessage?.content.length, isLoading]);
 
-  const handleLogout = async () => {
+  const handleLogout = useCallback(async () => {
     await signOut();
-    // State reset handled by onAuthStateChange
-  };
+  }, []);
 
-  const handleNewSession = async () => {
+  const handleNewSession = useCallback(async () => {
     let modeStr: 'chat' | 'image' | 'video' = 'chat';
     if (currentMode === AppMode.IMAGE) modeStr = 'image';
     if (currentMode === AppMode.VIDEO) modeStr = 'video';
@@ -140,86 +140,131 @@ const App: React.FC = () => {
     setCurrentSessionId(newSession.id);
     if (window.innerWidth < 768) setSidebarOpen(false);
     await saveSession(newSession);
-  };
+  }, [currentMode, userName]);
 
-  const handleSelectSession = (id: string) => {
+  const handleSelectSession = useCallback((id: string) => {
     setCurrentSessionId(id);
-    const session = sessions.find(s => s.id === id);
-    if (session) {
-        const modeMap: Record<string, AppMode> = {
-            'chat': AppMode.CHAT,
-            'image': AppMode.IMAGE,
-            'video': AppMode.VIDEO
-        };
-        setCurrentMode(modeMap[session.mode] || AppMode.CHAT);
-    }
+    setSessions(prevSessions => {
+        const session = prevSessions.find(s => s.id === id);
+        if (session) {
+            const modeMap: Record<string, AppMode> = {
+                'chat': AppMode.CHAT,
+                'image': AppMode.IMAGE,
+                'video': AppMode.VIDEO
+            };
+            setCurrentMode(modeMap[session.mode] || AppMode.CHAT);
+        }
+        return prevSessions;
+    });
     if (window.innerWidth < 768) setSidebarOpen(false);
-  };
+  }, []);
 
-  const handleDeleteSession = async (id: string, e: React.MouseEvent) => {
+  const handleDeleteSession = useCallback(async (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    const newSessions = sessions.filter(s => s.id !== id);
-    setSessions(newSessions);
     
-    if (currentSessionId === id) {
-      if (newSessions.length > 0) {
-        setCurrentSessionId(newSessions[0].id);
-        const modeMap: Record<string, AppMode> = {
-            'chat': AppMode.CHAT,
-            'image': AppMode.IMAGE,
-            'video': AppMode.VIDEO
-        };
-        setCurrentMode(modeMap[newSessions[0].mode] || AppMode.CHAT);
-      } else {
-         const defaultSession = createNewSession('chat');
-         defaultSession.messages.push({
-             id: uuidv4(),
-             role: Role.MODEL,
-             type: MessageType.TEXT,
-             content: getInitialGreeting(userName),
-             timestamp: Date.now()
-         });
-         setSessions([defaultSession]);
-         setCurrentSessionId(defaultSession.id);
-         saveSession(defaultSession);
-      }
-    }
-    await deleteSession(id);
-  };
+    let nextSessionId: string | null = null;
+    let nextMode: AppMode = AppMode.CHAT;
+    
+    setSessions(prev => {
+        const newSessions = prev.filter(s => s.id !== id);
 
-  const handleClearAllHistory = async () => {
+        // Determine next session if we deleted the current one
+        if (currentSessionId === id) {
+             if (newSessions.length > 0) {
+                 nextSessionId = newSessions[0].id;
+                 const modeMap: Record<string, AppMode> = {
+                    'chat': AppMode.CHAT,
+                    'image': AppMode.IMAGE,
+                    'video': AppMode.VIDEO
+                };
+                nextMode = modeMap[newSessions[0].mode] || AppMode.CHAT;
+             }
+        }
+        return newSessions;
+    });
+
+    if (currentSessionId === id) {
+         if (nextSessionId) {
+             setCurrentSessionId(nextSessionId);
+             setCurrentMode(nextMode);
+         } else {
+             // Create default if empty
+             const defaultSession = createNewSession('chat');
+             defaultSession.messages.push({
+                 id: uuidv4(),
+                 role: Role.MODEL,
+                 type: MessageType.TEXT,
+                 content: getInitialGreeting(userName),
+                 timestamp: Date.now()
+             });
+             setSessions([defaultSession]);
+             setCurrentSessionId(defaultSession.id);
+             await saveSession(defaultSession);
+         }
+    }
+    
+    await deleteSession(id);
+  }, [currentSessionId, userName]);
+
+  const handleClearAllHistory = useCallback(async () => {
       setSessions([]);
       setCurrentSessionId(null);
       await deleteAllSessions();
       // Re-initiate a fresh session after clear
-      handleNewSession();
-  };
+      const newSession = createNewSession('chat');
+      newSession.messages.push({
+            id: uuidv4(),
+            role: Role.MODEL,
+            type: MessageType.TEXT,
+            content: getInitialGreeting(userName),
+            timestamp: Date.now()
+      });
+      setSessions([newSession]);
+      setCurrentSessionId(newSession.id);
+      await saveSession(newSession);
+  }, [userName]);
 
-  const handleModeChange = (mode: AppMode) => {
+  const handleModeChange = useCallback((mode: AppMode) => {
     setCurrentMode(mode);
-    const session = currentSession;
-    const isEmpty = session && session.messages.length <= 1;
-    let sessionModeStr = 'chat';
-    if (mode === AppMode.IMAGE) sessionModeStr = 'image';
-    if (mode === AppMode.VIDEO) sessionModeStr = 'video';
+    setSessions(prev => {
+        const session = prev.find(s => s.id === currentSessionId);
+        if (!session) return prev;
 
-    if (!isEmpty || session?.mode !== sessionModeStr) {
-        handleNewSession();
-    }
-  };
+        const isEmpty = session.messages.length <= 1;
+        let sessionModeStr = 'chat';
+        if (mode === AppMode.IMAGE) sessionModeStr = 'image';
+        if (mode === AppMode.VIDEO) sessionModeStr = 'video';
 
-  const toggleSidebar = () => {
+        if (!isEmpty || session.mode !== sessionModeStr) {
+            const newSession = createNewSession(sessionModeStr as any);
+             if (sessionModeStr === 'chat' || sessionModeStr === 'video') {
+                newSession.messages.push({
+                    id: uuidv4(),
+                    role: Role.MODEL,
+                    type: MessageType.TEXT,
+                    content: getInitialGreeting(userName),
+                    timestamp: Date.now()
+                });
+            }
+            setCurrentSessionId(newSession.id);
+            saveSession(newSession);
+            return [newSession, ...prev];
+        }
+        return prev;
+    });
+  }, [currentSessionId, userName]);
+
+  const toggleSidebar = useCallback(() => {
     if (window.innerWidth < 768) {
       setSidebarOpen(prev => !prev);
     } else {
       setDesktopSidebarOpen(prev => !prev);
     }
-  };
+  }, []);
 
-  const handleSendMessage = async (text: string, attachments: Attachment[]) => {
-    const session = currentSession;
-    if (!session) return;
-
+  const handleSendMessage = useCallback(async (text: string, attachments: Attachment[]) => {
+    if (!currentSessionId) return;
+    
     setError(null);
     setIsLoading(true);
 
@@ -232,27 +277,54 @@ const App: React.FC = () => {
       attachments: attachments
     };
 
-    let updatedSession = {
-      ...session,
-      messages: [...session.messages, userMsg],
-      updatedAt: Date.now()
-    };
-    
-    if (session.messages.length <= 1) {
-        let defaultTitle = 'New Chat';
-        if (currentMode === AppMode.IMAGE) defaultTitle = 'Image Generation';
-        if (currentMode === AppMode.VIDEO) defaultTitle = 'Video Analysis';
-        const title = text.length > 30 ? text.substring(0, 30) + '...' : text || defaultTitle;
-        updatedSession.title = title;
-    }
+    let sessionToProcess: Session | undefined;
 
-    setSessions(prev => prev.map(s => s.id === session.id ? updatedSession : s));
-    saveSession(updatedSession).catch(err => console.error("Background sync failed", err));
+    setSessions(prev => {
+        const session = prev.find(s => s.id === currentSessionId);
+        if (!session) return prev;
+
+        // Don't set title immediately to text, let the AI generator do it unless it's very short
+        let updatedTitle = session.title;
+        if (session.messages.length <= 1 && text.length < 15) {
+             updatedTitle = text;
+        }
+
+        const updated = {
+            ...session,
+            title: updatedTitle,
+            messages: [...session.messages, userMsg],
+            updatedAt: Date.now()
+        };
+
+        sessionToProcess = updated;
+        return prev.map(s => s.id === currentSessionId ? updated : s);
+    });
+
+    if (!sessionToProcess) return;
+
+    saveSession(sessionToProcess).catch(err => console.error("Background sync failed", err));
+
+    // **Auto-Title Generation Trigger**
+    // Check if this is the first real user message exchange (Session usually has 1 message: Greeting)
+    const userMsgCount = sessionToProcess.messages.filter(m => m.role === Role.USER).length;
+    if (userMsgCount === 1 && currentMode !== AppMode.IMAGE) {
+        generateSessionTitle(text).then(async (newTitle) => {
+            if (newTitle) {
+                setSessions(prev => prev.map(s => {
+                    if (s.id === currentSessionId) {
+                        const updated = { ...s, title: newTitle };
+                        updateSessionTitle(s.id, newTitle, updated);
+                        return updated;
+                    }
+                    return s;
+                }));
+            }
+        });
+    }
 
     try {
       if (currentMode === AppMode.IMAGE) {
-        const prompt = text;
-        const result = await generateImage(prompt);
+        const result = await generateImage(text);
         const aiMsg: Message = {
             id: uuidv4(),
             role: Role.MODEL,
@@ -260,12 +332,14 @@ const App: React.FC = () => {
             type: MessageType.IMAGE,
             timestamp: Date.now()
         };
-        updatedSession = {
-            ...updatedSession,
-            messages: [...updatedSession.messages, aiMsg]
+        
+        const finalSession = {
+            ...sessionToProcess,
+            messages: [...sessionToProcess.messages, aiMsg]
         };
-        setSessions(prev => prev.map(s => s.id === session.id ? updatedSession : s));
-        await saveSession(updatedSession);
+        
+        setSessions(prev => prev.map(s => s.id === currentSessionId ? finalSession : s));
+        await saveSession(finalSession);
       } else {
         const aiMsgId = uuidv4();
         const placeholderMsg: Message = {
@@ -275,15 +349,16 @@ const App: React.FC = () => {
             type: MessageType.TEXT,
             timestamp: Date.now()
         };
-        updatedSession = {
-            ...updatedSession,
-            messages: [...updatedSession.messages, placeholderMsg]
+
+        let streamingSession = {
+            ...sessionToProcess,
+            messages: [...sessionToProcess.messages, placeholderMsg]
         };
-        setSessions(prev => prev.map(s => s.id === session.id ? updatedSession : s));
+        setSessions(prev => prev.map(s => s.id === currentSessionId ? streamingSession : s));
 
         let lastUpdate = 0;
         const fullResponseText = await streamChatResponse(
-            session.messages, 
+            sessionToProcess.messages, 
             text, 
             attachments,
             (chunkText) => {
@@ -292,7 +367,7 @@ const App: React.FC = () => {
                     lastUpdate = now;
                     setSessions(currentSessions => {
                         return currentSessions.map(s => {
-                            if (s.id === session.id) {
+                            if (s.id === currentSessionId) {
                                 const msgs = [...s.messages];
                                 const lastIndex = msgs.length - 1;
                                 if (msgs[lastIndex].id === aiMsgId) {
@@ -305,17 +380,22 @@ const App: React.FC = () => {
                     });
                 }
             },
-            userName // Pass user name to Gemini
+            userName
         );
 
-        const finalSession = {
-            ...updatedSession,
-             messages: updatedSession.messages.map(m => 
-                m.id === aiMsgId ? { ...m, content: fullResponseText } : m
-             )
-        };
-        setSessions(prev => prev.map(s => s.id === session.id ? finalSession : s));
-        await saveSession(finalSession);
+        setSessions(prev => {
+             const s = prev.find(s => s.id === currentSessionId);
+             if (!s) return prev;
+             
+             const final = {
+                 ...s,
+                 messages: s.messages.map(m => 
+                    m.id === aiMsgId ? { ...m, content: fullResponseText } : m
+                 )
+             };
+             saveSession(final); 
+             return prev.map(item => item.id === currentSessionId ? final : item);
+        });
       }
     } catch (err: any) {
       console.error(err);
@@ -331,18 +411,20 @@ const App: React.FC = () => {
         type: MessageType.ERROR,
         timestamp: Date.now()
       };
-      const errorSession = {
-        ...updatedSession,
-        messages: [...updatedSession.messages, errorMsg]
-      };
-      setSessions(prev => prev.map(s => s.id === session.id ? errorSession : s));
-      await saveSession(errorSession);
+      
+      setSessions(prev => {
+          const s = prev.find(s => s.id === currentSessionId);
+          if (!s) return prev;
+          const errSession = { ...s, messages: [...s.messages, errorMsg] };
+          saveSession(errSession);
+          return prev.map(item => item.id === currentSessionId ? errSession : item);
+      });
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [currentSessionId, currentMode, userName]); 
 
-  // Render Logic
+  // Render Logic (Unchanged from original structure, just safe checks)
   if (authLoading) {
     return (
         <div className="flex h-screen w-full items-center justify-center bg-background text-gray-500 gap-3">

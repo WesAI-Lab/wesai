@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, KeyboardEvent } from 'react';
+import React, { useState, useRef, useEffect, KeyboardEvent, memo } from 'react';
 import { Send, Paperclip, X, Loader2, Video as VideoIcon } from 'lucide-react';
 import { Attachment } from '../types';
 import { MAX_VIDEO_SIZE_BYTES } from '../constants';
@@ -187,4 +187,4 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode }) => {
   );
 };
 
-export default InputArea;
+export default memo(InputArea);
