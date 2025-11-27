@@ -437,8 +437,14 @@ const App: React.FC = () => {
     return <LoginPage onLoginSuccess={() => {}} />;
   }
 
-  // Removed blocking isInitializing loader here.
-  // The app will render Sidebar (with loading state) and Chat area (likely empty or with default greeting) immediately.
+  if (isInitializing) {
+    return (
+        <div className="flex h-screen w-full items-center justify-center bg-background text-gray-500 gap-3">
+            <Loader2 className="animate-spin text-primary" size={24} />
+            <span className="font-medium">Initializing WesAI...</span>
+        </div>
+    );
+  }
 
   return (
     <div className="flex h-screen bg-background text-gray-200 overflow-hidden font-sans">
@@ -452,7 +458,6 @@ const App: React.FC = () => {
         onLogout={handleLogout}
         onClearAllHistory={handleClearAllHistory}
         user={user}
-        isLoading={isInitializing} // Pass initializing state to sidebar
         currentMode={currentMode}
         isOpen={sidebarOpen}
         isDesktopOpen={desktopSidebarOpen}
@@ -501,7 +506,7 @@ const App: React.FC = () => {
 
         <InputArea 
             onSend={handleSendMessage} 
-            isLoading={isLoading || isInitializing} // Disable input while initializing
+            isLoading={isLoading} 
             mode={currentMode === AppMode.IMAGE ? 'image' : currentMode === AppMode.VIDEO ? 'video' : 'chat'}
         />
       </div>
