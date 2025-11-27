@@ -26,8 +26,8 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMod
     if (textareaRef.current) {
       textareaRef.current.style.height = 'auto'; // Reset to calculate correct scrollHeight
       const newHeight = Math.min(textareaRef.current.scrollHeight, 200); // Max height cap
-      // Adjusted min-height to 44px to match button height and reduce bulk
-      textareaRef.current.style.height = `${Math.max(44, newHeight)}px`;
+      // Adjusted min-height to 36px to match button height and reduce bulk
+      textareaRef.current.style.height = `${Math.max(36, newHeight)}px`;
     }
   }, [text]);
 
@@ -38,7 +38,7 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMod
     setAttachments([]);
     setErrorMsg(null);
     // Reset height manually after send
-    if (textareaRef.current) textareaRef.current.style.height = '44px';
+    if (textareaRef.current) textareaRef.current.style.height = '36px';
   };
 
   const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -156,7 +156,7 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMod
         multiple
       />
 
-      <div className="w-full border-t border-zinc-200 dark:border-white/10 bg-background/80 backdrop-blur-xl supports-[backdrop-filter]:bg-background/60 p-3 md:p-4 transition-colors duration-300">
+      <div className="w-full border-t border-zinc-200 dark:border-white/10 bg-background/80 backdrop-blur-xl supports-[backdrop-filter]:bg-background/60 p-2 md:p-3 transition-colors duration-300">
         <div className="max-w-4xl mx-auto">
           
           {/* Error Message */}
@@ -213,7 +213,7 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMod
                   <button 
                       onClick={() => setIsMenuOpen(!isMenuOpen)}
                       className={clsx(
-                          "p-3 rounded-xl transition-all duration-200 mb-[1px]",
+                          "p-2 rounded-xl transition-all duration-200 mb-[1px]",
                           isMenuOpen 
                               ? "bg-zinc-200 dark:bg-white/10 text-zinc-900 dark:text-white rotate-45" 
                               : "bg-secondary hover:bg-zinc-200 dark:hover:bg-white/10 text-zinc-500 dark:text-gray-400 hover:text-zinc-900 dark:hover:text-white"
@@ -304,8 +304,8 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMod
                   onChange={(e) => setText(e.target.value)}
                   onKeyDown={handleKeyDown}
                   placeholder={placeholder}
-                  // Adjusted py-2.5 and min-h-[44px] to reduce height
-                  className="w-full bg-transparent border-0 focus:ring-0 text-zinc-900 dark:text-white placeholder-zinc-400 dark:placeholder-gray-500 resize-none py-2.5 min-h-[44px] max-h-[200px] leading-normal"
+                  // Adjusted py-1.5 and min-h-[36px] to reduce height further
+                  className="w-full bg-transparent border-0 focus:ring-0 text-zinc-900 dark:text-white placeholder-zinc-400 dark:placeholder-gray-500 resize-none py-1.5 min-h-[36px] max-h-[200px] leading-normal"
                   rows={1}
                   disabled={isLoading}
                   autoFocus
@@ -316,7 +316,7 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMod
                   onClick={handleSend}
                   disabled={!canSend}
                   className={clsx(
-                      "p-3 rounded-xl transition-all duration-300 mb-[1px]",
+                      "p-2 rounded-xl transition-all duration-300 mb-[1px]",
                       !canSend ? "bg-transparent text-zinc-400 dark:text-gray-600 cursor-not-allowed" : 
                       mode === AppMode.IMAGE ? "bg-purple-600 text-white hover:bg-purple-700 shadow-[0_0_15px_rgba(147,51,234,0.3)]" :
                       mode === AppMode.VIDEO ? "bg-pink-600 text-white hover:bg-pink-700 shadow-[0_0_15px_rgba(236,72,153,0.3)]" :
