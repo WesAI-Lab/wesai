@@ -1,6 +1,6 @@
-import React, { memo, useState, useMemo, useRef, useCallback, useEffect } from 'react';
+import React, { memo, useState, useMemo, useCallback, useEffect } from 'react';
 import { Session, AppMode } from '../types';
-import { MessageSquare, Plus, Trash2, Settings, Video, Pencil, Search, PanelLeftClose } from 'lucide-react';
+import { Plus, Trash2, Settings, Pencil, Search, PanelLeftClose, MessageSquarePlus } from 'lucide-react';
 import SettingsModal from './SettingsModal';
 import clsx from 'clsx';
 import WesAILogo from './WesAILogo';
@@ -120,8 +120,8 @@ const Sidebar: React.FC<SidebarProps> = ({
   const resize = useCallback((e: MouseEvent) => {
     if (isResizing) {
         let newWidth = e.clientX;
-        if (newWidth < 200) newWidth = 200;
-        if (newWidth > 400) newWidth = 400;
+        if (newWidth < 220) newWidth = 220; // Slightly larger min width for better UX
+        if (newWidth > 450) newWidth = 450;
         setWidth(newWidth);
     }
   }, [isResizing]);
@@ -170,22 +170,14 @@ const Sidebar: React.FC<SidebarProps> = ({
         style={{ '--sidebar-width': `${width}px` } as React.CSSProperties}
       >
         <div className="flex flex-col h-full min-w-[200px]">
-            {/* Header */}
-            <div className="p-3 pb-0">
-                <div className="flex items-center justify-between px-1 mb-6 mt-3">
+            {/* Header & Primary Actions */}
+            <div className="px-3 pt-4 pb-2 shrink-0">
+                <div className="flex items-center justify-between px-1 mb-4">
                      <div className="pl-1">
                         <WesAILogo variant="full" size="small" />
                      </div>
 
                      <div className="flex items-center gap-1">
-                        <button
-                            onClick={onNewSession}
-                            className="p-1.5 text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200 transition-colors rounded-md hover:bg-zinc-200/50 dark:hover:bg-white/5"
-                            title="New Chat"
-                        >
-                            <Plus size={18} />
-                        </button>
-                         
                          {/* Mobile Close */}
                          <button 
                              onClick={onCloseMobile}
@@ -204,33 +196,43 @@ const Sidebar: React.FC<SidebarProps> = ({
                          </button>
                      </div>
                 </div>
+
+                {/* Primary CTA: New Thread */}
+                <button
+                    onClick={onNewSession}
+                    className="w-full flex items-center gap-3 px-3 py-2.5 bg-white dark:bg-white/5 border border-zinc-200 dark:border-white/10 rounded-xl hover:bg-zinc-50 dark:hover:bg-white/10 text-zinc-800 dark:text-zinc-200 transition-all duration-200 shadow-sm hover:shadow group mb-3"
+                >
+                    <div className="p-1 rounded-md bg-zinc-100 dark:bg-white/5 text-zinc-500 group-hover:text-primary transition-colors">
+                        <MessageSquarePlus size={16} />
+                    </div>
+                    <span className="font-medium text-sm">New Thread</span>
+                </button>
+
+                 {/* Search Bar */}
+                 {sessions.length > 0 && (
+                     <div className="relative mb-2 group">
+                         <Search size={14} className="absolute left-3 top-2.5 text-zinc-400 group-focus-within:text-primary transition-colors" />
+                         <input 
+                             type="text" 
+                             value={searchQuery}
+                             onChange={(e) => setSearchQuery(e.target.value)}
+                             placeholder="Search history..."
+                             className="w-full bg-zinc-200/50 dark:bg-zinc-800/50 rounded-lg py-2 pl-9 pr-3 text-sm text-zinc-700 dark:text-zinc-200 focus:outline-none focus:bg-white dark:focus:bg-zinc-800 focus:ring-2 focus:ring-primary/20 transition-all placeholder-zinc-400 border border-transparent focus:border-primary/20"
+                         />
+                     </div>
+                 )}
             </div>
 
             {/* History List */}
             <div className="flex-1 overflow-y-auto custom-scrollbar px-3 pb-2">
-                 {sessions.length > 5 && (
-                     <div className="px-2 mb-4">
-                         <div className="relative">
-                             <Search size={14} className="absolute left-2.5 top-2 text-zinc-400" />
-                             <input 
-                                 type="text" 
-                                 value={searchQuery}
-                                 onChange={(e) => setSearchQuery(e.target.value)}
-                                 placeholder="Search..."
-                                 className="w-full bg-zinc-200 dark:bg-zinc-800 rounded-md py-1.5 pl-8 pr-2 text-sm text-zinc-700 dark:text-zinc-200 focus:outline-none placeholder-zinc-400"
-                             />
-                         </div>
-                     </div>
-                 )}
-
-                 <div className="space-y-6">
+                 <div className="space-y-6 mt-2">
                     {groupOrder.map(groupLabel => {
                         const groupSessions = groupedSessions[groupLabel];
                         if (groupSessions.length === 0) return null;
 
                         return (
                             <div key={groupLabel}>
-                                <div className="px-2.5 text-[11px] font-medium text-zinc-400 dark:text-zinc-500 mb-2">
+                                <div className="px-3 text-[11px] font-medium text-zinc-400 dark:text-zinc-500 mb-2 uppercase tracking-wide">
                                     {groupLabel}
                                 </div>
                                 <div className="space-y-0.5">
@@ -238,13 +240,18 @@ const Sidebar: React.FC<SidebarProps> = ({
                                         <div 
                                             key={session.id}
                                             className={clsx(
-                                                "group relative flex items-center gap-2 px-2.5 py-2 rounded-lg text-sm cursor-pointer transition-colors",
+                                                "group relative flex items-center gap-2 px-3 py-2.5 rounded-lg text-sm cursor-pointer transition-all duration-200 border border-transparent",
                                                 currentSessionId === session.id 
-                                                ? "bg-zinc-200 dark:bg-[#2f2f2f] text-zinc-900 dark:text-zinc-100" 
+                                                ? "bg-white dark:bg-[#2f2f2f] text-zinc-900 dark:text-zinc-100 shadow-sm border-zinc-200/50 dark:border-white/5" 
                                                 : "text-zinc-600 dark:text-zinc-400 hover:bg-zinc-200/50 dark:hover:bg-zinc-800/50 hover:text-zinc-900 dark:hover:text-zinc-200"
                                             )}
                                             onClick={() => onSelectSession(session.id)}
                                         >
+                                            {/* Active Indicator Line */}
+                                            {currentSessionId === session.id && (
+                                                <div className="absolute left-0 top-1/2 -translate-y-1/2 h-5 w-0.5 bg-primary rounded-r-full" />
+                                            )}
+
                                             {editingSessionId === session.id ? (
                                                 <input 
                                                     type="text"
@@ -253,21 +260,23 @@ const Sidebar: React.FC<SidebarProps> = ({
                                                     onBlur={() => handleSaveEdit(session.id)}
                                                     onKeyDown={(e) => e.key === 'Enter' && handleSaveEdit(session.id)}
                                                     autoFocus
-                                                    className="w-full bg-transparent outline-none text-zinc-900 dark:text-zinc-100"
+                                                    className="w-full bg-transparent outline-none text-zinc-900 dark:text-zinc-100 font-medium"
                                                 />
                                             ) : (
                                                 <>
                                                     <span className="truncate flex-1">{session.title}</span>
-                                                    <div className="hidden group-hover:flex items-center absolute right-1 top-1/2 -translate-y-1/2 bg-gradient-to-l from-zinc-200 dark:from-[#2f2f2f] via-zinc-200 dark:via-[#2f2f2f] to-transparent pl-2 pr-1">
+                                                    <div className="hidden group-hover:flex items-center absolute right-2 top-1/2 -translate-y-1/2 bg-gradient-to-l from-zinc-100 dark:from-[#2f2f2f] via-zinc-100 dark:via-[#2f2f2f] to-transparent pl-3">
                                                         <button 
                                                             onClick={(e) => handleStartEdit(e, session)}
-                                                            className="p-1 hover:text-zinc-900 dark:hover:text-white"
+                                                            className="p-1.5 hover:text-zinc-900 dark:hover:text-white transition-colors"
+                                                            title="Rename"
                                                         >
                                                             <Pencil size={12} />
                                                         </button>
                                                         <button 
                                                             onClick={(e) => onDeleteSession(session.id, e)}
-                                                            className="p-1 hover:text-red-500"
+                                                            className="p-1.5 hover:text-red-500 transition-colors"
+                                                            title="Delete"
                                                         >
                                                             <Trash2 size={12} />
                                                         </button>
@@ -283,34 +292,39 @@ const Sidebar: React.FC<SidebarProps> = ({
                  </div>
             </div>
 
-            {/* User Profile / Settings */}
-            <div className="p-3 border-t border-zinc-200 dark:border-white/5">
+            {/* User Profile / Settings (Glass Effect) */}
+            <div className="p-3 border-t border-zinc-200 dark:border-white/5 bg-white/50 dark:bg-black/20 backdrop-blur-sm">
                 <button 
                     onClick={() => setIsSettingsOpen(true)}
-                    className="flex items-center gap-3 w-full p-2 hover:bg-zinc-200 dark:hover:bg-zinc-800 rounded-lg transition-colors text-left"
+                    className="flex items-center gap-3 w-full p-2.5 hover:bg-white dark:hover:bg-zinc-800 rounded-xl transition-all duration-200 text-left group border border-transparent hover:border-zinc-200 dark:hover:border-white/5 hover:shadow-sm"
                 >
                     {userAvatar ? (
-                        <img src={userAvatar} className="w-8 h-8 rounded-full object-cover" alt="User" />
+                        <img src={userAvatar} className="w-9 h-9 rounded-full object-cover ring-2 ring-white/10" alt="User" />
                     ) : (
-                        <div className="w-8 h-8 rounded-full bg-zinc-200 dark:bg-zinc-700 flex items-center justify-center text-xs font-bold text-zinc-600 dark:text-zinc-300">
+                        <div className="w-9 h-9 rounded-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-xs font-bold text-white shadow-sm">
                              {user?.email?.[0].toUpperCase()}
                         </div>
                     )}
                     <div className="flex-1 min-w-0">
-                        <div className="text-sm font-medium text-zinc-900 dark:text-zinc-100 truncate">
+                        <div className="text-sm font-medium text-zinc-900 dark:text-zinc-100 truncate group-hover:text-primary transition-colors">
                             {user?.user_metadata?.full_name || 'Partner'}
                         </div>
+                        <div className="text-[10px] text-zinc-500 dark:text-zinc-400 truncate">
+                            Settings & Preferences
+                        </div>
                     </div>
-                    <Settings size={16} className="text-zinc-400" />
+                    <Settings size={18} className="text-zinc-400 group-hover:rotate-45 transition-transform duration-300" />
                 </button>
             </div>
         </div>
 
         {/* Resizer */}
         <div
-            className="hidden md:block absolute right-0 top-0 bottom-0 w-1 cursor-col-resize hover:bg-blue-500/50 transition-colors z-50"
+            className="hidden md:block absolute right-0 top-0 bottom-0 w-1 cursor-col-resize hover:bg-primary/50 transition-colors z-50 group"
             onMouseDown={startResizing}
-        />
+        >
+            <div className="absolute right-0 top-1/2 -translate-y-1/2 w-1 h-8 bg-zinc-300 dark:bg-zinc-700 rounded-full opacity-0 group-hover:opacity-100 transition-opacity" />
+        </div>
       </div>
     </>
   );
