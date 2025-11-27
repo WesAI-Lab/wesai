@@ -91,47 +91,52 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode }) => {
       ? "Upload a video and ask questions about it..." 
       : "Ask WesAI something...";
 
+  const canSend = (text.trim().length > 0 || attachments.length > 0) && !isLoading;
+
   return (
-    <div className="w-full border-t border-white/10 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 p-3 md:p-4">
+    <div className="w-full border-t border-white/10 bg-background/80 backdrop-blur-xl supports-[backdrop-filter]:bg-background/60 p-3 md:p-4 transition-colors duration-300">
       <div className="max-w-4xl mx-auto">
         
         {/* Error Message */}
         {errorMsg && (
-            <div className="mb-2 p-2 rounded bg-red-900/30 text-red-400 text-xs border border-red-900/50">
+            <div className="mb-3 p-2.5 rounded-lg bg-red-900/30 text-red-300 text-xs border border-red-500/30 flex items-center gap-2">
+                <div className="w-1.5 h-1.5 rounded-full bg-red-500" />
                 {errorMsg}
             </div>
         )}
 
         {/* Attachment Previews */}
         {attachments.length > 0 && (
-          <div className="flex gap-2 mb-2 overflow-x-auto py-2 custom-scrollbar">
+          <div className="flex gap-2 mb-3 overflow-x-auto py-2 custom-scrollbar">
             {attachments.map((att, idx) => (
-              <div key={idx} className="relative group flex-shrink-0">
+              <div key={idx} className="relative group flex-shrink-0 animate-in fade-in zoom-in-95 duration-200">
                 {att.mimeType.startsWith('video/') ? (
-                    <div className="h-16 w-16 bg-black/40 rounded-lg border border-white/10 flex items-center justify-center">
+                    <div className="h-16 w-16 bg-black/40 rounded-xl border border-white/10 flex items-center justify-center">
                         <VideoIcon size={24} className="text-gray-400" />
                     </div>
                 ) : (
                     <img 
                     src={`data:${att.mimeType};base64,${att.data}`} 
                     alt="preview" 
-                    className="h-16 w-16 object-cover rounded-lg border border-white/10"
+                    className="h-16 w-16 object-cover rounded-xl border border-white/10 shadow-sm"
                     />
                 )}
                 
                 <button 
                   onClick={() => setAttachments(prev => prev.filter((_, i) => i !== idx))}
-                  className="absolute -top-1 -right-1 bg-red-500 rounded-full p-0.5 opacity-0 group-hover:opacity-100 transition-opacity shadow-sm"
+                  className="absolute -top-2 -right-2 bg-secondary text-white rounded-full p-1 opacity-0 group-hover:opacity-100 transition-all shadow-lg border border-white/10 hover:bg-red-500"
                   aria-label="Remove attachment"
                 >
-                  <X size={12} className="text-white" />
+                  <X size={10} />
                 </button>
               </div>
             ))}
           </div>
         )}
 
-        <div className="relative flex items-end gap-2 bg-secondary/50 rounded-xl border border-white/5 p-2 focus-within:ring-2 focus-within:ring-primary/50 transition-all shadow-lg">
+        <div className={`relative flex items-end gap-2 bg-secondary/50 rounded-2xl border border-white/5 p-2 transition-all shadow-sm ${
+            canSend ? 'ring-1 ring-primary/20 border-primary/20 bg-secondary/70' : 'focus-within:ring-1 focus-within:ring-white/10 focus-within:bg-secondary/70'
+        }`}>
           <input 
             type="file" 
             ref={fileInputRef}
@@ -143,7 +148,7 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode }) => {
           
           <button 
             onClick={() => fileInputRef.current?.click()}
-            className="p-3 text-gray-400 hover:text-white hover:bg-white/5 rounded-lg transition-colors mb-[1px]"
+            className="p-3 text-gray-400 hover:text-white hover:bg-white/5 rounded-xl transition-colors mb-[1px]"
             title={mode === AppMode.VIDEO ? "Attach video" : "Attach image"}
             disabled={isLoading}
             aria-label="Attach file"
@@ -157,7 +162,7 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode }) => {
             onChange={(e) => setText(e.target.value)}
             onKeyDown={handleKeyDown}
             placeholder={placeholder}
-            className="w-full bg-transparent border-0 focus:ring-0 text-white placeholder-gray-500 resize-none py-3 min-h-[48px] max-h-[200px]"
+            className="w-full bg-transparent border-0 focus:ring-0 text-white placeholder-gray-500 resize-none py-3 min-h-[48px] max-h-[200px] leading-relaxed"
             rows={1}
             disabled={isLoading}
             autoFocus
@@ -166,20 +171,20 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode }) => {
 
           <button
             onClick={handleSend}
-            disabled={(!text.trim() && attachments.length === 0) || isLoading}
-            className={`p-3 rounded-lg transition-all mb-[1px] ${
-              (!text.trim() && attachments.length === 0) || isLoading 
-                ? 'bg-white/5 text-gray-500 cursor-not-allowed' 
-                : 'bg-primary text-white hover:bg-primary-hover shadow-[0_0_15px_rgba(59,130,246,0.5)]'
+            disabled={!canSend}
+            className={`p-3 rounded-xl transition-all duration-300 mb-[1px] ${
+              !canSend
+                ? 'bg-transparent text-gray-600 cursor-not-allowed' 
+                : 'bg-primary text-white hover:bg-primary-hover shadow-[0_0_15px_rgba(59,130,246,0.3)] hover:shadow-[0_0_20px_rgba(59,130,246,0.5)] transform active:scale-95'
             }`}
             aria-label="Send message"
           >
             {isLoading ? <Loader2 size={20} className="animate-spin" /> : <Send size={20} />}
           </button>
         </div>
-        <div className="text-center mt-2">
-            <span className="text-xs text-gray-500 font-mono">
-                {mode === AppMode.IMAGE ? 'Gemini 2.5 Flash Image Model' : mode === AppMode.VIDEO ? 'Gemini 3 Pro Preview • Video Analysis' : 'Gemini 2.5 Flash • Context aware • Secure'}
+        <div className="text-center mt-2.5">
+            <span className="text-[10px] uppercase tracking-widest text-gray-600 font-medium opacity-70">
+                {mode === AppMode.IMAGE ? 'Gemini 2.5 Flash Image' : mode === AppMode.VIDEO ? 'Gemini 3 Pro Video Analysis' : 'Gemini 2.5 Flash • Secure'}
             </span>
         </div>
       </div>

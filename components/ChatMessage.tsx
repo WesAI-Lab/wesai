@@ -93,19 +93,24 @@ const MarkdownComponents = {
             </code>
         )
     },
-    // Enhanced Table Styling
-    table: ({node, ...props}: any) => <div className="overflow-x-auto my-4 rounded-lg border border-white/10"><table className="min-w-full divide-y divide-white/10 text-sm" {...props} /></div>,
+    // Enhanced Table Styling with Zebra Striping
+    table: ({node, ...props}: any) => (
+        <div className="overflow-x-auto my-6 rounded-lg border border-white/10 shadow-sm">
+            <table className="min-w-full divide-y divide-white/10 text-sm" {...props} />
+        </div>
+    ),
     thead: ({node, ...props}: any) => <thead className="bg-white/5" {...props} />,
-    tbody: ({node, ...props}: any) => <tbody className="divide-y divide-white/5 bg-transparent" {...props} />,
+    tbody: ({node, ...props}: any) => <tbody className="divide-y divide-white/5 bg-transparent [&>tr:nth-child(odd)]:bg-white/[0.02]" {...props} />,
     tr: ({node, ...props}: any) => <tr className="hover:bg-white/5 transition-colors" {...props} />,
-    th: ({node, ...props}: any) => <th className="px-4 py-3 text-left font-medium text-gray-300 uppercase tracking-wider text-xs" {...props} />,
+    th: ({node, ...props}: any) => <th className="px-4 py-3 text-left font-semibold text-gray-200 uppercase tracking-wider text-xs" {...props} />,
     td: ({node, ...props}: any) => <td className="px-4 py-3 whitespace-nowrap text-gray-400" {...props} />,
     
     // Standard elements
-    a: ({node, ...props}: any) => <a className="text-primary hover:text-primary-hover underline underline-offset-2" {...props} />,
-    ul: ({node, ...props}: any) => <ul className="list-disc pl-4 space-y-1 my-2" {...props} />,
-    ol: ({node, ...props}: any) => <ol className="list-decimal pl-4 space-y-1 my-2" {...props} />,
+    a: ({node, ...props}: any) => <a className="text-primary hover:text-primary-hover underline underline-offset-4 decoration-primary/50 hover:decoration-primary transition-colors" {...props} />,
+    ul: ({node, ...props}: any) => <ul className="list-disc pl-4 space-y-2 my-4 marker:text-gray-500" {...props} />,
+    ol: ({node, ...props}: any) => <ol className="list-decimal pl-4 space-y-2 my-4 marker:text-gray-500" {...props} />,
     p: ({node, ...props}: any) => <p className="leading-7 mb-4 last:mb-0" {...props} />,
+    blockquote: ({node, ...props}: any) => <blockquote className="border-l-4 border-primary/30 pl-4 py-1 my-4 italic text-gray-400 bg-white/[0.02] rounded-r-lg" {...props} />,
 };
 
 const ChatMessage: React.FC<ChatMessageProps> = ({ message, userName = 'User' }) => {
@@ -119,13 +124,13 @@ const ChatMessage: React.FC<ChatMessageProps> = ({ message, userName = 'User' })
       role="article"
       aria-label={`Message from ${isUser ? userName : 'WesAI'}`}
     >
-      <div className="flex gap-3 md:gap-4 max-w-4xl mx-auto w-full">
-        <div className={`flex-shrink-0 w-8 h-8 rounded-lg flex items-center justify-center border border-white/5 ${
+      <div className="flex gap-3 md:gap-5 max-w-4xl mx-auto w-full">
+        <div className={`flex-shrink-0 w-8 h-8 rounded-lg flex items-center justify-center border border-white/5 shadow-sm ${
           isUser 
             ? 'bg-secondary text-gray-300' 
             : isError 
               ? 'bg-red-900/50 text-red-400 border-red-500/30' 
-              : 'bg-surface shadow-sm' // WesAI specific styling
+              : 'bg-surface' // WesAI specific styling
         }`}>
           {isUser ? (
             <User size={18} />
@@ -136,8 +141,8 @@ const ChatMessage: React.FC<ChatMessageProps> = ({ message, userName = 'User' })
           )}
         </div>
 
-        <div className="flex-1 overflow-hidden">
-          <div className="font-medium text-sm text-gray-400 mb-1 select-none flex items-center gap-2">
+        <div className="flex-1 overflow-hidden min-w-0">
+          <div className="font-medium text-sm text-gray-400 mb-2 select-none flex items-center gap-2">
             {isUser ? userName : 'WesAI'}
           </div>
           
@@ -155,7 +160,7 @@ const ChatMessage: React.FC<ChatMessageProps> = ({ message, userName = 'User' })
                 </div>
              </div>
           ) : (
-            <div className={`prose prose-invert max-w-none ${isError ? 'text-red-400' : 'text-gray-100'}`}>
+            <div className={`prose prose-invert max-w-none ${isError ? 'text-red-400' : 'text-gray-100'} break-words`}>
                 <ReactMarkdown 
                     remarkPlugins={[remarkGfm]}
                     components={MarkdownComponents}
@@ -180,7 +185,7 @@ const ChatMessage: React.FC<ChatMessageProps> = ({ message, userName = 'User' })
                         <img 
                             key={idx} 
                             src={`data:${att.mimeType};base64,${att.data}`} 
-                            className="h-20 w-20 object-cover rounded-md border border-white/10 hover:h-48 hover:w-auto transition-all duration-300" 
+                            className="h-20 w-20 object-cover rounded-md border border-white/10 hover:h-48 hover:w-auto transition-all duration-300 shadow-sm" 
                             alt="attachment" 
                         />
                     )

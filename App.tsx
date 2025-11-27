@@ -413,7 +413,7 @@ const App: React.FC = () => {
              {/* Quick Actions (Empty State) */}
              {!isLoading && currentSession?.messages.length === 1 && currentMode === AppMode.CHAT && (
                 <div className="max-w-4xl mx-auto px-4 mt-8 animate-fade-in-up">
-                    <h3 className="text-sm font-medium text-gray-500 mb-4 uppercase tracking-wider">Quick Actions</h3>
+                    <h3 className="text-xs font-semibold text-gray-500 mb-4 uppercase tracking-wider pl-1">Quick Actions</h3>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                         {quickActions.map((action, idx) => (
                             <button
@@ -421,12 +421,12 @@ const App: React.FC = () => {
                                 onClick={() => handleSendMessage(action.prompt, [])}
                                 className="flex items-center gap-4 p-4 rounded-xl bg-white/5 border border-white/5 hover:bg-white/10 hover:border-primary/30 transition-all text-left group"
                             >
-                                <div className="p-2 rounded-lg bg-black/20 text-gray-400 group-hover:text-primary transition-colors">
+                                <div className="p-2.5 rounded-lg bg-black/20 text-gray-400 group-hover:text-primary transition-colors">
                                     <action.icon size={20} />
                                 </div>
                                 <div>
-                                    <div className="font-medium text-gray-200 group-hover:text-white">{action.label}</div>
-                                    <div className="text-xs text-gray-500 truncate max-w-[200px]">{action.prompt}</div>
+                                    <div className="font-medium text-gray-200 group-hover:text-white text-sm">{action.label}</div>
+                                    <div className="text-xs text-gray-500 truncate max-w-[200px] mt-0.5">{action.prompt}</div>
                                 </div>
                             </button>
                         ))}
@@ -434,20 +434,28 @@ const App: React.FC = () => {
                 </div>
              )}
 
+             {/* Neural Loading State (Replacing Generic Text) */}
              {isLoading && currentSession?.messages[currentSession.messages.length-1]?.role === Role.USER && (
-                <div className="p-4 md:p-6">
-                    <div className="flex gap-4 max-w-4xl mx-auto">
-                        <div className="w-8 h-8 rounded-lg bg-primary/20 flex items-center justify-center">
-                            <div className="w-2 h-2 bg-primary rounded-full animate-ping" />
-                        </div>
-                        <div className="flex items-center text-sm text-gray-500 animate-pulse">
-                            WesAI is thinking...
+                <div className="p-4 md:p-6 animate-pulse">
+                    <div className="flex gap-4 max-w-4xl mx-auto w-full">
+                         {/* Avatar Skeleton */}
+                        <div className="w-8 h-8 rounded-lg bg-white/5 flex-shrink-0" />
+                        
+                         {/* Text Skeleton */}
+                        <div className="flex-1 space-y-3 pt-1">
+                            <div className="h-2.5 bg-white/10 rounded w-1/4" />
+                            <div className="space-y-2 pt-2">
+                                <div className="h-2 bg-white/5 rounded w-3/4" />
+                                <div className="h-2 bg-white/5 rounded w-5/6" />
+                                <div className="h-2 bg-white/5 rounded w-2/3" />
+                            </div>
                         </div>
                     </div>
                 </div>
              )}
              {error && (
-                 <div className="mx-auto max-w-4xl p-4 mt-4 bg-red-900/10 border border-red-900/30 rounded-lg text-red-400 text-sm">
+                 <div className="mx-auto max-w-4xl p-4 mt-4 bg-red-900/10 border border-red-900/30 rounded-lg text-red-400 text-sm flex items-center gap-3">
+                     <div className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
                      {error}
                  </div>
              )}
