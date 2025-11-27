@@ -1,6 +1,6 @@
 import React, { memo, useState, useMemo } from 'react';
 import { Session, AppMode } from '../types';
-import { MessageSquare, Image, Plus, Trash2, Settings, Video, Pencil, AlertTriangle } from 'lucide-react';
+import { MessageSquare, Image, Plus, Trash2, Settings, Video, Pencil, Search, X } from 'lucide-react';
 import WesAILogo from './WesAILogo';
 import SettingsModal from './SettingsModal';
 import clsx from 'clsx';
@@ -73,11 +73,12 @@ const Sidebar: React.FC<SidebarProps> = ({
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [editingSessionId, setEditingSessionId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
   
   // State for delete confirmation
   const [sessionToDelete, setSessionToDelete] = useState<string | null>(null);
 
-  // Group sessions by date
+  // Group sessions by date with Search Filter
   const groupedSessions = useMemo(() => {
     const groups: Record<string, Session[]> = {
         'Today': [],
@@ -87,9 +88,16 @@ const Sidebar: React.FC<SidebarProps> = ({
         'Older': []
     };
     
-    // Sort sessions by updatedAt descending to ensure most recent are at top
-    const sortedSessions = [...sessions].sort((a, b) => b.updatedAt - a.updatedAt);
+    // 1. Filter first
+    const filteredSessions = sessions.filter(s => {
+        if (!searchQuery.trim()) return true;
+        return s.title.toLowerCase().includes(searchQuery.toLowerCase());
+    });
+
+    // 2. Sort sessions by updatedAt descending
+    const sortedSessions = [...filteredSessions].sort((a, b) => b.updatedAt - a.updatedAt);
     
+    // 3. Group
     sortedSessions.forEach(session => {
         const label = getDateLabel(session.updatedAt);
         if (groups[label]) {
@@ -100,7 +108,7 @@ const Sidebar: React.FC<SidebarProps> = ({
     });
     
     return groups;
-  }, [sessions]);
+  }, [sessions, searchQuery]);
 
   const groupOrder = ['Today', 'Yesterday', 'Previous 7 Days', 'Previous 30 Days', 'Older'];
 
@@ -212,87 +220,120 @@ const Sidebar: React.FC<SidebarProps> = ({
         isDesktopOpen ? "md:w-72 md:opacity-100" : "md:w-0 md:opacity-0 md:border-r-0"
       )}>
         <div className="w-72 flex flex-col h-full min-w-[18rem]">
-            {/* Header */}
-            <div className="p-4 border-b border-black/5 dark:border-white/5">
-                <div className="flex items-center gap-3 mb-6">
-                    <WesAILogo variant="icon" size="small" />
-                    <div>
-                        <h1 className="text-zinc-900 dark:text-white font-bold text-lg tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-blue-600 via-purple-600 to-pink-600 dark:from-blue-400 dark:via-purple-400 dark:to-pink-500">
-                            WesAI
-                        </h1>
-                        <span className="text-xs text-zinc-500 dark:text-zinc-500 bg-black/5 dark:bg-white/5 px-1.5 py-0.5 rounded border border-black/5 dark:border-white/5">v2.2 Codex</span>
+            {/* Header Area (Sticky) */}
+            <div className="shrink-0 bg-surface z-10">
+                {/* Brand & New Chat */}
+                <div className="p-4 pb-2">
+                    <div className="flex items-center gap-3 mb-4">
+                        <WesAILogo variant="icon" size="small" />
+                        <div>
+                            <h1 className="text-zinc-900 dark:text-white font-bold text-lg tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-blue-600 via-purple-600 to-pink-600 dark:from-blue-400 dark:via-purple-400 dark:to-pink-500">
+                                WesAI
+                            </h1>
+                            <span className="text-[10px] text-zinc-500 dark:text-zinc-500 bg-black/5 dark:bg-white/5 px-1.5 py-0.5 rounded border border-black/5 dark:border-white/5">v2.2 Codex</span>
+                        </div>
+                    </div>
+
+                    <button 
+                        onClick={onNewSession}
+                        className="w-full flex items-center gap-2 justify-center bg-white border-zinc-200 dark:bg-white/5 hover:bg-zinc-50 dark:hover:bg-white/10 text-zinc-800 dark:text-white p-2.5 rounded-lg border dark:border-white/5 transition-all hover:border-zinc-300 dark:hover:border-white/20 group shadow-sm dark:shadow-none mb-3"
+                        aria-label="Start a new chat"
+                    >
+                        <Plus size={16} className="text-zinc-500 dark:text-gray-400 group-hover:text-zinc-800 dark:group-hover:text-white" />
+                        <span className="font-medium text-sm">New Chat</span>
+                    </button>
+                    
+                    {/* Search Bar */}
+                    <div className="relative group">
+                        <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                            <Search size={14} className="text-zinc-400 dark:text-zinc-500 group-focus-within:text-primary transition-colors" />
+                        </div>
+                        <input 
+                            type="text"
+                            value={searchQuery}
+                            onChange={(e) => setSearchQuery(e.target.value)}
+                            placeholder="Search threads..."
+                            className="w-full bg-zinc-100 dark:bg-black/20 border border-transparent focus:bg-white dark:focus:bg-black/40 border-zinc-200 dark:border-white/5 focus:border-primary/30 dark:focus:border-primary/30 rounded-lg py-2 pl-9 pr-8 text-xs text-zinc-900 dark:text-zinc-200 placeholder-zinc-500 dark:placeholder-zinc-600 focus:outline-none transition-all"
+                        />
+                        {searchQuery && (
+                            <button 
+                                onClick={() => setSearchQuery('')}
+                                className="absolute inset-y-0 right-0 pr-2 flex items-center text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 transition-colors"
+                            >
+                                <X size={14} />
+                            </button>
+                        )}
                     </div>
                 </div>
 
-                <button 
-                    onClick={onNewSession}
-                    className="w-full flex items-center gap-2 justify-center bg-white border-zinc-200 dark:bg-white/5 hover:bg-zinc-50 dark:hover:bg-white/10 text-zinc-800 dark:text-white p-3 rounded-lg border dark:border-white/5 transition-all hover:border-zinc-300 dark:hover:border-white/20 group shadow-sm dark:shadow-none"
-                    aria-label="Start a new chat"
-                >
-                    <Plus size={18} className="text-zinc-500 dark:text-gray-400 group-hover:text-zinc-800 dark:group-hover:text-white" />
-                    <span className="font-medium">New Chat</span>
-                </button>
+                {/* Mode Selectors */}
+                <div className="px-3 pb-3 border-b border-black/5 dark:border-white/5">
+                    <div className="flex gap-1" role="group" aria-label="App Modes">
+                        <button 
+                            onClick={() => onSetMode(AppMode.CHAT)}
+                            title="Assistant Mode"
+                            className={clsx(
+                                "flex-1 flex items-center justify-center py-2 rounded-lg transition-colors",
+                                currentMode === AppMode.CHAT 
+                                  ? "bg-primary/10 text-primary" 
+                                  : "text-zinc-500 dark:text-zinc-400 hover:bg-black/5 dark:hover:bg-white/5"
+                            )}
+                        >
+                            <MessageSquare size={18} />
+                        </button>
+                        <button 
+                            onClick={() => onSetMode(AppMode.VIDEO)}
+                            title="Video Analysis"
+                            className={clsx(
+                                "flex-1 flex items-center justify-center py-2 rounded-lg transition-colors",
+                                currentMode === AppMode.VIDEO 
+                                  ? "bg-pink-500/10 text-pink-600 dark:text-pink-400" 
+                                  : "text-zinc-500 dark:text-zinc-400 hover:bg-black/5 dark:hover:bg-white/5"
+                            )}
+                        >
+                            <Video size={18} />
+                        </button>
+                        <button 
+                            onClick={() => onSetMode(AppMode.IMAGE)}
+                            title="Image Generation"
+                            className={clsx(
+                                "flex-1 flex items-center justify-center py-2 rounded-lg transition-colors",
+                                currentMode === AppMode.IMAGE 
+                                  ? "bg-purple-500/10 text-purple-600 dark:text-purple-400" 
+                                  : "text-zinc-500 dark:text-zinc-400 hover:bg-black/5 dark:hover:bg-white/5"
+                            )}
+                        >
+                            <Image size={18} />
+                        </button>
+                    </div>
+                </div>
             </div>
 
-            {/* Navigation */}
-            <div className="px-3 py-4 flex-1 overflow-y-auto custom-scrollbar">
-                <div className="space-y-1 mb-6" role="group" aria-label="App Modes">
-                    <button 
-                        onClick={() => onSetMode(AppMode.CHAT)}
-                        className={clsx(
-                            "w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors",
-                            currentMode === AppMode.CHAT 
-                              ? "bg-primary/10 text-primary border border-primary/20" 
-                              : "text-zinc-600 dark:text-gray-400 hover:text-zinc-900 dark:hover:text-gray-200 hover:bg-black/5 dark:hover:bg-white/5"
-                        )}
-                        aria-pressed={currentMode === AppMode.CHAT}
-                    >
-                        <MessageSquare size={18} />
-                        Assistant
-                    </button>
-                    <button 
-                        onClick={() => onSetMode(AppMode.VIDEO)}
-                        className={clsx(
-                            "w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors",
-                            currentMode === AppMode.VIDEO 
-                              ? "bg-pink-500/10 text-pink-600 dark:text-pink-400 border border-pink-500/20" 
-                              : "text-zinc-600 dark:text-gray-400 hover:text-zinc-900 dark:hover:text-gray-200 hover:bg-black/5 dark:hover:bg-white/5"
-                        )}
-                        aria-pressed={currentMode === AppMode.VIDEO}
-                    >
-                        <Video size={18} />
-                        Video Analysis
-                    </button>
-                    <button 
-                        onClick={() => onSetMode(AppMode.IMAGE)}
-                        className={clsx(
-                            "w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors",
-                            currentMode === AppMode.IMAGE 
-                              ? "bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20" 
-                              : "text-zinc-600 dark:text-gray-400 hover:text-zinc-900 dark:hover:text-gray-200 hover:bg-black/5 dark:hover:bg-white/5"
-                        )}
-                        aria-pressed={currentMode === AppMode.IMAGE}
-                    >
-                        <Image size={18} />
-                        Image Generation
-                    </button>
-                </div>
+            {/* Scrollable History List */}
+            <div className="flex-1 overflow-y-auto custom-scrollbar px-3 py-4">
+                {sessions.length === 0 ? (
+                    <div className="text-center py-8">
+                        <div className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-zinc-100 dark:bg-white/5 mb-2">
+                            <MessageSquare size={16} className="text-zinc-400" />
+                        </div>
+                        <p className="text-xs text-zinc-500 dark:text-zinc-500">No history yet.</p>
+                    </div>
+                ) : (
+                    <div className="space-y-5">
+                         {/* Check if search has results */}
+                         {Object.values(groupedSessions).every(g => g.length === 0) && searchQuery && (
+                            <div className="text-center py-8">
+                                <p className="text-xs text-zinc-500 dark:text-zinc-500">No matches found for "{searchQuery}"</p>
+                            </div>
+                         )}
 
-                <div className="text-xs font-semibold text-zinc-400 dark:text-zinc-600 uppercase tracking-wider mb-2 px-3">
-                    History
-                </div>
-                
-                <div className="space-y-4" role="list">
-                    {sessions.length === 0 ? (
-                        <div className="px-3 text-sm text-zinc-500 italic">No stored sessions.</div>
-                    ) : (
-                        groupOrder.map(groupLabel => {
+                        {groupOrder.map(groupLabel => {
                             const groupSessions = groupedSessions[groupLabel];
                             if (groupSessions.length === 0) return null;
 
                             return (
                                 <div key={groupLabel}>
-                                    <div className="px-3 text-[10px] font-medium text-zinc-400 dark:text-zinc-500 uppercase tracking-widest mb-1.5 opacity-80">
+                                    <div className="px-2 text-[10px] font-bold text-zinc-400 dark:text-zinc-600 uppercase tracking-widest mb-2 opacity-80 sticky top-0 bg-surface/95 backdrop-blur z-0 py-1">
                                         {groupLabel}
                                     </div>
                                     <div className="space-y-0.5">
@@ -301,9 +342,9 @@ const Sidebar: React.FC<SidebarProps> = ({
                                                 key={session.id}
                                                 role="listitem"
                                                 className={clsx(
-                                                    "group flex items-center justify-between px-3 py-2 rounded-lg text-sm transition-all cursor-pointer relative",
+                                                    "group flex items-center justify-between px-3 py-2.5 rounded-lg text-sm transition-all cursor-pointer relative",
                                                     currentSessionId === session.id 
-                                                    ? "bg-black/5 dark:bg-white/10 text-zinc-900 dark:text-white font-medium" 
+                                                    ? "bg-black/5 dark:bg-white/10 text-zinc-900 dark:text-white font-medium shadow-sm" 
                                                     : "text-zinc-600 dark:text-gray-400 hover:bg-black/5 dark:hover:bg-white/5 hover:text-zinc-900 dark:hover:text-gray-200"
                                                 )}
                                                 onClick={() => onSelectSession(session.id)}
@@ -321,9 +362,22 @@ const Sidebar: React.FC<SidebarProps> = ({
                                                         autoFocus
                                                     />
                                                 ) : (
-                                                    <span className="truncate flex-1 pr-6" title={session.title}>
-                                                        {session.title}
-                                                    </span>
+                                                    <div className="flex items-center gap-2 overflow-hidden flex-1">
+                                                        {/* Icon indicator based on mode */}
+                                                        <span className={clsx(
+                                                            "shrink-0",
+                                                            session.mode === 'image' ? "text-purple-500" :
+                                                            session.mode === 'video' ? "text-pink-500" :
+                                                            "text-zinc-400"
+                                                        )}>
+                                                            {session.mode === 'image' ? <Image size={12} /> :
+                                                             session.mode === 'video' ? <Video size={12} /> :
+                                                             <MessageSquare size={12} />}
+                                                        </span>
+                                                        <span className="truncate" title={session.title}>
+                                                            {session.title}
+                                                        </span>
+                                                    </div>
                                                 )}
 
                                                 {/* Action Buttons */}
@@ -341,7 +395,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                                                             title="Rename Session"
                                                             aria-label={`Rename session ${session.title}`}
                                                         >
-                                                            <Pencil size={13} />
+                                                            <Pencil size={12} />
                                                         </button>
                                                         <button 
                                                             onClick={(e) => {
@@ -352,7 +406,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                                                             title="Delete Session"
                                                             aria-label={`Delete session ${session.title}`}
                                                         >
-                                                            <Trash2 size={13} />
+                                                            <Trash2 size={12} />
                                                         </button>
                                                     </div>
                                                 )}
@@ -366,8 +420,8 @@ const Sidebar: React.FC<SidebarProps> = ({
                 </div>
             </div>
 
-            {/* Footer */}
-            <div className="p-4 border-t border-black/5 dark:border-white/5 mt-auto bg-surface z-10">
+            {/* Footer (Sticky Bottom) */}
+            <div className="p-4 border-t border-black/5 dark:border-white/5 bg-surface z-10 shrink-0">
                 <button 
                     onClick={() => setIsSettingsOpen(true)}
                     className="w-full flex items-center gap-3 text-zinc-600 dark:text-gray-400 hover:text-zinc-900 dark:hover:text-white transition-colors text-xs p-2.5 rounded-lg hover:bg-black/5 dark:hover:bg-white/5 group"
@@ -383,13 +437,18 @@ const Sidebar: React.FC<SidebarProps> = ({
   );
 };
 
+// Check properties for re-render optimization
 const areSidebarPropsEqual = (prev: SidebarProps, next: SidebarProps) => {
+  // Explicitly cast to Session[] to avoid potential 'unknown' type errors during strict checking
+  const prevSessions = prev.sessions as Session[];
+  const nextSessions = next.sessions as Session[];
+
   if (
     prev.isOpen !== next.isOpen ||
     prev.isDesktopOpen !== next.isDesktopOpen ||
     prev.currentSessionId !== next.currentSessionId ||
     prev.currentMode !== next.currentMode ||
-    prev.sessions.length !== next.sessions.length ||
+    prevSessions.length !== nextSessions.length ||
     prev.user?.id !== next.user?.id ||
     prev.theme !== next.theme ||
     prev.userAvatar !== next.userAvatar
@@ -397,11 +456,14 @@ const areSidebarPropsEqual = (prev: SidebarProps, next: SidebarProps) => {
     return false;
   }
 
-  for (let i = 0; i < prev.sessions.length; i++) {
+  // Deep check session list changes (title/updatedAt)
+  for (let i = 0; i < prevSessions.length; i++) {
+    const s1 = prevSessions[i];
+    const s2 = nextSessions[i];
     if (
-        prev.sessions[i].id !== next.sessions[i].id || 
-        prev.sessions[i].title !== next.sessions[i].title ||
-        prev.sessions[i].updatedAt !== next.sessions[i].updatedAt 
+        s1.id !== s2.id || 
+        s1.title !== s2.title ||
+        s1.updatedAt !== s2.updatedAt 
     ) {
         return false;
     }
