@@ -255,30 +255,24 @@ const Sidebar: React.FC<SidebarProps> = ({
         </div>
       )}
 
-      {/* Mobile Overlay */}
-      {isOpen && (
-        <div 
-          className="fixed inset-0 bg-black/60 z-20 md:hidden backdrop-blur-sm"
-          onClick={onCloseMobile}
-          aria-hidden="true"
-        />
-      )}
-
       {/* Sidebar Content */}
       <div 
         ref={sidebarRef}
         className={clsx(
-            "fixed md:relative inset-y-0 left-0 z-30 bg-surface border-r border-black/5 dark:border-white/5 flex flex-col transition-all ease-in-out overflow-hidden group/sidebar shrink-0",
-            // Responsive width logic: Mobile w-72, Desktop varies
-            "w-72 max-w-[85vw]", 
-            // Visibility logic
-            isOpen ? "translate-x-0" : "-translate-x-full",
-            "md:translate-x-0",
-            // Desktop width & opacity logic with dynamic variable
+            // Layout & Positioning: relative to push content, full height
+            "relative h-full bg-surface border-r border-black/5 dark:border-white/5 flex flex-col transition-[width,opacity] ease-in-out overflow-hidden group/sidebar shrink-0 z-30",
+            
+            // Mobile Width & Visibility Logic
+            // We use width transition instead of translate to push the content
+            isOpen ? "w-72 opacity-100" : "w-0 opacity-0 border-none",
+            "max-w-[85vw]", // Safety cap for very small screens
+
+            // Desktop Width & Visibility Logic (Overrides Mobile)
             isDesktopOpen 
-                ? "md:w-[var(--sidebar-width)] md:opacity-100" 
-                : "md:w-0 md:opacity-0 md:border-r-0",
-            // Disable transition during resize for performance
+                ? "md:w-[var(--sidebar-width)] md:opacity-100 md:border-r" 
+                : "md:w-0 md:opacity-0 md:border-none",
+            
+            // Disable transition during resizing for performance
             isResizing ? "duration-0" : "duration-300"
         )}
         style={{ '--sidebar-width': `${width}px` } as React.CSSProperties}
