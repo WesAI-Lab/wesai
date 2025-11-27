@@ -87,8 +87,10 @@ const Sidebar: React.FC<SidebarProps> = ({
         'Older': []
     };
     
-    // Sessions are assumed to be sorted by updatedAt descending from the parent
-    sessions.forEach(session => {
+    // Sort sessions by updatedAt descending to ensure most recent are at top
+    const sortedSessions = [...sessions].sort((a, b) => b.updatedAt - a.updatedAt);
+    
+    sortedSessions.forEach(session => {
         const label = getDateLabel(session.updatedAt);
         if (groups[label]) {
             groups[label].push(session);
