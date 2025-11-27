@@ -1,8 +1,8 @@
-import React, { memo, useState, useMemo } from 'react';
+import React, { memo, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Message, Role, MessageType } from '../types';
-import { User, Copy, Check, Bot } from 'lucide-react';
+import { Copy, Check, Bot } from 'lucide-react';
 
 interface ChatMessageProps {
   message: Message;
@@ -10,10 +10,10 @@ interface ChatMessageProps {
   userAvatar?: string | null;
 }
 
-// Minimal WesAI Icon
+// Minimal WesAI Icon - Transparent/Outline for cleaner look
 const WesAIIcon = () => (
-    <div className="w-full h-full rounded-full bg-zinc-100 dark:bg-transparent flex items-center justify-center border border-zinc-200 dark:border-zinc-700">
-       <Bot size={16} className="text-zinc-900 dark:text-white" />
+    <div className="w-8 h-8 rounded-full flex items-center justify-center border border-zinc-200 dark:border-white/10 bg-white dark:bg-transparent">
+       <Bot size={16} className="text-zinc-800 dark:text-zinc-200" />
     </div>
 );
 
@@ -98,41 +98,25 @@ const ChatMessage: React.FC<ChatMessageProps> = ({ message, userName = 'User', u
   };
 
   return (
-    <div 
-      className={`group w-full text-[15px] text-zinc-800 dark:text-zinc-100 ${
-          isUser ? 'py-5' : 'py-2'
-      }`}
-    >
-      <div className="max-w-3xl mx-auto flex gap-4 md:gap-6 px-4">
+    <div className={`w-full text-[15px] ${isUser ? 'py-6' : 'py-2'}`}>
+      <div className={`max-w-3xl mx-auto flex ${isUser ? 'justify-end' : 'gap-4'} px-4`}>
         
-        {/* Avatar Area */}
-        <div className="flex-shrink-0 flex flex-col relative items-end">
-            {isUser ? (
-                // User Avatar is invisible in layout but preserves space if needed, 
-                // currently we just hide it to emulate standard chat docs or keep it for structure.
-                // Let's hide user avatar for cleaner look, allowing content to align.
-                null
-            ) : (
-               <div className="w-8 h-8 mt-1">
-                   <WesAIIcon />
-               </div>
-            )}
-        </div>
+        {/* Avatar Area (Only for AI) */}
+        {!isUser && (
+            <div className="flex-shrink-0 flex flex-col relative items-end mt-1">
+               <WesAIIcon />
+            </div>
+        )}
 
         {/* Content Area */}
-        <div className={`relative min-w-0 flex-1 overflow-hidden ${isUser ? 'flex justify-end' : ''}`}>
+        <div className={`relative max-w-[85%] ${isUser ? 'order-1' : 'order-2'}`}>
            {/* Message Bubble container */}
-           <div className={`
-               ${isUser ? 'bg-zinc-100 dark:bg-[#2f2f2f] px-5 py-3 rounded-3xl max-w-[85%]' : 'w-full'}
-           `}>
+           <div className={
+               isUser 
+               ? "bg-zinc-100 dark:bg-[#2f2f2f] px-5 py-3 rounded-[24px] text-zinc-800 dark:text-zinc-100" 
+               : "w-full text-zinc-800 dark:text-zinc-100 pl-1"
+           }>
                 
-                {/* User Name (Optional, good for context but hidden for cleanliness mostly) */}
-                {!isUser && (
-                     <div className="flex items-center gap-2 mb-1 opacity-0 h-0 overflow-hidden">
-                        <span className="font-semibold text-sm">WesAI</span>
-                     </div>
-                )}
-
                 {/* The Content */}
                 {isImage ? (
                     <div className="mt-2">
@@ -168,7 +152,7 @@ const ChatMessage: React.FC<ChatMessageProps> = ({ message, userName = 'User', u
 
            {/* Actions Row (Copy, etc) - Only for AI */}
            {!isUser && !isError && (
-               <div className="flex items-center gap-2 mt-2 ml-1 opacity-0 group-hover:opacity-100 transition-opacity">
+               <div className="flex items-center gap-2 mt-2 ml-1 opacity-0 hover:opacity-100 transition-opacity">
                    <button 
                        onClick={handleCopyMessage}
                        className="p-1 rounded text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 transition-colors"

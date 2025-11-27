@@ -43,7 +43,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
     <style>
       :root {
-        /* Light Mode - Crisp, clean, paper-like */
+        /* Light Mode */
         --background: 255 255 255;
         --surface: 249 250 251;    /* Gray 50 */
         --secondary: 243 244 246;  /* Gray 100 */
@@ -51,11 +51,11 @@
       }
       
       .dark {
-        /* Dark Mode - Deep charcoal, softer than pure black */
-        --background: 33 33 33;    /* ChatGPT-like Dark Gray */
-        --surface: 23 23 23;       /* Slightly darker for sidebar */
-        --secondary: 47 47 47;     /* Element background */
-        --text-main: 236 236 236;  /* Off-white */
+        /* Dark Mode - Soft Charcoal (ChatGPT-like) */
+        --background: 33 33 33;    
+        --surface: 23 23 23;       /* Sidebar darker */
+        --secondary: 47 47 47;     /* Elements */
+        --text-main: 236 236 236;  
       }
 
       body { 
@@ -72,8 +72,8 @@
       /* Refined Minimal Scrollbar */
       ::-webkit-scrollbar { width: 6px; height: 6px; }
       ::-webkit-scrollbar-track { background: transparent; }
-      ::-webkit-scrollbar-thumb { background: rgba(156, 163, 175, 0.3); border-radius: 10px; }
-      ::-webkit-scrollbar-thumb:hover { background: rgba(156, 163, 175, 0.5); }
+      ::-webkit-scrollbar-thumb { background: rgba(156, 163, 175, 0.2); border-radius: 10px; }
+      ::-webkit-scrollbar-thumb:hover { background: rgba(156, 163, 175, 0.4); }
       
       .custom-scrollbar::-webkit-scrollbar { width: 4px; }
 
@@ -83,7 +83,7 @@
         backdrop-filter: blur(12px);
       }
       .dark .glass-panel {
-        background-color: rgba(23, 23, 23, 0.8);
+        background-color: rgba(33, 33, 33, 0.8);
         backdrop-filter: blur(12px);
       }
     </style>

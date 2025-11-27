@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, KeyboardEvent } from 'react';
-import { Send, X, Loader2, Video, Eye, Plus, MessageSquare, Zap, Brain, Globe, Image, Upload } from 'lucide-react';
+import { Send, X, Loader2, Video, Plus, MessageSquare, Zap, Brain, Globe, Image, Upload } from 'lucide-react';
 import { Attachment, AppMode } from '../types';
 import { MAX_VIDEO_SIZE_BYTES } from '../constants';
 import clsx from 'clsx';
@@ -24,9 +24,8 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMod
   // Auto-resize textarea
   useEffect(() => {
     if (textareaRef.current) {
-      textareaRef.current.style.height = 'auto'; // Reset to calculate correct scrollHeight
-      const newHeight = Math.min(textareaRef.current.scrollHeight, 200); // Max height cap
-      // Adjusted min-height to match new design
+      textareaRef.current.style.height = 'auto'; 
+      const newHeight = Math.min(textareaRef.current.scrollHeight, 200); 
       textareaRef.current.style.height = `${Math.max(24, newHeight)}px`;
     }
   }, [text]);
@@ -53,7 +52,7 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMod
 
     const files: File[] = Array.from(e.target.files);
     
-    // Check file sizes for video
+    // Check file sizes
     const invalidFile = files.find(f => f.type.startsWith('video/') && f.size > MAX_VIDEO_SIZE_BYTES);
     if (invalidFile) {
         setErrorMsg(`Video "${invalidFile.name}" exceeds the 20MB limit.`);
@@ -88,15 +87,7 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMod
   };
 
   const acceptTypes = mode === AppMode.IMAGE ? 'image/*' : mode === AppMode.VIDEO ? 'video/*' : 'image/*,video/*';
-  const placeholder = mode === AppMode.IMAGE 
-    ? "Describe image..." 
-    : mode === AppMode.VIDEO 
-      ? "Upload video & ask..." 
-      : mode === AppMode.THINKING
-        ? "Ask complex question..."
-        : mode === AppMode.SEARCH
-          ? "Search the web..."
-          : "Message WesAI...";
+  const placeholder = "Message WesAI...";
 
   const canSend = (text.trim().length > 0 || attachments.length > 0) && !isLoading;
 
@@ -118,7 +109,7 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMod
                 <img 
                     src={previewImage} 
                     alt="Full preview" 
-                    className="max-w-full max-h-[90vh] object-contain rounded-lg shadow-2xl animate-in zoom-in-95 duration-200 select-none"
+                    className="max-w-full max-h-[90vh] object-contain rounded-lg shadow-2xl"
                     onClick={(e) => e.stopPropagation()} 
                 />
             </div>
@@ -141,7 +132,7 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMod
           
           {/* Error Message */}
           {errorMsg && (
-              <div className="absolute -top-12 left-0 right-0 mx-auto w-fit mb-3 p-2.5 rounded-lg bg-red-100 dark:bg-red-900/50 text-red-600 dark:text-red-200 text-xs border border-red-500/20 flex items-center gap-2 animate-in slide-in-from-bottom-2 shadow-lg backdrop-blur-md">
+              <div className="absolute -top-12 left-0 right-0 mx-auto w-fit mb-3 p-2.5 rounded-lg bg-red-100 dark:bg-red-900/50 text-red-600 dark:text-red-200 text-xs border border-red-500/20 flex items-center gap-2">
                   <div className="w-1.5 h-1.5 rounded-full bg-red-500" />
                   {errorMsg}
               </div>
@@ -164,7 +155,7 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMod
                           <img 
                             src={`data:${att.mimeType};base64,${att.data}`} 
                             alt="preview" 
-                            className="h-14 w-14 object-cover rounded-xl border border-white/10 shadow-sm hover:opacity-90 transition-opacity"
+                            className="h-14 w-14 object-cover rounded-xl border border-white/10 shadow-sm"
                           />
                       </div>
                   )}
@@ -174,7 +165,7 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMod
                         e.stopPropagation();
                         setAttachments(prev => prev.filter((_, i) => i !== idx));
                     }}
-                    className="absolute -top-1.5 -right-1.5 bg-zinc-800 text-zinc-400 rounded-full p-0.5 opacity-0 group-hover:opacity-100 transition-all shadow border border-white/10 hover:bg-red-500 hover:text-white hover:border-red-500 z-10"
+                    className="absolute -top-1.5 -right-1.5 bg-zinc-800 text-zinc-400 rounded-full p-0.5 opacity-0 group-hover:opacity-100 transition-all shadow border border-white/10 hover:bg-red-500 hover:text-white"
                   >
                     <X size={12} />
                   </button>
@@ -184,17 +175,17 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMod
           )}
 
           {/* The Omni-Bar Capsule */}
-          <div className="relative flex items-end gap-2 bg-zinc-100 dark:bg-[#2f2f2f] p-3 rounded-[26px] shadow-sm hover:shadow-md transition-shadow duration-300">
+          <div className="relative flex items-end gap-2 bg-[#f4f4f4] dark:bg-[#2f2f2f] p-2 pl-3 rounded-[26px] shadow-sm hover:shadow-md transition-shadow duration-300 border border-transparent focus-within:border-zinc-300 dark:focus-within:border-zinc-700">
               
               {/* Plus / Mode Menu */}
-              <div className="relative shrink-0 pb-1 pl-1">
+              <div className="relative shrink-0 pb-1.5">
                   <button 
                       onClick={() => setIsMenuOpen(!isMenuOpen)}
                       className={clsx(
                           "w-8 h-8 flex items-center justify-center rounded-full transition-all duration-200",
                           isMenuOpen 
                               ? "bg-zinc-300 dark:bg-zinc-700 text-zinc-900 dark:text-white rotate-45" 
-                              : "bg-zinc-200 dark:bg-transparent hover:bg-zinc-300 dark:hover:bg-zinc-700 text-zinc-500 dark:text-zinc-400"
+                              : "bg-zinc-200 dark:bg-zinc-800 hover:bg-zinc-300 dark:hover:bg-zinc-700 text-zinc-500 dark:text-zinc-400"
                       )}
                   >
                       <Plus size={18} />
@@ -217,10 +208,6 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMod
                             </button>
 
                             <div className="my-1.5 border-t border-zinc-100 dark:border-zinc-700/50" />
-
-                            <div className="px-3 py-1.5 text-[10px] font-bold text-zinc-400 uppercase tracking-wider">
-                                Model Mode
-                            </div>
                             
                             <div className="space-y-0.5">
                                 {[
@@ -262,22 +249,22 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMod
                 onChange={(e) => setText(e.target.value)}
                 onKeyDown={handleKeyDown}
                 placeholder={placeholder}
-                className="w-full bg-transparent border-0 focus:ring-0 text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 dark:placeholder-zinc-500 resize-none py-2.5 min-h-[24px] max-h-[200px] leading-relaxed text-[15px]"
+                className="w-full bg-transparent border-0 focus:ring-0 text-zinc-900 dark:text-zinc-100 placeholder-zinc-500 dark:placeholder-zinc-400 resize-none py-3 min-h-[24px] max-h-[200px] leading-relaxed text-[16px]"
                 rows={1}
                 disabled={isLoading}
                 autoFocus
               />
 
               {/* Send Button */}
-              <div className="shrink-0 pb-1 pr-1">
+              <div className="shrink-0 pb-1.5 pr-1">
                 <button
                   onClick={handleSend}
                   disabled={!canSend}
                   className={clsx(
                       "w-8 h-8 flex items-center justify-center rounded-full transition-all duration-200",
                       !canSend 
-                        ? "bg-zinc-200 dark:bg-zinc-700/50 text-zinc-400 dark:text-zinc-600 cursor-not-allowed" 
-                        : "bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 hover:opacity-90 shadow-sm"
+                        ? "bg-zinc-300 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-600 cursor-not-allowed" 
+                        : "bg-black dark:bg-white text-white dark:text-black hover:opacity-90 shadow-sm"
                   )}
                 >
                   {isLoading ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} className={canSend ? "ml-0.5" : ""} />}
@@ -286,8 +273,8 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMod
           </div>
           
           <div className="text-center mt-3">
-              <span className="text-[10px] text-zinc-400 dark:text-zinc-600 font-medium tracking-wide">
-                 WesAI can make mistakes. Check important info.
+              <span className="text-[11px] text-zinc-400 dark:text-zinc-500 font-medium">
+                 WesAI can make mistakes.
               </span>
           </div>
         </div>

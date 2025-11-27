@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { signInWithGoogle, getSession, getSupabaseClient } from './services/supabaseService';
 import WesAILogo from './components/WesAILogo';
-import { ArrowRight, CheckCircle2, Loader2, ShieldCheck } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Loader2, ShieldCheck, Zap, Brain, LayoutTemplate } from 'lucide-react';
 
 interface LoginPageProps {
   onLoginSuccess: () => void;
@@ -53,21 +53,17 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-zinc-50 dark:bg-zinc-950">
+      <div className="min-h-screen flex items-center justify-center bg-zinc-50 dark:bg-[#171717]">
         <Loader2 className="animate-spin text-zinc-400" />
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen w-full flex flex-col md:flex-row bg-white dark:bg-zinc-950 font-sans text-zinc-900 dark:text-zinc-100 transition-colors duration-300">
+    <div className="min-h-screen w-full flex flex-col md:flex-row bg-white dark:bg-[#171717] font-sans text-zinc-900 dark:text-zinc-100 transition-colors duration-300">
       
       {/* Left: Editorial / Brand */}
-      <div className="md:w-1/2 lg:w-[45%] bg-zinc-50 dark:bg-zinc-900 flex flex-col justify-between p-8 md:p-12 lg:p-16 border-r border-zinc-100 dark:border-white/5 relative overflow-hidden">
-        
-        {/* Subtle Background Elements */}
-        <div className="absolute inset-0 bg-gradient-to-b from-transparent to-zinc-100/50 dark:to-black/20 pointer-events-none" />
-        <div className="absolute -top-24 -right-24 w-96 h-96 bg-blue-500/5 rounded-full blur-3xl pointer-events-none" />
+      <div className="md:w-1/2 lg:w-[45%] bg-zinc-50 dark:bg-[#0d0d0d] flex flex-col justify-between p-8 md:p-12 lg:p-16 border-r border-zinc-100 dark:border-white/5 relative overflow-hidden">
         
         <div className="relative z-10 flex flex-col h-full justify-center md:justify-start">
           <div className="mb-8">
@@ -80,23 +76,29 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
               <span className="text-zinc-400 dark:text-zinc-600">Codex.</span>
             </h1>
             <p className="text-lg text-zinc-600 dark:text-zinc-400 leading-relaxed max-w-md">
-               A bespoke strategic partner designed to act as your intellectual extension. Build scalable systems and execute high-level strategy with deep context.
+               Your intellectual extension. A bespoke interface designed for high-velocity reasoning and strategic execution.
             </p>
           </div>
 
-          <div className="mt-12 space-y-4 hidden md:block">
-             {[
-                 "Strategic Force Multiplier",
-                 "System Architecture & Operations",
-                 "Multimodal Creative Engine"
-             ].map((feature, i) => (
-                 <div key={i} className="flex items-center gap-3 text-zinc-700 dark:text-zinc-300">
-                     <div className="p-1 rounded-full bg-blue-500/10 text-blue-600 dark:text-blue-400">
-                        <CheckCircle2 size={14} />
-                     </div>
-                     <span className="font-medium text-sm tracking-wide">{feature}</span>
-                 </div>
-             ))}
+          <div className="mt-12 space-y-6 hidden md:block">
+             <div className="flex items-start gap-4">
+                <div className="p-2 rounded-lg bg-zinc-200 dark:bg-white/5 text-zinc-900 dark:text-white">
+                    <Brain size={20} />
+                </div>
+                <div>
+                    <h3 className="font-semibold text-zinc-900 dark:text-zinc-100">Neural Reasoning</h3>
+                    <p className="text-sm text-zinc-500 dark:text-zinc-500 mt-1">Powered by Gemini 2.5 Flash for instant context.</p>
+                </div>
+             </div>
+             <div className="flex items-start gap-4">
+                <div className="p-2 rounded-lg bg-zinc-200 dark:bg-white/5 text-zinc-900 dark:text-white">
+                    <LayoutTemplate size={20} />
+                </div>
+                <div>
+                    <h3 className="font-semibold text-zinc-900 dark:text-zinc-100">Adaptive Studio</h3>
+                    <p className="text-sm text-zinc-500 dark:text-zinc-500 mt-1">Image, Video, and Code generation in one workspace.</p>
+                </div>
+             </div>
           </div>
         </div>
         
@@ -107,14 +109,14 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
       </div>
 
       {/* Right: Auth */}
-      <div className="md:w-1/2 lg:w-[55%] flex items-center justify-center p-6 md:p-12 bg-white dark:bg-zinc-950 relative">
-        <div className="w-full max-w-sm space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
+      <div className="md:w-1/2 lg:w-[55%] flex items-center justify-center p-6 md:p-12 bg-white dark:bg-[#171717] relative">
+        <div className="w-full max-w-xs space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
             <div className="text-center md:text-left space-y-2">
                 <h2 className="text-2xl font-semibold text-zinc-900 dark:text-white">
-                    Welcome back
+                    Authenticate
                 </h2>
                 <p className="text-sm text-zinc-500 dark:text-zinc-400">
-                    Authenticate to access the WesAI Protocol.
+                    Sign in to access your personal workspace.
                 </p>
             </div>
 
@@ -125,11 +127,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
                 </div>
             )}
 
-            <div className="pt-4">
+            <div className="pt-2">
                 <button
                     type="button"
                     onClick={handleGoogleSignIn}
-                    className="group relative w-full flex items-center justify-center gap-3 py-3.5 px-4 rounded-xl text-zinc-900 dark:text-white bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 transition-all duration-200 shadow-sm hover:shadow"
+                    className="group relative w-full flex items-center justify-center gap-3 py-3 px-4 rounded-lg text-zinc-900 dark:text-white bg-zinc-50 dark:bg-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-700 border border-zinc-200 dark:border-zinc-700 transition-all duration-200"
                 >
                     <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24">
                     <path
@@ -149,14 +151,13 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
                         fill="#EA4335"
                     />
                     </svg>
-                    <span className="font-medium">Continue with Google</span>
-                    <ArrowRight size={16} className="absolute right-4 opacity-0 -translate-x-2 group-hover:opacity-100 group-hover:translate-x-0 transition-all text-zinc-400" />
+                    <span className="font-medium text-sm">Continue with Google</span>
                 </button>
             </div>
             
-            <div className="text-center pt-4">
-                 <p className="text-[10px] text-zinc-400 dark:text-zinc-600 uppercase tracking-widest">
-                    Secured by Supabase & Gemini
+            <div className="text-center pt-8">
+                 <p className="text-[10px] text-zinc-300 dark:text-zinc-700 uppercase tracking-widest">
+                    Authorized Access Only
                  </p>
             </div>
         </div>

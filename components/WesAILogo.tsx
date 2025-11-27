@@ -28,20 +28,16 @@ const WesAILogo: React.FC<WesAILogoProps> = ({ size = 'medium', variant = 'icon'
 
   const { width, height } = variant === 'full' ? fullSizes[size] : iconSizes[size];
 
-  // We define two gradients: 
-  // 1. A deeper, more saturated one for Light Mode (Contrast)
-  // 2. A brighter, pastel-neon one for Dark Mode (Glow)
+  // Updated "Neural" Palette: Electric Blue -> Deep Violet
   const Gradients = () => (
     <defs>
       <linearGradient id={gradientIdLight} x1="0%" y1="0%" x2="100%" y2="100%">
         <stop offset="0%" stopColor="#2563EB" /> {/* Blue 600 */}
-        <stop offset="50%" stopColor="#7C3AED" /> {/* Violet 600 */}
-        <stop offset="100%" stopColor="#DB2777" /> {/* Pink 600 */}
+        <stop offset="100%" stopColor="#9333EA" /> {/* Purple 600 */}
       </linearGradient>
       <linearGradient id={gradientIdDark} x1="0%" y1="0%" x2="100%" y2="100%">
-        <stop offset="0%" stopColor="#60A5FA" /> {/* Blue 400 */}
-        <stop offset="50%" stopColor="#A78BFA" /> {/* Violet 400 */}
-        <stop offset="100%" stopColor="#EC4899" /> {/* Pink 400 */}
+        <stop offset="0%" stopColor="#3B82F6" /> {/* Blue 500 */}
+        <stop offset="100%" stopColor="#A855F7" /> {/* Purple 500 */}
       </linearGradient>
     </defs>
   );

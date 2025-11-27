@@ -399,32 +399,37 @@ const App: React.FC = () => {
         onToggleTheme={toggleTheme}
         userAvatar={userAvatar}
         onUpdateAvatar={handleUpdateAvatar}
+        toggleSidebar={toggleSidebar}
       />
 
       <div className="flex-1 flex flex-col h-full relative min-w-0">
         
-        {/* Top Mobile Bar / Toggle Area */}
-        <div className="absolute top-2 left-2 z-20">
-           {!desktopSidebarOpen && (
+        {/* Floating Sidebar Toggle (Only Visible when Desktop Sidebar is CLOSED) */}
+        {!desktopSidebarOpen && (
+           <div className="absolute top-3 left-3 z-30 hidden md:block">
                <button 
                   onClick={toggleSidebar}
-                  className="p-2 rounded-lg text-zinc-500 hover:bg-zinc-100 dark:hover:bg-white/10"
+                  className="p-2 rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+                  aria-label="Open Sidebar"
                >
-                   <PanelLeft size={20} />
+                   <PanelLeft size={24} />
                </button>
-           )}
-           {/* Mobile Trigger */}
-           <button 
-              onClick={toggleSidebar}
-              className="md:hidden p-2 rounded-lg text-zinc-500 hover:bg-zinc-100 dark:hover:bg-white/10"
-           >
-               <Menu size={20} />
-           </button>
+           </div>
+        )}
+
+        {/* Mobile Menu Trigger */}
+        <div className="absolute top-3 left-3 z-30 md:hidden">
+            <button 
+                onClick={toggleSidebar}
+                className="p-2 rounded-lg text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+            >
+                <Menu size={24} />
+            </button>
         </div>
 
         {/* Main Content Area */}
         <div className="flex-1 overflow-y-auto custom-scrollbar relative flex flex-col items-center">
-            <div className="w-full max-w-3xl flex-1 flex flex-col">
+            <div className="w-full max-w-3xl flex-1 flex flex-col px-2">
                 {/* Spacer for top */}
                 <div className="h-12" />
 
@@ -478,7 +483,7 @@ const App: React.FC = () => {
         </div>
 
         {/* Floating Input Area */}
-        <div className="w-full bg-gradient-to-t from-background via-background to-transparent pt-10">
+        <div className="w-full bg-gradient-to-t from-white dark:from-[#212121] via-white/80 dark:via-[#212121]/80 to-transparent pt-10">
             <InputArea 
                 onSend={handleSendMessage} 
                 isLoading={isLoading} 
