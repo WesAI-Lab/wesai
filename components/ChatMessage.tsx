@@ -120,13 +120,27 @@ const ChatMessage: React.FC<ChatMessageProps> = ({ message, userName = 'User', u
   const isError = message.type === MessageType.ERROR;
   const isImage = message.type === MessageType.IMAGE;
 
+  // State for message copy feedback
+  const [isCopied, setIsCopied] = useState(false);
+
+  const handleCopyMessage = async () => {
+    if (!message.content) return;
+    try {
+      await navigator.clipboard.writeText(message.content);
+      setIsCopied(true);
+      setTimeout(() => setIsCopied(false), 2000);
+    } catch (err) {
+      console.error('Failed to copy message:', err);
+    }
+  };
+
   return (
     <div 
       className={`flex w-full p-4 md:p-6 border-b border-black/5 dark:border-white/5 ${isUser ? 'bg-transparent' : 'bg-black/5 dark:bg-white/5'}`}
       role="article"
       aria-label={`Message from ${isUser ? userName : 'WesAI'}`}
     >
-      <div className="flex gap-3 md:gap-5 max-w-4xl mx-auto w-full">
+      <div className="flex gap-3 md:gap-5 max-w-4xl mx-auto w-full group">
         <div className={`flex-shrink-0 w-8 h-8 rounded-lg flex items-center justify-center border border-black/5 dark:border-white/5 shadow-sm overflow-hidden ${
           isUser 
             ? 'bg-secondary text-gray-500 dark:text-gray-300' 
@@ -148,8 +162,22 @@ const ChatMessage: React.FC<ChatMessageProps> = ({ message, userName = 'User', u
         </div>
 
         <div className="flex-1 overflow-hidden min-w-0">
-          <div className="font-medium text-sm text-zinc-500 dark:text-gray-400 mb-2 select-none flex items-center gap-2">
-            {isUser ? userName : 'WesAI'}
+          <div className="flex items-center justify-between mb-2">
+              <div className="font-medium text-sm text-zinc-500 dark:text-gray-400 select-none flex items-center gap-2">
+                {isUser ? userName : 'WesAI'}
+              </div>
+              
+              {/* Copy Button for AI Messages */}
+              {!isUser && !isError && !isImage && (
+                <button 
+                    onClick={handleCopyMessage}
+                    className="opacity-0 group-hover:opacity-100 transition-all duration-200 p-1.5 rounded-md text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-black/5 dark:hover:bg-white/10"
+                    title="Copy response"
+                    aria-label="Copy response text"
+                >
+                    {isCopied ? <Check size={14} className="text-green-500 dark:text-green-400" /> : <Copy size={14} />}
+                </button>
+              )}
           </div>
           
           {isImage ? (
