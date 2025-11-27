@@ -85,16 +85,16 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       {/* Backdrop */}
       <div 
-        className="absolute inset-0 bg-black/60 backdrop-blur-sm"
+        className="absolute inset-0 bg-black/60 backdrop-blur-sm transition-opacity duration-300"
         onClick={onClose}
         aria-hidden="true"
       />
 
       {/* Modal Content */}
-      <div className="relative w-full max-w-md bg-white dark:bg-surface border border-zinc-200 dark:border-white/10 rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200 flex flex-col max-h-[90vh]">
+      <div className="relative w-full max-w-md bg-surface border border-zinc-200 dark:border-white/10 rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200 flex flex-col max-h-[90vh] transition-colors duration-300">
         
         {/* Header */}
-        <div className="flex items-center justify-between p-6 border-b border-zinc-200 dark:border-white/5 bg-zinc-50 dark:bg-white/5 shrink-0">
+        <div className="flex items-center justify-between p-6 border-b border-zinc-200 dark:border-white/5 bg-secondary/50 shrink-0">
           <div className="flex items-center gap-3">
              <WesAILogo variant="icon" size="small" />
              <h2 className="text-lg font-semibold text-zinc-900 dark:text-white">Settings</h2>
@@ -107,26 +107,34 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
           </button>
         </div>
 
-        <div className="p-6 space-y-8 overflow-y-auto custom-scrollbar bg-white dark:bg-surface text-zinc-900 dark:text-gray-200">
+        <div className="p-6 space-y-8 overflow-y-auto custom-scrollbar bg-surface text-zinc-900 dark:text-gray-200">
             {/* Appearance Section */}
             <section>
                 <h3 className="text-xs font-semibold text-zinc-500 uppercase tracking-wider mb-4 flex items-center gap-2">
                     {theme === 'dark' ? <Moon size={14} /> : <Sun size={14} />} Appearance
                 </h3>
-                <div className="bg-zinc-50 dark:bg-white/5 rounded-xl p-4 border border-zinc-200 dark:border-white/5 flex items-center justify-between">
+                <div className="bg-secondary/30 rounded-xl p-4 border border-zinc-200 dark:border-white/5 flex items-center justify-between group hover:border-primary/20 transition-all duration-300">
                     <div>
-                        <div className="text-sm font-medium text-zinc-900 dark:text-white">Theme</div>
-                        <div className="text-xs text-zinc-500 dark:text-gray-400">
-                            {theme === 'dark' ? 'Dark Mode' : 'Light Mode'} Active
+                        <div className="text-sm font-medium text-zinc-900 dark:text-white">Theme Preference</div>
+                        <div className="text-xs text-zinc-500 dark:text-gray-400 mt-1">
+                            {theme === 'dark' ? 'Dark Mode Active' : 'Light Mode Active'}
                         </div>
                     </div>
                     <button 
                         onClick={onToggleTheme}
-                        className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 focus:ring-offset-zinc-900 ${theme === 'dark' ? 'bg-primary' : 'bg-zinc-300'}`}
+                        className={`relative inline-flex h-7 w-12 items-center rounded-full transition-colors duration-300 focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 focus:ring-offset-surface ${theme === 'dark' ? 'bg-primary' : 'bg-zinc-300'}`}
+                        aria-label="Toggle Theme"
                     >
+                        <span className="sr-only">Toggle Theme</span>
                         <span 
-                            className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${theme === 'dark' ? 'translate-x-6' : 'translate-x-1'}`} 
-                        />
+                            className={`inline-flex items-center justify-center h-5 w-5 transform rounded-full bg-white transition-transform duration-300 shadow-sm ${theme === 'dark' ? 'translate-x-6' : 'translate-x-1'}`} 
+                        >
+                            {theme === 'dark' ? (
+                                <Moon size={10} className="text-primary" />
+                            ) : (
+                                <Sun size={10} className="text-amber-500" />
+                            )}
+                        </span>
                     </button>
                 </div>
             </section>
@@ -136,9 +144,9 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                 <h3 className="text-xs font-semibold text-zinc-500 uppercase tracking-wider mb-4 flex items-center gap-2">
                     <User size={14} /> Profile
                 </h3>
-                <div className="bg-zinc-50 dark:bg-white/5 rounded-xl p-4 border border-zinc-200 dark:border-white/5">
+                <div className="bg-secondary/30 rounded-xl p-4 border border-zinc-200 dark:border-white/5">
                     <div className="flex items-center gap-4">
-                        <div className="h-12 w-12 rounded-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-white font-bold text-xl shadow-lg">
+                        <div className="h-12 w-12 rounded-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-white font-bold text-xl shadow-lg ring-2 ring-white/10">
                             {user?.email?.[0].toUpperCase() || 'W'}
                         </div>
                         <div className="overflow-hidden">
@@ -156,7 +164,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                 <h3 className="text-xs font-semibold text-zinc-500 uppercase tracking-wider mb-4 flex items-center gap-2">
                     <HelpCircle size={14} /> Help Center
                 </h3>
-                <div className="bg-zinc-50 dark:bg-white/5 rounded-xl p-4 border border-zinc-200 dark:border-white/5 space-y-4">
+                <div className="bg-secondary/30 rounded-xl p-4 border border-zinc-200 dark:border-white/5 space-y-4">
                     <div className="space-y-3">
                         <div className="flex gap-3">
                             <div className="w-8 h-8 rounded-lg bg-blue-500/10 flex items-center justify-center shrink-0 border border-blue-500/20">
@@ -200,7 +208,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                 <h3 className="text-xs font-semibold text-zinc-500 uppercase tracking-wider mb-4 flex items-center gap-2">
                     <FileText size={14} /> Neural Imprinting
                 </h3>
-                <div className="bg-zinc-50 dark:bg-white/5 rounded-xl p-4 border border-zinc-200 dark:border-white/5 space-y-3">
+                <div className="bg-secondary/30 rounded-xl p-4 border border-zinc-200 dark:border-white/5 space-y-3">
                     <p className="text-xs text-zinc-500 dark:text-gray-400 leading-relaxed">
                         Inject specific rules, context, or formatting preferences into the WesAI protocol. 
                         These will be appended to the core system instructions for every session.
@@ -212,7 +220,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                             if (isInstructionSaved) setIsInstructionSaved(false);
                         }}
                         placeholder="E.g., Always answer in bullet points. Focus on Python code. Be ultra-concise."
-                        className="w-full bg-white dark:bg-black/20 border border-zinc-300 dark:border-white/10 rounded-lg px-3 py-2 text-sm text-zinc-900 dark:text-white focus:outline-none focus:border-primary/50 font-mono placeholder-zinc-400 dark:placeholder-gray-600 resize-none h-24 custom-scrollbar"
+                        className="w-full bg-white dark:bg-black/20 border border-zinc-300 dark:border-white/10 rounded-lg px-3 py-2 text-sm text-zinc-900 dark:text-white focus:outline-none focus:border-primary/50 font-mono placeholder-zinc-400 dark:placeholder-gray-600 resize-none h-24 custom-scrollbar transition-colors"
                     />
                     <div className="flex justify-end gap-2">
                          {isInstructionSaved && customInstruction === localStorage.getItem('wesai_custom_instruction') ? (
@@ -250,7 +258,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                 <h3 className="text-xs font-semibold text-zinc-500 uppercase tracking-wider mb-4 flex items-center gap-2">
                     <Key size={14} /> API Configuration
                 </h3>
-                <div className="bg-zinc-50 dark:bg-white/5 rounded-xl p-4 border border-zinc-200 dark:border-white/5 space-y-3">
+                <div className="bg-secondary/30 rounded-xl p-4 border border-zinc-200 dark:border-white/5 space-y-3">
                     <p className="text-xs text-zinc-500 dark:text-gray-400 leading-relaxed">
                         Override the default API connection with your own Gemini API key. 
                         The key is stored locally on your device and never transmitted to our servers.
@@ -264,7 +272,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                                 if (isKeySaved) setIsKeySaved(false);
                             }}
                             placeholder="Paste your Gemini API Key..."
-                            className="flex-1 bg-white dark:bg-black/20 border border-zinc-300 dark:border-white/10 rounded-lg px-3 py-2 text-sm text-zinc-900 dark:text-white focus:outline-none focus:border-primary/50 font-mono placeholder-zinc-400 dark:placeholder-gray-600"
+                            className="flex-1 bg-white dark:bg-black/20 border border-zinc-300 dark:border-white/10 rounded-lg px-3 py-2 text-sm text-zinc-900 dark:text-white focus:outline-none focus:border-primary/50 font-mono placeholder-zinc-400 dark:placeholder-gray-600 transition-colors"
                             autoComplete="off"
                         />
                         {isKeySaved && apiKeyInput === localStorage.getItem('wesai_custom_api_key') ? (
@@ -323,7 +331,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                 <h3 className="text-xs font-semibold text-zinc-500 uppercase tracking-wider mb-4 flex items-center gap-2">
                     <Activity size={14} /> System
                 </h3>
-                <div className="bg-zinc-100 dark:bg-black/20 rounded-lg p-3 border border-zinc-200 dark:border-white/5">
+                <div className="bg-secondary/30 rounded-lg p-3 border border-zinc-200 dark:border-white/5">
                     <div className="flex justify-between text-xs py-1">
                         <span className="text-zinc-500">Version</span>
                         <span className="text-zinc-900 dark:text-gray-300 font-mono">v2.2 Codex</span>
@@ -343,10 +351,10 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
 
         {/* Footer Actions */}
-        <div className="p-4 bg-zinc-50 dark:bg-white/5 border-t border-zinc-200 dark:border-white/5 shrink-0">
+        <div className="p-4 bg-secondary/50 border-t border-zinc-200 dark:border-white/5 shrink-0">
             <button 
                 onClick={onSignOut}
-                className="w-full flex items-center justify-center gap-2 p-3 rounded-lg bg-secondary hover:bg-zinc-200 dark:hover:bg-white/10 text-zinc-800 dark:text-gray-300 transition-colors font-medium text-sm"
+                className="w-full flex items-center justify-center gap-2 p-3 rounded-lg bg-white dark:bg-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-700 border border-zinc-200 dark:border-white/5 text-zinc-800 dark:text-gray-300 transition-colors font-medium text-sm shadow-sm"
             >
                 <LogOut size={16} />
                 Sign Out
