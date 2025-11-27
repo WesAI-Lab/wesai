@@ -1,6 +1,6 @@
 import { GoogleGenAI, GenerateContentResponse, Part } from "@google/genai";
 import { Message, Role, Attachment, AppMode } from '../types';
-import { getSystemInstruction, TEXT_MODEL, IMAGE_MODEL, VIDEO_MODEL, THINKING_MODEL, SEARCH_MODEL } from '../constants';
+import { getSystemInstruction, TEXT_MODEL, IMAGE_MODEL, VIDEO_MODEL, THINKING_MODEL, SEARCH_MODEL, FAST_MODEL } from '../constants';
 
 const getClient = () => {
   // Check local storage for user override first
@@ -77,6 +77,8 @@ export const streamChatResponse = async (
       model = SEARCH_MODEL;
       chatConfig.tools = [{ googleSearch: {} }];
       // Do NOT set responseMimeType or responseSchema when using googleSearch
+  } else if (mode === AppMode.FAST) {
+      model = FAST_MODEL;
   } else if (hasVideo || mode === AppMode.VIDEO) {
       model = VIDEO_MODEL;
   } else {

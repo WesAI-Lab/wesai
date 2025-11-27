@@ -1,6 +1,6 @@
 import React, { memo, useState, useMemo, useRef, useCallback, useEffect } from 'react';
 import { Session, AppMode } from '../types';
-import { MessageSquare, Image, Plus, Trash2, Settings, Video, Pencil, Search, X, GripVertical, Brain, Globe } from 'lucide-react';
+import { MessageSquare, Image, Plus, Trash2, Settings, Video, Pencil, Search, X, GripVertical, Brain, Globe, Zap } from 'lucide-react';
 import WesAILogo from './WesAILogo';
 import SettingsModal from './SettingsModal';
 import clsx from 'clsx';
@@ -332,12 +332,12 @@ const Sidebar: React.FC<SidebarProps> = ({
 
                 {/* Mode Selectors */}
                 <div className="px-3 pb-3 border-b border-black/5 dark:border-white/5">
-                    <div className="flex gap-1" role="group" aria-label="App Modes">
+                    <div className="grid grid-cols-6 gap-1" role="group" aria-label="App Modes">
                         <button 
                             onClick={() => onSetMode(AppMode.CHAT)}
                             title="Assistant Mode"
                             className={clsx(
-                                "flex-1 flex items-center justify-center py-2 rounded-lg transition-colors",
+                                "flex items-center justify-center py-2 rounded-lg transition-colors",
                                 currentMode === AppMode.CHAT 
                                   ? "bg-primary/10 text-primary" 
                                   : "text-zinc-500 dark:text-zinc-400 hover:bg-black/5 dark:hover:bg-white/5"
@@ -346,10 +346,22 @@ const Sidebar: React.FC<SidebarProps> = ({
                             <MessageSquare size={18} />
                         </button>
                         <button 
+                            onClick={() => onSetMode(AppMode.FAST)}
+                            title="Fast Mode"
+                            className={clsx(
+                                "flex items-center justify-center py-2 rounded-lg transition-colors",
+                                currentMode === AppMode.FAST 
+                                  ? "bg-yellow-500/10 text-yellow-600 dark:text-yellow-400" 
+                                  : "text-zinc-500 dark:text-zinc-400 hover:bg-black/5 dark:hover:bg-white/5"
+                            )}
+                        >
+                            <Zap size={18} />
+                        </button>
+                        <button 
                             onClick={() => onSetMode(AppMode.SEARCH)}
                             title="Search Grounding Mode"
                             className={clsx(
-                                "flex-1 flex items-center justify-center py-2 rounded-lg transition-colors",
+                                "flex items-center justify-center py-2 rounded-lg transition-colors",
                                 currentMode === AppMode.SEARCH 
                                   ? "bg-orange-500/10 text-orange-600 dark:text-orange-400" 
                                   : "text-zinc-500 dark:text-zinc-400 hover:bg-black/5 dark:hover:bg-white/5"
@@ -361,7 +373,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                             onClick={() => onSetMode(AppMode.THINKING)}
                             title="Thinking Mode"
                             className={clsx(
-                                "flex-1 flex items-center justify-center py-2 rounded-lg transition-colors",
+                                "flex items-center justify-center py-2 rounded-lg transition-colors",
                                 currentMode === AppMode.THINKING 
                                   ? "bg-teal-500/10 text-teal-600 dark:text-teal-400" 
                                   : "text-zinc-500 dark:text-zinc-400 hover:bg-black/5 dark:hover:bg-white/5"
@@ -373,7 +385,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                             onClick={() => onSetMode(AppMode.VIDEO)}
                             title="Video Analysis"
                             className={clsx(
-                                "flex-1 flex items-center justify-center py-2 rounded-lg transition-colors",
+                                "flex items-center justify-center py-2 rounded-lg transition-colors",
                                 currentMode === AppMode.VIDEO 
                                   ? "bg-pink-500/10 text-pink-600 dark:text-pink-400" 
                                   : "text-zinc-500 dark:text-zinc-400 hover:bg-black/5 dark:hover:bg-white/5"
@@ -385,7 +397,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                             onClick={() => onSetMode(AppMode.IMAGE)}
                             title="Image Generation"
                             className={clsx(
-                                "flex-1 flex items-center justify-center py-2 rounded-lg transition-colors",
+                                "flex items-center justify-center py-2 rounded-lg transition-colors",
                                 currentMode === AppMode.IMAGE 
                                   ? "bg-purple-500/10 text-purple-600 dark:text-purple-400" 
                                   : "text-zinc-500 dark:text-zinc-400 hover:bg-black/5 dark:hover:bg-white/5"
@@ -458,12 +470,14 @@ const Sidebar: React.FC<SidebarProps> = ({
                                                             session.mode === 'video' ? "text-pink-500" :
                                                             session.mode === 'thinking' ? "text-teal-500" :
                                                             session.mode === 'search' ? "text-orange-500" :
+                                                            session.mode === 'fast' ? "text-yellow-500" :
                                                             "text-zinc-400"
                                                         )}>
                                                             {session.mode === 'image' ? <Image size={12} /> :
                                                              session.mode === 'video' ? <Video size={12} /> :
                                                              session.mode === 'thinking' ? <Brain size={12} /> :
                                                              session.mode === 'search' ? <Globe size={12} /> :
+                                                             session.mode === 'fast' ? <Zap size={12} /> :
                                                              <MessageSquare size={12} />}
                                                         </span>
                                                         <span className="truncate" title={session.title}>

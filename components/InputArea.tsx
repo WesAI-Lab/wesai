@@ -96,7 +96,9 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode }) => {
         ? "Ask a complex question requiring deep reasoning..."
         : mode === AppMode.SEARCH
           ? "Ask a question to search the web..."
-          : "Ask WesAI something...";
+          : mode === AppMode.FAST
+            ? "Ask for a quick answer..."
+            : "Ask WesAI something...";
 
   const canSend = (text.trim().length > 0 || attachments.length > 0) && !isLoading;
 
@@ -109,7 +111,9 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode }) => {
             ? 'focus-within:ring-teal-500/30 focus-within:border-teal-500/30'
             : mode === AppMode.SEARCH
               ? 'focus-within:ring-orange-500/30 focus-within:border-orange-500/30'
-              : 'focus-within:ring-primary/30 focus-within:border-primary/30';
+              : mode === AppMode.FAST
+                ? 'focus-within:ring-yellow-500/30 focus-within:border-yellow-500/30'
+                : 'focus-within:ring-primary/30 focus-within:border-primary/30';
 
   return (
     <>
@@ -234,6 +238,7 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode }) => {
                   mode === AppMode.VIDEO ? "bg-pink-600 text-white hover:bg-pink-700 shadow-[0_0_15px_rgba(236,72,153,0.3)]" :
                   mode === AppMode.THINKING ? "bg-teal-600 text-white hover:bg-teal-700 shadow-[0_0_15px_rgba(20,184,166,0.3)]" :
                   mode === AppMode.SEARCH ? "bg-orange-600 text-white hover:bg-orange-700 shadow-[0_0_15px_rgba(234,88,12,0.3)]" :
+                  mode === AppMode.FAST ? "bg-yellow-600 text-white hover:bg-yellow-700 shadow-[0_0_15px_rgba(202,138,4,0.3)]" :
                   "bg-primary text-white hover:bg-primary-hover shadow-[0_0_15px_rgba(59,130,246,0.3)]",
                   canSend && "hover:shadow-lg transform active:scale-95"
               )}
@@ -249,12 +254,14 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode }) => {
                   mode === AppMode.VIDEO ? "text-pink-500/70" :
                   mode === AppMode.THINKING ? "text-teal-500/70" :
                   mode === AppMode.SEARCH ? "text-orange-500/70" :
+                  mode === AppMode.FAST ? "text-yellow-500/70" :
                   "text-zinc-400 dark:text-gray-600"
               )}>
                   {mode === AppMode.IMAGE ? 'Gemini 2.5 Flash Image' : 
                    mode === AppMode.VIDEO ? 'Gemini 3 Pro Video Analysis' : 
                    mode === AppMode.THINKING ? 'Gemini 3 Pro • Reasoning' :
                    mode === AppMode.SEARCH ? 'Gemini 2.5 Flash • Search' :
+                   mode === AppMode.FAST ? 'Gemini 2.5 Flash Lite' :
                    'Gemini 2.5 Flash • Secure'}
               </span>
           </div>
