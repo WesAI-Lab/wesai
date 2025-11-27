@@ -237,6 +237,19 @@ const App: React.FC = () => {
     await deleteSession(id);
   };
 
+  const handleUpdateSessionTitle = async (id: string, newTitle: string) => {
+      const session = sessions.find(s => s.id === id);
+      if (!session || !newTitle.trim()) return;
+
+      const updatedSession = { ...session, title: newTitle.trim() };
+      
+      // Update local state immediately for responsiveness
+      setSessions(prev => prev.map(s => s.id === id ? updatedSession : s));
+      
+      // Persist to Supabase
+      await updateSessionTitle(id, newTitle.trim(), session);
+  };
+
   const handleClearAllHistory = async () => {
       setSessions([]);
       setCurrentSessionId(null);
@@ -429,6 +442,7 @@ const App: React.FC = () => {
         currentSessionId={currentSessionId}
         onSelectSession={handleSelectSession}
         onDeleteSession={handleDeleteSession}
+        onUpdateSessionTitle={handleUpdateSessionTitle}
         onNewSession={handleNewSession}
         onSetMode={handleModeChange}
         onLogout={handleLogout}

@@ -1,6 +1,6 @@
 import React, { memo, useState, useMemo } from 'react';
 import { Session, AppMode } from '../types';
-import { MessageSquare, Image, Plus, Trash2, Settings, Video } from 'lucide-react';
+import { MessageSquare, Image, Plus, Trash2, Settings, Video, Pencil } from 'lucide-react';
 import WesAILogo from './WesAILogo';
 import SettingsModal from './SettingsModal';
 import clsx from 'clsx';
@@ -12,6 +12,7 @@ interface SidebarProps {
   user: any;
   onSelectSession: (id: string) => void;
   onDeleteSession: (id: string, e: React.MouseEvent) => void;
+  onUpdateSessionTitle: (id: string, newTitle: string) => void;
   onNewSession: () => void;
   onSetMode: (mode: AppMode) => void;
   onLogout: () => void;
@@ -55,6 +56,7 @@ const Sidebar: React.FC<SidebarProps> = ({
   user,
   onSelectSession, 
   onDeleteSession,
+  onUpdateSessionTitle,
   onNewSession,
   onSetMode,
   onLogout,
@@ -69,6 +71,8 @@ const Sidebar: React.FC<SidebarProps> = ({
   onUpdateAvatar
 }) => {
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [editingSessionId, setEditingSessionId] = useState<string | null>(null);
+  const [editTitle, setEditTitle] = useState('');
 
   // Group sessions by date
   const groupedSessions = useMemo(() => {
@@ -94,6 +98,34 @@ const Sidebar: React.FC<SidebarProps> = ({
   }, [sessions]);
 
   const groupOrder = ['Today', 'Yesterday', 'Previous 7 Days', 'Previous 30 Days', 'Older'];
+
+  const handleStartEdit = (e: React.MouseEvent, session: Session) => {
+    e.stopPropagation();
+    setEditingSessionId(session.id);
+    setEditTitle(session.title);
+  };
+
+  const handleSaveEdit = (id: string) => {
+    if (editingSessionId === id) {
+        if (editTitle.trim()) {
+            onUpdateSessionTitle(id, editTitle);
+        }
+        setEditingSessionId(null);
+    }
+  };
+
+  const handleCancelEdit = () => {
+      setEditingSessionId(null);
+      setEditTitle('');
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent, id: string) => {
+    if (e.key === 'Enter') {
+        handleSaveEdit(id);
+    } else if (e.key === 'Escape') {
+        handleCancelEdit();
+    }
+  };
 
   return (
     <>
@@ -223,21 +255,52 @@ const Sidebar: React.FC<SidebarProps> = ({
                                                     : "text-zinc-600 dark:text-gray-400 hover:bg-black/5 dark:hover:bg-white/5 hover:text-zinc-900 dark:hover:text-gray-200"
                                                 )}
                                                 onClick={() => onSelectSession(session.id)}
+                                                onDoubleClick={(e) => handleStartEdit(e, session)}
                                             >
-                                                <span className="truncate flex-1 pr-6">{session.title}</span>
-                                                <button 
-                                                    onClick={(e) => onDeleteSession(session.id, e)}
-                                                    className={clsx(
-                                                        "absolute right-2 p-1.5 rounded-md hover:bg-red-500/10 hover:text-red-600 dark:hover:text-red-400 transition-all",
+                                                {editingSessionId === session.id ? (
+                                                    <input 
+                                                        type="text"
+                                                        value={editTitle}
+                                                        onChange={(e) => setEditTitle(e.target.value)}
+                                                        onBlur={() => handleSaveEdit(session.id)}
+                                                        onKeyDown={(e) => handleKeyDown(e, session.id)}
+                                                        onClick={(e) => e.stopPropagation()}
+                                                        className="flex-1 bg-transparent border border-primary/50 rounded px-1 py-0.5 text-sm text-zinc-900 dark:text-white focus:outline-none min-w-0"
+                                                        autoFocus
+                                                    />
+                                                ) : (
+                                                    <span className="truncate flex-1 pr-6" title={session.title}>
+                                                        {session.title}
+                                                    </span>
+                                                )}
+
+                                                {/* Action Buttons */}
+                                                {editingSessionId !== session.id && (
+                                                    <div className={clsx(
+                                                        "flex items-center gap-1 absolute right-2 pl-4 transition-opacity",
+                                                        // Always show actions on hover, or if focused. Mobile handling via double click helps, but kept clean for desktop.
                                                         "opacity-0 group-hover:opacity-100",
-                                                        // Always show delete on mobile/touch if active, otherwise keep standard hover behavior
-                                                        "focus:opacity-100" 
-                                                    )}
-                                                    title="Delete Session"
-                                                    aria-label={`Delete session ${session.title}`}
-                                                >
-                                                    <Trash2 size={13} />
-                                                </button>
+                                                        // Ensure long titles don't overlap actions messily by adding a gradient background to the actions container
+                                                        "bg-gradient-to-l from-surface via-surface to-transparent dark:from-[#18181b] dark:via-[#18181b]"
+                                                    )}>
+                                                        <button 
+                                                            onClick={(e) => handleStartEdit(e, session)}
+                                                            className="p-1.5 rounded-md hover:bg-black/10 dark:hover:bg-white/10 text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-colors"
+                                                            title="Rename Session"
+                                                            aria-label={`Rename session ${session.title}`}
+                                                        >
+                                                            <Pencil size={13} />
+                                                        </button>
+                                                        <button 
+                                                            onClick={(e) => onDeleteSession(session.id, e)}
+                                                            className="p-1.5 rounded-md hover:bg-red-500/10 hover:text-red-600 dark:hover:text-red-400 transition-colors"
+                                                            title="Delete Session"
+                                                            aria-label={`Delete session ${session.title}`}
+                                                        >
+                                                            <Trash2 size={13} />
+                                                        </button>
+                                                    </div>
+                                                )}
                                             </div>
                                         ))}
                                     </div>
@@ -283,7 +346,7 @@ const areSidebarPropsEqual = (prev: SidebarProps, next: SidebarProps) => {
     if (
         prev.sessions[i].id !== next.sessions[i].id || 
         prev.sessions[i].title !== next.sessions[i].title ||
-        prev.sessions[i].updatedAt !== next.sessions[i].updatedAt // Check update time for re-grouping
+        prev.sessions[i].updatedAt !== next.sessions[i].updatedAt 
     ) {
         return false;
     }
