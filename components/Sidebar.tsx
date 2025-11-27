@@ -1,6 +1,6 @@
 import React, { memo, useState, useMemo, useRef, useCallback, useEffect } from 'react';
 import { Session, AppMode } from '../types';
-import { MessageSquare, Image, Plus, Trash2, Settings, Video, Pencil, Search, X, GripVertical, Brain } from 'lucide-react';
+import { MessageSquare, Image, Plus, Trash2, Settings, Video, Pencil, Search, X, GripVertical, Brain, Globe } from 'lucide-react';
 import WesAILogo from './WesAILogo';
 import SettingsModal from './SettingsModal';
 import clsx from 'clsx';
@@ -346,6 +346,18 @@ const Sidebar: React.FC<SidebarProps> = ({
                             <MessageSquare size={18} />
                         </button>
                         <button 
+                            onClick={() => onSetMode(AppMode.SEARCH)}
+                            title="Search Grounding Mode"
+                            className={clsx(
+                                "flex-1 flex items-center justify-center py-2 rounded-lg transition-colors",
+                                currentMode === AppMode.SEARCH 
+                                  ? "bg-orange-500/10 text-orange-600 dark:text-orange-400" 
+                                  : "text-zinc-500 dark:text-zinc-400 hover:bg-black/5 dark:hover:bg-white/5"
+                            )}
+                        >
+                            <Globe size={18} />
+                        </button>
+                        <button 
                             onClick={() => onSetMode(AppMode.THINKING)}
                             title="Thinking Mode"
                             className={clsx(
@@ -397,7 +409,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                 ) : (
                     <div className="space-y-5">
                          {/* Check if search has results */}
-                         {Object.values(groupedSessions).every(g => g.length === 0) && searchQuery && (
+                         {Object.values(groupedSessions).every((g: Session[]) => g.length === 0) && searchQuery && (
                             <div className="text-center py-8">
                                 <p className="text-xs text-zinc-500 dark:text-zinc-500">No matches found for "{searchQuery}"</p>
                             </div>
@@ -445,11 +457,13 @@ const Sidebar: React.FC<SidebarProps> = ({
                                                             session.mode === 'image' ? "text-purple-500" :
                                                             session.mode === 'video' ? "text-pink-500" :
                                                             session.mode === 'thinking' ? "text-teal-500" :
+                                                            session.mode === 'search' ? "text-orange-500" :
                                                             "text-zinc-400"
                                                         )}>
                                                             {session.mode === 'image' ? <Image size={12} /> :
                                                              session.mode === 'video' ? <Video size={12} /> :
                                                              session.mode === 'thinking' ? <Brain size={12} /> :
+                                                             session.mode === 'search' ? <Globe size={12} /> :
                                                              <MessageSquare size={12} />}
                                                         </span>
                                                         <span className="truncate" title={session.title}>
@@ -549,15 +563,18 @@ const areSidebarPropsEqual = (prev: SidebarProps, next: SidebarProps) => {
     return false;
   }
 
+  const prevSessions = prev.sessions as Session[];
+  const nextSessions = next.sessions as Session[];
+
   // Check array length
-  if (prev.sessions.length !== next.sessions.length) {
+  if (prevSessions.length !== nextSessions.length) {
     return false;
   }
 
   // Deep check session list changes (title/updatedAt)
-  for (let i = 0; i < prev.sessions.length; i++) {
-    const s1 = prev.sessions[i];
-    const s2 = next.sessions[i];
+  for (let i = 0; i < prevSessions.length; i++) {
+    const s1 = prevSessions[i];
+    const s2 = nextSessions[i];
     if (
         s1.id !== s2.id || 
         s1.title !== s2.title ||

@@ -1,6 +1,6 @@
 import { GoogleGenAI, GenerateContentResponse, Part } from "@google/genai";
 import { Message, Role, Attachment, AppMode } from '../types';
-import { getSystemInstruction, TEXT_MODEL, IMAGE_MODEL, VIDEO_MODEL, THINKING_MODEL } from '../constants';
+import { getSystemInstruction, TEXT_MODEL, IMAGE_MODEL, VIDEO_MODEL, THINKING_MODEL, SEARCH_MODEL } from '../constants';
 
 const getClient = () => {
   // Check local storage for user override first
@@ -73,6 +73,10 @@ export const streamChatResponse = async (
       chatConfig.thinkingConfig = { thinkingBudget: 32768 };
       // Note: Do not set maxOutputTokens when thinkingBudget is set, unless you want to limit the post-thinking output.
       // For this requirement, we avoid setting maxOutputTokens.
+  } else if (mode === AppMode.SEARCH) {
+      model = SEARCH_MODEL;
+      chatConfig.tools = [{ googleSearch: {} }];
+      // Do NOT set responseMimeType or responseSchema when using googleSearch
   } else if (hasVideo || mode === AppMode.VIDEO) {
       model = VIDEO_MODEL;
   } else {
@@ -118,6 +122,7 @@ export const streamChatResponse = async (
   });
 
   let fullText = "";
+  let accumulatedGroundingChunks: any[] = [];
 
   for await (const chunk of responseStream) {
     const c = chunk as GenerateContentResponse;
@@ -126,11 +131,31 @@ export const streamChatResponse = async (
             fullText += c.text;
             onChunk(fullText);
         }
+        // Collect grounding metadata from candidates
+        if (c.candidates?.[0]?.groundingMetadata?.groundingChunks) {
+            accumulatedGroundingChunks.push(...c.candidates[0].groundingMetadata.groundingChunks);
+        }
     } catch (e) {
         // Suppress specific "candidate" errors from SDK if model blocks content
         // This ensures the stream doesn't crash the UI loop
         console.warn("Skipping malformed or blocked chunk", e);
     }
+  }
+
+  // Post-processing: Append Grounding Sources if available
+  if (accumulatedGroundingChunks.length > 0) {
+      const sources = accumulatedGroundingChunks
+        .filter((chunk: any) => chunk.web?.uri && chunk.web?.title)
+        .map((chunk: any) => ({ uri: chunk.web.uri, title: chunk.web.title }));
+        
+      // Deduplicate sources based on URI
+      const uniqueSources = Array.from(new Map(sources.map((s:any) => [s.uri, s])).values());
+      
+      if (uniqueSources.length > 0) {
+          const sourcesMarkdown = `\n\n---\n**Sources:**\n${uniqueSources.map((s: any) => `* [${s.title}](${s.uri})`).join('\n')}`;
+          fullText += sourcesMarkdown;
+          onChunk(fullText);
+      }
   }
 
   return fullText;

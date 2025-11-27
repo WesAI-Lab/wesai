@@ -128,7 +128,8 @@ const App: React.FC = () => {
             'chat': AppMode.CHAT,
             'image': AppMode.IMAGE,
             'video': AppMode.VIDEO,
-            'thinking': AppMode.THINKING
+            'thinking': AppMode.THINKING,
+            'search': AppMode.SEARCH
         };
         const loadedMode = modeMap[loaded[0].mode] || AppMode.CHAT;
         setCurrentMode(loadedMode);
@@ -171,15 +172,16 @@ const App: React.FC = () => {
   };
 
   const handleNewSession = async () => {
-    let modeStr: 'chat' | 'image' | 'video' | 'thinking' = 'chat';
+    let modeStr: 'chat' | 'image' | 'video' | 'thinking' | 'search' = 'chat';
     if (currentMode === AppMode.IMAGE) modeStr = 'image';
     if (currentMode === AppMode.VIDEO) modeStr = 'video';
     if (currentMode === AppMode.THINKING) modeStr = 'thinking';
+    if (currentMode === AppMode.SEARCH) modeStr = 'search';
 
     const newSession = createNewSession(modeStr);
     
-    // Add initial greeting for Chat/Video/Thinking modes
-    if (['chat', 'video', 'thinking'].includes(modeStr)) {
+    // Add initial greeting for Chat/Video/Thinking/Search modes
+    if (['chat', 'video', 'thinking', 'search'].includes(modeStr)) {
         newSession.messages.push({
             id: uuidv4(),
             role: Role.MODEL,
@@ -203,7 +205,8 @@ const App: React.FC = () => {
             'chat': AppMode.CHAT,
             'image': AppMode.IMAGE,
             'video': AppMode.VIDEO,
-            'thinking': AppMode.THINKING
+            'thinking': AppMode.THINKING,
+            'search': AppMode.SEARCH
         };
         setCurrentMode(modeMap[session.mode] || AppMode.CHAT);
     }
@@ -222,7 +225,8 @@ const App: React.FC = () => {
             'chat': AppMode.CHAT,
             'image': AppMode.IMAGE,
             'video': AppMode.VIDEO,
-            'thinking': AppMode.THINKING
+            'thinking': AppMode.THINKING,
+            'search': AppMode.SEARCH
         };
         setCurrentMode(modeMap[newSessions[0].mode] || AppMode.CHAT);
       } else {
@@ -271,6 +275,7 @@ const App: React.FC = () => {
     if (mode === AppMode.IMAGE) sessionModeStr = 'image';
     if (mode === AppMode.VIDEO) sessionModeStr = 'video';
     if (mode === AppMode.THINKING) sessionModeStr = 'thinking';
+    if (mode === AppMode.SEARCH) sessionModeStr = 'search';
 
     if (!isEmpty || session?.mode !== sessionModeStr) {
         handleNewSession();
@@ -312,6 +317,7 @@ const App: React.FC = () => {
         if (currentMode === AppMode.IMAGE) defaultTitle = 'Image Generation';
         if (currentMode === AppMode.VIDEO) defaultTitle = 'Video Analysis';
         if (currentMode === AppMode.THINKING) defaultTitle = 'Deep Reasoning';
+        if (currentMode === AppMode.SEARCH) defaultTitle = 'Web Search';
         const title = text.length > 30 ? text.substring(0, 30) + '...' : text || defaultTitle;
         updatedSession.title = title;
     }
@@ -376,7 +382,7 @@ const App: React.FC = () => {
                 }
             },
             userName, // Pass user name to Gemini
-            currentMode // Pass current mode (Thinking/Chat/Video)
+            currentMode // Pass current mode (Thinking/Chat/Video/Search)
         );
 
         const finalSession = {
