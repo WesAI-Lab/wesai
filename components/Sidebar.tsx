@@ -10,6 +10,7 @@ interface SidebarProps {
   currentSessionId: string | null;
   currentMode: AppMode;
   user: any;
+  isLoading?: boolean;
   onSelectSession: (id: string) => void;
   onDeleteSession: (id: string, e: React.MouseEvent) => void;
   onNewSession: () => void;
@@ -25,6 +26,7 @@ const Sidebar: React.FC<SidebarProps> = ({
   sessions, 
   currentSessionId, 
   user,
+  isLoading = false,
   onSelectSession, 
   onDeleteSession,
   onNewSession,
@@ -132,7 +134,13 @@ const Sidebar: React.FC<SidebarProps> = ({
                 </div>
                 
                 <div className="space-y-1" role="list">
-                    {sessions.length === 0 ? (
+                    {isLoading ? (
+                        <div className="px-3 space-y-2 animate-pulse">
+                            <div className="h-9 bg-white/5 rounded-lg w-full"></div>
+                            <div className="h-9 bg-white/5 rounded-lg w-3/4"></div>
+                            <div className="h-9 bg-white/5 rounded-lg w-5/6"></div>
+                        </div>
+                    ) : sessions.length === 0 ? (
                         <div className="px-3 text-sm text-gray-600 italic">No stored sessions.</div>
                     ) : (
                         sessions.map(session => (
@@ -184,7 +192,8 @@ const areSidebarPropsEqual = (prev: SidebarProps, next: SidebarProps) => {
     prev.currentSessionId !== next.currentSessionId ||
     prev.currentMode !== next.currentMode ||
     prev.sessions.length !== next.sessions.length ||
-    prev.user?.id !== next.user?.id
+    prev.user?.id !== next.user?.id ||
+    prev.isLoading !== next.isLoading
   ) {
     return false;
   }
