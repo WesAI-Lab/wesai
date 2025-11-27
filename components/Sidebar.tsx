@@ -1,6 +1,6 @@
 import React, { memo, useState } from 'react';
 import { Session, AppMode } from '../types';
-import { MessageSquare, Image, Plus, Trash2, Settings, Database, Video, LogOut } from 'lucide-react';
+import { MessageSquare, Image, Plus, Trash2, Settings, Video } from 'lucide-react';
 import WesAILogo from './WesAILogo';
 import SettingsModal from './SettingsModal';
 import clsx from 'clsx';
@@ -161,7 +161,7 @@ const Sidebar: React.FC<SidebarProps> = ({
             </div>
 
             {/* Footer */}
-            <div className="p-4 border-t border-white/5 mt-auto space-y-2">
+            <div className="p-4 border-t border-white/5 mt-auto">
                 <button 
                     onClick={() => setIsSettingsOpen(true)}
                     className="w-full flex items-center gap-3 text-gray-400 hover:text-white transition-colors text-xs p-2 rounded hover:bg-white/5"
@@ -170,14 +170,6 @@ const Sidebar: React.FC<SidebarProps> = ({
                     <Settings size={16} />
                     <span>Settings</span>
                 </button>
-
-                <div className="flex flex-col gap-3">
-                    <div className="flex items-center gap-2 text-xs text-green-400 bg-green-900/10 p-2 rounded border border-green-900/30">
-                        <Database size={12} />
-                        <span>Sync Active</span>
-                        <span className="w-1.5 h-1.5 bg-green-500 rounded-full ml-auto animate-pulse"></span>
-                    </div>
-                </div>
             </div>
         </div>
       </div>
