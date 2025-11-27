@@ -522,9 +522,8 @@ const Sidebar: React.FC<SidebarProps> = ({
 
 // Check properties for re-render optimization
 const areSidebarPropsEqual = (prev: SidebarProps, next: SidebarProps) => {
-  // Explicitly cast to any[] to avoid potential 'unknown' type errors reported by TS
-  const prevSessions = prev.sessions as any[];
-  const nextSessions = next.sessions as any[];
+  const prevSessions = prev.sessions;
+  const nextSessions = next.sessions;
 
   if (
     prev.isOpen !== next.isOpen ||
