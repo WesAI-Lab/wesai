@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { X, User, Shield, HardDrive, LogOut, Activity, Key, HelpCircle, FileText } from 'lucide-react';
+import { X, User, Shield, HardDrive, LogOut, Activity, Key, HelpCircle, FileText, Moon, Sun } from 'lucide-react';
 import WesAILogo from './WesAILogo';
 
 interface SettingsModalProps {
@@ -8,6 +8,8 @@ interface SettingsModalProps {
   user: any;
   onSignOut: () => void;
   onClearAllHistory: () => void;
+  theme: 'light' | 'dark';
+  onToggleTheme: () => void;
 }
 
 const SettingsModal: React.FC<SettingsModalProps> = ({ 
@@ -15,7 +17,9 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   onClose, 
   user, 
   onSignOut,
-  onClearAllHistory 
+  onClearAllHistory,
+  theme,
+  onToggleTheme
 }) => {
   // API Key State
   const [apiKeyInput, setApiKeyInput] = useState('');
@@ -87,38 +91,61 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
       />
 
       {/* Modal Content */}
-      <div className="relative w-full max-w-md bg-surface border border-white/10 rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200 flex flex-col max-h-[90vh]">
+      <div className="relative w-full max-w-md bg-white dark:bg-surface border border-zinc-200 dark:border-white/10 rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200 flex flex-col max-h-[90vh]">
         
         {/* Header */}
-        <div className="flex items-center justify-between p-6 border-b border-white/5 bg-white/5 shrink-0">
+        <div className="flex items-center justify-between p-6 border-b border-zinc-200 dark:border-white/5 bg-zinc-50 dark:bg-white/5 shrink-0">
           <div className="flex items-center gap-3">
              <WesAILogo variant="icon" size="small" />
-             <h2 className="text-lg font-semibold text-white">Settings</h2>
+             <h2 className="text-lg font-semibold text-zinc-900 dark:text-white">Settings</h2>
           </div>
           <button 
             onClick={onClose}
-            className="p-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-full transition-colors"
+            className="p-2 text-zinc-500 dark:text-gray-400 hover:text-zinc-900 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 rounded-full transition-colors"
           >
             <X size={20} />
           </button>
         </div>
 
-        <div className="p-6 space-y-8 overflow-y-auto custom-scrollbar">
+        <div className="p-6 space-y-8 overflow-y-auto custom-scrollbar bg-white dark:bg-surface text-zinc-900 dark:text-gray-200">
+            {/* Appearance Section */}
+            <section>
+                <h3 className="text-xs font-semibold text-zinc-500 uppercase tracking-wider mb-4 flex items-center gap-2">
+                    {theme === 'dark' ? <Moon size={14} /> : <Sun size={14} />} Appearance
+                </h3>
+                <div className="bg-zinc-50 dark:bg-white/5 rounded-xl p-4 border border-zinc-200 dark:border-white/5 flex items-center justify-between">
+                    <div>
+                        <div className="text-sm font-medium text-zinc-900 dark:text-white">Theme</div>
+                        <div className="text-xs text-zinc-500 dark:text-gray-400">
+                            {theme === 'dark' ? 'Dark Mode' : 'Light Mode'} Active
+                        </div>
+                    </div>
+                    <button 
+                        onClick={onToggleTheme}
+                        className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 focus:ring-offset-zinc-900 ${theme === 'dark' ? 'bg-primary' : 'bg-zinc-300'}`}
+                    >
+                        <span 
+                            className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${theme === 'dark' ? 'translate-x-6' : 'translate-x-1'}`} 
+                        />
+                    </button>
+                </div>
+            </section>
+
             {/* Profile Section */}
             <section>
-                <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-4 flex items-center gap-2">
+                <h3 className="text-xs font-semibold text-zinc-500 uppercase tracking-wider mb-4 flex items-center gap-2">
                     <User size={14} /> Profile
                 </h3>
-                <div className="bg-white/5 rounded-xl p-4 border border-white/5">
+                <div className="bg-zinc-50 dark:bg-white/5 rounded-xl p-4 border border-zinc-200 dark:border-white/5">
                     <div className="flex items-center gap-4">
                         <div className="h-12 w-12 rounded-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-white font-bold text-xl shadow-lg">
                             {user?.email?.[0].toUpperCase() || 'W'}
                         </div>
                         <div className="overflow-hidden">
-                            <p className="text-white font-medium truncate">
+                            <p className="text-zinc-900 dark:text-white font-medium truncate">
                                 {user?.user_metadata?.full_name || user?.email}
                             </p>
-                            <p className="text-xs text-gray-500 font-mono truncate max-w-[200px]">ID: {user?.id}</p>
+                            <p className="text-xs text-zinc-500 dark:text-gray-500 font-mono truncate max-w-[200px]">ID: {user?.id}</p>
                         </div>
                     </div>
                 </div>
@@ -126,40 +153,40 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
 
             {/* Help Center */}
             <section>
-                <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-4 flex items-center gap-2">
+                <h3 className="text-xs font-semibold text-zinc-500 uppercase tracking-wider mb-4 flex items-center gap-2">
                     <HelpCircle size={14} /> Help Center
                 </h3>
-                <div className="bg-white/5 rounded-xl p-4 border border-white/5 space-y-4">
+                <div className="bg-zinc-50 dark:bg-white/5 rounded-xl p-4 border border-zinc-200 dark:border-white/5 space-y-4">
                     <div className="space-y-3">
                         <div className="flex gap-3">
                             <div className="w-8 h-8 rounded-lg bg-blue-500/10 flex items-center justify-center shrink-0 border border-blue-500/20">
-                                <span className="text-blue-400 text-xs font-bold">AI</span>
+                                <span className="text-blue-500 dark:text-blue-400 text-xs font-bold">AI</span>
                             </div>
                             <div>
-                                <h4 className="text-sm font-medium text-white">The Codex Persona</h4>
-                                <p className="text-xs text-gray-400 mt-1 leading-relaxed">
+                                <h4 className="text-sm font-medium text-zinc-900 dark:text-white">The Codex Persona</h4>
+                                <p className="text-xs text-zinc-500 dark:text-gray-400 mt-1 leading-relaxed">
                                     WesAI acts as a strategic partner, focusing on system building, operations management, and high-level decision support.
                                 </p>
                             </div>
                         </div>
 
-                        <div className="h-px bg-white/5 w-full" />
+                        <div className="h-px bg-zinc-200 dark:bg-white/5 w-full" />
 
                         <div className="grid grid-cols-1 gap-3">
                             <div>
-                                <h4 className="text-xs font-semibold text-gray-300 mb-2">Capabilities</h4>
-                                <ul className="text-xs text-gray-400 space-y-2">
+                                <h4 className="text-xs font-semibold text-zinc-700 dark:text-gray-300 mb-2">Capabilities</h4>
+                                <ul className="text-xs text-zinc-600 dark:text-gray-400 space-y-2">
                                     <li className="flex items-start gap-2">
                                         <div className="w-1 h-1 rounded-full bg-primary mt-1.5 shrink-0" />
-                                        <span><strong className="text-gray-300">Video Analysis:</strong> Upload MP4/MOV files (max 20MB) for summaries and technical extraction.</span>
+                                        <span><strong className="text-zinc-800 dark:text-gray-300">Video Analysis:</strong> Upload MP4/MOV files (max 20MB) for summaries and technical extraction.</span>
                                     </li>
                                     <li className="flex items-start gap-2">
-                                        <div className="w-1 h-1 rounded-full bg-purple-400 mt-1.5 shrink-0" />
-                                        <span><strong className="text-gray-300">Image Generation:</strong> Switch to Image Mode to create high-fidelity visuals.</span>
+                                        <div className="w-1 h-1 rounded-full bg-purple-500 dark:bg-purple-400 mt-1.5 shrink-0" />
+                                        <span><strong className="text-zinc-800 dark:text-gray-300">Image Generation:</strong> Switch to Image Mode to create high-fidelity visuals.</span>
                                     </li>
                                     <li className="flex items-start gap-2">
-                                        <div className="w-1 h-1 rounded-full bg-pink-400 mt-1.5 shrink-0" />
-                                        <span><strong className="text-gray-300">Context:</strong> Use specific instructions. The system remembers conversation history for deep context.</span>
+                                        <div className="w-1 h-1 rounded-full bg-pink-500 dark:bg-pink-400 mt-1.5 shrink-0" />
+                                        <span><strong className="text-zinc-800 dark:text-gray-300">Context:</strong> Use specific instructions. The system remembers conversation history for deep context.</span>
                                     </li>
                                 </ul>
                             </div>
@@ -170,11 +197,11 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
 
             {/* Neural Imprinting (Custom Instructions) */}
             <section>
-                <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-4 flex items-center gap-2">
+                <h3 className="text-xs font-semibold text-zinc-500 uppercase tracking-wider mb-4 flex items-center gap-2">
                     <FileText size={14} /> Neural Imprinting
                 </h3>
-                <div className="bg-white/5 rounded-xl p-4 border border-white/5 space-y-3">
-                    <p className="text-xs text-gray-400 leading-relaxed">
+                <div className="bg-zinc-50 dark:bg-white/5 rounded-xl p-4 border border-zinc-200 dark:border-white/5 space-y-3">
+                    <p className="text-xs text-zinc-500 dark:text-gray-400 leading-relaxed">
                         Inject specific rules, context, or formatting preferences into the WesAI protocol. 
                         These will be appended to the core system instructions for every session.
                     </p>
@@ -185,13 +212,13 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                             if (isInstructionSaved) setIsInstructionSaved(false);
                         }}
                         placeholder="E.g., Always answer in bullet points. Focus on Python code. Be ultra-concise."
-                        className="w-full bg-black/20 border border-white/10 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-primary/50 font-mono placeholder-gray-600 resize-none h-24 custom-scrollbar"
+                        className="w-full bg-white dark:bg-black/20 border border-zinc-300 dark:border-white/10 rounded-lg px-3 py-2 text-sm text-zinc-900 dark:text-white focus:outline-none focus:border-primary/50 font-mono placeholder-zinc-400 dark:placeholder-gray-600 resize-none h-24 custom-scrollbar"
                     />
                     <div className="flex justify-end gap-2">
                          {isInstructionSaved && customInstruction === localStorage.getItem('wesai_custom_instruction') ? (
                             <button 
                                 onClick={handleClearInstruction}
-                                className="px-3 py-1.5 bg-red-500/10 text-red-400 hover:bg-red-500/20 border border-red-500/20 rounded-lg text-xs font-medium transition-colors"
+                                className="px-3 py-1.5 bg-red-500/10 text-red-600 dark:text-red-400 hover:bg-red-500/20 border border-red-500/20 rounded-lg text-xs font-medium transition-colors"
                             >
                                 Clear
                             </button>
@@ -201,7 +228,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                                 disabled={!customInstruction.trim()}
                                 className={`px-3 py-1.5 border rounded-lg text-xs font-medium transition-colors ${
                                     !customInstruction.trim() 
-                                        ? 'bg-white/5 text-gray-600 border-white/5 cursor-not-allowed'
+                                        ? 'bg-zinc-100 dark:bg-white/5 text-zinc-400 dark:text-gray-600 border-zinc-200 dark:border-white/5 cursor-not-allowed'
                                         : 'bg-primary/10 text-primary hover:bg-primary/20 border-primary/20'
                                 }`}
                             >
@@ -210,7 +237,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                         )}
                     </div>
                      {isInstructionSaved && customInstruction === localStorage.getItem('wesai_custom_instruction') && (
-                        <div className="flex items-center gap-2 text-xs text-green-400 animate-in fade-in duration-300 mt-1">
+                        <div className="flex items-center gap-2 text-xs text-green-500 dark:text-green-400 animate-in fade-in duration-300 mt-1">
                             <Activity size={12} />
                             <span>Imprint Active</span>
                         </div>
@@ -220,11 +247,11 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
 
             {/* API Configuration */}
             <section>
-                <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-4 flex items-center gap-2">
+                <h3 className="text-xs font-semibold text-zinc-500 uppercase tracking-wider mb-4 flex items-center gap-2">
                     <Key size={14} /> API Configuration
                 </h3>
-                <div className="bg-white/5 rounded-xl p-4 border border-white/5 space-y-3">
-                    <p className="text-xs text-gray-400 leading-relaxed">
+                <div className="bg-zinc-50 dark:bg-white/5 rounded-xl p-4 border border-zinc-200 dark:border-white/5 space-y-3">
+                    <p className="text-xs text-zinc-500 dark:text-gray-400 leading-relaxed">
                         Override the default API connection with your own Gemini API key. 
                         The key is stored locally on your device and never transmitted to our servers.
                     </p>
@@ -237,13 +264,13 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                                 if (isKeySaved) setIsKeySaved(false);
                             }}
                             placeholder="Paste your Gemini API Key..."
-                            className="flex-1 bg-black/20 border border-white/10 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-primary/50 font-mono placeholder-gray-600"
+                            className="flex-1 bg-white dark:bg-black/20 border border-zinc-300 dark:border-white/10 rounded-lg px-3 py-2 text-sm text-zinc-900 dark:text-white focus:outline-none focus:border-primary/50 font-mono placeholder-zinc-400 dark:placeholder-gray-600"
                             autoComplete="off"
                         />
                         {isKeySaved && apiKeyInput === localStorage.getItem('wesai_custom_api_key') ? (
                             <button 
                                 onClick={handleClearKey}
-                                className="px-4 py-2 bg-red-500/10 text-red-400 hover:bg-red-500/20 border border-red-500/20 rounded-lg text-xs font-medium transition-colors whitespace-nowrap"
+                                className="px-4 py-2 bg-red-500/10 text-red-600 dark:text-red-400 hover:bg-red-500/20 border border-red-500/20 rounded-lg text-xs font-medium transition-colors whitespace-nowrap"
                             >
                                 Remove
                             </button>
@@ -253,7 +280,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                                 disabled={!apiKeyInput.trim()}
                                 className={`px-4 py-2 border rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
                                     !apiKeyInput.trim() 
-                                        ? 'bg-white/5 text-gray-600 border-white/5 cursor-not-allowed'
+                                        ? 'bg-zinc-100 dark:bg-white/5 text-zinc-400 dark:text-gray-600 border-zinc-200 dark:border-white/5 cursor-not-allowed'
                                         : 'bg-primary/10 text-primary hover:bg-primary/20 border-primary/20'
                                 }`}
                             >
@@ -262,7 +289,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                         )}
                     </div>
                     {isKeySaved && apiKeyInput === localStorage.getItem('wesai_custom_api_key') && (
-                        <div className="flex items-center gap-2 text-xs text-green-400 animate-in fade-in duration-300">
+                        <div className="flex items-center gap-2 text-xs text-green-500 dark:text-green-400 animate-in fade-in duration-300">
                             <Activity size={12} />
                             <span>Custom API Protocol Active</span>
                         </div>
@@ -272,7 +299,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
 
             {/* Data Management */}
             <section>
-                <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-4 flex items-center gap-2">
+                <h3 className="text-xs font-semibold text-zinc-500 uppercase tracking-wider mb-4 flex items-center gap-2">
                     <HardDrive size={14} /> Data Management
                 </h3>
                 <div className="space-y-3">
@@ -283,7 +310,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                                 onClose();
                             }
                         }}
-                        className="w-full flex items-center justify-between p-3 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 hover:bg-red-500/20 transition-colors"
+                        className="w-full flex items-center justify-between p-3 rounded-lg bg-red-500/10 border border-red-500/20 text-red-600 dark:text-red-400 hover:bg-red-500/20 transition-colors"
                     >
                         <span className="text-sm font-medium">Clear All History</span>
                         <Shield size={16} />
@@ -293,22 +320,22 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
 
              {/* System Info */}
              <section>
-                <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-4 flex items-center gap-2">
+                <h3 className="text-xs font-semibold text-zinc-500 uppercase tracking-wider mb-4 flex items-center gap-2">
                     <Activity size={14} /> System
                 </h3>
-                <div className="bg-black/20 rounded-lg p-3 border border-white/5">
+                <div className="bg-zinc-100 dark:bg-black/20 rounded-lg p-3 border border-zinc-200 dark:border-white/5">
                     <div className="flex justify-between text-xs py-1">
-                        <span className="text-gray-500">Version</span>
-                        <span className="text-gray-300 font-mono">v2.2 Codex</span>
+                        <span className="text-zinc-500">Version</span>
+                        <span className="text-zinc-900 dark:text-gray-300 font-mono">v2.2 Codex</span>
                     </div>
                     <div className="flex justify-between text-xs py-1">
-                        <span className="text-gray-500">Model</span>
-                        <span className="text-gray-300 font-mono">Gemini 2.5 Flash</span>
+                        <span className="text-zinc-500">Model</span>
+                        <span className="text-zinc-900 dark:text-gray-300 font-mono">Gemini 2.5 Flash</span>
                     </div>
                     <div className="flex justify-between text-xs py-1">
-                        <span className="text-gray-500">Status</span>
-                        <span className="text-green-400 flex items-center gap-1">
-                            <span className="w-1.5 h-1.5 rounded-full bg-green-400 animate-pulse"/> Operational
+                        <span className="text-zinc-500">Status</span>
+                        <span className="text-green-500 dark:text-green-400 flex items-center gap-1">
+                            <span className="w-1.5 h-1.5 rounded-full bg-green-500 dark:bg-green-400 animate-pulse"/> Operational
                         </span>
                     </div>
                 </div>
@@ -316,10 +343,10 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
 
         {/* Footer Actions */}
-        <div className="p-4 bg-white/5 border-t border-white/5 shrink-0">
+        <div className="p-4 bg-zinc-50 dark:bg-white/5 border-t border-zinc-200 dark:border-white/5 shrink-0">
             <button 
                 onClick={onSignOut}
-                className="w-full flex items-center justify-center gap-2 p-3 rounded-lg bg-secondary hover:bg-white/10 text-gray-300 transition-colors font-medium text-sm"
+                className="w-full flex items-center justify-center gap-2 p-3 rounded-lg bg-secondary hover:bg-zinc-200 dark:hover:bg-white/10 text-zinc-800 dark:text-gray-300 transition-colors font-medium text-sm"
             >
                 <LogOut size={16} />
                 Sign Out

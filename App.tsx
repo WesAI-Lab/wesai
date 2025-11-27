@@ -21,6 +21,9 @@ const App: React.FC = () => {
   const [currentSessionId, setCurrentSessionId] = useState<string | null>(null);
   const [isInitializing, setIsInitializing] = useState(false); // Used for data loading
   
+  // Theme State
+  const [theme, setTheme] = useState<'light' | 'dark'>('dark');
+
   // Sidebar State
   const [sidebarOpen, setSidebarOpen] = useState(false); // Mobile
   const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(true); // Desktop
@@ -36,6 +39,35 @@ const App: React.FC = () => {
     if (!user) return 'Partner';
     return user.user_metadata?.full_name || user.email?.split('@')[0] || 'Partner';
   }, [user]);
+
+  // Theme Initialization & Effect
+  useEffect(() => {
+    // Check localStorage or System Preference
+    const savedTheme = localStorage.getItem('wesai_theme') as 'light' | 'dark' | null;
+    const systemPrefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+    
+    if (savedTheme) {
+        setTheme(savedTheme);
+    } else if (systemPrefersDark) {
+        setTheme('dark');
+    } else {
+        setTheme('light');
+    }
+  }, []);
+
+  useEffect(() => {
+    const root = window.document.documentElement;
+    if (theme === 'dark') {
+        root.classList.add('dark');
+    } else {
+        root.classList.remove('dark');
+    }
+    localStorage.setItem('wesai_theme', theme);
+  }, [theme]);
+
+  const toggleTheme = () => {
+    setTheme(prev => prev === 'dark' ? 'light' : 'dark');
+  };
 
   // 1. Auth Initialization
   useEffect(() => {
@@ -345,7 +377,7 @@ const App: React.FC = () => {
   // Render Logic
   if (authLoading) {
     return (
-        <div className="flex h-[100dvh] w-full items-center justify-center bg-background text-gray-500 gap-3">
+        <div className="flex h-[100dvh] w-full items-center justify-center bg-background text-zinc-500 gap-3">
             <Loader2 className="animate-spin text-primary" size={24} />
         </div>
     );
@@ -357,7 +389,7 @@ const App: React.FC = () => {
 
   if (isInitializing) {
     return (
-        <div className="flex h-[100dvh] w-full items-center justify-center bg-background text-gray-500 gap-3">
+        <div className="flex h-[100dvh] w-full items-center justify-center bg-background text-zinc-500 gap-3">
             <Loader2 className="animate-spin text-primary" size={24} />
             <span className="font-medium">Initializing WesAI...</span>
         </div>
@@ -373,7 +405,7 @@ const App: React.FC = () => {
   ];
 
   return (
-    <div className="flex h-[100dvh] bg-background text-gray-200 overflow-hidden font-sans">
+    <div className="flex h-[100dvh] bg-background text-zinc-800 dark:text-zinc-200 overflow-hidden font-sans transition-colors duration-300">
       <Sidebar 
         sessions={sessions}
         currentSessionId={currentSessionId}
@@ -388,18 +420,20 @@ const App: React.FC = () => {
         isOpen={sidebarOpen}
         isDesktopOpen={desktopSidebarOpen}
         onCloseMobile={() => setSidebarOpen(false)}
+        theme={theme}
+        onToggleTheme={toggleTheme}
       />
 
       <div className="flex-1 flex flex-col h-full relative w-full transition-all duration-300">
-        <div className="flex items-center p-4 border-b border-white/5 bg-surface/50 backdrop-blur z-10 shrink-0">
+        <div className="flex items-center p-4 border-b border-black/5 dark:border-white/5 bg-surface/80 backdrop-blur z-10 shrink-0 transition-colors duration-300">
           <button 
             onClick={toggleSidebar} 
-            className="p-2 hover:bg-white/10 rounded-lg text-gray-400 hover:text-white transition-colors"
+            className="p-2 hover:bg-black/5 dark:hover:bg-white/10 rounded-lg text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-colors"
             aria-label="Toggle sidebar"
           >
             {window.innerWidth < 768 ? <Menu size={24} /> : <PanelLeft size={24} />}
           </button>
-          <span className="ml-3 font-semibold text-white truncate">
+          <span className="ml-3 font-semibold text-zinc-900 dark:text-white truncate">
             {currentSession?.title || "WesAI"}
           </span>
         </div>
@@ -413,20 +447,20 @@ const App: React.FC = () => {
              {/* Quick Actions (Empty State) */}
              {!isLoading && currentSession?.messages.length === 1 && currentMode === AppMode.CHAT && (
                 <div className="max-w-4xl mx-auto px-4 mt-8 animate-fade-in-up">
-                    <h3 className="text-xs font-semibold text-gray-500 mb-4 uppercase tracking-wider pl-1">Quick Actions</h3>
+                    <h3 className="text-xs font-semibold text-zinc-500 mb-4 uppercase tracking-wider pl-1">Quick Actions</h3>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                         {quickActions.map((action, idx) => (
                             <button
                                 key={idx}
                                 onClick={() => handleSendMessage(action.prompt, [])}
-                                className="flex items-center gap-4 p-4 rounded-xl bg-white/5 border border-white/5 hover:bg-white/10 hover:border-primary/30 transition-all text-left group"
+                                className="flex items-center gap-4 p-4 rounded-xl bg-white dark:bg-white/5 border border-zinc-200 dark:border-white/5 hover:border-primary/50 dark:hover:border-primary/30 hover:shadow-lg dark:hover:bg-white/10 transition-all text-left group"
                             >
-                                <div className="p-2.5 rounded-lg bg-black/20 text-gray-400 group-hover:text-primary transition-colors">
+                                <div className="p-2.5 rounded-lg bg-zinc-100 dark:bg-black/20 text-zinc-500 dark:text-zinc-400 group-hover:text-primary transition-colors">
                                     <action.icon size={20} />
                                 </div>
                                 <div>
-                                    <div className="font-medium text-gray-200 group-hover:text-white text-sm">{action.label}</div>
-                                    <div className="text-xs text-gray-500 truncate max-w-[200px] mt-0.5">{action.prompt}</div>
+                                    <div className="font-medium text-zinc-900 dark:text-zinc-200 group-hover:text-primary dark:group-hover:text-white text-sm">{action.label}</div>
+                                    <div className="text-xs text-zinc-500 dark:text-zinc-500 truncate max-w-[200px] mt-0.5">{action.prompt}</div>
                                 </div>
                             </button>
                         ))}
@@ -439,22 +473,22 @@ const App: React.FC = () => {
                 <div className="p-4 md:p-6 animate-pulse">
                     <div className="flex gap-4 max-w-4xl mx-auto w-full">
                          {/* Avatar Skeleton */}
-                        <div className="w-8 h-8 rounded-lg bg-white/5 flex-shrink-0" />
+                        <div className="w-8 h-8 rounded-lg bg-black/5 dark:bg-white/5 flex-shrink-0" />
                         
                          {/* Text Skeleton */}
                         <div className="flex-1 space-y-3 pt-1">
-                            <div className="h-2.5 bg-white/10 rounded w-1/4" />
+                            <div className="h-2.5 bg-black/10 dark:bg-white/10 rounded w-1/4" />
                             <div className="space-y-2 pt-2">
-                                <div className="h-2 bg-white/5 rounded w-3/4" />
-                                <div className="h-2 bg-white/5 rounded w-5/6" />
-                                <div className="h-2 bg-white/5 rounded w-2/3" />
+                                <div className="h-2 bg-black/5 dark:bg-white/5 rounded w-3/4" />
+                                <div className="h-2 bg-black/5 dark:bg-white/5 rounded w-5/6" />
+                                <div className="h-2 bg-black/5 dark:bg-white/5 rounded w-2/3" />
                             </div>
                         </div>
                     </div>
                 </div>
              )}
              {error && (
-                 <div className="mx-auto max-w-4xl p-4 mt-4 bg-red-900/10 border border-red-900/30 rounded-lg text-red-400 text-sm flex items-center gap-3">
+                 <div className="mx-auto max-w-4xl p-4 mt-4 bg-red-100 dark:bg-red-900/10 border border-red-200 dark:border-red-900/30 rounded-lg text-red-600 dark:text-red-400 text-sm flex items-center gap-3">
                      <div className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
                      {error}
                  </div>

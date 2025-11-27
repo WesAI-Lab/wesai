@@ -17,11 +17,11 @@
         theme: {
           extend: {
             colors: {
-              background: '#09090b', // Zinc 950
-              surface: '#18181b', // Zinc 900
+              background: 'rgb(var(--background) / <alpha-value>)',
+              surface: 'rgb(var(--surface) / <alpha-value>)',
               primary: '#3b82f6', // Blue 500
               'primary-hover': '#2563eb',
-              secondary: '#27272a', // Zinc 800
+              secondary: 'rgb(var(--secondary) / <alpha-value>)',
             },
             fontFamily: {
               sans: ['Inter', 'system-ui', 'sans-serif'],
@@ -42,13 +42,44 @@
     </script>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
     <style>
-      body { font-family: 'Inter', sans-serif; background-color: #09090b; color: #e4e4e7; }
+      :root {
+        /* Light Mode Variables (Zinc 50/100/200 base) */
+        --background: 250 250 250; /* Zinc 50 */
+        --surface: 255 255 255;    /* White */
+        --secondary: 244 244 245;  /* Zinc 100 */
+        --text-main: 24 24 27;     /* Zinc 950 */
+      }
+      
+      .dark {
+        /* Dark Mode Variables (Zinc 950/900/800 base) */
+        --background: 9 9 11;      /* Zinc 950 */
+        --surface: 24 24 27;       /* Zinc 900 */
+        --secondary: 39 39 42;     /* Zinc 800 */
+        --text-main: 228 228 231;  /* Zinc 200 */
+      }
+
+      body { 
+        font-family: 'Inter', sans-serif; 
+        background-color: rgb(var(--background)); 
+        color: rgb(var(--text-main));
+        transition: background-color 0.3s ease, color 0.3s ease;
+      }
+      
       pre { font-family: 'Fira Code', monospace; }
+      
       /* Custom scrollbar for Webkit */
       ::-webkit-scrollbar { width: 8px; height: 8px; }
-      ::-webkit-scrollbar-track { background: #18181b; }
-      ::-webkit-scrollbar-thumb { background: #3f3f46; border-radius: 4px; }
-      ::-webkit-scrollbar-thumb:hover { background: #52525b; }
+      ::-webkit-scrollbar-track { background: transparent; }
+      ::-webkit-scrollbar-thumb { background: rgba(113, 113, 122, 0.4); border-radius: 4px; }
+      ::-webkit-scrollbar-thumb:hover { background: rgba(113, 113, 122, 0.6); }
+
+      /* Utility for glass effects that works in both modes */
+      .glass-panel {
+        background-color: rgba(255, 255, 255, 0.7);
+      }
+      .dark .glass-panel {
+        background-color: rgba(24, 24, 27, 0.7);
+      }
     </style>
   <script type="importmap">
 {

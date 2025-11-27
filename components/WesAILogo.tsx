@@ -60,7 +60,7 @@ const WesAILogo: React.FC<WesAILogoProps> = ({ size = 'medium', variant = 'icon'
           <path d="M14 20H18M22 20H26" stroke={`url(#${gradientId}-primary)`} strokeWidth="1.5" strokeLinecap="round" opacity="0.7"/>
           
           {/* Text: WesAI */}
-          <text x="35" y="26" fontFamily="Inter, system-ui, sans-serif" fontSize="22" fontWeight="700" fill="currentColor" className="text-gray-100">WesAI</text>
+          <text x="35" y="26" fontFamily="Inter, system-ui, sans-serif" fontSize="22" fontWeight="700" fill="currentColor" className="text-zinc-900 dark:text-gray-100">WesAI</text>
         </svg>
       </div>
     );

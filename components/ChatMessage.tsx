@@ -50,7 +50,7 @@ const CodeBlock = ({ className, children, ...props }: any) => {
     };
 
     return (
-        <div className="relative font-mono text-sm bg-black/40 rounded-lg overflow-hidden border border-white/10 my-4 shadow-sm group">
+        <div className="relative font-mono text-sm bg-zinc-900/90 dark:bg-black/40 rounded-lg overflow-hidden border border-zinc-700/50 dark:border-white/10 my-4 shadow-sm group text-gray-200">
             <div className="flex items-center justify-between px-3 py-1.5 bg-white/5 border-b border-white/5">
                 <div className="flex gap-1.5">
                     <div className="w-2.5 h-2.5 rounded-full bg-red-500/20 border border-red-500/50"></div>
@@ -88,29 +88,30 @@ const MarkdownComponents = {
                 {children}
             </CodeBlock>
         ) : (
-            <code className="font-mono text-[0.9em] bg-white/10 px-1.5 py-0.5 rounded text-blue-200 border border-white/5" {...props}>
+            <code className="font-mono text-[0.9em] bg-black/5 dark:bg-white/10 px-1.5 py-0.5 rounded text-blue-600 dark:text-blue-200 border border-black/5 dark:border-white/5" {...props}>
                 {children}
             </code>
         )
     },
     // Enhanced Table Styling with Zebra Striping
     table: ({node, ...props}: any) => (
-        <div className="overflow-x-auto my-6 rounded-lg border border-white/10 shadow-sm">
-            <table className="min-w-full divide-y divide-white/10 text-sm" {...props} />
+        <div className="overflow-x-auto my-6 rounded-lg border border-zinc-200 dark:border-white/10 shadow-sm">
+            <table className="min-w-full divide-y divide-zinc-200 dark:divide-white/10 text-sm" {...props} />
         </div>
     ),
-    thead: ({node, ...props}: any) => <thead className="bg-white/5" {...props} />,
-    tbody: ({node, ...props}: any) => <tbody className="divide-y divide-white/5 bg-transparent [&>tr:nth-child(odd)]:bg-white/[0.02]" {...props} />,
-    tr: ({node, ...props}: any) => <tr className="hover:bg-white/5 transition-colors" {...props} />,
-    th: ({node, ...props}: any) => <th className="px-4 py-3 text-left font-semibold text-gray-200 uppercase tracking-wider text-xs" {...props} />,
-    td: ({node, ...props}: any) => <td className="px-4 py-3 whitespace-nowrap text-gray-400" {...props} />,
+    thead: ({node, ...props}: any) => <thead className="bg-zinc-50 dark:bg-white/5" {...props} />,
+    tbody: ({node, ...props}: any) => <tbody className="divide-y divide-zinc-100 dark:divide-white/5 bg-transparent [&>tr:nth-child(odd)]:bg-zinc-50/50 dark:[&>tr:nth-child(odd)]:bg-white/[0.02]" {...props} />,
+    tr: ({node, ...props}: any) => <tr className="hover:bg-zinc-100 dark:hover:bg-white/5 transition-colors" {...props} />,
+    th: ({node, ...props}: any) => <th className="px-4 py-3 text-left font-semibold text-zinc-900 dark:text-gray-200 uppercase tracking-wider text-xs" {...props} />,
+    td: ({node, ...props}: any) => <td className="px-4 py-3 whitespace-nowrap text-zinc-700 dark:text-gray-400" {...props} />,
     
     // Standard elements
     a: ({node, ...props}: any) => <a className="text-primary hover:text-primary-hover underline underline-offset-4 decoration-primary/50 hover:decoration-primary transition-colors" {...props} />,
     ul: ({node, ...props}: any) => <ul className="list-disc pl-4 space-y-2 my-4 marker:text-gray-500" {...props} />,
     ol: ({node, ...props}: any) => <ol className="list-decimal pl-4 space-y-2 my-4 marker:text-gray-500" {...props} />,
     p: ({node, ...props}: any) => <p className="leading-7 mb-4 last:mb-0" {...props} />,
-    blockquote: ({node, ...props}: any) => <blockquote className="border-l-4 border-primary/30 pl-4 py-1 my-4 italic text-gray-400 bg-white/[0.02] rounded-r-lg" {...props} />,
+    blockquote: ({node, ...props}: any) => <blockquote className="border-l-4 border-primary/30 pl-4 py-1 my-4 italic text-zinc-600 dark:text-gray-400 bg-black/5 dark:bg-white/[0.02] rounded-r-lg" {...props} />,
+    hr: ({node, ...props}: any) => <hr className="my-6 border-zinc-200 dark:border-white/10" {...props} />,
 };
 
 const ChatMessage: React.FC<ChatMessageProps> = ({ message, userName = 'User' }) => {
@@ -120,16 +121,16 @@ const ChatMessage: React.FC<ChatMessageProps> = ({ message, userName = 'User' })
 
   return (
     <div 
-      className={`flex w-full p-4 md:p-6 border-b border-white/5 ${isUser ? 'bg-transparent' : 'bg-white/5'}`}
+      className={`flex w-full p-4 md:p-6 border-b border-black/5 dark:border-white/5 ${isUser ? 'bg-transparent' : 'bg-black/5 dark:bg-white/5'}`}
       role="article"
       aria-label={`Message from ${isUser ? userName : 'WesAI'}`}
     >
       <div className="flex gap-3 md:gap-5 max-w-4xl mx-auto w-full">
-        <div className={`flex-shrink-0 w-8 h-8 rounded-lg flex items-center justify-center border border-white/5 shadow-sm ${
+        <div className={`flex-shrink-0 w-8 h-8 rounded-lg flex items-center justify-center border border-black/5 dark:border-white/5 shadow-sm ${
           isUser 
-            ? 'bg-secondary text-gray-300' 
+            ? 'bg-secondary text-gray-500 dark:text-gray-300' 
             : isError 
-              ? 'bg-red-900/50 text-red-400 border-red-500/30' 
+              ? 'bg-red-100 dark:bg-red-900/50 text-red-600 dark:text-red-400 border-red-500/30' 
               : 'bg-surface' // WesAI specific styling
         }`}>
           {isUser ? (
@@ -142,13 +143,13 @@ const ChatMessage: React.FC<ChatMessageProps> = ({ message, userName = 'User' })
         </div>
 
         <div className="flex-1 overflow-hidden min-w-0">
-          <div className="font-medium text-sm text-gray-400 mb-2 select-none flex items-center gap-2">
+          <div className="font-medium text-sm text-zinc-500 dark:text-gray-400 mb-2 select-none flex items-center gap-2">
             {isUser ? userName : 'WesAI'}
           </div>
           
           {isImage ? (
              <div className="mt-2">
-                <div className="relative group inline-block rounded-xl overflow-hidden border border-white/10 bg-black/20">
+                <div className="relative group inline-block rounded-xl overflow-hidden border border-zinc-200 dark:border-white/10 bg-zinc-100 dark:bg-black/20">
                     <img 
                         src={message.content} 
                         alt="Generated content" 
@@ -160,7 +161,7 @@ const ChatMessage: React.FC<ChatMessageProps> = ({ message, userName = 'User' })
                 </div>
              </div>
           ) : (
-            <div className={`prose prose-invert max-w-none ${isError ? 'text-red-400' : 'text-gray-100'} break-words`}>
+            <div className={`prose prose-zinc dark:prose-invert max-w-none ${isError ? 'text-red-600 dark:text-red-400' : 'text-zinc-800 dark:text-gray-100'} break-words`}>
                 <ReactMarkdown 
                     remarkPlugins={[remarkGfm]}
                     components={MarkdownComponents}
@@ -179,13 +180,13 @@ const ChatMessage: React.FC<ChatMessageProps> = ({ message, userName = 'User' })
                             key={idx}
                             src={`data:${att.mimeType};base64,${att.data}`}
                             controls
-                            className="max-w-full md:max-w-sm rounded-md border border-white/10 bg-black/50"
+                            className="max-w-full md:max-w-sm rounded-md border border-zinc-200 dark:border-white/10 bg-black/50"
                         />
                     ) : (
                         <img 
                             key={idx} 
                             src={`data:${att.mimeType};base64,${att.data}`} 
-                            className="h-20 w-20 object-cover rounded-md border border-white/10 hover:h-48 hover:w-auto transition-all duration-300 shadow-sm" 
+                            className="h-20 w-20 object-cover rounded-md border border-zinc-200 dark:border-white/10 hover:h-48 hover:w-auto transition-all duration-300 shadow-sm" 
                             alt="attachment" 
                         />
                     )
