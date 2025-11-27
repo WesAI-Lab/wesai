@@ -7,7 +7,8 @@ const getClient = () => {
   const localKey = typeof window !== 'undefined' ? localStorage.getItem('wesai_custom_api_key') : null;
 
   // We check localKey, then import.meta.env.VITE_API_KEY, then fallbacks.
-  const apiKey = localKey || import.meta.env.VITE_API_KEY || process.env.VITE_API_KEY || process.env.API_KEY;
+  // Cast import.meta to any to avoid TS error about 'env' property
+  const apiKey = localKey || (import.meta as any).env?.VITE_API_KEY || process.env.VITE_API_KEY || process.env.API_KEY;
   
   if (!apiKey) {
     throw new Error("API Key not found. Please set VITE_API_KEY in your environment or configure a custom key in settings.");

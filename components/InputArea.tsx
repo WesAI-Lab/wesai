@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect, KeyboardEvent } from 'react';
 import { Send, Paperclip, X, Loader2, Video as VideoIcon } from 'lucide-react';
 import { Attachment, AppMode } from '../types';
 import { MAX_VIDEO_SIZE_BYTES } from '../constants';
+import clsx from 'clsx';
 
 interface InputAreaProps {
   onSend: (text: string, attachments: Attachment[]) => void;
@@ -46,7 +47,7 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode }) => {
     if (!e.target.files || e.target.files.length === 0) return;
     setErrorMsg(null);
 
-    const files = Array.from(e.target.files);
+    const files: File[] = Array.from(e.target.files);
     
     // Check file sizes for video
     const invalidFile = files.find(f => f.type.startsWith('video/') && f.size > MAX_VIDEO_SIZE_BYTES);
@@ -93,13 +94,20 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode }) => {
 
   const canSend = (text.trim().length > 0 || attachments.length > 0) && !isLoading;
 
+  // Dynamic Ring Color based on Mode
+  const focusRingClass = mode === AppMode.IMAGE 
+    ? 'focus-within:ring-purple-500/30 focus-within:border-purple-500/30' 
+    : mode === AppMode.VIDEO 
+        ? 'focus-within:ring-pink-500/30 focus-within:border-pink-500/30'
+        : 'focus-within:ring-primary/30 focus-within:border-primary/30';
+
   return (
     <div className="w-full border-t border-zinc-200 dark:border-white/10 bg-background/80 backdrop-blur-xl supports-[backdrop-filter]:bg-background/60 p-3 md:p-4 transition-colors duration-300">
       <div className="max-w-4xl mx-auto">
         
         {/* Error Message */}
         {errorMsg && (
-            <div className="mb-3 p-2.5 rounded-lg bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-300 text-xs border border-red-500/30 flex items-center gap-2">
+            <div className="mb-3 p-2.5 rounded-lg bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-300 text-xs border border-red-500/30 flex items-center gap-2 animate-in slide-in-from-bottom-2">
                 <div className="w-1.5 h-1.5 rounded-full bg-red-500" />
                 {errorMsg}
             </div>
@@ -134,9 +142,11 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode }) => {
           </div>
         )}
 
-        <div className={`relative flex items-end gap-2 bg-secondary/50 rounded-2xl border border-black/5 dark:border-white/5 p-2 transition-all shadow-sm ${
-            canSend ? 'ring-1 ring-primary/20 border-primary/20 bg-secondary/70' : 'focus-within:ring-1 focus-within:ring-black/10 dark:focus-within:ring-white/10 focus-within:bg-secondary/70'
-        }`}>
+        <div className={clsx(
+            "relative flex items-end gap-2 bg-secondary/50 rounded-2xl border border-black/5 dark:border-white/5 p-2 transition-all shadow-sm",
+            "focus-within:ring-2 focus-within:bg-secondary/70",
+            focusRingClass
+        )}>
           <input 
             type="file" 
             ref={fileInputRef}
@@ -172,18 +182,26 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode }) => {
           <button
             onClick={handleSend}
             disabled={!canSend}
-            className={`p-3 rounded-xl transition-all duration-300 mb-[1px] ${
-              !canSend
-                ? 'bg-transparent text-zinc-400 dark:text-gray-600 cursor-not-allowed' 
-                : 'bg-primary text-white hover:bg-primary-hover shadow-[0_0_15px_rgba(59,130,246,0.3)] hover:shadow-[0_0_20px_rgba(59,130,246,0.5)] transform active:scale-95'
-            }`}
+            className={clsx(
+                "p-3 rounded-xl transition-all duration-300 mb-[1px]",
+                !canSend ? "bg-transparent text-zinc-400 dark:text-gray-600 cursor-not-allowed" : 
+                mode === AppMode.IMAGE ? "bg-purple-600 text-white hover:bg-purple-700 shadow-[0_0_15px_rgba(147,51,234,0.3)]" :
+                mode === AppMode.VIDEO ? "bg-pink-600 text-white hover:bg-pink-700 shadow-[0_0_15px_rgba(236,72,153,0.3)]" :
+                "bg-primary text-white hover:bg-primary-hover shadow-[0_0_15px_rgba(59,130,246,0.3)]",
+                canSend && "hover:shadow-lg transform active:scale-95"
+            )}
             aria-label="Send message"
           >
             {isLoading ? <Loader2 size={20} className="animate-spin" /> : <Send size={20} />}
           </button>
         </div>
         <div className="text-center mt-2.5">
-            <span className="text-[10px] uppercase tracking-widest text-zinc-400 dark:text-gray-600 font-medium opacity-70">
+            <span className={clsx(
+                "text-[10px] uppercase tracking-widest font-medium opacity-70 transition-colors",
+                mode === AppMode.IMAGE ? "text-purple-500/70" :
+                mode === AppMode.VIDEO ? "text-pink-500/70" :
+                "text-zinc-400 dark:text-gray-600"
+            )}>
                 {mode === AppMode.IMAGE ? 'Gemini 2.5 Flash Image' : mode === AppMode.VIDEO ? 'Gemini 3 Pro Video Analysis' : 'Gemini 2.5 Flash • Secure'}
             </span>
         </div>

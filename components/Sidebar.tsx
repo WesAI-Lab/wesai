@@ -1,4 +1,4 @@
-import React, { memo, useState } from 'react';
+import React, { memo, useState, useMemo } from 'react';
 import { Session, AppMode } from '../types';
 import { MessageSquare, Image, Plus, Trash2, Settings, Video } from 'lucide-react';
 import WesAILogo from './WesAILogo';
@@ -25,6 +25,30 @@ interface SidebarProps {
   onUpdateAvatar: (avatar: string | null) => void;
 }
 
+// Helper to determine date label
+const getDateLabel = (timestamp: number) => {
+  const date = new Date(timestamp);
+  const now = new Date();
+  
+  // Normalize to start of day for accurate comparison
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const yesterday = new Date(today);
+  yesterday.setDate(yesterday.getDate() - 1);
+  
+  const lastWeek = new Date(today);
+  lastWeek.setDate(lastWeek.getDate() - 7);
+  
+  const lastMonth = new Date(today);
+  lastMonth.setDate(lastMonth.getDate() - 30);
+
+  // Compare timestamps
+  if (date >= today) return 'Today';
+  if (date >= yesterday) return 'Yesterday';
+  if (date >= lastWeek) return 'Previous 7 Days';
+  if (date >= lastMonth) return 'Previous 30 Days';
+  return 'Older';
+};
+
 const Sidebar: React.FC<SidebarProps> = ({ 
   sessions, 
   currentSessionId, 
@@ -45,6 +69,31 @@ const Sidebar: React.FC<SidebarProps> = ({
   onUpdateAvatar
 }) => {
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+
+  // Group sessions by date
+  const groupedSessions = useMemo(() => {
+    const groups: Record<string, Session[]> = {
+        'Today': [],
+        'Yesterday': [],
+        'Previous 7 Days': [],
+        'Previous 30 Days': [],
+        'Older': []
+    };
+    
+    // Sessions are assumed to be sorted by updatedAt descending from the parent
+    sessions.forEach(session => {
+        const label = getDateLabel(session.updatedAt);
+        if (groups[label]) {
+            groups[label].push(session);
+        } else {
+            groups['Older'].push(session);
+        }
+    });
+    
+    return groups;
+  }, [sessions]);
+
+  const groupOrder = ['Today', 'Yesterday', 'Previous 7 Days', 'Previous 30 Days', 'Older'];
 
   return (
     <>
@@ -145,50 +194,69 @@ const Sidebar: React.FC<SidebarProps> = ({
                     </button>
                 </div>
 
-                <div className="text-xs font-semibold text-zinc-500 uppercase tracking-wider mb-3 px-3">
+                <div className="text-xs font-semibold text-zinc-400 dark:text-zinc-600 uppercase tracking-wider mb-2 px-3">
                     History
                 </div>
                 
-                <div className="space-y-1" role="list">
+                <div className="space-y-4" role="list">
                     {sessions.length === 0 ? (
                         <div className="px-3 text-sm text-zinc-500 italic">No stored sessions.</div>
                     ) : (
-                        sessions.map(session => (
-                            <div 
-                                key={session.id}
-                                role="listitem"
-                                className={clsx(
-                                    "group flex items-center justify-between px-3 py-2 rounded-lg text-sm transition-colors cursor-pointer",
-                                    currentSessionId === session.id 
-                                      ? "bg-black/5 dark:bg-white/10 text-zinc-900 dark:text-white font-medium" 
-                                      : "text-zinc-600 dark:text-gray-400 hover:bg-black/5 dark:hover:bg-white/5 hover:text-zinc-900 dark:hover:text-gray-200"
-                                )}
-                                onClick={() => onSelectSession(session.id)}
-                            >
-                                <span className="truncate flex-1 pr-2">{session.title}</span>
-                                <button 
-                                    onClick={(e) => onDeleteSession(session.id, e)}
-                                    className="opacity-0 group-hover:opacity-100 p-1 hover:text-red-500 dark:hover:text-red-400 transition-opacity"
-                                    title="Delete Session"
-                                    aria-label={`Delete session ${session.title}`}
-                                >
-                                    <Trash2 size={14} />
-                                </button>
-                            </div>
-                        ))
+                        groupOrder.map(groupLabel => {
+                            const groupSessions = groupedSessions[groupLabel];
+                            if (groupSessions.length === 0) return null;
+
+                            return (
+                                <div key={groupLabel}>
+                                    <div className="px-3 text-[10px] font-medium text-zinc-400 dark:text-zinc-500 uppercase tracking-widest mb-1.5 opacity-80">
+                                        {groupLabel}
+                                    </div>
+                                    <div className="space-y-0.5">
+                                        {groupSessions.map(session => (
+                                            <div 
+                                                key={session.id}
+                                                role="listitem"
+                                                className={clsx(
+                                                    "group flex items-center justify-between px-3 py-2 rounded-lg text-sm transition-all cursor-pointer relative",
+                                                    currentSessionId === session.id 
+                                                    ? "bg-black/5 dark:bg-white/10 text-zinc-900 dark:text-white font-medium" 
+                                                    : "text-zinc-600 dark:text-gray-400 hover:bg-black/5 dark:hover:bg-white/5 hover:text-zinc-900 dark:hover:text-gray-200"
+                                                )}
+                                                onClick={() => onSelectSession(session.id)}
+                                            >
+                                                <span className="truncate flex-1 pr-6">{session.title}</span>
+                                                <button 
+                                                    onClick={(e) => onDeleteSession(session.id, e)}
+                                                    className={clsx(
+                                                        "absolute right-2 p-1.5 rounded-md hover:bg-red-500/10 hover:text-red-600 dark:hover:text-red-400 transition-all",
+                                                        "opacity-0 group-hover:opacity-100",
+                                                        // Always show delete on mobile/touch if active, otherwise keep standard hover behavior
+                                                        "focus:opacity-100" 
+                                                    )}
+                                                    title="Delete Session"
+                                                    aria-label={`Delete session ${session.title}`}
+                                                >
+                                                    <Trash2 size={13} />
+                                                </button>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            );
+                        })
                     )}
                 </div>
             </div>
 
             {/* Footer */}
-            <div className="p-4 border-t border-black/5 dark:border-white/5 mt-auto">
+            <div className="p-4 border-t border-black/5 dark:border-white/5 mt-auto bg-surface z-10">
                 <button 
                     onClick={() => setIsSettingsOpen(true)}
-                    className="w-full flex items-center gap-3 text-zinc-600 dark:text-gray-400 hover:text-zinc-900 dark:hover:text-white transition-colors text-xs p-2 rounded hover:bg-black/5 dark:hover:bg-white/5"
+                    className="w-full flex items-center gap-3 text-zinc-600 dark:text-gray-400 hover:text-zinc-900 dark:hover:text-white transition-colors text-xs p-2.5 rounded-lg hover:bg-black/5 dark:hover:bg-white/5 group"
                     aria-label="Open Settings"
                 >
-                    <Settings size={16} />
-                    <span>Settings</span>
+                    <Settings size={16} className="group-hover:rotate-90 transition-transform duration-500" />
+                    <span className="font-medium">Settings & Preferences</span>
                 </button>
             </div>
         </div>
@@ -214,7 +282,8 @@ const areSidebarPropsEqual = (prev: SidebarProps, next: SidebarProps) => {
   for (let i = 0; i < prev.sessions.length; i++) {
     if (
         prev.sessions[i].id !== next.sessions[i].id || 
-        prev.sessions[i].title !== next.sessions[i].title
+        prev.sessions[i].title !== next.sessions[i].title ||
+        prev.sessions[i].updatedAt !== next.sessions[i].updatedAt // Check update time for re-grouping
     ) {
         return false;
     }

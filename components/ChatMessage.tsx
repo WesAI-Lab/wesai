@@ -1,4 +1,4 @@
-import React, { memo, useState } from 'react';
+import React, { memo, useState, useMemo } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Message, Role, MessageType } from '../types';
@@ -64,15 +64,22 @@ const CodeBlock = ({ className, children, ...props }: any) => {
                     </span>
                     <button 
                         onClick={handleCopy}
-                        className="text-gray-500 hover:text-gray-300 transition-colors"
+                        className="text-gray-500 hover:text-gray-300 transition-colors flex items-center gap-1.5"
                         aria-label="Copy code"
                         title="Copy to clipboard"
                     >
-                        {isCopied ? <Check size={14} className="text-green-400" /> : <Copy size={14} />}
+                        {isCopied ? (
+                            <>
+                                <Check size={12} className="text-green-400" />
+                                <span className="text-[10px] text-green-400">Copied</span>
+                            </>
+                        ) : (
+                            <Copy size={14} />
+                        )}
                     </button>
                 </div>
             </div>
-            <div className="p-4 overflow-x-auto">
+            <div className="p-4 overflow-x-auto custom-scrollbar">
                 <code className={`${className} bg-transparent p-0`} {...props}>
                     {children}
                 </code>
@@ -96,7 +103,7 @@ const MarkdownComponents = {
     },
     // Enhanced Table Styling with Zebra Striping
     table: ({node, ...props}: any) => (
-        <div className="overflow-x-auto my-6 rounded-lg border border-zinc-200 dark:border-white/10 shadow-sm">
+        <div className="overflow-x-auto my-6 rounded-lg border border-zinc-200 dark:border-white/10 shadow-sm custom-scrollbar">
             <table className="min-w-full divide-y divide-zinc-200 dark:divide-white/10 text-sm" {...props} />
         </div>
     ),
@@ -108,8 +115,8 @@ const MarkdownComponents = {
     
     // Standard elements
     a: ({node, ...props}: any) => <a className="text-primary hover:text-primary-hover underline underline-offset-4 decoration-primary/50 hover:decoration-primary transition-colors" {...props} />,
-    ul: ({node, ...props}: any) => <ul className="list-disc pl-4 space-y-2 my-4 marker:text-gray-500" {...props} />,
-    ol: ({node, ...props}: any) => <ol className="list-decimal pl-4 space-y-2 my-4 marker:text-gray-500" {...props} />,
+    ul: ({node, ...props}: any) => <ul className="list-disc pl-4 space-y-2 my-4 marker:text-gray-400" {...props} />,
+    ol: ({node, ...props}: any) => <ol className="list-decimal pl-4 space-y-2 my-4 marker:text-gray-400" {...props} />,
     p: ({node, ...props}: any) => <p className="leading-7 mb-4 last:mb-0" {...props} />,
     blockquote: ({node, ...props}: any) => <blockquote className="border-l-4 border-primary/30 pl-4 py-1 my-4 italic text-zinc-600 dark:text-gray-400 bg-black/5 dark:bg-white/[0.02] rounded-r-lg" {...props} />,
     hr: ({node, ...props}: any) => <hr className="my-6 border-zinc-200 dark:border-white/10" {...props} />,
@@ -119,6 +126,12 @@ const ChatMessage: React.FC<ChatMessageProps> = ({ message, userName = 'User', u
   const isUser = message.role === Role.USER;
   const isError = message.type === MessageType.ERROR;
   const isImage = message.type === MessageType.IMAGE;
+
+  // Format Time
+  const formattedTime = useMemo(() => {
+    if (!message.timestamp) return '';
+    return new Date(message.timestamp).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  }, [message.timestamp]);
 
   // State for message copy feedback
   const [isCopied, setIsCopied] = useState(false);
@@ -141,7 +154,7 @@ const ChatMessage: React.FC<ChatMessageProps> = ({ message, userName = 'User', u
       aria-label={`Message from ${isUser ? userName : 'WesAI'}`}
     >
       <div className="flex gap-3 md:gap-5 max-w-4xl mx-auto w-full group">
-        <div className={`flex-shrink-0 w-8 h-8 rounded-lg flex items-center justify-center border border-black/5 dark:border-white/5 shadow-sm overflow-hidden ${
+        <div className={`flex-shrink-0 w-8 h-8 rounded-lg flex items-center justify-center border border-black/5 dark:border-white/5 shadow-sm overflow-hidden mt-0.5 ${
           isUser 
             ? 'bg-secondary text-gray-500 dark:text-gray-300' 
             : isError 
@@ -162,9 +175,14 @@ const ChatMessage: React.FC<ChatMessageProps> = ({ message, userName = 'User', u
         </div>
 
         <div className="flex-1 overflow-hidden min-w-0">
-          <div className="flex items-center justify-between mb-2">
-              <div className="font-medium text-sm text-zinc-500 dark:text-gray-400 select-none flex items-center gap-2">
-                {isUser ? userName : 'WesAI'}
+          <div className="flex items-center justify-between mb-1.5">
+              <div className="flex items-center gap-2.5">
+                <span className="font-semibold text-sm text-zinc-900 dark:text-zinc-200 select-none">
+                    {isUser ? userName : 'WesAI'}
+                </span>
+                <span className="text-[10px] text-zinc-400 dark:text-zinc-500 font-medium select-none">
+                    {formattedTime}
+                </span>
               </div>
               
               {/* Copy Button for AI Messages */}
@@ -189,12 +207,12 @@ const ChatMessage: React.FC<ChatMessageProps> = ({ message, userName = 'User', u
                         className="max-w-full md:max-w-md h-auto"
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex items-end p-4">
-                        <span className="text-white text-xs font-mono"><ImageIcon size={14} className="inline mr-2"/>Generated with Gemini</span>
+                        <span className="text-white text-xs font-mono flex items-center"><ImageIcon size={14} className="inline mr-2"/>Generated with Gemini</span>
                     </div>
                 </div>
              </div>
           ) : (
-            <div className={`prose prose-zinc dark:prose-invert max-w-none ${isError ? 'text-red-600 dark:text-red-400' : 'text-zinc-800 dark:text-gray-100'} break-words`}>
+            <div className={`prose prose-zinc dark:prose-invert max-w-none ${isError ? 'text-red-600 dark:text-red-400' : 'text-zinc-800 dark:text-gray-200'} break-words leading-relaxed`}>
                 <ReactMarkdown 
                     remarkPlugins={[remarkGfm]}
                     components={MarkdownComponents}
@@ -209,19 +227,21 @@ const ChatMessage: React.FC<ChatMessageProps> = ({ message, userName = 'User', u
             <div className="mt-4 flex flex-wrap gap-2 pb-2">
                 {message.attachments.map((att, idx) => (
                     att.mimeType.startsWith('video/') ? (
-                        <video 
-                            key={idx}
-                            src={`data:${att.mimeType};base64,${att.data}`}
-                            controls
-                            className="max-w-full md:max-w-sm rounded-md border border-zinc-200 dark:border-white/10 bg-black/50"
-                        />
+                        <div key={idx} className="relative rounded-lg overflow-hidden border border-zinc-200 dark:border-white/10">
+                            <video 
+                                src={`data:${att.mimeType};base64,${att.data}`}
+                                controls
+                                className="max-w-full md:max-w-sm max-h-[300px] bg-black"
+                            />
+                        </div>
                     ) : (
-                        <img 
-                            key={idx} 
-                            src={`data:${att.mimeType};base64,${att.data}`} 
-                            className="h-20 w-20 object-cover rounded-md border border-zinc-200 dark:border-white/10 hover:h-48 hover:w-auto transition-all duration-300 shadow-sm" 
-                            alt="attachment" 
-                        />
+                        <div key={idx} className="group relative">
+                            <img 
+                                src={`data:${att.mimeType};base64,${att.data}`} 
+                                className="h-20 w-20 object-cover rounded-md border border-zinc-200 dark:border-white/10 hover:h-48 hover:w-auto transition-all duration-300 shadow-sm z-0 hover:z-10" 
+                                alt="attachment" 
+                            />
+                        </div>
                     )
                 ))}
             </div>
