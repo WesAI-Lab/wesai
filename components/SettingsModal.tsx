@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { X, User, Shield, HardDrive, LogOut, Activity, Key, HelpCircle, FileText, Moon, Sun, Camera, Trash2 } from 'lucide-react';
+import { X, User, Shield, HardDrive, LogOut, Activity, Key, HelpCircle, FileText, Moon, Sun, Camera, Trash2, Loader2 } from 'lucide-react';
 import WesAILogo from './WesAILogo';
 
 interface SettingsModalProps {
@@ -33,7 +33,8 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   const [customInstruction, setCustomInstruction] = useState('');
   const [isInstructionSaved, setIsInstructionSaved] = useState(false);
 
-  // Avatar Upload Ref
+  // Avatar Upload State
+  const [isAvatarUploading, setIsAvatarUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -89,6 +90,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   // Avatar Handlers
   const handleAvatarSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
+        setIsAvatarUploading(true);
         const file = e.target.files[0];
         
         // Use FileReader to read the file
@@ -127,6 +129,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                 const dataUrl = canvas.toDataURL('image/jpeg', 0.7); // 70% quality JPEG
                 
                 onUpdateAvatar(dataUrl);
+                setIsAvatarUploading(false);
             };
             img.src = event.target?.result as string;
         };
@@ -210,29 +213,39 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                                 onChange={handleAvatarSelect}
                                 accept="image/*"
                                 className="hidden"
+                                disabled={isAvatarUploading}
                             />
                             {userAvatar ? (
                                 <img 
                                     src={userAvatar} 
                                     alt="Profile" 
                                     className="h-14 w-14 rounded-full object-cover border-2 border-white/10 shadow-md group-hover:brightness-50 transition-all cursor-pointer"
-                                    onClick={() => fileInputRef.current?.click()}
+                                    onClick={() => !isAvatarUploading && fileInputRef.current?.click()}
                                 />
                             ) : (
                                 <div 
                                     className="h-14 w-14 rounded-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-white font-bold text-xl shadow-lg ring-2 ring-white/10 cursor-pointer group-hover:brightness-90 transition-all"
-                                    onClick={() => fileInputRef.current?.click()}
+                                    onClick={() => !isAvatarUploading && fileInputRef.current?.click()}
                                 >
                                     {user?.email?.[0].toUpperCase() || 'W'}
                                 </div>
                             )}
                             
-                            {/* Camera Overlay Icon */}
-                            <div 
-                                className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"
-                            >
-                                <Camera size={20} className="text-white drop-shadow-md" />
-                            </div>
+                            {/* Loading Overlay */}
+                            {isAvatarUploading && (
+                                <div className="absolute inset-0 flex items-center justify-center bg-black/50 rounded-full backdrop-blur-sm z-10">
+                                    <Loader2 size={20} className="text-white animate-spin" />
+                                </div>
+                            )}
+                            
+                            {/* Camera Overlay Icon (Only when not loading) */}
+                            {!isAvatarUploading && (
+                                <div 
+                                    className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"
+                                >
+                                    <Camera size={20} className="text-white drop-shadow-md" />
+                                </div>
+                            )}
                         </div>
 
                         <div className="overflow-hidden flex-1">
@@ -246,7 +259,8 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                                 {userAvatar && (
                                     <button 
                                         onClick={() => onUpdateAvatar(null)}
-                                        className="text-[10px] flex items-center gap-1 text-red-500 hover:text-red-400 bg-red-500/10 px-1.5 py-0.5 rounded border border-red-500/20 transition-colors"
+                                        disabled={isAvatarUploading}
+                                        className="text-[10px] flex items-center gap-1 text-red-500 hover:text-red-400 bg-red-500/10 px-1.5 py-0.5 rounded border border-red-500/20 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                                     >
                                         <Trash2 size={10} />
                                         Reset
