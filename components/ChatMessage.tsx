@@ -121,9 +121,23 @@ const ChatMessage: React.FC<ChatMessageProps> = ({ message }) => {
           
           {/* Display User Attachments if any */}
           {message.attachments && message.attachments.length > 0 && (
-            <div className="mt-4 flex gap-2 overflow-x-auto pb-2 custom-scrollbar">
+            <div className="mt-4 flex flex-wrap gap-2 pb-2">
                 {message.attachments.map((att, idx) => (
-                    <img key={idx} src={`data:${att.mimeType};base64,${att.data}`} className="h-20 w-20 object-cover rounded-md border border-white/10" alt="attachment" />
+                    att.mimeType.startsWith('video/') ? (
+                        <video 
+                            key={idx}
+                            src={`data:${att.mimeType};base64,${att.data}`}
+                            controls
+                            className="max-w-full md:max-w-sm rounded-md border border-white/10 bg-black/50"
+                        />
+                    ) : (
+                        <img 
+                            key={idx} 
+                            src={`data:${att.mimeType};base64,${att.data}`} 
+                            className="h-20 w-20 object-cover rounded-md border border-white/10 hover:h-48 hover:w-auto transition-all duration-300" 
+                            alt="attachment" 
+                        />
+                    )
                 ))}
             </div>
           )}

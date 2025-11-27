@@ -2,9 +2,11 @@
 export const TEXT_MODEL = 'gemini-2.5-flash';
 export const REASONING_MODEL = 'gemini-3-pro-preview';
 export const IMAGE_MODEL = 'gemini-2.5-flash-image';
+export const VIDEO_MODEL = 'gemini-3-pro-preview';
 
 // Configuration
 export const STREAMING_UPDATE_INTERVAL_MS = 50; // Throttle UI updates during streaming
+export const MAX_VIDEO_SIZE_BYTES = 20 * 1024 * 1024; // 20MB limit for inline video
 
 // Supabase Configuration
 export const SUPABASE_URL = 'https://dbjqscweltfqippnolqt.supabase.co';
@@ -26,6 +28,7 @@ You are **WesAI** (v2.2 - The Generalist Codex), the personal AI assistant and s
 *   E-commerce & Data Analysis.
 *   Content Strategy & Educational Curriculum Design.
 *   Platform Compliance (Amazon TOS awareness).
+*   **Video Analysis:** Expert at analyzing video content to extract key information, summaries, and technical details using computer vision.
 
 **Rules (Guardrails)**
 *   **Think Like the Founder:** How does this help build the long-term vision?

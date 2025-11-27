@@ -1,16 +1,18 @@
 import React, { useState, useRef, useEffect, KeyboardEvent } from 'react';
-import { Send, Paperclip, X, Loader2 } from 'lucide-react';
+import { Send, Paperclip, X, Loader2, Video as VideoIcon } from 'lucide-react';
 import { Attachment } from '../types';
+import { MAX_VIDEO_SIZE_BYTES } from '../constants';
 
 interface InputAreaProps {
   onSend: (text: string, attachments: Attachment[]) => void;
   isLoading: boolean;
-  mode: 'chat' | 'image';
+  mode: 'chat' | 'image' | 'video';
 }
 
 const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode }) => {
   const [text, setText] = useState('');
   const [attachments, setAttachments] = useState<Attachment[]>([]);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -28,6 +30,7 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode }) => {
     onSend(text, attachments);
     setText('');
     setAttachments([]);
+    setErrorMsg(null);
     // Reset height manually after send
     if (textareaRef.current) textareaRef.current.style.height = '48px';
   };
@@ -41,10 +44,20 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode }) => {
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     if (!e.target.files || e.target.files.length === 0) return;
+    setErrorMsg(null);
+
+    const files = Array.from(e.target.files);
+    
+    // Check file sizes for video
+    const invalidFile = files.find(f => f.type.startsWith('video/') && f.size > MAX_VIDEO_SIZE_BYTES);
+    if (invalidFile) {
+        setErrorMsg(`Video "${invalidFile.name}" exceeds the 20MB limit.`);
+        if (fileInputRef.current) fileInputRef.current.value = '';
+        return;
+    }
 
     // Optimization: Process all files in parallel and update state ONCE.
-    // This prevents N re-renders for N files.
-    const filePromises = Array.from(e.target.files).map(file => {
+    const filePromises = files.map(file => {
       return new Promise<Attachment>((resolve) => {
         const reader = new FileReader();
         reader.onloadend = () => {
@@ -71,20 +84,41 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode }) => {
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
+  const acceptTypes = mode === 'image' ? 'image/*' : mode === 'video' ? 'video/*' : 'image/*';
+  const placeholder = mode === 'image' 
+    ? "Describe the image you want to generate..." 
+    : mode === 'video' 
+      ? "Upload a video and ask questions about it..." 
+      : "Ask WesAI something...";
+
   return (
     <div className="w-full border-t border-white/10 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 p-4">
       <div className="max-w-4xl mx-auto">
         
+        {/* Error Message */}
+        {errorMsg && (
+            <div className="mb-2 p-2 rounded bg-red-900/30 text-red-400 text-xs border border-red-900/50">
+                {errorMsg}
+            </div>
+        )}
+
         {/* Attachment Previews */}
         {attachments.length > 0 && (
           <div className="flex gap-2 mb-2 overflow-x-auto py-2 custom-scrollbar">
             {attachments.map((att, idx) => (
               <div key={idx} className="relative group flex-shrink-0">
-                <img 
-                  src={`data:${att.mimeType};base64,${att.data}`} 
-                  alt="preview" 
-                  className="h-16 w-16 object-cover rounded-lg border border-white/10"
-                />
+                {att.mimeType.startsWith('video/') ? (
+                    <div className="h-16 w-16 bg-black/40 rounded-lg border border-white/10 flex items-center justify-center">
+                        <VideoIcon size={24} className="text-gray-400" />
+                    </div>
+                ) : (
+                    <img 
+                    src={`data:${att.mimeType};base64,${att.data}`} 
+                    alt="preview" 
+                    className="h-16 w-16 object-cover rounded-lg border border-white/10"
+                    />
+                )}
+                
                 <button 
                   onClick={() => setAttachments(prev => prev.filter((_, i) => i !== idx))}
                   className="absolute -top-1 -right-1 bg-red-500 rounded-full p-0.5 opacity-0 group-hover:opacity-100 transition-opacity shadow-sm"
@@ -103,18 +137,18 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode }) => {
             ref={fileInputRef}
             onChange={handleFileChange}
             className="hidden"
-            accept="image/*"
+            accept={acceptTypes}
             multiple
           />
           
           <button 
             onClick={() => fileInputRef.current?.click()}
             className="p-3 text-gray-400 hover:text-white hover:bg-white/5 rounded-lg transition-colors mb-[1px]"
-            title="Attach image"
+            title={mode === 'video' ? "Attach video" : "Attach image"}
             disabled={isLoading}
-            aria-label="Attach image"
+            aria-label="Attach file"
           >
-            <Paperclip size={20} />
+            {mode === 'video' ? <VideoIcon size={20} /> : <Paperclip size={20} />}
           </button>
 
           <textarea
@@ -122,7 +156,7 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode }) => {
             value={text}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder={mode === 'image' ? "Describe the image you want to generate..." : "Ask WesAI something..."}
+            placeholder={placeholder}
             className="w-full bg-transparent border-0 focus:ring-0 text-white placeholder-gray-500 resize-none py-3 min-h-[48px] max-h-[200px]"
             rows={1}
             disabled={isLoading}
@@ -145,7 +179,7 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode }) => {
         </div>
         <div className="text-center mt-2">
             <span className="text-xs text-gray-500 font-mono">
-                {mode === 'image' ? 'Gemini 2.5 Flash Image Model' : 'Gemini 2.5 Flash • Context aware • Secure'}
+                {mode === 'image' ? 'Gemini 2.5 Flash Image Model' : mode === 'video' ? 'Gemini 3 Pro Preview • Video Analysis' : 'Gemini 2.5 Flash • Context aware • Secure'}
             </span>
         </div>
       </div>

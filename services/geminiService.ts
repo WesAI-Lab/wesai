@@ -1,6 +1,6 @@
 import { GoogleGenAI, GenerateContentResponse, Part } from "@google/genai";
 import { Message, Role, Attachment } from '../types';
-import { WESAI_SYSTEM_INSTRUCTION, TEXT_MODEL, IMAGE_MODEL } from '../constants';
+import { WESAI_SYSTEM_INSTRUCTION, TEXT_MODEL, IMAGE_MODEL, VIDEO_MODEL } from '../constants';
 
 const getClient = () => {
   // Update: API Key retrieval to support VITE_ prefix (standard for Vite)
@@ -22,17 +22,45 @@ export const streamChatResponse = async (
   const ai = getClient();
   
   // Convert internal history to Gemini format
-  // We filter out error messages and image-only responses from history for text context if needed
-  // But for simple chat, we just map basic turns.
+  // We MUST include previous attachments in history for the model to "see" them in multi-turn convos
   const historyParts = history
     .filter(m => m.type !== 'error')
-    .map(m => ({
-      role: m.role === Role.USER ? 'user' : 'model',
-      parts: [{ text: m.content }]
-    }));
+    .map(m => {
+      const parts: Part[] = [];
+      
+      // Add attachments first (images/video) - Gemini prefers media before text
+      if (m.attachments && m.attachments.length > 0) {
+        m.attachments.forEach(att => {
+          parts.push({
+            inlineData: {
+              mimeType: att.mimeType,
+              data: att.data
+            }
+          });
+        });
+      }
+      
+      // Add text content
+      if (m.content) {
+        parts.push({ text: m.content });
+      }
+
+      return {
+        role: m.role === Role.USER ? 'user' : 'model',
+        parts: parts
+      };
+    });
+
+  // Determine which model to use.
+  // If there are video attachments in the CURRENT message OR in HISTORY, 
+  // we MUST use the Video capable model (gemini-3-pro-preview).
+  const hasVideoInCurrent = attachments.some(att => att.mimeType.startsWith('video/'));
+  const hasVideoInHistory = history.some(m => m.attachments?.some(a => a.mimeType.startsWith('video/')));
+  
+  const model = (hasVideoInCurrent || hasVideoInHistory) ? VIDEO_MODEL : TEXT_MODEL;
 
   const chat = ai.chats.create({
-    model: TEXT_MODEL,
+    model: model,
     history: historyParts,
     config: {
       systemInstruction: WESAI_SYSTEM_INSTRUCTION,
@@ -40,10 +68,9 @@ export const streamChatResponse = async (
     }
   });
 
-  // Construct current message parts (Text + optional Images)
-  const parts: Part[] = [{ text: newMessage }];
+  // Construct current message parts (Optional Images/Videos + Text)
+  const parts: Part[] = [];
   
-  // If user uploaded images for analysis
   if (attachments && attachments.length > 0) {
     attachments.forEach(att => {
       parts.push({
@@ -54,10 +81,16 @@ export const streamChatResponse = async (
       });
     });
   }
+  
+  if (newMessage) {
+    parts.push({ text: newMessage });
+  }
 
-  // Use sendMessageStream. Note: sendMessageStream only accepts 'message' which can be string or Part[]
+  // Use sendMessageStream. 
+  // Note: If we have multiple parts, we pass them as an array.
+  // If we only have text, we could pass string, but array is always safe.
   const responseStream = await chat.sendMessageStream({ 
-    message: parts.length === 1 && parts[0].text ? parts[0].text : parts 
+    message: parts
   });
 
   let fullText = "";
@@ -82,37 +115,88 @@ export const streamChatResponse = async (
 export const generateImage = async (prompt: string): Promise<{ url: string, mimeType: string }> => {
   const ai = getClient();
 
-  // Using gemini-2.5-flash-image for generation
-  // We MUST provide imageConfig to reliably trigger the image generation capability
-  const response = await ai.models.generateContent({
-    model: IMAGE_MODEL,
-    contents: {
-      parts: [{ text: prompt }]
-    },
-    config: {
-        imageConfig: {
-            aspectRatio: "1:1",
+  try {
+      // Using gemini-2.5-flash-image for generation
+      // We MUST provide imageConfig to reliably trigger the image generation capability
+      const response = await ai.models.generateContent({
+        model: IMAGE_MODEL,
+        contents: {
+          parts: [{ text: prompt }]
+        },
+        config: {
+            imageConfig: {
+                aspectRatio: "1:1",
+            }
         }
-    }
-  });
+      });
 
-  // Iterate to find the image part
-  for (const part of response.candidates?.[0]?.content?.parts || []) {
-    if (part.inlineData) {
-      const base64Str = part.inlineData.data;
-      const mime = part.inlineData.mimeType || 'image/png';
-      return {
-        url: `data:${mime};base64,${base64Str}`,
-        mimeType: mime
-      };
-    }
+      // Iterate to find the image part
+      for (const part of response.candidates?.[0]?.content?.parts || []) {
+        if (part.inlineData) {
+          const base64Str = part.inlineData.data;
+          const mime = part.inlineData.mimeType || 'image/png';
+          return {
+            url: `data:${mime};base64,${base64Str}`,
+            mimeType: mime
+          };
+        }
+      }
+      
+      // If no image found, check if the model returned a text refusal (e.g. "I cannot generate that...")
+      const textPart = response.candidates?.[0]?.content?.parts?.find(p => p.text);
+      if (textPart && textPart.text) {
+          throw new Error(`Model Refusal: ${textPart.text}`);
+      }
+      
+      throw new Error("No image generated. The prompt might have violated safety guidelines.");
+
+  } catch (e: any) {
+      console.error("Gemini Image Gen Error:", e);
+      let msg = e.message || "Unknown error";
+      
+      // Attempt to parse the raw error message from the SDK (often includes full JSON)
+      // The SDK often throws an error where the message is the stringified JSON response
+      const jsonMatch = msg.match(/\{.*"error":.*\}/s);
+      
+      if (jsonMatch) {
+          try {
+              const parsed = JSON.parse(jsonMatch[0]);
+              const errDetails = parsed.error;
+              
+              if (errDetails) {
+                   // Check for Quota/Rate Limit (429)
+                   if (errDetails.code === 429 || errDetails.status === 'RESOURCE_EXHAUSTED') {
+                       // Check if it's a "limit: 0" issue (Feature unavailable/Empty Quota)
+                       const stringified = JSON.stringify(errDetails);
+                       if (stringified.includes("limit: 0")) {
+                           throw new Error("Image Generation Unavailable: The Free Tier limit for this model is 0. Please check your billing.");
+                       }
+                       
+                       // Check for retry delay
+                       const retryInfo = errDetails.details?.find((d: any) => d.retryDelay);
+                       if (retryInfo) {
+                           throw new Error(`System Busy: Please retry in ${retryInfo.retryDelay}.`);
+                       }
+                       
+                       throw new Error("Quota Exceeded: You have hit the rate limit. Please try again later.");
+                   }
+                   
+                   // Use the detailed message from Google if available
+                   if (errDetails.message) {
+                       throw new Error(errDetails.message);
+                   }
+              }
+          } catch (parseErr) {
+              // Parsing failed, stick to original logic below
+          }
+      }
+
+      // Fallback check for keywords if JSON parsing failed or wasn't applicable
+      if (msg.includes("429") || msg.toLowerCase().includes("quota")) {
+           throw new Error("High traffic or quota exceeded. Please try again later.");
+      }
+      
+      // Throw the cleaned up error
+      throw new Error(msg);
   }
-  
-  // If no image found, check if the model returned a text refusal (e.g. "I cannot generate that...")
-  const textPart = response.candidates?.[0]?.content?.parts?.find(p => p.text);
-  if (textPart && textPart.text) {
-      throw new Error(`Generation failed: ${textPart.text}`);
-  }
-  
-  throw new Error("No image generated. The prompt might have violated safety guidelines.");
 };

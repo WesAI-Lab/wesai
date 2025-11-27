@@ -3,16 +3,23 @@ import { Menu, PanelLeft, Loader2 } from 'lucide-react';
 import Sidebar from './components/Sidebar';
 import ChatMessage from './components/ChatMessage';
 import InputArea from './components/InputArea';
+import { LoginPage } from './LoginPage';
 import { Session, Message, Role, MessageType, AppMode, Attachment } from './types';
 import { loadSessions, saveSession, createNewSession, deleteSession, updateSessionTitle } from './services/storageService';
 import { streamChatResponse, generateImage } from './services/geminiService';
+import { getSession, getSupabaseClient, signOut } from './services/supabaseService';
 import { INITIAL_GREETING, STREAMING_UPDATE_INTERVAL_MS } from './constants';
 import { v4 as uuidv4 } from 'uuid';
 
 const App: React.FC = () => {
+  // Auth State
+  const [user, setUser] = useState<any>(null);
+  const [authLoading, setAuthLoading] = useState(true);
+
+  // App State
   const [sessions, setSessions] = useState<Session[]>([]);
   const [currentSessionId, setCurrentSessionId] = useState<string | null>(null);
-  const [isInitializing, setIsInitializing] = useState(true);
+  const [isInitializing, setIsInitializing] = useState(false); // Used for data loading
   
   // Sidebar State
   const [sidebarOpen, setSidebarOpen] = useState(false); // Mobile
@@ -24,16 +31,50 @@ const App: React.FC = () => {
   
   const bottomRef = useRef<HTMLDivElement>(null);
 
-  // Load sessions on mount (Async)
+  // 1. Auth Initialization
   useEffect(() => {
-    const init = async () => {
+    const initAuth = async () => {
+      try {
+        const session = await getSession();
+        setUser(session?.user ?? null);
+      } catch (e) {
+        console.error("Auth check failed", e);
+      } finally {
+        setAuthLoading(false);
+      }
+    };
+    initAuth();
+
+    const { data: { subscription } } = getSupabaseClient().auth.onAuthStateChange((_event, session) => {
+      setUser(session?.user ?? null);
+      if (!session) {
+        setSessions([]);
+        setCurrentSessionId(null);
+      }
+    });
+
+    return () => subscription.unsubscribe();
+  }, []);
+
+  // 2. Data Loading (Only when authenticated)
+  useEffect(() => {
+    if (!user) return;
+
+    const initData = async () => {
       setIsInitializing(true);
       const loaded = await loadSessions();
       setSessions(loaded);
       
       if (loaded.length > 0) {
         setCurrentSessionId(loaded[0].id);
-        setCurrentMode(loaded[0].mode === 'image' ? AppMode.IMAGE : AppMode.CHAT);
+        // Map stored mode string to enum
+        const modeMap: Record<string, AppMode> = {
+            'chat': AppMode.CHAT,
+            'image': AppMode.IMAGE,
+            'video': AppMode.VIDEO
+        };
+        const loadedMode = modeMap[loaded[0].mode] || AppMode.CHAT;
+        setCurrentMode(loadedMode);
       } else {
         // Create initial session if none exist
         const newSession = createNewSession('chat');
@@ -50,31 +91,36 @@ const App: React.FC = () => {
       }
       setIsInitializing(false);
     };
-    init();
-  }, []);
+    initData();
+  }, [user]);
 
-  // Memoize current session to avoid array scan on every render
+  // Memoize current session
   const currentSession = useMemo(() => 
     sessions.find(s => s.id === currentSessionId), 
   [sessions, currentSessionId]);
 
-  // Auto-scroll to bottom of chat using requestAnimationFrame for better performance
+  // Auto-scroll
   useEffect(() => {
     if (!currentSession) return;
-    
-    // Using requestAnimationFrame ensures the scroll happens in sync with the repaint cycle
-    // reducing visual jitter compared to setTimeout
     const id = requestAnimationFrame(() => {
         bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
     });
-    
     return () => cancelAnimationFrame(id);
   }, [currentSessionId, sessions, isLoading]);
 
+  const handleLogout = async () => {
+    await signOut();
+    // State reset handled by onAuthStateChange
+  };
+
   const handleNewSession = async () => {
-    const newSession = createNewSession(currentMode === AppMode.IMAGE ? 'image' : 'chat');
+    let modeStr: 'chat' | 'image' | 'video' = 'chat';
+    if (currentMode === AppMode.IMAGE) modeStr = 'image';
+    if (currentMode === AppMode.VIDEO) modeStr = 'video';
+
+    const newSession = createNewSession(modeStr);
     
-    if (newSession.mode === 'chat') {
+    if (modeStr === 'chat' || modeStr === 'video') {
         newSession.messages.push({
             id: uuidv4(),
             role: Role.MODEL,
@@ -84,12 +130,9 @@ const App: React.FC = () => {
         });
     }
     
-    // Optimistic Update
     setSessions(prev => [newSession, ...prev]);
     setCurrentSessionId(newSession.id);
     if (window.innerWidth < 768) setSidebarOpen(false);
-
-    // Background Sync
     await saveSession(newSession);
   };
 
@@ -97,24 +140,31 @@ const App: React.FC = () => {
     setCurrentSessionId(id);
     const session = sessions.find(s => s.id === id);
     if (session) {
-        setCurrentMode(session.mode === 'image' ? AppMode.IMAGE : AppMode.CHAT);
+        const modeMap: Record<string, AppMode> = {
+            'chat': AppMode.CHAT,
+            'image': AppMode.IMAGE,
+            'video': AppMode.VIDEO
+        };
+        setCurrentMode(modeMap[session.mode] || AppMode.CHAT);
     }
     if (window.innerWidth < 768) setSidebarOpen(false);
   };
 
   const handleDeleteSession = async (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    
-    // Optimistic Update
     const newSessions = sessions.filter(s => s.id !== id);
     setSessions(newSessions);
     
     if (currentSessionId === id) {
       if (newSessions.length > 0) {
         setCurrentSessionId(newSessions[0].id);
-        setCurrentMode(newSessions[0].mode === 'image' ? AppMode.IMAGE : AppMode.CHAT);
+        const modeMap: Record<string, AppMode> = {
+            'chat': AppMode.CHAT,
+            'image': AppMode.IMAGE,
+            'video': AppMode.VIDEO
+        };
+        setCurrentMode(modeMap[newSessions[0].mode] || AppMode.CHAT);
       } else {
-         // Create default empty session if all deleted
          const defaultSession = createNewSession('chat');
          defaultSession.messages.push({
              id: uuidv4(),
@@ -125,22 +175,21 @@ const App: React.FC = () => {
          });
          setSessions([defaultSession]);
          setCurrentSessionId(defaultSession.id);
-         saveSession(defaultSession); // Background save new default
+         saveSession(defaultSession);
       }
     }
-
-    // Background Sync
     await deleteSession(id);
   };
 
   const handleModeChange = (mode: AppMode) => {
     setCurrentMode(mode);
-    // When switching modes via sidebar, we usually want a clean slate
-    // unless the current session is empty.
-    const session = currentSession; // Uses memoized value
-    const isEmpty = session && session.messages.length <= 1; // 1 because of greeting
-    
-    if (!isEmpty || session?.mode !== (mode === AppMode.IMAGE ? 'image' : 'chat')) {
+    const session = currentSession;
+    const isEmpty = session && session.messages.length <= 1;
+    let sessionModeStr = 'chat';
+    if (mode === AppMode.IMAGE) sessionModeStr = 'image';
+    if (mode === AppMode.VIDEO) sessionModeStr = 'video';
+
+    if (!isEmpty || session?.mode !== sessionModeStr) {
         handleNewSession();
     }
   };
@@ -160,7 +209,6 @@ const App: React.FC = () => {
     setError(null);
     setIsLoading(true);
 
-    // 1. Add User Message
     const userMsg: Message = {
       id: uuidv4(),
       role: Role.USER,
@@ -176,42 +224,35 @@ const App: React.FC = () => {
       updatedAt: Date.now()
     };
     
-    // Update title logic
     if (session.messages.length <= 1) {
-        const title = text.length > 30 ? text.substring(0, 30) + '...' : text || (currentMode === AppMode.IMAGE ? 'Image Generation' : 'New Chat');
+        let defaultTitle = 'New Chat';
+        if (currentMode === AppMode.IMAGE) defaultTitle = 'Image Generation';
+        if (currentMode === AppMode.VIDEO) defaultTitle = 'Video Analysis';
+        const title = text.length > 30 ? text.substring(0, 30) + '...' : text || defaultTitle;
         updatedSession.title = title;
     }
 
-    // Optimistic UI Update
     setSessions(prev => prev.map(s => s.id === session.id ? updatedSession : s));
-    
-    // Background Sync
     saveSession(updatedSession).catch(err => console.error("Background sync failed", err));
 
     try {
       if (currentMode === AppMode.IMAGE) {
-        // --- IMAGE GENERATION MODE ---
         const prompt = text;
         const result = await generateImage(prompt);
-        
         const aiMsg: Message = {
             id: uuidv4(),
             role: Role.MODEL,
-            content: result.url, // Base64 URL
+            content: result.url,
             type: MessageType.IMAGE,
             timestamp: Date.now()
         };
-
         updatedSession = {
             ...updatedSession,
             messages: [...updatedSession.messages, aiMsg]
         };
-        
         setSessions(prev => prev.map(s => s.id === session.id ? updatedSession : s));
         await saveSession(updatedSession);
-
       } else {
-        // --- CHAT MODE ---
         const aiMsgId = uuidv4();
         const placeholderMsg: Message = {
             id: aiMsgId,
@@ -220,16 +261,13 @@ const App: React.FC = () => {
             type: MessageType.TEXT,
             timestamp: Date.now()
         };
-        
         updatedSession = {
             ...updatedSession,
             messages: [...updatedSession.messages, placeholderMsg]
         };
-
         setSessions(prev => prev.map(s => s.id === session.id ? updatedSession : s));
 
         let lastUpdate = 0;
-
         const fullResponseText = await streamChatResponse(
             session.messages, 
             text, 
@@ -255,40 +293,52 @@ const App: React.FC = () => {
             }
         );
 
-        // Final consistent update
         const finalSession = {
             ...updatedSession,
              messages: updatedSession.messages.map(m => 
                 m.id === aiMsgId ? { ...m, content: fullResponseText } : m
              )
         };
-        
         setSessions(prev => prev.map(s => s.id === session.id ? finalSession : s));
         await saveSession(finalSession);
       }
     } catch (err: any) {
       console.error(err);
-      setError(err.message || "Something went wrong.");
+      let errorMessage = err.message || "Unknown error occurred.";
+      if (errorMessage.startsWith("Error: ")) errorMessage = errorMessage.substring(7);
+      if (errorMessage.includes('{"error":')) errorMessage = "Service Temporarily Unavailable";
+      setError(errorMessage);
       
       const errorMsg: Message = {
         id: uuidv4(),
         role: Role.SYSTEM,
-        content: `Error: ${err.message || "Unknown error occurred."}`,
+        content: `**System Alert:** ${errorMessage}`,
         type: MessageType.ERROR,
         timestamp: Date.now()
       };
-      
       const errorSession = {
         ...updatedSession,
         messages: [...updatedSession.messages, errorMsg]
       };
-
       setSessions(prev => prev.map(s => s.id === session.id ? errorSession : s));
       await saveSession(errorSession);
     } finally {
       setIsLoading(false);
     }
   };
+
+  // Render Logic
+  if (authLoading) {
+    return (
+        <div className="flex h-screen w-full items-center justify-center bg-background text-gray-500 gap-3">
+            <Loader2 className="animate-spin text-primary" size={24} />
+        </div>
+    );
+  }
+
+  if (!user) {
+    return <LoginPage onLoginSuccess={() => {}} />;
+  }
 
   if (isInitializing) {
     return (
@@ -301,7 +351,6 @@ const App: React.FC = () => {
 
   return (
     <div className="flex h-screen bg-background text-gray-200 overflow-hidden font-sans">
-      
       <Sidebar 
         sessions={sessions}
         currentSessionId={currentSessionId}
@@ -309,6 +358,7 @@ const App: React.FC = () => {
         onDeleteSession={handleDeleteSession}
         onNewSession={handleNewSession}
         onSetMode={handleModeChange}
+        onLogout={handleLogout}
         currentMode={currentMode}
         isOpen={sidebarOpen}
         isDesktopOpen={desktopSidebarOpen}
@@ -316,7 +366,6 @@ const App: React.FC = () => {
       />
 
       <div className="flex-1 flex flex-col h-full relative w-full transition-all duration-300">
-        {/* Universal Header */}
         <div className="flex items-center p-4 border-b border-white/5 bg-surface/50 backdrop-blur z-10 shrink-0">
           <button 
             onClick={toggleSidebar} 
@@ -330,7 +379,6 @@ const App: React.FC = () => {
           </span>
         </div>
 
-        {/* Chat Area */}
         <div className="flex-1 overflow-y-auto custom-scrollbar relative">
           <div className="pb-4">
              {currentSession?.messages.map((msg) => (
@@ -357,11 +405,10 @@ const App: React.FC = () => {
           </div>
         </div>
 
-        {/* Input Area */}
         <InputArea 
             onSend={handleSendMessage} 
             isLoading={isLoading} 
-            mode={currentMode === AppMode.IMAGE ? 'image' : 'chat'}
+            mode={currentMode === AppMode.IMAGE ? 'image' : currentMode === AppMode.VIDEO ? 'video' : 'chat'}
         />
       </div>
     </div>

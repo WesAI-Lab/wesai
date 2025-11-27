@@ -1,6 +1,6 @@
 import React, { memo } from 'react';
 import { Session, AppMode } from '../types';
-import { MessageSquare, Image, Plus, Trash2, Github, Database } from 'lucide-react';
+import { MessageSquare, Image, Plus, Trash2, Github, Database, Video, LogOut } from 'lucide-react';
 import clsx from 'clsx';
 
 interface SidebarProps {
@@ -11,6 +11,7 @@ interface SidebarProps {
   onDeleteSession: (id: string, e: React.MouseEvent) => void;
   onNewSession: () => void;
   onSetMode: (mode: AppMode) => void;
+  onLogout: () => void;
   isOpen: boolean; // Mobile state
   isDesktopOpen: boolean; // Desktop state
   onCloseMobile: () => void;
@@ -23,6 +24,7 @@ const Sidebar: React.FC<SidebarProps> = ({
   onDeleteSession,
   onNewSession,
   onSetMode,
+  onLogout,
   currentMode,
   isOpen,
   isDesktopOpen,
@@ -42,19 +44,15 @@ const Sidebar: React.FC<SidebarProps> = ({
       {/* Sidebar Content */}
       <div className={clsx(
         "fixed md:relative inset-y-0 left-0 z-30 bg-surface border-r border-white/5 flex flex-col transition-all duration-300 ease-in-out overflow-hidden",
-        // Mobile Layout (default)
         "w-72",
         isOpen ? "translate-x-0" : "-translate-x-full",
-        // Desktop Layout (overrides)
-        "md:translate-x-0", // Reset translate for desktop
+        "md:translate-x-0",
         isDesktopOpen ? "md:w-72 md:opacity-100" : "md:w-0 md:opacity-0 md:border-r-0"
       )}>
-        {/* Inner Wrapper to prevent content squashing during width transition */}
         <div className="w-72 flex flex-col h-full min-w-[18rem]">
             {/* Header */}
             <div className="p-4 border-b border-white/5">
                 <div className="flex items-center gap-3 mb-6">
-                    {/* Brand Logo */}
                     <div className="relative h-10 w-10 flex-shrink-0">
                         <svg viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg" className="w-full h-full">
                             <defs>
@@ -64,10 +62,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                                     <stop offset="100%" stopColor="#DB2777" />
                                 </linearGradient>
                             </defs>
-                            {/* Background */}
                             <circle cx="20" cy="20" r="19" stroke="url(#wesai-logo-gradient)" strokeWidth="1" strokeOpacity="0.3" fill="none"/>
-                            
-                            {/* Icon Group (Scaled to fit 40x40 box) */}
                             <g transform="translate(0, 0)"> 
                                 <path d="M15 12C15 10.8954 15.8954 10 17 10H23C24.1046 10 25 10.8954 25 12V16C25 17.1046 24.1046 18 23 18H17C15.8954 18 15 17.1046 15 16V12Z" fill="url(#wesai-logo-gradient)" opacity="0.9"/>
                                 <circle cx="12" cy="24" r="2" fill="url(#wesai-logo-gradient)" opacity="0.6"/>
@@ -104,11 +99,21 @@ const Sidebar: React.FC<SidebarProps> = ({
                             "w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors",
                             currentMode === AppMode.CHAT ? "bg-primary/10 text-primary border border-primary/20" : "text-gray-400 hover:text-gray-200 hover:bg-white/5"
                         )}
-                        aria-label="Switch to Assistant Mode"
                         aria-pressed={currentMode === AppMode.CHAT}
                     >
                         <MessageSquare size={18} />
                         Assistant
+                    </button>
+                    <button 
+                        onClick={() => onSetMode(AppMode.VIDEO)}
+                        className={clsx(
+                            "w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors",
+                            currentMode === AppMode.VIDEO ? "bg-pink-500/10 text-pink-400 border border-pink-500/20" : "text-gray-400 hover:text-gray-200 hover:bg-white/5"
+                        )}
+                        aria-pressed={currentMode === AppMode.VIDEO}
+                    >
+                        <Video size={18} />
+                        Video Analysis
                     </button>
                     <button 
                         onClick={() => onSetMode(AppMode.IMAGE)}
@@ -116,7 +121,6 @@ const Sidebar: React.FC<SidebarProps> = ({
                             "w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors",
                             currentMode === AppMode.IMAGE ? "bg-purple-500/10 text-purple-400 border border-purple-500/20" : "text-gray-400 hover:text-gray-200 hover:bg-white/5"
                         )}
-                        aria-label="Switch to Image Generation Mode"
                         aria-pressed={currentMode === AppMode.IMAGE}
                     >
                         <Image size={18} />
@@ -158,7 +162,16 @@ const Sidebar: React.FC<SidebarProps> = ({
             </div>
 
             {/* Footer */}
-            <div className="p-4 border-t border-white/5 mt-auto">
+            <div className="p-4 border-t border-white/5 mt-auto space-y-2">
+                <button 
+                    onClick={onLogout}
+                    className="w-full flex items-center gap-3 text-gray-400 hover:text-red-400 transition-colors text-xs p-2 rounded hover:bg-white/5"
+                    aria-label="Sign Out"
+                >
+                    <LogOut size={16} />
+                    <span>Sign Out</span>
+                </button>
+
                 <div className="flex flex-col gap-3">
                     <div className="flex items-center gap-2 text-xs text-green-400 bg-green-900/10 p-2 rounded border border-green-900/30">
                         <Database size={12} />
@@ -167,7 +180,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                     </div>
                     
                     <a 
-                        href="https://github.com/johnwesleyquintero/wesai-personal-assistant" 
+                        href="https://github.com/johnwesleyquintero/wesai-genx" 
                         target="_blank" 
                         rel="noreferrer" 
                         className="flex items-center gap-3 text-gray-400 hover:text-white transition-colors text-xs p-2 rounded hover:bg-white/5"
@@ -184,9 +197,7 @@ const Sidebar: React.FC<SidebarProps> = ({
   );
 };
 
-// Optimization: Re-render check
 const areSidebarPropsEqual = (prev: SidebarProps, next: SidebarProps) => {
-  // 1. Fail fast on scalar changes
   if (
     prev.isOpen !== next.isOpen ||
     prev.isDesktopOpen !== next.isDesktopOpen ||
@@ -197,10 +208,6 @@ const areSidebarPropsEqual = (prev: SidebarProps, next: SidebarProps) => {
     return false;
   }
 
-  // 2. Only perform deep check if scalars are identical.
-  // We strictly check IDs and Titles. If these haven't changed, 
-  // we don't need to re-render the list, even if the session objects 
-  // themselves are new references (which happens during chat streaming).
   for (let i = 0; i < prev.sessions.length; i++) {
     if (
         prev.sessions[i].id !== next.sessions[i].id || 
