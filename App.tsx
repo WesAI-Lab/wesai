@@ -3,6 +3,7 @@ import { Menu, PanelLeft, Loader2, Sparkles, Code, PenTool, Image as ImageIcon }
 import Sidebar from './components/Sidebar';
 import ChatMessage from './components/ChatMessage';
 import InputArea from './components/InputArea';
+import LoadingScreen from './components/LoadingScreen';
 import { LoginPage } from './LoginPage';
 import { Session, Message, Role, MessageType, AppMode, Attachment } from './types';
 import { loadSessions, saveSession, createNewSession, deleteSession, deleteAllSessions, updateSessionTitle } from './services/storageService';
@@ -367,9 +368,10 @@ const App: React.FC = () => {
     }
   };
 
-  if (authLoading) return <div className="flex h-[100dvh] items-center justify-center bg-background"><Loader2 className="animate-spin" /></div>;
+  // Improved Loading State with Branding
+  if (authLoading) return <LoadingScreen status="Authenticating Protocol..." />;
   if (!user) return <LoginPage onLoginSuccess={() => {}} />;
-  if (isInitializing) return <div className="flex h-[100dvh] items-center justify-center bg-background"><Loader2 className="animate-spin mr-2" /> Loading...</div>;
+  if (isInitializing) return <LoadingScreen status="Decrypting Codex History..." />;
 
   const quickActions = [
     { label: "Brainstorm", icon: Sparkles, prompt: "Brainstorm strategy for..." },

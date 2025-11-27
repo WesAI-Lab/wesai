@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { signInWithGoogle, getSession, getSupabaseClient } from './services/supabaseService';
 import WesAILogo from './components/WesAILogo';
+import LoadingScreen from './components/LoadingScreen';
 import { ArrowRight, CheckCircle2, Loader2, ShieldCheck, Zap, Brain, LayoutTemplate } from 'lucide-react';
 
 interface LoginPageProps {
@@ -52,11 +53,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
   };
 
   if (isLoading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-zinc-50 dark:bg-[#171717]">
-        <Loader2 className="animate-spin text-zinc-400" />
-      </div>
-    );
+    return <LoadingScreen status="Verifying Credentials..." />;
   }
 
   return (
