@@ -1,6 +1,6 @@
-import React, { memo, useState, useMemo } from 'react';
+import React, { memo, useState, useMemo, useRef, useCallback, useEffect } from 'react';
 import { Session, AppMode } from '../types';
-import { MessageSquare, Image, Plus, Trash2, Settings, Video, Pencil, Search, X } from 'lucide-react';
+import { MessageSquare, Image, Plus, Trash2, Settings, Video, Pencil, Search, X, GripVertical } from 'lucide-react';
 import WesAILogo from './WesAILogo';
 import SettingsModal from './SettingsModal';
 import clsx from 'clsx';
@@ -78,6 +78,17 @@ const Sidebar: React.FC<SidebarProps> = ({
   // State for delete confirmation
   const [sessionToDelete, setSessionToDelete] = useState<string | null>(null);
 
+  // Resizable Sidebar State
+  const [width, setWidth] = useState(() => {
+    if (typeof window !== 'undefined') {
+        const saved = localStorage.getItem('wesai_sidebar_width');
+        return saved ? parseInt(saved) : 288; // Default 18rem (288px)
+    }
+    return 288;
+  });
+  const [isResizing, setIsResizing] = useState(false);
+  const sidebarRef = useRef<HTMLDivElement>(null);
+
   // Group sessions by date with Search Filter
   const groupedSessions = useMemo(() => {
     const groups: Record<string, Session[]> = {
@@ -139,6 +150,48 @@ const Sidebar: React.FC<SidebarProps> = ({
         handleCancelEdit();
     }
   };
+
+  // Resizing Logic
+  const startResizing = useCallback((e: React.MouseEvent) => {
+    setIsResizing(true);
+    e.preventDefault();
+  }, []);
+
+  const stopResizing = useCallback(() => {
+    setIsResizing(false);
+    localStorage.setItem('wesai_sidebar_width', width.toString());
+  }, [width]);
+
+  const resize = useCallback((e: MouseEvent) => {
+    if (isResizing) {
+        // limit between 240px and 500px
+        let newWidth = e.clientX;
+        if (newWidth < 240) newWidth = 240;
+        if (newWidth > 500) newWidth = 500;
+        setWidth(newWidth);
+    }
+  }, [isResizing]);
+
+  useEffect(() => {
+    if (isResizing) {
+        window.addEventListener('mousemove', resize);
+        window.addEventListener('mouseup', stopResizing);
+        // Add class to body to prevent selection while dragging
+        document.body.style.cursor = 'col-resize';
+        document.body.classList.add('select-none');
+    } else {
+        window.removeEventListener('mousemove', resize);
+        window.removeEventListener('mouseup', stopResizing);
+        document.body.style.cursor = '';
+        document.body.classList.remove('select-none');
+    }
+    return () => {
+        window.removeEventListener('mousemove', resize);
+        window.removeEventListener('mouseup', stopResizing);
+        document.body.style.cursor = '';
+        document.body.classList.remove('select-none');
+    };
+  }, [isResizing, resize, stopResizing]);
 
   return (
     <>
@@ -212,25 +265,36 @@ const Sidebar: React.FC<SidebarProps> = ({
       )}
 
       {/* Sidebar Content */}
-      <div className={clsx(
-        "fixed md:relative inset-y-0 left-0 z-30 bg-surface border-r border-black/5 dark:border-white/5 flex flex-col transition-all duration-300 ease-in-out overflow-hidden",
-        "w-72 max-w-[85vw]", // Mobile safety constraint
-        isOpen ? "translate-x-0" : "-translate-x-full",
-        "md:translate-x-0",
-        isDesktopOpen ? "md:w-72 md:opacity-100" : "md:w-0 md:opacity-0 md:border-r-0"
-      )}>
-        <div className="w-72 flex flex-col h-full min-w-[18rem]">
+      <div 
+        ref={sidebarRef}
+        className={clsx(
+            "fixed md:relative inset-y-0 left-0 z-30 bg-surface border-r border-black/5 dark:border-white/5 flex flex-col transition-all ease-in-out overflow-hidden group/sidebar",
+            // Responsive width logic: Mobile w-72, Desktop varies
+            "w-72 max-w-[85vw]", 
+            // Visibility logic
+            isOpen ? "translate-x-0" : "-translate-x-full",
+            "md:translate-x-0",
+            // Desktop width & opacity logic with dynamic variable
+            isDesktopOpen 
+                ? "md:w-[var(--sidebar-width)] md:opacity-100" 
+                : "md:w-0 md:opacity-0 md:border-r-0",
+            // Disable transition during resize for performance
+            isResizing ? "duration-0" : "duration-300"
+        )}
+        style={{ '--sidebar-width': `${width}px` } as React.CSSProperties}
+      >
+        <div className="w-full flex flex-col h-full min-w-[15rem]">
             {/* Header Area (Sticky) */}
             <div className="shrink-0 bg-surface z-10">
                 {/* Brand & New Chat */}
                 <div className="p-4 pb-2">
                     <div className="flex items-center gap-3 mb-4">
                         <WesAILogo variant="icon" size="small" />
-                        <div>
-                            <h1 className="text-zinc-900 dark:text-white font-bold text-lg tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-blue-600 via-purple-600 to-pink-600 dark:from-blue-400 dark:via-purple-400 dark:to-pink-500">
+                        <div className="overflow-hidden">
+                            <h1 className="text-zinc-900 dark:text-white font-bold text-lg tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-blue-600 via-purple-600 to-pink-600 dark:from-blue-400 dark:via-purple-400 dark:to-pink-500 whitespace-nowrap">
                                 WesAI
                             </h1>
-                            <span className="text-[10px] text-zinc-500 dark:text-zinc-500 bg-black/5 dark:bg-white/5 px-1.5 py-0.5 rounded border border-black/5 dark:border-white/5">v2.2 Codex</span>
+                            <span className="text-[10px] text-zinc-500 dark:text-zinc-500 bg-black/5 dark:bg-white/5 px-1.5 py-0.5 rounded border border-black/5 dark:border-white/5 whitespace-nowrap">v2.3 Codex</span>
                         </div>
                     </div>
 
@@ -240,7 +304,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                         aria-label="Start a new chat"
                     >
                         <Plus size={16} className="text-zinc-500 dark:text-gray-400 group-hover:text-zinc-800 dark:group-hover:text-white" />
-                        <span className="font-medium text-sm">New Chat</span>
+                        <span className="font-medium text-sm whitespace-nowrap">New Chat</span>
                     </button>
                     
                     {/* Search Bar */}
@@ -427,10 +491,29 @@ const Sidebar: React.FC<SidebarProps> = ({
                     className="w-full flex items-center gap-3 text-zinc-600 dark:text-gray-400 hover:text-zinc-900 dark:hover:text-white transition-colors text-xs p-2.5 rounded-lg hover:bg-black/5 dark:hover:bg-white/5 group"
                     aria-label="Open Settings"
                 >
-                    <Settings size={16} className="group-hover:rotate-90 transition-transform duration-500" />
-                    <span className="font-medium">Settings & Preferences</span>
+                    <Settings size={16} className="group-hover:rotate-90 transition-transform duration-500 shrink-0" />
+                    <span className="font-medium truncate">Settings & Preferences</span>
                 </button>
             </div>
+        </div>
+        
+        {/* Resizer Handle - Desktop Only */}
+        <div
+            className={clsx(
+                "hidden md:block absolute right-0 top-0 bottom-0 w-1 cursor-col-resize z-40 transition-colors delay-100",
+                isResizing 
+                    ? "bg-primary" 
+                    : "bg-transparent hover:bg-primary/50"
+            )}
+            onMouseDown={startResizing}
+        >
+             {/* Visual Grip Indicator (Optional) - Centered vertically */}
+             <div className={clsx(
+                 "absolute top-1/2 -translate-y-1/2 -left-1 w-3 h-8 flex items-center justify-center transition-opacity duration-200",
+                 isResizing ? "opacity-100" : "opacity-0 group-hover/sidebar:opacity-50"
+             )}>
+                 <div className="w-1 h-4 rounded-full bg-zinc-300 dark:bg-zinc-600" />
+             </div>
         </div>
       </div>
     </>
@@ -439,9 +522,9 @@ const Sidebar: React.FC<SidebarProps> = ({
 
 // Check properties for re-render optimization
 const areSidebarPropsEqual = (prev: SidebarProps, next: SidebarProps) => {
-  // Explicitly cast to Session[] to avoid potential 'unknown' type errors during strict checking
-  const prevSessions = prev.sessions as Session[];
-  const nextSessions = next.sessions as Session[];
+  // Explicitly cast to any[] to avoid potential 'unknown' type errors reported by TS
+  const prevSessions = prev.sessions as any[];
+  const nextSessions = next.sessions as any[];
 
   if (
     prev.isOpen !== next.isOpen ||
