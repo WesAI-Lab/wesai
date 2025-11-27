@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { Menu, PanelLeft, Loader2, ArrowDown } from 'lucide-react';
+import { Menu, PanelLeft, Loader2 } from 'lucide-react';
 import Sidebar from './components/Sidebar';
 import ChatMessage from './components/ChatMessage';
 import InputArea from './components/InputArea';
@@ -10,7 +10,6 @@ import { streamChatResponse, generateImage } from './services/geminiService';
 import { getSession, getSupabaseClient, signOut } from './services/supabaseService';
 import { getInitialGreeting, STREAMING_UPDATE_INTERVAL_MS } from './constants';
 import { v4 as uuidv4 } from 'uuid';
-import clsx from 'clsx';
 
 const App: React.FC = () => {
   // Auth State
@@ -31,8 +30,6 @@ const App: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   
   const bottomRef = useRef<HTMLDivElement>(null);
-  const scrollContainerRef = useRef<HTMLDivElement>(null);
-  const [showScrollButton, setShowScrollButton] = useState(false);
 
   // Derived User Name
   const userName = useMemo(() => {
@@ -108,29 +105,14 @@ const App: React.FC = () => {
     sessions.find(s => s.id === currentSessionId), 
   [sessions, currentSessionId]);
 
-  // Auto-scroll logic
-  const scrollToBottom = (behavior: ScrollBehavior = 'smooth') => {
-      bottomRef.current?.scrollIntoView({ behavior });
-  };
-
+  // Auto-scroll
   useEffect(() => {
     if (!currentSession) return;
-    // Only auto-scroll if we are already near the bottom or if it's a new message
-    // For now, we simple auto-scroll on new tokens if the user hasn't scrolled up far
     const id = requestAnimationFrame(() => {
-        scrollToBottom();
+        bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
     });
     return () => cancelAnimationFrame(id);
-  }, [currentSessionId, sessions.length, isLoading]); // Trigger on message count change or loading start
-
-  // Scroll Event Handler
-  const handleScroll = () => {
-      if (scrollContainerRef.current) {
-          const { scrollTop, scrollHeight, clientHeight } = scrollContainerRef.current;
-          const isNearBottom = scrollHeight - scrollTop - clientHeight < 200;
-          setShowScrollButton(!isNearBottom);
-      }
-  };
+  }, [currentSessionId, sessions, isLoading]);
 
   const handleLogout = async () => {
     await signOut();
@@ -414,11 +396,7 @@ const App: React.FC = () => {
           </span>
         </div>
 
-        <div 
-            ref={scrollContainerRef}
-            onScroll={handleScroll}
-            className="flex-1 overflow-y-auto custom-scrollbar relative scroll-smooth"
-        >
+        <div className="flex-1 overflow-y-auto custom-scrollbar relative">
           <div className="pb-4">
              {currentSession?.messages.map((msg) => (
                <ChatMessage key={msg.id} message={msg} userName={userName} />
@@ -440,20 +418,8 @@ const App: React.FC = () => {
                      {error}
                  </div>
              )}
-             <div ref={bottomRef} className="h-4" />
+             <div ref={bottomRef} />
           </div>
-          
-          {/* Floating Scroll Button */}
-          <button
-            onClick={() => scrollToBottom()}
-            className={clsx(
-                "fixed bottom-24 right-6 md:right-10 z-20 p-3 rounded-full bg-primary/90 text-white shadow-lg backdrop-blur hover:bg-primary hover:scale-110 transition-all duration-300 border border-white/10",
-                showScrollButton ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4 pointer-events-none"
-            )}
-            aria-label="Scroll to bottom"
-          >
-             <ArrowDown size={20} />
-          </button>
         </div>
 
         <InputArea 

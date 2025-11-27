@@ -132,37 +132,37 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
           </div>
 
           <p className="text-xl mb-8 leading-relaxed text-gray-200">
-            Your AI co-pilot for strategy, creativity, and operations. Transform complexity into
-            actionable insights and streamline your workflow like a pro.
+            The Generalist Codex. A bespoke strategic partner designed to act as your intellectual extension.
+            Leverage deep context to build scalable systems and execute high-level strategy.
           </p>
 
           {/* Feature Cards */}
           <div className="space-y-4 mb-8">
             <div className="flex items-center space-x-3 p-3 bg-white/10 backdrop-blur-sm rounded-lg border border-white/20">
               <div className="w-3 h-3 bg-blue-400 rounded-full animate-pulse" />
-              <span className="text-gray-200">Executive-level decision support</span>
+              <span className="text-gray-200">Strategic Force Multiplier</span>
             </div>
             <div className="flex items-center space-x-3 p-3 bg-white/10 backdrop-blur-sm rounded-lg border border-white/20">
               <div
                 className="w-3 h-3 bg-purple-400 rounded-full animate-pulse"
                 style={{ animationDelay: '0.5s' }}
               />
-              <span className="text-gray-200">Creative ideation & content assistance</span>
+              <span className="text-gray-200">System Architecture & Operations</span>
             </div>
             <div className="flex items-center space-x-3 p-3 bg-white/10 backdrop-blur-sm rounded-lg border border-white/20">
               <div
                 className="w-3 h-3 bg-pink-400 rounded-full animate-pulse"
                 style={{ animationDelay: '1s' }}
               />
-              <span className="text-gray-200">Seamless operational guidance</span>
+              <span className="text-gray-200">Multimodal Creative Engine</span>
             </div>
           </div>
 
           {/* Call to Action */}
           <div className="bg-gradient-to-r from-blue-500/20 to-purple-500/20 backdrop-blur-sm rounded-xl p-6 border border-white/20">
-            <p className="text-white font-medium mb-2">Now with Cloud Storage</p>
+            <p className="text-white font-medium mb-2">Persistent Neural Memory</p>
             <p className="text-gray-300 text-sm">
-              Your conversations sync across all devices. Never lose your insights again.
+              Your strategic context is synced across the digital ecosystem. Never lose a high-value insight.
             </p>
           </div>
         </div>
@@ -173,9 +173,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
         <div className="w-full max-w-md space-y-8 bg-gray-50 dark:bg-gray-900 shadow-2xl rounded-lg p-8">
           <header className="text-center">
             <h2 className="text-3xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-blue-400 via-purple-500 to-pink-500 py-2">
-              Sign In
+              Authenticate
             </h2>
-            <p className="text-gray-500 dark:text-gray-400 mt-1">Sign in to continue</p>
+            <p className="text-gray-500 dark:text-gray-400 mt-1">Initialize the WesAI Protocol</p>
           </header>
 
           {error && (

@@ -61,7 +61,7 @@ const ChatMessage: React.FC<ChatMessageProps> = ({ message, userName = 'User' })
           )}
         </div>
 
-        <div className="flex-1 overflow-hidden min-w-0">
+        <div className="flex-1 overflow-hidden">
           <div className="font-medium text-sm text-gray-400 mb-1 select-none flex items-center gap-2">
             {isUser ? userName : 'WesAI'}
           </div>
@@ -87,7 +87,7 @@ const ChatMessage: React.FC<ChatMessageProps> = ({ message, userName = 'User' })
                         // Custom code block styling
                         code({node, inline, className, children, ...props}: any) {
                             return !inline ? (
-                                <div className="relative font-mono text-sm bg-black/40 rounded-lg overflow-hidden border border-white/10 my-4 shadow-sm group">
+                                <div className="relative font-mono text-sm bg-black/40 rounded-lg overflow-hidden border border-white/10 my-4 shadow-sm">
                                     <div className="flex items-center justify-between px-3 py-1.5 bg-white/5 border-b border-white/5">
                                         <div className="flex gap-1.5">
                                             <div className="w-2.5 h-2.5 rounded-full bg-red-500/20 border border-red-500/50"></div>
@@ -108,34 +108,11 @@ const ChatMessage: React.FC<ChatMessageProps> = ({ message, userName = 'User' })
                                 </code>
                             )
                         },
-                        // Table Styling
-                        table: ({children}) => (
-                            <div className="overflow-x-auto my-4 border border-white/10 rounded-lg bg-white/5">
-                                <table className="min-w-full text-left border-collapse">{children}</table>
-                            </div>
-                        ),
-                        thead: ({children}) => <thead className="bg-white/5 text-gray-200">{children}</thead>,
-                        tbody: ({children}) => <tbody className="divide-y divide-white/5">{children}</tbody>,
-                        tr: ({children}) => <tr className="hover:bg-white/5 transition-colors">{children}</tr>,
-                        th: ({children}) => (
-                            <th className="p-3 text-xs font-semibold uppercase tracking-wider text-gray-400 border-b border-white/10">
-                                {children}
-                            </th>
-                        ),
-                        td: ({children}) => <td className="p-3 text-sm text-gray-300 whitespace-pre-wrap">{children}</td>,
-                        // Blockquote Styling
-                        blockquote: ({children}) => (
-                            <blockquote className="border-l-4 border-primary/50 bg-white/5 pl-4 py-2 my-4 rounded-r italic text-gray-300">
-                                {children}
-                            </blockquote>
-                        ),
-                        // Other elements
-                        hr: () => <hr className="border-white/10 my-6" />,
-                        a: ({node, ...props}) => <a className="text-primary hover:text-primary-hover underline underline-offset-2 transition-colors" target="_blank" rel="noopener noreferrer" {...props} />,
+                        // Custom styling for other elements
+                        a: ({node, ...props}) => <a className="text-primary hover:text-primary-hover underline underline-offset-2" {...props} />,
                         ul: ({node, ...props}) => <ul className="list-disc pl-4 space-y-1 my-2" {...props} />,
                         ol: ({node, ...props}) => <ol className="list-decimal pl-4 space-y-1 my-2" {...props} />,
                         p: ({node, ...props}) => <p className="leading-7 mb-4 last:mb-0" {...props} />,
-                        img: ({node, ...props}) => <img className="rounded-lg max-w-full h-auto my-4 border border-white/10 bg-black/20" {...props} />,
                     }}
                 >
                 {message.content}
@@ -158,7 +135,7 @@ const ChatMessage: React.FC<ChatMessageProps> = ({ message, userName = 'User' })
                         <img 
                             key={idx} 
                             src={`data:${att.mimeType};base64,${att.data}`} 
-                            className="h-20 w-20 object-cover rounded-md border border-white/10 hover:h-48 hover:w-auto transition-all duration-300 z-10" 
+                            className="h-20 w-20 object-cover rounded-md border border-white/10 hover:h-48 hover:w-auto transition-all duration-300" 
                             alt="attachment" 
                         />
                     )
