@@ -3,10 +3,12 @@ import { Message, Role, Attachment } from '../types';
 import { WESAI_SYSTEM_INSTRUCTION, TEXT_MODEL, IMAGE_MODEL } from '../constants';
 
 const getClient = () => {
-  // STRICT REQUIREMENT: API Key from process.env.API_KEY
-  const apiKey = process.env.API_KEY;
+  // Update: API Key retrieval to support VITE_ prefix (standard for Vite)
+  // We check import.meta.env.VITE_API_KEY first, then fallbacks.
+  const apiKey = import.meta.env.VITE_API_KEY || process.env.VITE_API_KEY || process.env.API_KEY;
+  
   if (!apiKey) {
-    throw new Error("API Key not found in environment variables.");
+    throw new Error("API Key not found. Please set VITE_API_KEY in your environment.");
   }
   return new GoogleGenAI({ apiKey });
 };
