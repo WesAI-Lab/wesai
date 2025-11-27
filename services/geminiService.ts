@@ -3,12 +3,14 @@ import { Message, Role, Attachment } from '../types';
 import { getSystemInstruction, TEXT_MODEL, IMAGE_MODEL, VIDEO_MODEL } from '../constants';
 
 const getClient = () => {
-  // Update: API Key retrieval to support VITE_ prefix (standard for Vite)
-  // We check import.meta.env.VITE_API_KEY first, then fallbacks.
-  const apiKey = import.meta.env.VITE_API_KEY || process.env.VITE_API_KEY || process.env.API_KEY;
+  // Check local storage for user override first
+  const localKey = typeof window !== 'undefined' ? localStorage.getItem('wesai_custom_api_key') : null;
+
+  // We check localKey, then import.meta.env.VITE_API_KEY, then fallbacks.
+  const apiKey = localKey || import.meta.env.VITE_API_KEY || process.env.VITE_API_KEY || process.env.API_KEY;
   
   if (!apiKey) {
-    throw new Error("API Key not found. Please set VITE_API_KEY in your environment.");
+    throw new Error("API Key not found. Please set VITE_API_KEY in your environment or configure a custom key in settings.");
   }
   return new GoogleGenAI({ apiKey });
 };

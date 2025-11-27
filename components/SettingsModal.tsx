@@ -1,5 +1,5 @@
-import React from 'react';
-import { X, User, Shield, HardDrive, LogOut, Activity } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { X, User, Shield, HardDrive, LogOut, Activity, Key, HelpCircle } from 'lucide-react';
 import WesAILogo from './WesAILogo';
 
 interface SettingsModalProps {
@@ -17,6 +17,34 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   onSignOut,
   onClearAllHistory 
 }) => {
+  const [apiKeyInput, setApiKeyInput] = useState('');
+  const [isKeySaved, setIsKeySaved] = useState(false);
+
+  useEffect(() => {
+    if (isOpen) {
+        const saved = localStorage.getItem('wesai_custom_api_key');
+        if (saved) {
+            setApiKeyInput(saved);
+            setIsKeySaved(true);
+        } else {
+            setApiKeyInput('');
+            setIsKeySaved(false);
+        }
+    }
+  }, [isOpen]);
+
+  const handleSaveKey = () => {
+    if (!apiKeyInput.trim()) return;
+    localStorage.setItem('wesai_custom_api_key', apiKeyInput.trim());
+    setIsKeySaved(true);
+  };
+
+  const handleClearKey = () => {
+    localStorage.removeItem('wesai_custom_api_key');
+    setApiKeyInput('');
+    setIsKeySaved(false);
+  };
+
   if (!isOpen) return null;
 
   return (
@@ -29,10 +57,10 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
       />
 
       {/* Modal Content */}
-      <div className="relative w-full max-w-md bg-surface border border-white/10 rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+      <div className="relative w-full max-w-md bg-surface border border-white/10 rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200 flex flex-col max-h-[90vh]">
         
         {/* Header */}
-        <div className="flex items-center justify-between p-6 border-b border-white/5 bg-white/5">
+        <div className="flex items-center justify-between p-6 border-b border-white/5 bg-white/5 shrink-0">
           <div className="flex items-center gap-3">
              <WesAILogo variant="icon" size="small" />
              <h2 className="text-lg font-semibold text-white">Settings</h2>
@@ -45,7 +73,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
           </button>
         </div>
 
-        <div className="p-6 space-y-8">
+        <div className="p-6 space-y-8 overflow-y-auto custom-scrollbar">
             {/* Profile Section */}
             <section>
                 <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-4 flex items-center gap-2">
@@ -63,6 +91,102 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                             <p className="text-xs text-gray-500 font-mono truncate max-w-[200px]">ID: {user?.id}</p>
                         </div>
                     </div>
+                </div>
+            </section>
+
+            {/* Help Center */}
+            <section>
+                <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-4 flex items-center gap-2">
+                    <HelpCircle size={14} /> Help Center
+                </h3>
+                <div className="bg-white/5 rounded-xl p-4 border border-white/5 space-y-4">
+                    <div className="space-y-3">
+                        <div className="flex gap-3">
+                            <div className="w-8 h-8 rounded-lg bg-blue-500/10 flex items-center justify-center shrink-0 border border-blue-500/20">
+                                <span className="text-blue-400 text-xs font-bold">AI</span>
+                            </div>
+                            <div>
+                                <h4 className="text-sm font-medium text-white">The Codex Persona</h4>
+                                <p className="text-xs text-gray-400 mt-1 leading-relaxed">
+                                    WesAI acts as a strategic partner, focusing on system building, operations management, and high-level decision support.
+                                </p>
+                            </div>
+                        </div>
+
+                        <div className="h-px bg-white/5 w-full" />
+
+                        <div className="grid grid-cols-1 gap-3">
+                            <div>
+                                <h4 className="text-xs font-semibold text-gray-300 mb-2">Capabilities</h4>
+                                <ul className="text-xs text-gray-400 space-y-2">
+                                    <li className="flex items-start gap-2">
+                                        <div className="w-1 h-1 rounded-full bg-primary mt-1.5 shrink-0" />
+                                        <span><strong className="text-gray-300">Video Analysis:</strong> Upload MP4/MOV files (max 20MB) for summaries and technical extraction.</span>
+                                    </li>
+                                    <li className="flex items-start gap-2">
+                                        <div className="w-1 h-1 rounded-full bg-purple-400 mt-1.5 shrink-0" />
+                                        <span><strong className="text-gray-300">Image Generation:</strong> Switch to Image Mode to create high-fidelity visuals.</span>
+                                    </li>
+                                    <li className="flex items-start gap-2">
+                                        <div className="w-1 h-1 rounded-full bg-pink-400 mt-1.5 shrink-0" />
+                                        <span><strong className="text-gray-300">Context:</strong> Use specific instructions. The system remembers conversation history for deep context.</span>
+                                    </li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            {/* API Configuration */}
+            <section>
+                <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-4 flex items-center gap-2">
+                    <Key size={14} /> API Configuration
+                </h3>
+                <div className="bg-white/5 rounded-xl p-4 border border-white/5 space-y-3">
+                    <p className="text-xs text-gray-400 leading-relaxed">
+                        Override the default API connection with your own Gemini API key. 
+                        The key is stored locally on your device and never transmitted to our servers.
+                    </p>
+                    <div className="flex gap-2">
+                        <input 
+                            type="password" 
+                            value={apiKeyInput}
+                            onChange={(e) => {
+                                setApiKeyInput(e.target.value);
+                                if (isKeySaved) setIsKeySaved(false);
+                            }}
+                            placeholder="Paste your Gemini API Key..."
+                            className="flex-1 bg-black/20 border border-white/10 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-primary/50 font-mono placeholder-gray-600"
+                            autoComplete="off"
+                        />
+                        {isKeySaved && apiKeyInput === localStorage.getItem('wesai_custom_api_key') ? (
+                            <button 
+                                onClick={handleClearKey}
+                                className="px-4 py-2 bg-red-500/10 text-red-400 hover:bg-red-500/20 border border-red-500/20 rounded-lg text-xs font-medium transition-colors whitespace-nowrap"
+                            >
+                                Remove
+                            </button>
+                        ) : (
+                            <button 
+                                onClick={handleSaveKey}
+                                disabled={!apiKeyInput.trim()}
+                                className={`px-4 py-2 border rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
+                                    !apiKeyInput.trim() 
+                                        ? 'bg-white/5 text-gray-600 border-white/5 cursor-not-allowed'
+                                        : 'bg-primary/10 text-primary hover:bg-primary/20 border-primary/20'
+                                }`}
+                            >
+                                Save Key
+                            </button>
+                        )}
+                    </div>
+                    {isKeySaved && apiKeyInput === localStorage.getItem('wesai_custom_api_key') && (
+                        <div className="flex items-center gap-2 text-xs text-green-400 animate-in fade-in duration-300">
+                            <Activity size={12} />
+                            <span>Custom API Protocol Active</span>
+                        </div>
+                    )}
                 </div>
             </section>
 
@@ -112,7 +236,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
 
         {/* Footer Actions */}
-        <div className="p-4 bg-white/5 border-t border-white/5">
+        <div className="p-4 bg-white/5 border-t border-white/5 shrink-0">
             <button 
                 onClick={onSignOut}
                 className="w-full flex items-center justify-center gap-2 p-3 rounded-lg bg-secondary hover:bg-white/10 text-gray-300 transition-colors font-medium text-sm"
