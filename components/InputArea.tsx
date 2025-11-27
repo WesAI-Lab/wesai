@@ -88,7 +88,7 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMod
   };
 
   const acceptTypes = mode === AppMode.IMAGE ? 'image/*' : mode === AppMode.VIDEO ? 'video/*' : 'image/*,video/*';
-  const placeholder = "Message WesAI...";
+  const placeholder = "Ask anything...";
 
   const canSend = (text.trim().length > 0 || attachments.length > 0) && !isLoading;
 
@@ -133,7 +133,7 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMod
           
           {/* Error Message */}
           {errorMsg && (
-              <div className="absolute -top-12 left-0 right-0 mx-auto w-fit mb-3 p-2.5 rounded-lg bg-red-100 dark:bg-red-900/50 text-red-600 dark:text-red-200 text-xs border border-red-500/20 flex items-center gap-2 animate-in fade-in slide-in-from-bottom-2">
+              <div className="absolute -top-12 left-0 right-0 mx-auto w-fit mb-3 p-2.5 rounded-lg bg-red-100 dark:bg-red-900/50 text-red-600 dark:text-red-200 text-xs border border-red-500/20 flex items-center gap-2 animate-in fade-in slide-in-from-bottom-2 shadow-sm">
                   <div className="w-1.5 h-1.5 rounded-full bg-red-500" />
                   {errorMsg}
               </div>
@@ -178,8 +178,15 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMod
           {/* The Omni-Bar Capsule */}
           <div 
             className={clsx(
-                "relative flex items-end gap-2 bg-[#f4f4f4] dark:bg-[#2f2f2f] p-2 pl-3 rounded-[26px] shadow-sm transition-all duration-300 border",
-                isFocused ? "border-zinc-300 dark:border-zinc-600 ring-4 ring-zinc-200 dark:ring-white/5" : "border-transparent hover:shadow-md"
+                "relative flex items-end gap-2 p-2 pl-3 rounded-[26px] transition-all duration-300",
+                // High contrast background (White vs Dark Gray) for readability
+                "bg-white dark:bg-zinc-900",
+                // Subtle border definition
+                "border border-zinc-200 dark:border-zinc-800",
+                // Shadow for lift
+                "shadow-sm hover:shadow-md",
+                // Focus ring
+                isFocused ? "ring-2 ring-zinc-100 dark:ring-zinc-800 border-zinc-300 dark:border-zinc-700" : ""
             )}
           >
               
@@ -190,8 +197,8 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMod
                       className={clsx(
                           "w-8 h-8 flex items-center justify-center rounded-full transition-all duration-200",
                           isMenuOpen 
-                              ? "bg-zinc-300 dark:bg-zinc-700 text-zinc-900 dark:text-white rotate-45" 
-                              : "bg-zinc-200 dark:bg-zinc-800 hover:bg-zinc-300 dark:hover:bg-zinc-700 text-zinc-500 dark:text-zinc-400"
+                              ? "bg-zinc-200 dark:bg-zinc-700 text-zinc-900 dark:text-white rotate-45" 
+                              : "bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-500 dark:text-zinc-400"
                       )}
                       title="Attach or Change Mode"
                   >
@@ -262,7 +269,7 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMod
                 onFocus={() => setIsFocused(true)}
                 onBlur={() => setIsFocused(false)}
                 placeholder={placeholder}
-                className="w-full bg-transparent border-0 focus:ring-0 text-zinc-900 dark:text-zinc-100 placeholder-zinc-500 dark:placeholder-zinc-400 resize-none py-3 min-h-[24px] max-h-[200px] leading-relaxed text-[16px]"
+                className="w-full bg-transparent border-0 focus:ring-0 text-zinc-900 dark:text-zinc-100 placeholder-zinc-500 dark:placeholder-zinc-400 resize-none py-3 min-h-[24px] max-h-[200px] leading-relaxed text-base"
                 rows={1}
                 disabled={isLoading}
                 autoFocus
@@ -276,7 +283,7 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMod
                   className={clsx(
                       "w-8 h-8 flex items-center justify-center rounded-full transition-all duration-200",
                       !canSend 
-                        ? "bg-zinc-300 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-600 cursor-not-allowed" 
+                        ? "bg-zinc-100 dark:bg-zinc-800 text-zinc-300 dark:text-zinc-600 cursor-not-allowed" 
                         : "bg-black dark:bg-white text-white dark:text-black hover:scale-105 active:scale-95 shadow-md"
                   )}
                 >
