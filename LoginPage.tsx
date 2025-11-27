@@ -126,7 +126,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
 
               {/* Logo with enhanced styling */}
               <div className="relative">
-                <WesAILogo size="large" className="drop-shadow-2xl" />
+                <WesAILogo variant="full" size="large" className="drop-shadow-2xl" />
               </div>
             </div>
           </div>

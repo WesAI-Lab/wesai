@@ -1,6 +1,7 @@
 import React, { memo } from 'react';
 import { Session, AppMode } from '../types';
 import { MessageSquare, Image, Plus, Trash2, Github, Database, Video, LogOut } from 'lucide-react';
+import WesAILogo from './WesAILogo';
 import clsx from 'clsx';
 
 interface SidebarProps {
@@ -53,25 +54,7 @@ const Sidebar: React.FC<SidebarProps> = ({
             {/* Header */}
             <div className="p-4 border-b border-white/5">
                 <div className="flex items-center gap-3 mb-6">
-                    <div className="relative h-10 w-10 flex-shrink-0">
-                        <svg viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg" className="w-full h-full">
-                            <defs>
-                                <linearGradient id="wesai-logo-gradient" x1="0%" y1="0%" x2="100%" y2="100%">
-                                    <stop offset="0%" stopColor="#3B82F6" />
-                                    <stop offset="50%" stopColor="#8B5CF6" />
-                                    <stop offset="100%" stopColor="#DB2777" />
-                                </linearGradient>
-                            </defs>
-                            <circle cx="20" cy="20" r="19" stroke="url(#wesai-logo-gradient)" strokeWidth="1" strokeOpacity="0.3" fill="none"/>
-                            <g transform="translate(0, 0)"> 
-                                <path d="M15 12C15 10.8954 15.8954 10 17 10H23C24.1046 10 25 10.8954 25 12V16C25 17.1046 24.1046 18 23 18H17C15.8954 18 15 17.1046 15 16V12Z" fill="url(#wesai-logo-gradient)" opacity="0.9"/>
-                                <circle cx="12" cy="24" r="2" fill="url(#wesai-logo-gradient)" opacity="0.6"/>
-                                <circle cx="20" cy="24" r="3" fill="url(#wesai-logo-gradient)"/>
-                                <circle cx="28" cy="24" r="2" fill="url(#wesai-logo-gradient)" opacity="0.6"/>
-                                <path d="M14 24H18M22 24H26" stroke="url(#wesai-logo-gradient)" strokeWidth="1.5" strokeLinecap="round" opacity="0.7"/>
-                            </g>
-                        </svg>
-                    </div>
+                    <WesAILogo variant="icon" size="small" />
                     <div>
                         <h1 className="text-white font-bold text-lg tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-blue-400 via-purple-400 to-pink-500">
                             WesAI
