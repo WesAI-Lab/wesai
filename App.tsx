@@ -412,7 +412,7 @@ const App: React.FC = () => {
              
              {/* Quick Actions (Empty State) */}
              {!isLoading && currentSession?.messages.length === 1 && currentMode === AppMode.CHAT && (
-                <div className="max-w-4xl mx-auto px-4 mt-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
+                <div className="max-w-4xl mx-auto px-4 mt-8 animate-fade-in-up">
                     <h3 className="text-sm font-medium text-gray-500 mb-4 uppercase tracking-wider">Quick Actions</h3>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                         {quickActions.map((action, idx) => (
@@ -458,7 +458,7 @@ const App: React.FC = () => {
         <InputArea 
             onSend={handleSendMessage} 
             isLoading={isLoading} 
-            mode={currentMode === AppMode.IMAGE ? 'image' : currentMode === AppMode.VIDEO ? 'video' : 'chat'}
+            mode={currentMode}
         />
       </div>
     </div>

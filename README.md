@@ -1,4 +1,4 @@
-# 🧠 WesAI - The Generalist Codex
+# WesAI - The Generalist Codex
 
 > **Your AI-powered personal assistant, strategic partner, and creative force multiplier.**
 
@@ -6,16 +6,16 @@
 
 ![Version](https://img.shields.io/badge/version-2.2-blueviolet?style=flat-square) ![Status](https://img.shields.io/badge/status-operational-success?style=flat-square) ![Model](https://img.shields.io/badge/model-Gemini%202.5%20Flash-4285F4?style=flat-square)
 
-## 🚀 Core Capabilities
+## Core Capabilities
 
-*   **⚡ High-Velocity Reasoning**: Powered by `gemini-2.5-flash` for instant, context-aware responses and strategic brainstorming.
-*   **🎨 Creative Studio**: Integrated Image Generation capabilities using `gemini-2.5-flash-image`.
-*   **👁️ Multimodal Vision**: Drag-and-drop image analysis for debugging, design review, or data extraction.
-*   **💾 Persistent Memory**: Full conversation history synced via **Supabase**, ensuring context is never lost across devices.
-*   **🌊 Fluid Streaming**: Real-time token streaming with performance-optimized rendering (60fps) to reduce visual jitter.
-*   **📱 Adaptive UI**: Fully responsive layout optimized for both desktop war rooms and mobile quick-fire sessions.
+*   **High-Velocity Reasoning**: Powered by `gemini-2.5-flash` for instant, context-aware responses and strategic brainstorming.
+*   **Creative Studio**: Integrated Image Generation capabilities using `gemini-2.5-flash-image`.
+*   **Multimodal Vision**: Drag-and-drop image analysis for debugging, design review, or data extraction.
+*   **Persistent Memory**: Full conversation history synced via **Supabase**, ensuring context is never lost across devices.
+*   **Fluid Streaming**: Real-time token streaming with performance-optimized rendering to reduce visual jitter.
+*   **Adaptive UI**: Fully responsive layout optimized for both desktop war rooms and mobile quick-fire sessions.
 
-## 🛠️ The Stack
+## The Stack
 
 Built with a focus on performance, aesthetics, and code resilience.
 
@@ -25,7 +25,7 @@ Built with a focus on performance, aesthetics, and code resilience.
 *   **Icons**: Lucide React + Custom SVG Brand System
 *   **Performance**: RequestAnimationFrame scrolling, Memoized rendering, Batched state updates
 
-## 🧩 Persona Architecture
+## Persona Architecture
 
 WesAI isn't just a chatbot; it is a configured **Persona**. The system instruction defines a specific psychological profile:
 
@@ -33,7 +33,7 @@ WesAI isn't just a chatbot; it is a configured **Persona**. The system instructi
 *   **Tone**: Collaborative ("Brother"), Insightful, Pragmatic.
 *   **Directives**: "Build the System", "Think Like the Founder", "Fail Fast".
 
-## ⚙️ Configuration & Setup
+## Configuration & Setup
 
 1.  **Environment Variables**:
     The application requires a Google AI Studio API key.
@@ -44,7 +44,7 @@ WesAI isn't just a chatbot; it is a configured **Persona**. The system instructi
 2.  **Supabase Connection**:
     The app connects to a dedicated Supabase instance for session storage. Configuration is handled in `services/supabaseClient.ts` and `constants.ts`.
 
-## 🤝 Principles
+## Principles
 
 This project adheres to the **Generalist's Code**:
 1.  **Optimization**: Incremental improvements over massive rewrites.

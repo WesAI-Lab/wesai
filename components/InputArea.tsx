@@ -1,12 +1,12 @@
 import React, { useState, useRef, useEffect, KeyboardEvent } from 'react';
 import { Send, Paperclip, X, Loader2, Video as VideoIcon } from 'lucide-react';
-import { Attachment } from '../types';
+import { Attachment, AppMode } from '../types';
 import { MAX_VIDEO_SIZE_BYTES } from '../constants';
 
 interface InputAreaProps {
   onSend: (text: string, attachments: Attachment[]) => void;
   isLoading: boolean;
-  mode: 'chat' | 'image' | 'video';
+  mode: AppMode;
 }
 
 const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode }) => {
@@ -84,10 +84,10 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode }) => {
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
-  const acceptTypes = mode === 'image' ? 'image/*' : mode === 'video' ? 'video/*' : 'image/*';
-  const placeholder = mode === 'image' 
+  const acceptTypes = mode === AppMode.IMAGE ? 'image/*' : mode === AppMode.VIDEO ? 'video/*' : 'image/*';
+  const placeholder = mode === AppMode.IMAGE 
     ? "Describe the image you want to generate..." 
-    : mode === 'video' 
+    : mode === AppMode.VIDEO 
       ? "Upload a video and ask questions about it..." 
       : "Ask WesAI something...";
 
@@ -144,11 +144,11 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode }) => {
           <button 
             onClick={() => fileInputRef.current?.click()}
             className="p-3 text-gray-400 hover:text-white hover:bg-white/5 rounded-lg transition-colors mb-[1px]"
-            title={mode === 'video' ? "Attach video" : "Attach image"}
+            title={mode === AppMode.VIDEO ? "Attach video" : "Attach image"}
             disabled={isLoading}
             aria-label="Attach file"
           >
-            {mode === 'video' ? <VideoIcon size={20} /> : <Paperclip size={20} />}
+            {mode === AppMode.VIDEO ? <VideoIcon size={20} /> : <Paperclip size={20} />}
           </button>
 
           <textarea
@@ -179,7 +179,7 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode }) => {
         </div>
         <div className="text-center mt-2">
             <span className="text-xs text-gray-500 font-mono">
-                {mode === 'image' ? 'Gemini 2.5 Flash Image Model' : mode === 'video' ? 'Gemini 3 Pro Preview • Video Analysis' : 'Gemini 2.5 Flash • Context aware • Secure'}
+                {mode === AppMode.IMAGE ? 'Gemini 2.5 Flash Image Model' : mode === AppMode.VIDEO ? 'Gemini 3 Pro Preview • Video Analysis' : 'Gemini 2.5 Flash • Context aware • Secure'}
             </span>
         </div>
       </div>
