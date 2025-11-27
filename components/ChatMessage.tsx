@@ -1,4 +1,4 @@
-import React, { memo, useMemo } from 'react';
+import React, { memo } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Message, Role, MessageType } from '../types';
@@ -33,47 +33,10 @@ const WesAIIcon = () => (
   </svg>
 );
 
-// Define plugins array outside to maintain reference stability across renders
-const REMARK_PLUGINS = [remarkGfm];
-
 const ChatMessage: React.FC<ChatMessageProps> = ({ message, userName = 'User' }) => {
   const isUser = message.role === Role.USER;
   const isError = message.type === MessageType.ERROR;
   const isImage = message.type === MessageType.IMAGE;
-
-  // Memoize markdown components to prevent re-creation on every render
-  // This is crucial for performance during streaming
-  const markdownComponents = useMemo(() => ({
-    // Custom code block styling
-    code({node, inline, className, children, ...props}: any) {
-        return !inline ? (
-            <div className="relative font-mono text-sm bg-black/40 rounded-lg overflow-hidden border border-white/10 my-4 shadow-sm">
-                <div className="flex items-center justify-between px-3 py-1.5 bg-white/5 border-b border-white/5">
-                    <div className="flex gap-1.5">
-                        <div className="w-2.5 h-2.5 rounded-full bg-red-500/20 border border-red-500/50"></div>
-                        <div className="w-2.5 h-2.5 rounded-full bg-yellow-500/20 border border-yellow-500/50"></div>
-                        <div className="w-2.5 h-2.5 rounded-full bg-green-500/20 border border-green-500/50"></div>
-                    </div>
-                    <span className="text-xs text-gray-500 font-sans">Code</span>
-                </div>
-                <div className="p-4 overflow-x-auto">
-                    <code className={`${className} bg-transparent p-0`} {...props}>
-                        {children}
-                    </code>
-                </div>
-            </div>
-        ) : (
-            <code className="font-mono text-[0.9em] bg-white/10 px-1.5 py-0.5 rounded text-blue-200 border border-white/5" {...props}>
-                {children}
-            </code>
-        )
-    },
-    // Custom styling for other elements
-    a: ({node, ...props}: any) => <a className="text-primary hover:text-primary-hover underline underline-offset-2" {...props} />,
-    ul: ({node, ...props}: any) => <ul className="list-disc pl-4 space-y-1 my-2" {...props} />,
-    ol: ({node, ...props}: any) => <ol className="list-decimal pl-4 space-y-1 my-2" {...props} />,
-    p: ({node, ...props}: any) => <p className="leading-7 mb-4 last:mb-0" {...props} />,
-  }), []);
 
   return (
     <div 
@@ -119,8 +82,38 @@ const ChatMessage: React.FC<ChatMessageProps> = ({ message, userName = 'User' })
           ) : (
             <div className={`prose prose-invert max-w-none ${isError ? 'text-red-400' : 'text-gray-100'}`}>
                 <ReactMarkdown 
-                    remarkPlugins={REMARK_PLUGINS}
-                    components={markdownComponents}
+                    remarkPlugins={[remarkGfm]}
+                    components={{
+                        // Custom code block styling
+                        code({node, inline, className, children, ...props}: any) {
+                            return !inline ? (
+                                <div className="relative font-mono text-sm bg-black/40 rounded-lg overflow-hidden border border-white/10 my-4 shadow-sm">
+                                    <div className="flex items-center justify-between px-3 py-1.5 bg-white/5 border-b border-white/5">
+                                        <div className="flex gap-1.5">
+                                            <div className="w-2.5 h-2.5 rounded-full bg-red-500/20 border border-red-500/50"></div>
+                                            <div className="w-2.5 h-2.5 rounded-full bg-yellow-500/20 border border-yellow-500/50"></div>
+                                            <div className="w-2.5 h-2.5 rounded-full bg-green-500/20 border border-green-500/50"></div>
+                                        </div>
+                                        <span className="text-xs text-gray-500 font-sans">Code</span>
+                                    </div>
+                                    <div className="p-4 overflow-x-auto">
+                                        <code className={`${className} bg-transparent p-0`} {...props}>
+                                            {children}
+                                        </code>
+                                    </div>
+                                </div>
+                            ) : (
+                                <code className="font-mono text-[0.9em] bg-white/10 px-1.5 py-0.5 rounded text-blue-200 border border-white/5" {...props}>
+                                    {children}
+                                </code>
+                            )
+                        },
+                        // Custom styling for other elements
+                        a: ({node, ...props}) => <a className="text-primary hover:text-primary-hover underline underline-offset-2" {...props} />,
+                        ul: ({node, ...props}) => <ul className="list-disc pl-4 space-y-1 my-2" {...props} />,
+                        ol: ({node, ...props}) => <ol className="list-decimal pl-4 space-y-1 my-2" {...props} />,
+                        p: ({node, ...props}) => <p className="leading-7 mb-4 last:mb-0" {...props} />,
+                    }}
                 >
                 {message.content}
                 </ReactMarkdown>
