@@ -329,84 +329,6 @@ const Sidebar: React.FC<SidebarProps> = ({
                         )}
                     </div>
                 </div>
-
-                {/* Mode Selectors */}
-                <div className="px-3 pb-3 border-b border-black/5 dark:border-white/5">
-                    <div className="grid grid-cols-6 gap-1" role="group" aria-label="App Modes">
-                        <button 
-                            onClick={() => onSetMode(AppMode.CHAT)}
-                            title="Assistant Mode"
-                            className={clsx(
-                                "flex items-center justify-center py-2 rounded-lg transition-colors",
-                                currentMode === AppMode.CHAT 
-                                  ? "bg-primary/10 text-primary" 
-                                  : "text-zinc-500 dark:text-zinc-400 hover:bg-black/5 dark:hover:bg-white/5"
-                            )}
-                        >
-                            <MessageSquare size={18} />
-                        </button>
-                        <button 
-                            onClick={() => onSetMode(AppMode.FAST)}
-                            title="Fast Mode"
-                            className={clsx(
-                                "flex items-center justify-center py-2 rounded-lg transition-colors",
-                                currentMode === AppMode.FAST 
-                                  ? "bg-yellow-500/10 text-yellow-600 dark:text-yellow-400" 
-                                  : "text-zinc-500 dark:text-zinc-400 hover:bg-black/5 dark:hover:bg-white/5"
-                            )}
-                        >
-                            <Zap size={18} />
-                        </button>
-                        <button 
-                            onClick={() => onSetMode(AppMode.SEARCH)}
-                            title="Search Grounding Mode"
-                            className={clsx(
-                                "flex items-center justify-center py-2 rounded-lg transition-colors",
-                                currentMode === AppMode.SEARCH 
-                                  ? "bg-orange-500/10 text-orange-600 dark:text-orange-400" 
-                                  : "text-zinc-500 dark:text-zinc-400 hover:bg-black/5 dark:hover:bg-white/5"
-                            )}
-                        >
-                            <Globe size={18} />
-                        </button>
-                        <button 
-                            onClick={() => onSetMode(AppMode.THINKING)}
-                            title="Thinking Mode"
-                            className={clsx(
-                                "flex items-center justify-center py-2 rounded-lg transition-colors",
-                                currentMode === AppMode.THINKING 
-                                  ? "bg-teal-500/10 text-teal-600 dark:text-teal-400" 
-                                  : "text-zinc-500 dark:text-zinc-400 hover:bg-black/5 dark:hover:bg-white/5"
-                            )}
-                        >
-                            <Brain size={18} />
-                        </button>
-                        <button 
-                            onClick={() => onSetMode(AppMode.VIDEO)}
-                            title="Video Analysis"
-                            className={clsx(
-                                "flex items-center justify-center py-2 rounded-lg transition-colors",
-                                currentMode === AppMode.VIDEO 
-                                  ? "bg-pink-500/10 text-pink-600 dark:text-pink-400" 
-                                  : "text-zinc-500 dark:text-zinc-400 hover:bg-black/5 dark:hover:bg-white/5"
-                            )}
-                        >
-                            <Video size={18} />
-                        </button>
-                        <button 
-                            onClick={() => onSetMode(AppMode.IMAGE)}
-                            title="Image Generation"
-                            className={clsx(
-                                "flex items-center justify-center py-2 rounded-lg transition-colors",
-                                currentMode === AppMode.IMAGE 
-                                  ? "bg-purple-500/10 text-purple-600 dark:text-purple-400" 
-                                  : "text-zinc-500 dark:text-zinc-400 hover:bg-black/5 dark:hover:bg-white/5"
-                            )}
-                        >
-                            <Image size={18} />
-                        </button>
-                    </div>
-                </div>
             </div>
 
             {/* Scrollable History List */}
@@ -577,8 +499,8 @@ const areSidebarPropsEqual = (prev: SidebarProps, next: SidebarProps) => {
     return false;
   }
 
-  const prevSessions = prev.sessions as Session[];
-  const nextSessions = next.sessions as Session[];
+  const prevSessions = prev.sessions;
+  const nextSessions = next.sessions;
 
   // Check array length
   if (prevSessions.length !== nextSessions.length) {

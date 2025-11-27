@@ -560,6 +560,7 @@ const App: React.FC = () => {
             onSend={handleSendMessage} 
             isLoading={isLoading} 
             mode={currentMode}
+            onSetMode={handleModeChange}
         />
       </div>
     </div>

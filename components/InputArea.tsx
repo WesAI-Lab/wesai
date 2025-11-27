@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, KeyboardEvent } from 'react';
-import { Send, Paperclip, X, Loader2, Video as VideoIcon, Eye } from 'lucide-react';
+import { Send, X, Loader2, Video, Eye, Plus, MessageSquare, Zap, Brain, Globe, Image, Upload } from 'lucide-react';
 import { Attachment, AppMode } from '../types';
 import { MAX_VIDEO_SIZE_BYTES } from '../constants';
 import clsx from 'clsx';
@@ -8,13 +8,15 @@ interface InputAreaProps {
   onSend: (text: string, attachments: Attachment[]) => void;
   isLoading: boolean;
   mode: AppMode;
+  onSetMode: (mode: AppMode) => void;
 }
 
-const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode }) => {
+const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMode }) => {
   const [text, setText] = useState('');
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
   
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -85,9 +87,12 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode }) => {
     
     // Reset input so same file can be selected again
     if (fileInputRef.current) fileInputRef.current.value = '';
+    
+    // Close menu if it was open to trigger upload
+    setIsMenuOpen(false);
   };
 
-  const acceptTypes = mode === AppMode.IMAGE ? 'image/*' : mode === AppMode.VIDEO ? 'video/*' : 'image/*';
+  const acceptTypes = mode === AppMode.IMAGE ? 'image/*' : mode === AppMode.VIDEO ? 'video/*' : 'image/*,video/*';
   const placeholder = mode === AppMode.IMAGE 
     ? "Describe the image you want to generate..." 
     : mode === AppMode.VIDEO 
@@ -140,6 +145,16 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode }) => {
         </div>
       )}
 
+      {/* Hidden File Input (Global for component) */}
+      <input 
+        type="file" 
+        ref={fileInputRef}
+        onChange={handleFileChange}
+        className="hidden"
+        accept={acceptTypes}
+        multiple
+      />
+
       <div className="w-full border-t border-zinc-200 dark:border-white/10 bg-background/80 backdrop-blur-xl supports-[backdrop-filter]:bg-background/60 p-3 md:p-4 transition-colors duration-300">
         <div className="max-w-4xl mx-auto">
           
@@ -158,7 +173,7 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode }) => {
                 <div key={idx} className="relative group flex-shrink-0 animate-in fade-in zoom-in-95 duration-200">
                   {att.mimeType.startsWith('video/') ? (
                       <div className="h-16 w-16 bg-black/40 rounded-xl border border-white/10 flex items-center justify-center cursor-default">
-                          <VideoIcon size={24} className="text-gray-400" />
+                          <Video size={24} className="text-gray-400" />
                       </div>
                   ) : (
                       <div 
@@ -191,62 +206,131 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode }) => {
             </div>
           )}
 
-          <div className={clsx(
-              "relative flex items-end gap-2 bg-secondary/50 rounded-2xl border border-black/5 dark:border-white/5 p-2 transition-all shadow-sm",
-              "focus-within:ring-2 focus-within:bg-secondary/70",
-              focusRingClass
-          )}>
-            <input 
-              type="file" 
-              ref={fileInputRef}
-              onChange={handleFileChange}
-              className="hidden"
-              accept={acceptTypes}
-              multiple
-            />
-            
-            <button 
-              onClick={() => fileInputRef.current?.click()}
-              className="p-3 text-zinc-400 dark:text-gray-400 hover:text-zinc-800 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/5 rounded-xl transition-colors mb-[1px]"
-              title={mode === AppMode.VIDEO ? "Attach video" : "Attach image"}
-              disabled={isLoading}
-              aria-label="Attach file"
-            >
-              {mode === AppMode.VIDEO ? <VideoIcon size={20} /> : <Paperclip size={20} />}
-            </button>
+          <div className="flex items-end gap-2">
+              {/* Plus Button / Menu Trigger */}
+              <div className="relative shrink-0">
+                  <button 
+                      onClick={() => setIsMenuOpen(!isMenuOpen)}
+                      className={clsx(
+                          "p-3 rounded-xl transition-all duration-200 mb-[1px]",
+                          isMenuOpen 
+                              ? "bg-zinc-200 dark:bg-white/10 text-zinc-900 dark:text-white rotate-45" 
+                              : "bg-secondary hover:bg-zinc-200 dark:hover:bg-white/10 text-zinc-500 dark:text-gray-400 hover:text-zinc-900 dark:hover:text-white"
+                      )}
+                      aria-label="Add content or change mode"
+                      title="Add content or change mode"
+                  >
+                      <Plus size={20} />
+                  </button>
 
-            <textarea
-              ref={textareaRef}
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              onKeyDown={handleKeyDown}
-              placeholder={placeholder}
-              className="w-full bg-transparent border-0 focus:ring-0 text-zinc-900 dark:text-white placeholder-zinc-400 dark:placeholder-gray-500 resize-none py-3 min-h-[48px] max-h-[200px] leading-relaxed"
-              rows={1}
-              disabled={isLoading}
-              autoFocus
-              aria-label="Message input"
-            />
+                  {/* Popover Menu */}
+                  {isMenuOpen && (
+                      <>
+                        <div className="fixed inset-0 z-40" onClick={() => setIsMenuOpen(false)} />
+                        <div className="absolute bottom-full left-0 mb-3 w-64 bg-surface/90 backdrop-blur-xl border border-zinc-200 dark:border-white/10 rounded-2xl shadow-2xl z-50 p-2 overflow-hidden animate-in slide-in-from-bottom-2 fade-in duration-200 origin-bottom-left">
+                            
+                            <div className="px-3 py-2 text-[10px] font-bold text-zinc-400 dark:text-zinc-500 uppercase tracking-widest">
+                                Actions
+                            </div>
+                            <button
+                                onClick={() => fileInputRef.current?.click()}
+                                className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-black/5 dark:hover:bg-white/10 text-left transition-colors text-sm text-zinc-800 dark:text-zinc-200 group"
+                            >
+                                <div className="p-1.5 rounded-lg bg-blue-500/10 text-blue-500 group-hover:bg-blue-500 group-hover:text-white transition-colors">
+                                    <Upload size={16} />
+                                </div>
+                                <div className="flex flex-col">
+                                    <span className="font-medium">Upload Media</span>
+                                    <span className="text-[10px] text-zinc-400 dark:text-zinc-500">Attach files to current chat</span>
+                                </div>
+                            </button>
 
-            <button
-              onClick={handleSend}
-              disabled={!canSend}
-              className={clsx(
-                  "p-3 rounded-xl transition-all duration-300 mb-[1px]",
-                  !canSend ? "bg-transparent text-zinc-400 dark:text-gray-600 cursor-not-allowed" : 
-                  mode === AppMode.IMAGE ? "bg-purple-600 text-white hover:bg-purple-700 shadow-[0_0_15px_rgba(147,51,234,0.3)]" :
-                  mode === AppMode.VIDEO ? "bg-pink-600 text-white hover:bg-pink-700 shadow-[0_0_15px_rgba(236,72,153,0.3)]" :
-                  mode === AppMode.THINKING ? "bg-teal-600 text-white hover:bg-teal-700 shadow-[0_0_15px_rgba(20,184,166,0.3)]" :
-                  mode === AppMode.SEARCH ? "bg-orange-600 text-white hover:bg-orange-700 shadow-[0_0_15px_rgba(234,88,12,0.3)]" :
-                  mode === AppMode.FAST ? "bg-yellow-600 text-white hover:bg-yellow-700 shadow-[0_0_15px_rgba(202,138,4,0.3)]" :
-                  "bg-primary text-white hover:bg-primary-hover shadow-[0_0_15px_rgba(59,130,246,0.3)]",
-                  canSend && "hover:shadow-lg transform active:scale-95"
-              )}
-              aria-label="Send message"
-            >
-              {isLoading ? <Loader2 size={20} className="animate-spin" /> : <Send size={20} />}
-            </button>
+                            <div className="my-2 border-t border-black/5 dark:border-white/5" />
+
+                            <div className="px-3 py-2 text-[10px] font-bold text-zinc-400 dark:text-zinc-500 uppercase tracking-widest">
+                                Modes
+                            </div>
+                            
+                            <div className="max-h-[240px] overflow-y-auto custom-scrollbar space-y-0.5">
+                                {[
+                                    { m: AppMode.CHAT, label: 'Standard Chat', desc: 'Gemini 2.5 Flash', icon: MessageSquare, color: 'text-blue-500', bg: 'bg-blue-500/10' },
+                                    { m: AppMode.FAST, label: 'Fast Response', desc: 'Gemini 2.5 Flash Lite', icon: Zap, color: 'text-yellow-500', bg: 'bg-yellow-500/10' },
+                                    { m: AppMode.THINKING, label: 'Deep Reasoning', desc: 'Gemini 3 Pro', icon: Brain, color: 'text-teal-500', bg: 'bg-teal-500/10' },
+                                    { m: AppMode.SEARCH, label: 'Web Search', desc: 'Google Search Grounding', icon: Globe, color: 'text-orange-500', bg: 'bg-orange-500/10' },
+                                    { m: AppMode.VIDEO, label: 'Video Analysis', desc: 'Vision & Understanding', icon: Video, color: 'text-pink-500', bg: 'bg-pink-500/10' },
+                                    { m: AppMode.IMAGE, label: 'Generate Image', desc: 'Text to Image', icon: Image, color: 'text-purple-500', bg: 'bg-purple-500/10' },
+                                ].map((opt) => (
+                                    <button
+                                        key={opt.m}
+                                        onClick={() => {
+                                            onSetMode(opt.m);
+                                            setIsMenuOpen(false);
+                                        }}
+                                        className={clsx(
+                                            "w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-left transition-colors text-sm group",
+                                            mode === opt.m 
+                                                ? "bg-black/5 dark:bg-white/10 text-zinc-900 dark:text-white" 
+                                                : "hover:bg-black/5 dark:hover:bg-white/5 text-zinc-600 dark:text-zinc-400"
+                                        )}
+                                    >
+                                        <div className={clsx("p-1.5 rounded-lg transition-colors", opt.bg, opt.color)}>
+                                            <opt.icon size={16} />
+                                        </div>
+                                        <div className="flex flex-col">
+                                            <span className="font-medium">{opt.label}</span>
+                                            <span className="text-[10px] opacity-70">{opt.desc}</span>
+                                        </div>
+                                        {mode === opt.m && (
+                                            <div className="ml-auto w-1.5 h-1.5 rounded-full bg-current" />
+                                        )}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                      </>
+                  )}
+              </div>
+
+              {/* Main Input Field */}
+              <div className={clsx(
+                  "relative flex-1 flex items-end gap-2 bg-secondary/50 rounded-2xl border border-black/5 dark:border-white/5 p-2 transition-all shadow-sm",
+                  "focus-within:ring-2 focus-within:bg-secondary/70",
+                  focusRingClass
+              )}>
+                <textarea
+                  ref={textareaRef}
+                  value={text}
+                  onChange={(e) => setText(e.target.value)}
+                  onKeyDown={handleKeyDown}
+                  placeholder={placeholder}
+                  className="w-full bg-transparent border-0 focus:ring-0 text-zinc-900 dark:text-white placeholder-zinc-400 dark:placeholder-gray-500 resize-none py-3 min-h-[48px] max-h-[200px] leading-relaxed"
+                  rows={1}
+                  disabled={isLoading}
+                  autoFocus
+                  aria-label="Message input"
+                />
+
+                <button
+                  onClick={handleSend}
+                  disabled={!canSend}
+                  className={clsx(
+                      "p-3 rounded-xl transition-all duration-300 mb-[1px]",
+                      !canSend ? "bg-transparent text-zinc-400 dark:text-gray-600 cursor-not-allowed" : 
+                      mode === AppMode.IMAGE ? "bg-purple-600 text-white hover:bg-purple-700 shadow-[0_0_15px_rgba(147,51,234,0.3)]" :
+                      mode === AppMode.VIDEO ? "bg-pink-600 text-white hover:bg-pink-700 shadow-[0_0_15px_rgba(236,72,153,0.3)]" :
+                      mode === AppMode.THINKING ? "bg-teal-600 text-white hover:bg-teal-700 shadow-[0_0_15px_rgba(20,184,166,0.3)]" :
+                      mode === AppMode.SEARCH ? "bg-orange-600 text-white hover:bg-orange-700 shadow-[0_0_15px_rgba(234,88,12,0.3)]" :
+                      mode === AppMode.FAST ? "bg-yellow-600 text-white hover:bg-yellow-700 shadow-[0_0_15px_rgba(202,138,4,0.3)]" :
+                      "bg-primary text-white hover:bg-primary-hover shadow-[0_0_15px_rgba(59,130,246,0.3)]",
+                      canSend && "hover:shadow-lg transform active:scale-95"
+                  )}
+                  aria-label="Send message"
+                >
+                  {isLoading ? <Loader2 size={20} className="animate-spin" /> : <Send size={20} />}
+                </button>
+              </div>
           </div>
+
           <div className="text-center mt-2.5">
               <span className={clsx(
                   "text-[10px] uppercase tracking-widest font-medium opacity-70 transition-colors",
