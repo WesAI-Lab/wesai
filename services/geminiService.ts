@@ -13,6 +13,57 @@ const getClient = () => {
   return new GoogleGenAI({ apiKey });
 };
 
+/**
+ * Parses GoogleGenAI errors to provide user-friendly messages.
+ */
+const parseGeminiError = (e: any): Error => {
+  console.error("Gemini API Error:", e);
+  let msg = e.message || "Unknown error";
+
+  // Attempt to parse the raw error message from the SDK (often includes full JSON)
+  const jsonMatch = msg.match(/\{.*"error":.*\}/s);
+  
+  if (jsonMatch) {
+      try {
+          const parsed = JSON.parse(jsonMatch[0]);
+          const errDetails = parsed.error;
+          
+          if (errDetails) {
+               // Check for Quota/Rate Limit (429)
+               if (errDetails.code === 429 || errDetails.status === 'RESOURCE_EXHAUSTED') {
+                   // Check if it's a "limit: 0" issue (Feature unavailable/Empty Quota)
+                   const stringified = JSON.stringify(errDetails);
+                   if (stringified.includes("limit: 0")) {
+                       return new Error("Feature Unavailable: The Free Tier limit for this model is 0. Please check your billing.");
+                   }
+                   
+                   // Check for retry delay
+                   const retryInfo = errDetails.details?.find((d: any) => d.retryDelay);
+                   if (retryInfo) {
+                       return new Error(`System Busy: Please retry in ${retryInfo.retryDelay}.`);
+                   }
+                   
+                   return new Error("Quota Exceeded: You have hit the rate limit. Please try again later.");
+               }
+               
+               // Use the detailed message from Google if available
+               if (errDetails.message) {
+                   return new Error(errDetails.message);
+               }
+          }
+      } catch (parseErr) {
+          // Parsing failed, stick to original logic below
+      }
+  }
+
+  // Fallback check for keywords if JSON parsing failed or wasn't applicable
+  if (msg.includes("429") || msg.toLowerCase().includes("quota")) {
+       return new Error("High traffic or quota exceeded. Please try again later.");
+  }
+  
+  return new Error(msg);
+};
+
 export const streamChatResponse = async (
   history: Message[],
   newMessage: string,
@@ -23,7 +74,6 @@ export const streamChatResponse = async (
   const ai = getClient();
   
   // Convert internal history to Gemini format
-  // We MUST include previous attachments in history for the model to "see" them in multi-turn convos
   const historyParts = history
     .filter(m => m.type !== 'error')
     .map(m => {
@@ -53,8 +103,6 @@ export const streamChatResponse = async (
     });
 
   // Determine which model to use.
-  // If there are video attachments in the CURRENT message OR in HISTORY, 
-  // we MUST use the Video capable model (gemini-3-pro-preview).
   const hasVideoInCurrent = attachments.some(att => att.mimeType.startsWith('video/'));
   const hasVideoInHistory = history.some(m => m.attachments?.some(a => a.mimeType.startsWith('video/')));
   
@@ -69,7 +117,6 @@ export const streamChatResponse = async (
     }
   });
 
-  // Construct current message parts (Optional Images/Videos + Text)
   const parts: Part[] = [];
   
   if (attachments && attachments.length > 0) {
@@ -87,9 +134,6 @@ export const streamChatResponse = async (
     parts.push({ text: newMessage });
   }
 
-  // Use sendMessageStream. 
-  // Note: If we have multiple parts, we pass them as an array.
-  // If we only have text, we could pass string, but array is always safe.
   const responseStream = await chat.sendMessageStream({ 
     message: parts
   });
@@ -105,7 +149,6 @@ export const streamChatResponse = async (
         }
     } catch (e) {
         // Suppress specific "candidate" errors from SDK if model blocks content
-        // This ensures the stream doesn't crash the UI loop
         console.warn("Skipping malformed or blocked chunk", e);
     }
   }
@@ -117,8 +160,6 @@ export const generateImage = async (prompt: string): Promise<{ url: string, mime
   const ai = getClient();
 
   try {
-      // Using gemini-2.5-flash-image for generation
-      // We MUST provide imageConfig to reliably trigger the image generation capability
       const response = await ai.models.generateContent({
         model: IMAGE_MODEL,
         contents: {
@@ -143,7 +184,7 @@ export const generateImage = async (prompt: string): Promise<{ url: string, mime
         }
       }
       
-      // If no image found, check if the model returned a text refusal (e.g. "I cannot generate that...")
+      // If no image found, check if the model returned a text refusal
       const textPart = response.candidates?.[0]?.content?.parts?.find(p => p.text);
       if (textPart && textPart.text) {
           throw new Error(`Model Refusal: ${textPart.text}`);
@@ -152,52 +193,6 @@ export const generateImage = async (prompt: string): Promise<{ url: string, mime
       throw new Error("No image generated. The prompt might have violated safety guidelines.");
 
   } catch (e: any) {
-      console.error("Gemini Image Gen Error:", e);
-      let msg = e.message || "Unknown error";
-      
-      // Attempt to parse the raw error message from the SDK (often includes full JSON)
-      // The SDK often throws an error where the message is the stringified JSON response
-      const jsonMatch = msg.match(/\{.*"error":.*\}/s);
-      
-      if (jsonMatch) {
-          try {
-              const parsed = JSON.parse(jsonMatch[0]);
-              const errDetails = parsed.error;
-              
-              if (errDetails) {
-                   // Check for Quota/Rate Limit (429)
-                   if (errDetails.code === 429 || errDetails.status === 'RESOURCE_EXHAUSTED') {
-                       // Check if it's a "limit: 0" issue (Feature unavailable/Empty Quota)
-                       const stringified = JSON.stringify(errDetails);
-                       if (stringified.includes("limit: 0")) {
-                           throw new Error("Image Generation Unavailable: The Free Tier limit for this model is 0. Please check your billing.");
-                       }
-                       
-                       // Check for retry delay
-                       const retryInfo = errDetails.details?.find((d: any) => d.retryDelay);
-                       if (retryInfo) {
-                           throw new Error(`System Busy: Please retry in ${retryInfo.retryDelay}.`);
-                       }
-                       
-                       throw new Error("Quota Exceeded: You have hit the rate limit. Please try again later.");
-                   }
-                   
-                   // Use the detailed message from Google if available
-                   if (errDetails.message) {
-                       throw new Error(errDetails.message);
-                   }
-              }
-          } catch (parseErr) {
-              // Parsing failed, stick to original logic below
-          }
-      }
-
-      // Fallback check for keywords if JSON parsing failed or wasn't applicable
-      if (msg.includes("429") || msg.toLowerCase().includes("quota")) {
-           throw new Error("High traffic or quota exceeded. Please try again later.");
-      }
-      
-      // Throw the cleaned up error
-      throw new Error(msg);
+      throw parseGeminiError(e);
   }
 };
