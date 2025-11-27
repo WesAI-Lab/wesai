@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { signInWithGoogle, getSession, getSupabaseClient } from './services/supabaseService';
 import WesAILogo from './components/WesAILogo';
+import { ArrowRight, CheckCircle2, Loader2, ShieldCheck } from 'lucide-react';
 
 interface LoginPageProps {
   onLoginSuccess: () => void;
@@ -52,163 +53,112 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center p-4">
-        <p className="text-xl text-gray-700 dark:text-gray-300">Loading...</p>
+      <div className="min-h-screen flex items-center justify-center bg-zinc-50 dark:bg-zinc-950">
+        <Loader2 className="animate-spin text-zinc-400" />
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen flex flex-col md:flex-row">
-      {/* Left: Mini Landing / Hero */}
-      <div className="md:w-1/2 flex flex-col justify-center bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900 text-white p-6 md:p-8 relative overflow-hidden">
-        {/* Animated Background Elements */}
-        <div className="absolute inset-0 overflow-hidden">
-          {/* Floating AI Particles */}
-          <div className="absolute top-1/4 left-1/4 w-2 h-2 bg-blue-400 rounded-full opacity-60 animate-pulse" />
-          <div className="absolute top-1/3 right-1/4 w-3 h-3 bg-purple-400 rounded-full opacity-40 animate-bounce" />
-          <div className="absolute bottom-1/3 left-1/3 w-1 h-1 bg-pink-400 rounded-full opacity-80 animate-ping" />
-          <div className="absolute bottom-1/4 right-1/3 w-2 h-2 bg-cyan-400 rounded-full opacity-50 animate-pulse" />
-
-          {/* Neural Network Lines */}
-          <svg
-            className="absolute inset-0 w-full h-full opacity-20"
-            viewBox="0 0 100 100"
-            preserveAspectRatio="none"
-          >
-            <defs>
-              <linearGradient id="network-gradient" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stopColor="#60A5FA" stopOpacity="0.3" />
-                <stop offset="50%" stopColor="#A78BFA" stopOpacity="0.5" />
-                <stop offset="100%" stopColor="#EC4899" stopOpacity="0.3" />
-              </linearGradient>
-            </defs>
-            <path
-              d="M10,10 L30,25 L50,15 L70,30 L90,20"
-              stroke="url(#network-gradient)"
-              strokeWidth="0.5"
-              fill="none"
-              className="animate-pulse"
-            />
-            <path
-              d="M20,40 L40,35 L60,45 L80,40"
-              stroke="url(#network-gradient)"
-              strokeWidth="0.5"
-              fill="none"
-              className="animate-pulse"
-              style={{ animationDelay: '0.5s' }}
-            />
-            <path
-              d="M15,70 L35,65 L55,75 L75,70"
-              stroke="url(#network-gradient)"
-              strokeWidth="0.5"
-              fill="none"
-              className="animate-pulse"
-              style={{ animationDelay: '1s' }}
-            />
-          </svg>
-
-          {/* Gradient Orbs */}
-          <div className="absolute top-0 left-0 w-96 h-96 bg-gradient-to-br from-blue-500 to-transparent rounded-full opacity-10 blur-3xl animate-pulse" />
-          <div
-            className="absolute bottom-0 right-0 w-96 h-96 bg-gradient-to-tl from-purple-500 to-transparent rounded-full opacity-10 blur-3xl animate-pulse"
-            style={{ animationDelay: '2s' }}
-          />
-        </div>
-
-        {/* Main Content */}
-        <div className="relative z-10">
-          {/* WesAI Logo */}
+    <div className="min-h-screen w-full flex flex-col md:flex-row bg-white dark:bg-zinc-950 font-sans text-zinc-900 dark:text-zinc-100 transition-colors duration-300">
+      
+      {/* Left: Editorial / Brand */}
+      <div className="md:w-1/2 lg:w-[45%] bg-zinc-50 dark:bg-zinc-900 flex flex-col justify-between p-8 md:p-12 lg:p-16 border-r border-zinc-100 dark:border-white/5 relative overflow-hidden">
+        
+        {/* Subtle Background Elements */}
+        <div className="absolute inset-0 bg-gradient-to-b from-transparent to-zinc-100/50 dark:to-black/20 pointer-events-none" />
+        <div className="absolute -top-24 -right-24 w-96 h-96 bg-blue-500/5 rounded-full blur-3xl pointer-events-none" />
+        
+        <div className="relative z-10 flex flex-col h-full justify-center md:justify-start">
           <div className="mb-8">
-            <div className="relative mb-6">
-              {/* Glowing background effect */}
-              <div className="absolute inset-0 bg-gradient-to-r from-blue-500/20 via-purple-500/20 to-pink-500/20 rounded-2xl blur-xl animate-pulse" />
-
-              {/* Logo with enhanced styling */}
-              <div className="relative">
-                <WesAILogo variant="full" size="large" className="drop-shadow-2xl" />
-              </div>
-            </div>
+             <WesAILogo variant="full" size="medium" />
           </div>
-
-          <p className="text-xl mb-8 leading-relaxed text-gray-200">
-            The Generalist Codex. A bespoke strategic partner designed to act as your intellectual extension.
-            Leverage deep context to build scalable systems and execute high-level strategy.
-          </p>
-
-          {/* Feature Cards */}
-          <div className="space-y-4 mb-8">
-            <div className="flex items-center space-x-3 p-3 bg-white/10 backdrop-blur-sm rounded-lg border border-white/20">
-              <div className="w-3 h-3 bg-blue-400 rounded-full animate-pulse" />
-              <span className="text-gray-200">Strategic Force Multiplier</span>
-            </div>
-            <div className="flex items-center space-x-3 p-3 bg-white/10 backdrop-blur-sm rounded-lg border border-white/20">
-              <div
-                className="w-3 h-3 bg-purple-400 rounded-full animate-pulse"
-                style={{ animationDelay: '0.5s' }}
-              />
-              <span className="text-gray-200">System Architecture & Operations</span>
-            </div>
-            <div className="flex items-center space-x-3 p-3 bg-white/10 backdrop-blur-sm rounded-lg border border-white/20">
-              <div
-                className="w-3 h-3 bg-pink-400 rounded-full animate-pulse"
-                style={{ animationDelay: '1s' }}
-              />
-              <span className="text-gray-200">Multimodal Creative Engine</span>
-            </div>
-          </div>
-
-          {/* Call to Action */}
-          <div className="bg-gradient-to-r from-blue-500/20 to-purple-500/20 backdrop-blur-sm rounded-xl p-6 border border-white/20">
-            <p className="text-white font-medium mb-2">Persistent Neural Memory</p>
-            <p className="text-gray-300 text-sm">
-              Your strategic context is synced across the digital ecosystem. Never lose a high-value insight.
+          
+          <div className="mt-8 md:mt-16 space-y-6">
+            <h1 className="text-4xl md:text-5xl lg:text-6xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50 leading-[1.1]">
+              The Generalist <br />
+              <span className="text-zinc-400 dark:text-zinc-600">Codex.</span>
+            </h1>
+            <p className="text-lg text-zinc-600 dark:text-zinc-400 leading-relaxed max-w-md">
+               A bespoke strategic partner designed to act as your intellectual extension. Build scalable systems and execute high-level strategy with deep context.
             </p>
           </div>
+
+          <div className="mt-12 space-y-4 hidden md:block">
+             {[
+                 "Strategic Force Multiplier",
+                 "System Architecture & Operations",
+                 "Multimodal Creative Engine"
+             ].map((feature, i) => (
+                 <div key={i} className="flex items-center gap-3 text-zinc-700 dark:text-zinc-300">
+                     <div className="p-1 rounded-full bg-blue-500/10 text-blue-600 dark:text-blue-400">
+                        <CheckCircle2 size={14} />
+                     </div>
+                     <span className="font-medium text-sm tracking-wide">{feature}</span>
+                 </div>
+             ))}
+          </div>
+        </div>
+        
+        <div className="relative z-10 mt-auto hidden md:flex items-center gap-2 text-xs text-zinc-400 dark:text-zinc-600">
+             <ShieldCheck size={14} />
+             <span>Secure Enterprise Protocol v2.2</span>
         </div>
       </div>
 
-      {/* Right: Login Form */}
-      <div className="md:w-1/2 flex items-center justify-center p-6 md:p-8 bg-gray-100 dark:bg-gray-800">
-        <div className="w-full max-w-md space-y-8 bg-gray-50 dark:bg-gray-900 shadow-2xl rounded-lg p-6 md:p-8">
-          <header className="text-center">
-            <h2 className="text-3xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-blue-400 via-purple-500 to-pink-500 py-2">
-              Authenticate
-            </h2>
-            <p className="text-gray-500 dark:text-gray-400 mt-1">Initialize the WesAI Protocol</p>
-          </header>
+      {/* Right: Auth */}
+      <div className="md:w-1/2 lg:w-[55%] flex items-center justify-center p-6 md:p-12 bg-white dark:bg-zinc-950 relative">
+        <div className="w-full max-w-sm space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
+            <div className="text-center md:text-left space-y-2">
+                <h2 className="text-2xl font-semibold text-zinc-900 dark:text-white">
+                    Welcome back
+                </h2>
+                <p className="text-sm text-zinc-500 dark:text-zinc-400">
+                    Authenticate to access the WesAI Protocol.
+                </p>
+            </div>
 
-          {error && (
-            <p className="text-sm text-red-600 dark:text-red-400 text-center" role="alert">
-              {error}
-            </p>
-          )}
+            {error && (
+                <div className="p-3 bg-red-50 dark:bg-red-900/10 border border-red-100 dark:border-red-900/20 rounded-lg text-sm text-red-600 dark:text-red-400 flex items-center gap-2">
+                    <div className="w-1.5 h-1.5 rounded-full bg-red-500" />
+                    {error}
+                </div>
+            )}
 
-          <button
-            type="button"
-            onClick={handleGoogleSignIn}
-            className="w-full flex justify-center items-center py-2.5 px-4 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm text-sm font-medium text-gray-700 dark:text-gray-100 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 dark:focus:ring-offset-gray-800 transition duration-150"
-          >
-            <svg className="w-5 h-5 mr-2" viewBox="0 0 24 24">
-              <path
-                d="M22.46 12.21c0-.75-.06-1.5-.18-2.2H12v4.18h5.92a5.05 5.05 0 0 1-2.19 3.32v2.7h3.48c2.04-1.88 3.22-4.7 3.22-8.08z"
-                fill="#4285F4"
-              />
-              <path
-                d="M12 23c3.24 0 5.92-1.07 7.89-2.91l-3.48-2.7c-.96.64-2.18 1.02-4.41 1.02-3.41 0-6.3-2.3-7.37-5.42H.93v2.79C2.93 20.67 7.15 23 12 23z"
-                fill="#34A853"
-              />
-              <path
-                d="M4.63 13.91a7.33 7.33 0 0 1 0-4.82V6.3H.93A11.97 11.97 0 0 0 0 12c0 2.45.6 4.77 1.63 6.7z"
-                fill="#FBBC04"
-              />
-              <path
-                d="M12 4.58c1.77 0 3.34.61 4.59 1.79l3.07-3.07C17.92 1.48 15.17 0 12 0 7.15 0 2.93 2.33.93 6.3l3.7 2.91c1.07-3.12 3.96-5.43 7.37-5.43z"
-                fill="#EA4335"
-              />
-            </svg>
-            Sign in with Google
-          </button>
+            <div className="pt-4">
+                <button
+                    type="button"
+                    onClick={handleGoogleSignIn}
+                    className="group relative w-full flex items-center justify-center gap-3 py-3.5 px-4 rounded-xl text-zinc-900 dark:text-white bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 transition-all duration-200 shadow-sm hover:shadow"
+                >
+                    <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24">
+                    <path
+                        d="M22.46 12.21c0-.75-.06-1.5-.18-2.2H12v4.18h5.92a5.05 5.05 0 0 1-2.19 3.32v2.7h3.48c2.04-1.88 3.22-4.7 3.22-8.08z"
+                        fill="#4285F4"
+                    />
+                    <path
+                        d="M12 23c3.24 0 5.92-1.07 7.89-2.91l-3.48-2.7c-.96.64-2.18 1.02-4.41 1.02-3.41 0-6.3-2.3-7.37-5.42H.93v2.79C2.93 20.67 7.15 23 12 23z"
+                        fill="#34A853"
+                    />
+                    <path
+                        d="M4.63 13.91a7.33 7.33 0 0 1 0-4.82V6.3H.93A11.97 11.97 0 0 0 0 12c0 2.45.6 4.77 1.63 6.7z"
+                        fill="#FBBC04"
+                    />
+                    <path
+                        d="M12 4.58c1.77 0 3.34.61 4.59 1.79l3.07-3.07C17.92 1.48 15.17 0 12 0 7.15 0 2.93 2.33.93 6.3l3.7 2.91c1.07-3.12 3.96-5.42 7.37-5.42z"
+                        fill="#EA4335"
+                    />
+                    </svg>
+                    <span className="font-medium">Continue with Google</span>
+                    <ArrowRight size={16} className="absolute right-4 opacity-0 -translate-x-2 group-hover:opacity-100 group-hover:translate-x-0 transition-all text-zinc-400" />
+                </button>
+            </div>
+            
+            <div className="text-center pt-4">
+                 <p className="text-[10px] text-zinc-400 dark:text-zinc-600 uppercase tracking-widest">
+                    Secured by Supabase & Gemini
+                 </p>
+            </div>
         </div>
       </div>
     </div>
