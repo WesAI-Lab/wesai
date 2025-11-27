@@ -268,7 +268,7 @@ const Sidebar: React.FC<SidebarProps> = ({
       <div 
         ref={sidebarRef}
         className={clsx(
-            "fixed md:relative inset-y-0 left-0 z-30 bg-surface border-r border-black/5 dark:border-white/5 flex flex-col transition-all ease-in-out overflow-hidden group/sidebar",
+            "fixed md:relative inset-y-0 left-0 z-30 bg-surface border-r border-black/5 dark:border-white/5 flex flex-col transition-all ease-in-out overflow-hidden group/sidebar shrink-0",
             // Responsive width logic: Mobile w-72, Desktop varies
             "w-72 max-w-[85vw]", 
             // Visibility logic

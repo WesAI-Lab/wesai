@@ -478,7 +478,7 @@ const App: React.FC = () => {
         onUpdateAvatar={handleUpdateAvatar}
       />
 
-      <div className="flex-1 flex flex-col h-full relative w-full transition-all duration-300">
+      <div className="flex-1 flex flex-col h-full relative min-w-0 transition-all duration-300">
         <div className="flex items-center p-4 border-b border-black/5 dark:border-white/5 bg-surface/80 backdrop-blur z-10 shrink-0 transition-colors duration-300">
           <button 
             onClick={toggleSidebar} 
