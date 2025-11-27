@@ -40,11 +40,11 @@ const ChatMessage: React.FC<ChatMessageProps> = ({ message, userName = 'User' })
 
   return (
     <div 
-      className={`flex w-full p-6 border-b border-white/5 ${isUser ? 'bg-transparent' : 'bg-white/5'}`}
+      className={`flex w-full p-4 md:p-6 border-b border-white/5 ${isUser ? 'bg-transparent' : 'bg-white/5'}`}
       role="article"
       aria-label={`Message from ${isUser ? userName : 'WesAI'}`}
     >
-      <div className="flex gap-4 max-w-4xl mx-auto w-full">
+      <div className="flex gap-3 md:gap-4 max-w-4xl mx-auto w-full">
         <div className={`flex-shrink-0 w-8 h-8 rounded-lg flex items-center justify-center border border-white/5 ${
           isUser 
             ? 'bg-secondary text-gray-300' 

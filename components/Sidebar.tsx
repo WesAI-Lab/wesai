@@ -61,7 +61,7 @@ const Sidebar: React.FC<SidebarProps> = ({
       {/* Sidebar Content */}
       <div className={clsx(
         "fixed md:relative inset-y-0 left-0 z-30 bg-surface border-r border-white/5 flex flex-col transition-all duration-300 ease-in-out overflow-hidden",
-        "w-72",
+        "w-72 max-w-[85vw]", // Mobile safety constraint
         isOpen ? "translate-x-0" : "-translate-x-full",
         "md:translate-x-0",
         isDesktopOpen ? "md:w-72 md:opacity-100" : "md:w-0 md:opacity-0 md:border-r-0"

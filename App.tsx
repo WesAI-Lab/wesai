@@ -345,7 +345,7 @@ const App: React.FC = () => {
   // Render Logic
   if (authLoading) {
     return (
-        <div className="flex h-screen w-full items-center justify-center bg-background text-gray-500 gap-3">
+        <div className="flex h-[100dvh] w-full items-center justify-center bg-background text-gray-500 gap-3">
             <Loader2 className="animate-spin text-primary" size={24} />
         </div>
     );
@@ -357,7 +357,7 @@ const App: React.FC = () => {
 
   if (isInitializing) {
     return (
-        <div className="flex h-screen w-full items-center justify-center bg-background text-gray-500 gap-3">
+        <div className="flex h-[100dvh] w-full items-center justify-center bg-background text-gray-500 gap-3">
             <Loader2 className="animate-spin text-primary" size={24} />
             <span className="font-medium">Initializing WesAI...</span>
         </div>
@@ -365,7 +365,7 @@ const App: React.FC = () => {
   }
 
   return (
-    <div className="flex h-screen bg-background text-gray-200 overflow-hidden font-sans">
+    <div className="flex h-[100dvh] bg-background text-gray-200 overflow-hidden font-sans">
       <Sidebar 
         sessions={sessions}
         currentSessionId={currentSessionId}
@@ -402,7 +402,7 @@ const App: React.FC = () => {
                <ChatMessage key={msg.id} message={msg} userName={userName} />
              ))}
              {isLoading && currentSession?.messages[currentSession.messages.length-1]?.role === Role.USER && (
-                <div className="p-6">
+                <div className="p-4 md:p-6">
                     <div className="flex gap-4 max-w-4xl mx-auto">
                         <div className="w-8 h-8 rounded-lg bg-primary/20 flex items-center justify-center">
                             <div className="w-2 h-2 bg-primary rounded-full animate-ping" />

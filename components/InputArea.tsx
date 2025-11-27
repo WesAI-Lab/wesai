@@ -92,7 +92,7 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode }) => {
       : "Ask WesAI something...";
 
   return (
-    <div className="w-full border-t border-white/10 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 p-4">
+    <div className="w-full border-t border-white/10 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 p-3 md:p-4">
       <div className="max-w-4xl mx-auto">
         
         {/* Error Message */}

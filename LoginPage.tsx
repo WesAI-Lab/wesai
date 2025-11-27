@@ -61,7 +61,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
   return (
     <div className="min-h-screen flex flex-col md:flex-row">
       {/* Left: Mini Landing / Hero */}
-      <div className="md:w-1/2 flex flex-col justify-center bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900 text-white p-8 relative overflow-hidden">
+      <div className="md:w-1/2 flex flex-col justify-center bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900 text-white p-6 md:p-8 relative overflow-hidden">
         {/* Animated Background Elements */}
         <div className="absolute inset-0 overflow-hidden">
           {/* Floating AI Particles */}
@@ -169,8 +169,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
       </div>
 
       {/* Right: Login Form */}
-      <div className="md:w-1/2 flex items-center justify-center p-8 bg-gray-100 dark:bg-gray-800">
-        <div className="w-full max-w-md space-y-8 bg-gray-50 dark:bg-gray-900 shadow-2xl rounded-lg p-8">
+      <div className="md:w-1/2 flex items-center justify-center p-6 md:p-8 bg-gray-100 dark:bg-gray-800">
+        <div className="w-full max-w-md space-y-8 bg-gray-50 dark:bg-gray-900 shadow-2xl rounded-lg p-6 md:p-8">
           <header className="text-center">
             <h2 className="text-3xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-blue-400 via-purple-500 to-pink-500 py-2">
               Authenticate
