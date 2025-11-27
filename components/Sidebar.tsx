@@ -21,6 +21,8 @@ interface SidebarProps {
   onCloseMobile: () => void;
   theme: 'light' | 'dark';
   onToggleTheme: () => void;
+  userAvatar: string | null;
+  onUpdateAvatar: (avatar: string | null) => void;
 }
 
 const Sidebar: React.FC<SidebarProps> = ({ 
@@ -38,7 +40,9 @@ const Sidebar: React.FC<SidebarProps> = ({
   isDesktopOpen,
   onCloseMobile,
   theme,
-  onToggleTheme
+  onToggleTheme,
+  userAvatar,
+  onUpdateAvatar
 }) => {
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
 
@@ -53,6 +57,8 @@ const Sidebar: React.FC<SidebarProps> = ({
         onClearAllHistory={onClearAllHistory}
         theme={theme}
         onToggleTheme={onToggleTheme}
+        userAvatar={userAvatar}
+        onUpdateAvatar={onUpdateAvatar}
       />
 
       {/* Mobile Overlay */}
@@ -199,7 +205,8 @@ const areSidebarPropsEqual = (prev: SidebarProps, next: SidebarProps) => {
     prev.currentMode !== next.currentMode ||
     prev.sessions.length !== next.sessions.length ||
     prev.user?.id !== next.user?.id ||
-    prev.theme !== next.theme
+    prev.theme !== next.theme ||
+    prev.userAvatar !== next.userAvatar
   ) {
     return false;
   }

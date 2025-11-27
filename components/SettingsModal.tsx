@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { X, User, Shield, HardDrive, LogOut, Activity, Key, HelpCircle, FileText, Moon, Sun } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { X, User, Shield, HardDrive, LogOut, Activity, Key, HelpCircle, FileText, Moon, Sun, Camera, Trash2 } from 'lucide-react';
 import WesAILogo from './WesAILogo';
 
 interface SettingsModalProps {
@@ -10,6 +10,8 @@ interface SettingsModalProps {
   onClearAllHistory: () => void;
   theme: 'light' | 'dark';
   onToggleTheme: () => void;
+  userAvatar: string | null;
+  onUpdateAvatar: (avatar: string | null) => void;
 }
 
 const SettingsModal: React.FC<SettingsModalProps> = ({ 
@@ -19,7 +21,9 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   onSignOut,
   onClearAllHistory,
   theme,
-  onToggleTheme
+  onToggleTheme,
+  userAvatar,
+  onUpdateAvatar
 }) => {
   // API Key State
   const [apiKeyInput, setApiKeyInput] = useState('');
@@ -28,6 +32,9 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   // Custom Instruction State
   const [customInstruction, setCustomInstruction] = useState('');
   const [isInstructionSaved, setIsInstructionSaved] = useState(false);
+
+  // Avatar Upload Ref
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (isOpen) {
@@ -77,6 +84,56 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
     localStorage.removeItem('wesai_custom_instruction');
     setCustomInstruction('');
     setIsInstructionSaved(false);
+  };
+
+  // Avatar Handlers
+  const handleAvatarSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files && e.target.files[0]) {
+        const file = e.target.files[0];
+        
+        // Use FileReader to read the file
+        const reader = new FileReader();
+        reader.onload = (event) => {
+            const img = new Image();
+            img.onload = () => {
+                // Create a canvas to resize
+                const canvas = document.createElement('canvas');
+                const ctx = canvas.getContext('2d');
+                
+                // Max size constraints
+                const MAX_WIDTH = 150;
+                const MAX_HEIGHT = 150;
+                let width = img.width;
+                let height = img.height;
+                
+                // Calculate new dimensions
+                if (width > height) {
+                    if (width > MAX_WIDTH) {
+                        height *= MAX_WIDTH / width;
+                        width = MAX_WIDTH;
+                    }
+                } else {
+                    if (height > MAX_HEIGHT) {
+                        width *= MAX_HEIGHT / height;
+                        height = MAX_HEIGHT;
+                    }
+                }
+                
+                canvas.width = width;
+                canvas.height = height;
+                
+                // Draw and compress
+                ctx?.drawImage(img, 0, 0, width, height);
+                const dataUrl = canvas.toDataURL('image/jpeg', 0.7); // 70% quality JPEG
+                
+                onUpdateAvatar(dataUrl);
+            };
+            img.src = event.target?.result as string;
+        };
+        reader.readAsDataURL(file);
+    }
+    // Reset input
+    if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
   if (!isOpen) return null;
@@ -146,14 +203,56 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                 </h3>
                 <div className="bg-secondary/30 rounded-xl p-4 border border-zinc-200 dark:border-white/5">
                     <div className="flex items-center gap-4">
-                        <div className="h-12 w-12 rounded-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-white font-bold text-xl shadow-lg ring-2 ring-white/10">
-                            {user?.email?.[0].toUpperCase() || 'W'}
+                        <div className="relative group shrink-0">
+                            <input 
+                                type="file" 
+                                ref={fileInputRef} 
+                                onChange={handleAvatarSelect}
+                                accept="image/*"
+                                className="hidden"
+                            />
+                            {userAvatar ? (
+                                <img 
+                                    src={userAvatar} 
+                                    alt="Profile" 
+                                    className="h-14 w-14 rounded-full object-cover border-2 border-white/10 shadow-md group-hover:brightness-50 transition-all cursor-pointer"
+                                    onClick={() => fileInputRef.current?.click()}
+                                />
+                            ) : (
+                                <div 
+                                    className="h-14 w-14 rounded-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-white font-bold text-xl shadow-lg ring-2 ring-white/10 cursor-pointer group-hover:brightness-90 transition-all"
+                                    onClick={() => fileInputRef.current?.click()}
+                                >
+                                    {user?.email?.[0].toUpperCase() || 'W'}
+                                </div>
+                            )}
+                            
+                            {/* Camera Overlay Icon */}
+                            <div 
+                                className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"
+                            >
+                                <Camera size={20} className="text-white drop-shadow-md" />
+                            </div>
                         </div>
-                        <div className="overflow-hidden">
+
+                        <div className="overflow-hidden flex-1">
                             <p className="text-zinc-900 dark:text-white font-medium truncate">
                                 {user?.user_metadata?.full_name || user?.email}
                             </p>
-                            <p className="text-xs text-zinc-500 dark:text-gray-500 font-mono truncate max-w-[200px]">ID: {user?.id}</p>
+                            <div className="flex items-center justify-between mt-1">
+                                <p className="text-xs text-zinc-500 dark:text-gray-500 font-mono truncate max-w-[150px]">
+                                    ID: {user?.id?.substring(0, 8)}...
+                                </p>
+                                {userAvatar && (
+                                    <button 
+                                        onClick={() => onUpdateAvatar(null)}
+                                        className="text-[10px] flex items-center gap-1 text-red-500 hover:text-red-400 bg-red-500/10 px-1.5 py-0.5 rounded border border-red-500/20 transition-colors"
+                                    >
+                                        <Trash2 size={10} />
+                                        Reset
+                                    </button>
+                                )}
+                            </div>
                         </div>
                     </div>
                 </div>

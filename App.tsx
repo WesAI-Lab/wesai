@@ -23,6 +23,9 @@ const App: React.FC = () => {
   
   // Theme State
   const [theme, setTheme] = useState<'light' | 'dark'>('dark');
+  
+  // Avatar State
+  const [userAvatar, setUserAvatar] = useState<string | null>(null);
 
   // Sidebar State
   const [sidebarOpen, setSidebarOpen] = useState(false); // Mobile
@@ -53,6 +56,12 @@ const App: React.FC = () => {
     } else {
         setTheme('light');
     }
+    
+    // Load Avatar
+    const savedAvatar = localStorage.getItem('wesai_user_avatar');
+    if (savedAvatar) {
+        setUserAvatar(savedAvatar);
+    }
   }, []);
 
   useEffect(() => {
@@ -67,6 +76,15 @@ const App: React.FC = () => {
 
   const toggleTheme = () => {
     setTheme(prev => prev === 'dark' ? 'light' : 'dark');
+  };
+  
+  const handleUpdateAvatar = (newAvatar: string | null) => {
+      setUserAvatar(newAvatar);
+      if (newAvatar) {
+          localStorage.setItem('wesai_user_avatar', newAvatar);
+      } else {
+          localStorage.removeItem('wesai_user_avatar');
+      }
   };
 
   // 1. Auth Initialization
@@ -422,6 +440,8 @@ const App: React.FC = () => {
         onCloseMobile={() => setSidebarOpen(false)}
         theme={theme}
         onToggleTheme={toggleTheme}
+        userAvatar={userAvatar}
+        onUpdateAvatar={handleUpdateAvatar}
       />
 
       <div className="flex-1 flex flex-col h-full relative w-full transition-all duration-300">
@@ -441,7 +461,12 @@ const App: React.FC = () => {
         <div className="flex-1 overflow-y-auto custom-scrollbar relative">
           <div className="pb-4">
              {currentSession?.messages.map((msg) => (
-               <ChatMessage key={msg.id} message={msg} userName={userName} />
+               <ChatMessage 
+                  key={msg.id} 
+                  message={msg} 
+                  userName={userName} 
+                  userAvatar={userAvatar}
+                />
              ))}
              
              {/* Quick Actions (Empty State) */}
@@ -468,7 +493,7 @@ const App: React.FC = () => {
                 </div>
              )}
 
-             {/* Neural Loading State (Replacing Generic Text) */}
+             {/* Neural Loading State */}
              {isLoading && currentSession?.messages[currentSession.messages.length-1]?.role === Role.USER && (
                 <div className="p-4 md:p-6 animate-pulse">
                     <div className="flex gap-4 max-w-4xl mx-auto w-full">

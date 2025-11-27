@@ -7,6 +7,7 @@ import { User, AlertTriangle, Image as ImageIcon, Copy, Check } from 'lucide-rea
 interface ChatMessageProps {
   message: Message;
   userName?: string;
+  userAvatar?: string | null;
 }
 
 // Custom WesAI Brand Icon Component
@@ -114,7 +115,7 @@ const MarkdownComponents = {
     hr: ({node, ...props}: any) => <hr className="my-6 border-zinc-200 dark:border-white/10" {...props} />,
 };
 
-const ChatMessage: React.FC<ChatMessageProps> = ({ message, userName = 'User' }) => {
+const ChatMessage: React.FC<ChatMessageProps> = ({ message, userName = 'User', userAvatar }) => {
   const isUser = message.role === Role.USER;
   const isError = message.type === MessageType.ERROR;
   const isImage = message.type === MessageType.IMAGE;
@@ -126,7 +127,7 @@ const ChatMessage: React.FC<ChatMessageProps> = ({ message, userName = 'User' })
       aria-label={`Message from ${isUser ? userName : 'WesAI'}`}
     >
       <div className="flex gap-3 md:gap-5 max-w-4xl mx-auto w-full">
-        <div className={`flex-shrink-0 w-8 h-8 rounded-lg flex items-center justify-center border border-black/5 dark:border-white/5 shadow-sm ${
+        <div className={`flex-shrink-0 w-8 h-8 rounded-lg flex items-center justify-center border border-black/5 dark:border-white/5 shadow-sm overflow-hidden ${
           isUser 
             ? 'bg-secondary text-gray-500 dark:text-gray-300' 
             : isError 
@@ -134,7 +135,11 @@ const ChatMessage: React.FC<ChatMessageProps> = ({ message, userName = 'User' })
               : 'bg-surface' // WesAI specific styling
         }`}>
           {isUser ? (
-            <User size={18} />
+            userAvatar ? (
+                <img src={userAvatar} alt="User Avatar" className="w-full h-full object-cover" />
+            ) : (
+                <User size={18} />
+            )
           ) : isError ? (
             <AlertTriangle size={18} />
           ) : (
