@@ -7,6 +7,7 @@ const TABLE_NAME = 'wesai_sessions';
 
 /**
  * Loads sessions from Supabase.
+ * RLS Policies will ensure the user only receives their own sessions.
  * Uses 'updated_at' to sort most recent first.
  */
 export const loadSessions = async (): Promise<Session[]> => {
@@ -17,8 +18,7 @@ export const loadSessions = async (): Promise<Session[]> => {
       .order('updated_at', { ascending: false });
 
     if (error) {
-      console.error('Error loading sessions from Supabase:', error);
-      // Fallback to empty array if table doesn't exist or network fails
+      console.error('Error loading sessions from Supabase:', error.message);
       return [];
     }
 
@@ -32,19 +32,32 @@ export const loadSessions = async (): Promise<Session[]> => {
 /**
  * Saves (Upserts) a session to Supabase.
  * Stores the entire session object in the 'body' JSONB column.
+ * Explicitly binds the user_id to ensure data integrity.
  */
 export const saveSession = async (session: Session): Promise<void> => {
   try {
+    // 1. Get current user to ensure we are authenticated
+    const { data: { user } } = await supabase.auth.getUser();
+
+    if (!user) {
+        console.warn("Save aborted: User not authenticated.");
+        return;
+    }
+
+    // 2. Upsert the session
     const { error } = await supabase
       .from(TABLE_NAME)
       .upsert({
         id: session.id,
+        user_id: user.id, // Explicitly bind ownership
+        title: session.title, // Sync title for DB visibility
+        mode: session.mode,   // Sync mode for DB visibility
         body: session,
         updated_at: new Date().toISOString()
       });
 
     if (error) {
-      console.error('Error saving session to Supabase:', error);
+      console.error('Error saving session to Supabase:', error.message);
     }
   } catch (e) {
     console.error('Unexpected error saving session:', e);
@@ -53,6 +66,7 @@ export const saveSession = async (session: Session): Promise<void> => {
 
 /**
  * Deletes a session from Supabase.
+ * RLS Policy ensures users can only delete their own records.
  */
 export const deleteSession = async (id: string): Promise<void> => {
   try {
@@ -62,7 +76,7 @@ export const deleteSession = async (id: string): Promise<void> => {
       .eq('id', id);
 
     if (error) {
-      console.error('Error deleting session from Supabase:', error);
+      console.error('Error deleting session from Supabase:', error.message);
     }
   } catch (e) {
     console.error('Unexpected error deleting session:', e);
@@ -87,9 +101,6 @@ export const createNewSession = (mode: 'chat' | 'image' | 'video' = 'chat'): Ses
  * Updates session title in Supabase.
  */
 export const updateSessionTitle = async (id: string, newTitle: string, currentSession: Session) => {
-    // We need the full session object to update the JSON blob correctly.
-    // In this app architecture, we usually have the current session in state.
-    // This function assumes we want to update the title on the passed session object and save it.
     const updatedSession = { ...currentSession, title: newTitle };
     await saveSession(updatedSession);
 }
