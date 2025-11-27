@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { Menu, PanelLeft, Loader2 } from 'lucide-react';
+import { Menu, PanelLeft, Loader2, Sparkles, Code, PenTool, Image as ImageIcon } from 'lucide-react';
 import Sidebar from './components/Sidebar';
 import ChatMessage from './components/ChatMessage';
 import InputArea from './components/InputArea';
@@ -364,6 +364,14 @@ const App: React.FC = () => {
     );
   }
 
+  // Quick Action Cards Data
+  const quickActions = [
+    { label: "Brainstorm Strategy", icon: Sparkles, prompt: "I need to brainstorm a strategy for a new SaaS product. Help me outline the core value proposition and target audience." },
+    { label: "Analyze Code", icon: Code, prompt: "Review this code snippet for potential bugs, optimization opportunities, and security vulnerabilities." },
+    { label: "Draft Content", icon: PenTool, prompt: "Draft a professional email to a client explaining a delay in the project timeline, emphasizing quality assurance." },
+    { label: "Generate Image", icon: ImageIcon, prompt: "Create a high-fidelity image of a futuristic workspace with neon accents." }
+  ];
+
   return (
     <div className="flex h-[100dvh] bg-background text-gray-200 overflow-hidden font-sans">
       <Sidebar 
@@ -401,6 +409,31 @@ const App: React.FC = () => {
              {currentSession?.messages.map((msg) => (
                <ChatMessage key={msg.id} message={msg} userName={userName} />
              ))}
+             
+             {/* Quick Actions (Empty State) */}
+             {!isLoading && currentSession?.messages.length === 1 && currentMode === AppMode.CHAT && (
+                <div className="max-w-4xl mx-auto px-4 mt-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
+                    <h3 className="text-sm font-medium text-gray-500 mb-4 uppercase tracking-wider">Quick Actions</h3>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        {quickActions.map((action, idx) => (
+                            <button
+                                key={idx}
+                                onClick={() => handleSendMessage(action.prompt, [])}
+                                className="flex items-center gap-4 p-4 rounded-xl bg-white/5 border border-white/5 hover:bg-white/10 hover:border-primary/30 transition-all text-left group"
+                            >
+                                <div className="p-2 rounded-lg bg-black/20 text-gray-400 group-hover:text-primary transition-colors">
+                                    <action.icon size={20} />
+                                </div>
+                                <div>
+                                    <div className="font-medium text-gray-200 group-hover:text-white">{action.label}</div>
+                                    <div className="text-xs text-gray-500 truncate max-w-[200px]">{action.prompt}</div>
+                                </div>
+                            </button>
+                        ))}
+                    </div>
+                </div>
+             )}
+
              {isLoading && currentSession?.messages[currentSession.messages.length-1]?.role === Role.USER && (
                 <div className="p-4 md:p-6">
                     <div className="flex gap-4 max-w-4xl mx-auto">

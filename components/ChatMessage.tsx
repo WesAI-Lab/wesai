@@ -1,8 +1,8 @@
-import React, { memo } from 'react';
+import React, { memo, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Message, Role, MessageType } from '../types';
-import { User, AlertTriangle, Image as ImageIcon } from 'lucide-react';
+import { User, AlertTriangle, Image as ImageIcon, Copy, Check } from 'lucide-react';
 
 interface ChatMessageProps {
   message: Message;
@@ -32,6 +32,52 @@ const WesAIIcon = () => (
     <path d="M11.5 20H14.5M17.5 20H20.5" stroke="url(#wesai-chat-gradient)" strokeWidth="1.5" strokeLinecap="round" opacity="0.8"/>
   </svg>
 );
+
+// Internal component to handle Code Block logic (Copy state)
+const CodeBlock = ({ className, children, ...props }: any) => {
+    const [isCopied, setIsCopied] = useState(false);
+    const textContent = String(children).replace(/\n$/, '');
+
+    const handleCopy = async () => {
+        try {
+            await navigator.clipboard.writeText(textContent);
+            setIsCopied(true);
+            setTimeout(() => setIsCopied(false), 2000);
+        } catch (err) {
+            console.error('Failed to copy!', err);
+        }
+    };
+
+    return (
+        <div className="relative font-mono text-sm bg-black/40 rounded-lg overflow-hidden border border-white/10 my-4 shadow-sm group">
+            <div className="flex items-center justify-between px-3 py-1.5 bg-white/5 border-b border-white/5">
+                <div className="flex gap-1.5">
+                    <div className="w-2.5 h-2.5 rounded-full bg-red-500/20 border border-red-500/50"></div>
+                    <div className="w-2.5 h-2.5 rounded-full bg-yellow-500/20 border border-yellow-500/50"></div>
+                    <div className="w-2.5 h-2.5 rounded-full bg-green-500/20 border border-green-500/50"></div>
+                </div>
+                <div className="flex items-center gap-2">
+                    <span className="text-xs text-gray-500 font-sans uppercase tracking-wider">
+                        {className?.replace('language-', '') || 'Code'}
+                    </span>
+                    <button 
+                        onClick={handleCopy}
+                        className="text-gray-500 hover:text-gray-300 transition-colors"
+                        aria-label="Copy code"
+                        title="Copy to clipboard"
+                    >
+                        {isCopied ? <Check size={14} className="text-green-400" /> : <Copy size={14} />}
+                    </button>
+                </div>
+            </div>
+            <div className="p-4 overflow-x-auto">
+                <code className={`${className} bg-transparent p-0`} {...props}>
+                    {children}
+                </code>
+            </div>
+        </div>
+    );
+};
 
 const ChatMessage: React.FC<ChatMessageProps> = ({ message, userName = 'User' }) => {
   const isUser = message.role === Role.USER;
@@ -84,31 +130,27 @@ const ChatMessage: React.FC<ChatMessageProps> = ({ message, userName = 'User' })
                 <ReactMarkdown 
                     remarkPlugins={[remarkGfm]}
                     components={{
-                        // Custom code block styling
+                        // Custom code block styling with Copy
                         code({node, inline, className, children, ...props}: any) {
                             return !inline ? (
-                                <div className="relative font-mono text-sm bg-black/40 rounded-lg overflow-hidden border border-white/10 my-4 shadow-sm">
-                                    <div className="flex items-center justify-between px-3 py-1.5 bg-white/5 border-b border-white/5">
-                                        <div className="flex gap-1.5">
-                                            <div className="w-2.5 h-2.5 rounded-full bg-red-500/20 border border-red-500/50"></div>
-                                            <div className="w-2.5 h-2.5 rounded-full bg-yellow-500/20 border border-yellow-500/50"></div>
-                                            <div className="w-2.5 h-2.5 rounded-full bg-green-500/20 border border-green-500/50"></div>
-                                        </div>
-                                        <span className="text-xs text-gray-500 font-sans">Code</span>
-                                    </div>
-                                    <div className="p-4 overflow-x-auto">
-                                        <code className={`${className} bg-transparent p-0`} {...props}>
-                                            {children}
-                                        </code>
-                                    </div>
-                                </div>
+                                <CodeBlock className={className} {...props}>
+                                    {children}
+                                </CodeBlock>
                             ) : (
                                 <code className="font-mono text-[0.9em] bg-white/10 px-1.5 py-0.5 rounded text-blue-200 border border-white/5" {...props}>
                                     {children}
                                 </code>
                             )
                         },
-                        // Custom styling for other elements
+                        // Enhanced Table Styling
+                        table: ({node, ...props}) => <div className="overflow-x-auto my-4 rounded-lg border border-white/10"><table className="min-w-full divide-y divide-white/10 text-sm" {...props} /></div>,
+                        thead: ({node, ...props}) => <thead className="bg-white/5" {...props} />,
+                        tbody: ({node, ...props}) => <tbody className="divide-y divide-white/5 bg-transparent" {...props} />,
+                        tr: ({node, ...props}) => <tr className="hover:bg-white/5 transition-colors" {...props} />,
+                        th: ({node, ...props}) => <th className="px-4 py-3 text-left font-medium text-gray-300 uppercase tracking-wider text-xs" {...props} />,
+                        td: ({node, ...props}) => <td className="px-4 py-3 whitespace-nowrap text-gray-400" {...props} />,
+                        
+                        // Standard elements
                         a: ({node, ...props}) => <a className="text-primary hover:text-primary-hover underline underline-offset-2" {...props} />,
                         ul: ({node, ...props}) => <ul className="list-disc pl-4 space-y-1 my-2" {...props} />,
                         ol: ({node, ...props}) => <ol className="list-decimal pl-4 space-y-1 my-2" {...props} />,
