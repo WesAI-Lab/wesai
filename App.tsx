@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { Menu, AlertCircle, PanelLeft, Loader2 } from 'lucide-react';
+import { Menu, PanelLeft, Loader2 } from 'lucide-react';
 import Sidebar from './components/Sidebar';
 import ChatMessage from './components/ChatMessage';
 import InputArea from './components/InputArea';
@@ -332,13 +332,6 @@ const App: React.FC = () => {
 
         {/* Chat Area */}
         <div className="flex-1 overflow-y-auto custom-scrollbar relative">
-          {!process.env.API_KEY && (
-            <div className="p-4 m-4 bg-red-900/20 border border-red-500/50 text-red-200 rounded-lg flex items-center gap-2">
-                <AlertCircle size={20} />
-                <span>API Key missing. Please configure `process.env.API_KEY`.</span>
-            </div>
-          )}
-
           <div className="pb-4">
              {currentSession?.messages.map((msg) => (
                <ChatMessage key={msg.id} message={msg} />
