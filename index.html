@@ -29,6 +29,7 @@
             },
             animation: {
               'fade-in-up': 'fadeInUp 0.5s ease-out forwards',
+              'pulse-slow': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',
             },
             keyframes: {
               fadeInUp: {
@@ -45,9 +46,9 @@
       :root {
         /* Light Mode */
         --background: 255 255 255;
-        --surface: 249 250 251;    /* Gray 50 */
-        --secondary: 243 244 246;  /* Gray 100 */
-        --text-main: 17 24 39;     /* Gray 900 */
+        --surface: 250 250 250;    /* Gray 50 */
+        --secondary: 244 244 245;  /* Gray 100 */
+        --text-main: 24 24 27;     /* Gray 900 */
       }
       
       .dark {
@@ -65,26 +66,39 @@
         transition: background-color 0.3s ease, color 0.3s ease;
         -webkit-font-smoothing: antialiased;
         -moz-osx-font-smoothing: grayscale;
+        text-rendering: optimizeLegibility;
       }
       
       pre { font-family: 'Fira Code', monospace; }
+
+      /* Custom Text Selection Color - Brand Identity */
+      ::selection {
+        background-color: rgba(59, 130, 246, 0.3); /* Blue 500 with opacity */
+        color: inherit;
+      }
+      .dark ::selection {
+        background-color: rgba(139, 92, 246, 0.4); /* Purple 500 with opacity */
+      }
       
-      /* Refined Minimal Scrollbar */
+      /* Refined Minimal Scrollbar - Hover Effect */
       ::-webkit-scrollbar { width: 6px; height: 6px; }
       ::-webkit-scrollbar-track { background: transparent; }
-      ::-webkit-scrollbar-thumb { background: rgba(156, 163, 175, 0.2); border-radius: 10px; }
-      ::-webkit-scrollbar-thumb:hover { background: rgba(156, 163, 175, 0.4); }
+      ::-webkit-scrollbar-thumb { background: transparent; border-radius: 10px; transition: background 0.2s; }
+      *:hover::-webkit-scrollbar-thumb { background: rgba(156, 163, 175, 0.3); }
+      ::-webkit-scrollbar-thumb:hover { background: rgba(156, 163, 175, 0.5) !important; }
       
       .custom-scrollbar::-webkit-scrollbar { width: 4px; }
 
       /* Utility for glass effects */
       .glass-panel {
-        background-color: rgba(255, 255, 255, 0.8);
-        backdrop-filter: blur(12px);
+        background-color: rgba(255, 255, 255, 0.7);
+        backdrop-filter: blur(16px);
+        -webkit-backdrop-filter: blur(16px);
       }
       .dark .glass-panel {
-        background-color: rgba(33, 33, 33, 0.8);
-        backdrop-filter: blur(12px);
+        background-color: rgba(33, 33, 33, 0.7);
+        backdrop-filter: blur(16px);
+        -webkit-backdrop-filter: blur(16px);
       }
     </style>
   <script type="importmap">

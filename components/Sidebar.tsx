@@ -160,7 +160,7 @@ const Sidebar: React.FC<SidebarProps> = ({
 
       <div 
         className={clsx(
-            "relative h-full bg-[#f9f9f9] dark:bg-[#171717] flex flex-col transition-[width,opacity] ease-in-out shrink-0 z-40 border-r border-zinc-200 dark:border-white/5",
+            "relative h-full bg-[#fcfcfc] dark:bg-[#171717] flex flex-col transition-[width,opacity] ease-in-out shrink-0 z-40 border-r border-zinc-200 dark:border-white/5",
             isOpen ? "w-[260px] opacity-100" : "w-0 opacity-0",
             isDesktopOpen 
                 ? "md:w-[var(--sidebar-width)] md:opacity-100" 
@@ -200,11 +200,9 @@ const Sidebar: React.FC<SidebarProps> = ({
                 {/* Primary CTA: New Thread */}
                 <button
                     onClick={onNewSession}
-                    className="w-full flex items-center gap-3 px-3 py-2.5 bg-white dark:bg-white/5 border border-zinc-200 dark:border-white/10 rounded-xl hover:bg-zinc-50 dark:hover:bg-white/10 text-zinc-800 dark:text-zinc-200 transition-all duration-200 shadow-sm hover:shadow group mb-3"
+                    className="w-full flex items-center justify-center gap-2 px-3 py-2.5 bg-zinc-900 dark:bg-white border border-transparent rounded-xl hover:bg-zinc-800 dark:hover:bg-zinc-200 text-white dark:text-black transition-all duration-200 shadow-sm hover:shadow group mb-3"
                 >
-                    <div className="p-1 rounded-md bg-zinc-100 dark:bg-white/5 text-zinc-500 group-hover:text-primary transition-colors">
-                        <MessageSquarePlus size={16} />
-                    </div>
+                    <Plus size={16} />
                     <span className="font-medium text-sm">New Thread</span>
                 </button>
 
@@ -217,7 +215,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                              value={searchQuery}
                              onChange={(e) => setSearchQuery(e.target.value)}
                              placeholder="Search history..."
-                             className="w-full bg-zinc-200/50 dark:bg-zinc-800/50 rounded-lg py-2 pl-9 pr-3 text-sm text-zinc-700 dark:text-zinc-200 focus:outline-none focus:bg-white dark:focus:bg-zinc-800 focus:ring-2 focus:ring-primary/20 transition-all placeholder-zinc-400 border border-transparent focus:border-primary/20"
+                             className="w-full bg-zinc-100 dark:bg-zinc-800/50 rounded-lg py-2 pl-9 pr-3 text-sm text-zinc-700 dark:text-zinc-200 focus:outline-none focus:bg-white dark:focus:bg-zinc-800 focus:ring-1 focus:ring-zinc-300 dark:focus:ring-zinc-700 transition-all placeholder-zinc-400 border border-transparent focus:border-zinc-200 dark:focus:border-zinc-700"
                          />
                      </div>
                  )}
@@ -232,7 +230,7 @@ const Sidebar: React.FC<SidebarProps> = ({
 
                         return (
                             <div key={groupLabel}>
-                                <div className="px-3 text-[11px] font-medium text-zinc-400 dark:text-zinc-500 mb-2 uppercase tracking-wide">
+                                <div className="px-3 text-[10px] font-semibold text-zinc-400 dark:text-zinc-500 mb-2 uppercase tracking-wide opacity-80">
                                     {groupLabel}
                                 </div>
                                 <div className="space-y-0.5">
@@ -240,16 +238,16 @@ const Sidebar: React.FC<SidebarProps> = ({
                                         <div 
                                             key={session.id}
                                             className={clsx(
-                                                "group relative flex items-center gap-2 px-3 py-2.5 rounded-lg text-sm cursor-pointer transition-all duration-200 border border-transparent",
+                                                "group relative flex items-center gap-2 px-3 py-2 rounded-lg text-sm cursor-pointer transition-all duration-200 border border-transparent",
                                                 currentSessionId === session.id 
-                                                ? "bg-white dark:bg-[#2f2f2f] text-zinc-900 dark:text-zinc-100 shadow-sm border-zinc-200/50 dark:border-white/5" 
-                                                : "text-zinc-600 dark:text-zinc-400 hover:bg-zinc-200/50 dark:hover:bg-zinc-800/50 hover:text-zinc-900 dark:hover:text-zinc-200"
+                                                ? "bg-white dark:bg-[#2f2f2f] text-zinc-900 dark:text-zinc-100 shadow-sm border-zinc-200/50 dark:border-white/5 font-medium" 
+                                                : "text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800/50 hover:text-zinc-900 dark:hover:text-zinc-200"
                                             )}
                                             onClick={() => onSelectSession(session.id)}
                                         >
                                             {/* Active Indicator Line */}
                                             {currentSessionId === session.id && (
-                                                <div className="absolute left-0 top-1/2 -translate-y-1/2 h-5 w-0.5 bg-primary rounded-r-full" />
+                                                <div className="absolute left-1.5 top-1/2 -translate-y-1/2 h-4 w-0.5 bg-primary rounded-full" />
                                             )}
 
                                             {editingSessionId === session.id ? (
@@ -260,11 +258,13 @@ const Sidebar: React.FC<SidebarProps> = ({
                                                     onBlur={() => handleSaveEdit(session.id)}
                                                     onKeyDown={(e) => e.key === 'Enter' && handleSaveEdit(session.id)}
                                                     autoFocus
-                                                    className="w-full bg-transparent outline-none text-zinc-900 dark:text-zinc-100 font-medium"
+                                                    className="w-full bg-transparent outline-none text-zinc-900 dark:text-zinc-100 font-medium ml-2"
                                                 />
                                             ) : (
                                                 <>
-                                                    <span className="truncate flex-1">{session.title}</span>
+                                                    <span className={clsx("truncate flex-1", currentSessionId === session.id ? "ml-2" : "")}>
+                                                        {session.title}
+                                                    </span>
                                                     <div className="hidden group-hover:flex items-center absolute right-2 top-1/2 -translate-y-1/2 bg-gradient-to-l from-zinc-100 dark:from-[#2f2f2f] via-zinc-100 dark:via-[#2f2f2f] to-transparent pl-3">
                                                         <button 
                                                             onClick={(e) => handleStartEdit(e, session)}
@@ -299,9 +299,9 @@ const Sidebar: React.FC<SidebarProps> = ({
                     className="flex items-center gap-3 w-full p-2.5 hover:bg-white dark:hover:bg-zinc-800 rounded-xl transition-all duration-200 text-left group border border-transparent hover:border-zinc-200 dark:hover:border-white/5 hover:shadow-sm"
                 >
                     {userAvatar ? (
-                        <img src={userAvatar} className="w-9 h-9 rounded-full object-cover ring-2 ring-white/10" alt="User" />
+                        <img src={userAvatar} className="w-8 h-8 rounded-full object-cover ring-2 ring-white/10" alt="User" />
                     ) : (
-                        <div className="w-9 h-9 rounded-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-xs font-bold text-white shadow-sm">
+                        <div className="w-8 h-8 rounded-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-xs font-bold text-white shadow-sm">
                              {user?.email?.[0].toUpperCase()}
                         </div>
                     )}
@@ -313,17 +313,18 @@ const Sidebar: React.FC<SidebarProps> = ({
                             Settings
                         </div>
                     </div>
-                    <Settings size={18} className="text-zinc-400 group-hover:rotate-45 transition-transform duration-300" />
+                    <Settings size={16} className="text-zinc-400 group-hover:rotate-45 transition-transform duration-300" />
                 </button>
             </div>
         </div>
 
-        {/* Resizer */}
+        {/* Improved Resizer Handle */}
         <div
-            className="hidden md:block absolute right-0 top-0 bottom-0 w-1 cursor-col-resize hover:bg-primary/50 transition-colors z-50 group"
+            className="hidden md:block absolute right-0 top-0 bottom-0 w-2.5 cursor-col-resize z-50 group hover:bg-transparent -mr-1.5"
             onMouseDown={startResizing}
         >
-            <div className="absolute right-0 top-1/2 -translate-y-1/2 w-1 h-8 bg-zinc-300 dark:bg-zinc-700 rounded-full opacity-0 group-hover:opacity-100 transition-opacity" />
+            {/* Visual Line inside the hit area */}
+            <div className="absolute right-1/2 top-0 bottom-0 w-[1px] bg-transparent group-hover:bg-primary/30 transition-colors delay-100" />
         </div>
       </div>
     </>

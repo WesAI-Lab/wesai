@@ -4,6 +4,7 @@ import remarkGfm from 'remark-gfm';
 import { Message, Role, MessageType } from '../types';
 import { Copy, Check, Terminal, Download, FileSpreadsheet } from 'lucide-react';
 import WesAILogo from './WesAILogo';
+import clsx from 'clsx';
 
 interface ChatMessageProps {
   message: Message;
@@ -176,16 +177,21 @@ const CodeBlock = ({ className, children, ...props }: any) => {
 
     return (
         <div className="relative font-mono text-sm bg-zinc-50 dark:bg-[#0d0d0d] rounded-xl overflow-hidden border border-zinc-200 dark:border-white/10 my-6 shadow-sm group">
-            <div className="flex items-center justify-between px-4 py-2 bg-zinc-100/80 dark:bg-white/5 border-b border-zinc-200 dark:border-white/5 backdrop-blur-sm">
+            {/* Window Controls Header */}
+            <div className="flex items-center justify-between px-4 py-2 bg-zinc-100 dark:bg-[#1a1a1a] border-b border-zinc-200 dark:border-white/5">
                 <div className="flex items-center gap-2">
-                    <Terminal size={14} className="text-zinc-400" />
-                    <span className="text-xs text-zinc-500 font-medium font-sans uppercase tracking-wider">
+                    <div className="flex gap-1.5">
+                        <div className="w-2.5 h-2.5 rounded-full bg-red-400/80" />
+                        <div className="w-2.5 h-2.5 rounded-full bg-yellow-400/80" />
+                        <div className="w-2.5 h-2.5 rounded-full bg-green-400/80" />
+                    </div>
+                    <span className="ml-2 text-xs text-zinc-500 font-medium font-sans uppercase tracking-wider opacity-70">
                         {className?.replace('language-', '') || 'Text'}
                     </span>
                 </div>
                 <button 
                     onClick={handleCopy}
-                    className="flex items-center gap-1.5 p-1.5 rounded hover:bg-zinc-200 dark:hover:bg-white/10 text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 transition-all"
+                    className="flex items-center gap-1.5 p-1.5 rounded hover:bg-zinc-200 dark:hover:bg-white/10 text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 transition-all opacity-70 group-hover:opacity-100"
                     title="Copy code"
                 >
                     {isCopied ? <Check size={14} className="text-green-500" /> : <Copy size={14} />}
@@ -227,15 +233,15 @@ const MarkdownComponents = {
     tbody: ({node, ...props}: any) => <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800 bg-transparent" {...props} />,
     tr: ({node, ...props}: any) => <tr className="hover:bg-zinc-50 dark:hover:bg-white/5 transition-colors" {...props} />,
     th: ({node, ...props}: any) => <th className="px-4 py-3 text-left font-semibold text-zinc-900 dark:text-zinc-100 uppercase tracking-wider text-xs" {...props} />,
-    td: ({node, ...props}: any) => <td className="px-4 py-3 whitespace-nowrap text-zinc-700 dark:text-zinc-400" {...props} />,
-    a: ({node, ...props}: any) => <a className="text-primary hover:text-primary-hover underline underline-offset-2 decoration-primary/30 hover:decoration-primary" {...props} />,
+    td: ({node, ...props}: any) => <td className="px-4 py-3 text-zinc-700 dark:text-zinc-300 border-r border-zinc-200 dark:border-white/5 last:border-0" {...props} />,
+    a: ({node, ...props}: any) => <a className="text-primary hover:text-primary-hover underline underline-offset-2 decoration-primary/30 hover:decoration-primary transition-colors" target="_blank" rel="noopener noreferrer" {...props} />,
     ul: ({node, ...props}: any) => <ul className="list-disc pl-5 space-y-2 my-4 marker:text-zinc-400" {...props} />,
     ol: ({node, ...props}: any) => <ol className="list-decimal pl-5 space-y-2 my-4 marker:text-zinc-400" {...props} />,
     p: ({node, ...props}: any) => <p className="leading-7 mb-4 last:mb-0" {...props} />,
-    blockquote: ({node, ...props}: any) => <blockquote className="border-l-4 border-zinc-200 dark:border-zinc-700 pl-4 py-2 my-6 italic text-zinc-600 dark:text-zinc-400 bg-zinc-50 dark:bg-white/5 rounded-r-lg" {...props} />,
+    blockquote: ({node, ...props}: any) => <blockquote className="border-l-4 border-primary/50 pl-4 py-2 my-6 italic text-zinc-600 dark:text-zinc-400 bg-zinc-50 dark:bg-white/5 rounded-r-lg" {...props} />,
     hr: ({node, ...props}: any) => <hr className="my-8 border-zinc-200 dark:border-white/10" {...props} />,
-    h1: ({node, ...props}: any) => <h1 className="text-2xl font-bold mt-8 mb-4 text-zinc-900 dark:text-zinc-100" {...props} />,
-    h2: ({node, ...props}: any) => <h2 className="text-xl font-bold mt-6 mb-3 text-zinc-900 dark:text-zinc-100" {...props} />,
+    h1: ({node, ...props}: any) => <h1 className="text-2xl font-bold mt-8 mb-4 text-zinc-900 dark:text-zinc-100 tracking-tight" {...props} />,
+    h2: ({node, ...props}: any) => <h2 className="text-xl font-bold mt-6 mb-3 text-zinc-900 dark:text-zinc-100 tracking-tight" {...props} />,
     h3: ({node, ...props}: any) => <h3 className="text-lg font-semibold mt-4 mb-2 text-zinc-900 dark:text-zinc-100" {...props} />,
 };
 
@@ -257,7 +263,7 @@ const ChatMessage: React.FC<ChatMessageProps> = ({ message, userName = 'User', u
   };
 
   return (
-    <div className={`w-full text-[15px] animate-in fade-in slide-in-from-bottom-2 duration-300 ${isUser ? 'py-6' : 'py-2'}`}>
+    <div className={`w-full text-[15px] animate-in fade-in slide-in-from-bottom-2 duration-300 ${isUser ? 'py-8' : 'py-2'}`}>
       <div className={`max-w-3xl mx-auto flex ${isUser ? 'justify-end' : 'gap-5'} px-4`}>
         
         {/* Avatar Area (Only for AI) */}
@@ -270,11 +276,12 @@ const ChatMessage: React.FC<ChatMessageProps> = ({ message, userName = 'User', u
         {/* Content Area */}
         <div className={`relative max-w-[88%] ${isUser ? 'order-1' : 'order-2'}`}>
            {/* Message Bubble container */}
-           <div className={
+           <div className={clsx(
+               "relative transition-all duration-200",
                isUser 
-               ? "bg-[#f4f4f5] dark:bg-[#2f2f2f] px-6 py-3.5 rounded-2xl rounded-tr-sm text-zinc-800 dark:text-zinc-100 shadow-sm" 
+               ? "bg-[#f4f4f5] dark:bg-[#2f2f2f]/80 px-6 py-3.5 rounded-2xl rounded-tr-sm text-zinc-800 dark:text-zinc-100 shadow-sm border border-zinc-200/50 dark:border-white/5 backdrop-blur-sm" 
                : "w-full text-zinc-800 dark:text-zinc-100 pl-1 py-1"
-           }>
+           )}>
                 
                 {/* The Content */}
                 {isImage ? (
@@ -297,7 +304,7 @@ const ChatMessage: React.FC<ChatMessageProps> = ({ message, userName = 'User', u
                 {message.attachments && message.attachments.length > 0 && (
                     <div className="mt-4 flex flex-wrap gap-3">
                         {message.attachments.map((att, idx) => (
-                            <div key={idx} className="relative rounded-xl overflow-hidden border border-zinc-200 dark:border-white/10 shadow-sm group">
+                            <div key={idx} className="relative rounded-xl overflow-hidden border border-zinc-200 dark:border-white/10 shadow-sm group bg-black/5 dark:bg-white/5">
                                 {att.mimeType.startsWith('video/') ? (
                                     <video src={`data:${att.mimeType};base64,${att.data}`} controls className="max-w-xs max-h-[200px]" />
                                 ) : (
