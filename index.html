@@ -40,23 +40,22 @@
         }
       }
     </script>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
     <style>
       :root {
-        /* Light Mode Variables (Zinc 50/100/200 base) */
-        /* Adjusted background to be slightly darker off-white to make white glass panels pop */
-        --background: 248 250 252; /* Slate 50 */
-        --surface: 255 255 255;    /* White */
-        --secondary: 241 245 249;  /* Slate 100 */
-        --text-main: 15 23 42;     /* Slate 900 */
+        /* Light Mode - Crisp, clean, paper-like */
+        --background: 255 255 255;
+        --surface: 249 250 251;    /* Gray 50 */
+        --secondary: 243 244 246;  /* Gray 100 */
+        --text-main: 17 24 39;     /* Gray 900 */
       }
       
       .dark {
-        /* Dark Mode Variables (Zinc 950/900/800 base) */
-        --background: 9 9 11;      /* Zinc 950 */
-        --surface: 24 24 27;       /* Zinc 900 */
-        --secondary: 39 39 42;     /* Zinc 800 */
-        --text-main: 228 228 231;  /* Zinc 200 */
+        /* Dark Mode - Deep charcoal, softer than pure black */
+        --background: 33 33 33;    /* ChatGPT-like Dark Gray */
+        --surface: 23 23 23;       /* Slightly darker for sidebar */
+        --secondary: 47 47 47;     /* Element background */
+        --text-main: 236 236 236;  /* Off-white */
       }
 
       body { 
@@ -64,22 +63,28 @@
         background-color: rgb(var(--background)); 
         color: rgb(var(--text-main));
         transition: background-color 0.3s ease, color 0.3s ease;
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
       }
       
       pre { font-family: 'Fira Code', monospace; }
       
-      /* Custom scrollbar for Webkit */
-      ::-webkit-scrollbar { width: 8px; height: 8px; }
+      /* Refined Minimal Scrollbar */
+      ::-webkit-scrollbar { width: 6px; height: 6px; }
       ::-webkit-scrollbar-track { background: transparent; }
-      ::-webkit-scrollbar-thumb { background: rgba(113, 113, 122, 0.4); border-radius: 4px; }
-      ::-webkit-scrollbar-thumb:hover { background: rgba(113, 113, 122, 0.6); }
+      ::-webkit-scrollbar-thumb { background: rgba(156, 163, 175, 0.3); border-radius: 10px; }
+      ::-webkit-scrollbar-thumb:hover { background: rgba(156, 163, 175, 0.5); }
+      
+      .custom-scrollbar::-webkit-scrollbar { width: 4px; }
 
-      /* Utility for glass effects that works in both modes */
+      /* Utility for glass effects */
       .glass-panel {
-        background-color: rgba(255, 255, 255, 0.7);
+        background-color: rgba(255, 255, 255, 0.8);
+        backdrop-filter: blur(12px);
       }
       .dark .glass-panel {
-        background-color: rgba(24, 24, 27, 0.7);
+        background-color: rgba(23, 23, 23, 0.8);
+        backdrop-filter: blur(12px);
       }
     </style>
   <script type="importmap">

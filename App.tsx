@@ -19,12 +19,10 @@ const App: React.FC = () => {
   // App State
   const [sessions, setSessions] = useState<Session[]>([]);
   const [currentSessionId, setCurrentSessionId] = useState<string | null>(null);
-  const [isInitializing, setIsInitializing] = useState(false); // Used for data loading
+  const [isInitializing, setIsInitializing] = useState(false);
   
   // Theme State
   const [theme, setTheme] = useState<'light' | 'dark'>('dark');
-  
-  // Avatar State
   const [userAvatar, setUserAvatar] = useState<string | null>(null);
 
   // Sidebar State
@@ -37,57 +35,38 @@ const App: React.FC = () => {
   
   const bottomRef = useRef<HTMLDivElement>(null);
 
-  // Derived User Name
   const userName = useMemo(() => {
     if (!user) return 'Partner';
     return user.user_metadata?.full_name || user.email?.split('@')[0] || 'Partner';
   }, [user]);
 
-  // Theme Initialization & Effect
+  // Theme Init
   useEffect(() => {
-    // Check localStorage or System Preference
     const savedTheme = localStorage.getItem('wesai_theme') as 'light' | 'dark' | null;
     const systemPrefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+    if (savedTheme) setTheme(savedTheme);
+    else if (systemPrefersDark) setTheme('dark');
+    else setTheme('light');
     
-    if (savedTheme) {
-        setTheme(savedTheme);
-    } else if (systemPrefersDark) {
-        setTheme('dark');
-    } else {
-        setTheme('light');
-    }
-    
-    // Load Avatar
     const savedAvatar = localStorage.getItem('wesai_user_avatar');
-    if (savedAvatar) {
-        setUserAvatar(savedAvatar);
-    }
+    if (savedAvatar) setUserAvatar(savedAvatar);
   }, []);
 
   useEffect(() => {
     const root = window.document.documentElement;
-    if (theme === 'dark') {
-        root.classList.add('dark');
-    } else {
-        root.classList.remove('dark');
-    }
+    if (theme === 'dark') root.classList.add('dark');
+    else root.classList.remove('dark');
     localStorage.setItem('wesai_theme', theme);
   }, [theme]);
 
-  const toggleTheme = () => {
-    setTheme(prev => prev === 'dark' ? 'light' : 'dark');
-  };
-  
+  const toggleTheme = () => setTheme(prev => prev === 'dark' ? 'light' : 'dark');
   const handleUpdateAvatar = (newAvatar: string | null) => {
       setUserAvatar(newAvatar);
-      if (newAvatar) {
-          localStorage.setItem('wesai_user_avatar', newAvatar);
-      } else {
-          localStorage.removeItem('wesai_user_avatar');
-      }
+      if (newAvatar) localStorage.setItem('wesai_user_avatar', newAvatar);
+      else localStorage.removeItem('wesai_user_avatar');
   };
 
-  // 1. Auth Initialization
+  // Auth Init
   useEffect(() => {
     const initAuth = async () => {
       try {
@@ -112,7 +91,7 @@ const App: React.FC = () => {
     return () => subscription.unsubscribe();
   }, []);
 
-  // 2. Data Loading (Only when authenticated)
+  // Data Loading
   useEffect(() => {
     if (!user) return;
 
@@ -123,7 +102,6 @@ const App: React.FC = () => {
       
       if (loaded.length > 0) {
         setCurrentSessionId(loaded[0].id);
-        // Map stored mode string to enum
         const modeMap: Record<string, AppMode> = {
             'chat': AppMode.CHAT,
             'image': AppMode.IMAGE,
@@ -135,8 +113,8 @@ const App: React.FC = () => {
         const loadedMode = modeMap[loaded[0].mode] || AppMode.CHAT;
         setCurrentMode(loadedMode);
       } else {
-        // Create initial session if none exist
         const newSession = createNewSession('chat');
+        // Initial Greeting
         newSession.messages.push({
             id: uuidv4(),
             role: Role.MODEL,
@@ -146,19 +124,16 @@ const App: React.FC = () => {
         });
         setSessions([newSession]);
         setCurrentSessionId(newSession.id);
-        saveSession(newSession); // Background save
+        saveSession(newSession);
       }
       setIsInitializing(false);
     };
     initData();
   }, [user]);
 
-  // Memoize current session
-  const currentSession = useMemo(() => 
-    sessions.find(s => s.id === currentSessionId), 
-  [sessions, currentSessionId]);
+  const currentSession = useMemo(() => sessions.find(s => s.id === currentSessionId), [sessions, currentSessionId]);
 
-  // Auto-scroll
+  // Scroll to bottom
   useEffect(() => {
     if (!currentSession) return;
     const id = requestAnimationFrame(() => {
@@ -169,29 +144,24 @@ const App: React.FC = () => {
 
   const handleLogout = async () => {
     await signOut();
-    // State reset handled by onAuthStateChange
   };
 
   const handleNewSession = async () => {
-    let modeStr: 'chat' | 'image' | 'video' | 'thinking' | 'search' | 'fast' = 'chat';
+    let modeStr = 'chat';
     if (currentMode === AppMode.IMAGE) modeStr = 'image';
     if (currentMode === AppMode.VIDEO) modeStr = 'video';
     if (currentMode === AppMode.THINKING) modeStr = 'thinking';
     if (currentMode === AppMode.SEARCH) modeStr = 'search';
     if (currentMode === AppMode.FAST) modeStr = 'fast';
 
-    const newSession = createNewSession(modeStr);
-    
-    // Add initial greeting for Chat/Video/Thinking/Search modes
-    if (['chat', 'video', 'thinking', 'search', 'fast'].includes(modeStr)) {
-        newSession.messages.push({
-            id: uuidv4(),
-            role: Role.MODEL,
-            type: MessageType.TEXT,
-            content: getInitialGreeting(userName),
-            timestamp: Date.now()
-        });
-    }
+    const newSession = createNewSession(modeStr as any);
+    newSession.messages.push({
+        id: uuidv4(),
+        role: Role.MODEL,
+        type: MessageType.TEXT,
+        content: getInitialGreeting(userName),
+        timestamp: Date.now()
+    });
     
     setSessions(prev => [newSession, ...prev]);
     setCurrentSessionId(newSession.id);
@@ -253,13 +223,8 @@ const App: React.FC = () => {
   const handleUpdateSessionTitle = async (id: string, newTitle: string) => {
       const session = sessions.find(s => s.id === id);
       if (!session || !newTitle.trim()) return;
-
       const updatedSession = { ...session, title: newTitle.trim() };
-      
-      // Update local state immediately for responsiveness
       setSessions(prev => prev.map(s => s.id === id ? updatedSession : s));
-      
-      // Persist to Supabase
       await updateSessionTitle(id, newTitle.trim(), session);
   };
 
@@ -267,7 +232,6 @@ const App: React.FC = () => {
       setSessions([]);
       setCurrentSessionId(null);
       await deleteAllSessions();
-      // Re-initiate a fresh session after clear
       handleNewSession();
   };
 
@@ -288,11 +252,8 @@ const App: React.FC = () => {
   };
 
   const toggleSidebar = () => {
-    if (window.innerWidth < 768) {
-      setSidebarOpen(prev => !prev);
-    } else {
-      setDesktopSidebarOpen(prev => !prev);
-    }
+    if (window.innerWidth < 768) setSidebarOpen(prev => !prev);
+    else setDesktopSidebarOpen(prev => !prev);
   };
 
   const handleSendMessage = async (text: string, attachments: Attachment[]) => {
@@ -318,23 +279,16 @@ const App: React.FC = () => {
     };
     
     if (session.messages.length <= 1) {
-        let defaultTitle = 'New Chat';
-        if (currentMode === AppMode.IMAGE) defaultTitle = 'Image Generation';
-        if (currentMode === AppMode.VIDEO) defaultTitle = 'Video Analysis';
-        if (currentMode === AppMode.THINKING) defaultTitle = 'Deep Reasoning';
-        if (currentMode === AppMode.SEARCH) defaultTitle = 'Web Search';
-        if (currentMode === AppMode.FAST) defaultTitle = 'Fast Chat';
-        const title = text.length > 30 ? text.substring(0, 30) + '...' : text || defaultTitle;
+        const title = text.length > 30 ? text.substring(0, 30) + '...' : text || 'New Chat';
         updatedSession.title = title;
     }
 
     setSessions(prev => prev.map(s => s.id === session.id ? updatedSession : s));
-    saveSession(updatedSession).catch(err => console.error("Background sync failed", err));
+    saveSession(updatedSession);
 
     try {
       if (currentMode === AppMode.IMAGE) {
-        const prompt = text;
-        const result = await generateImage(prompt);
+        const result = await generateImage(text);
         const aiMsg: Message = {
             id: uuidv4(),
             role: Role.MODEL,
@@ -342,10 +296,7 @@ const App: React.FC = () => {
             type: MessageType.IMAGE,
             timestamp: Date.now()
         };
-        updatedSession = {
-            ...updatedSession,
-            messages: [...updatedSession.messages, aiMsg]
-        };
+        updatedSession = { ...updatedSession, messages: [...updatedSession.messages, aiMsg] };
         setSessions(prev => prev.map(s => s.id === session.id ? updatedSession : s));
         await saveSession(updatedSession);
       } else {
@@ -357,10 +308,7 @@ const App: React.FC = () => {
             type: MessageType.TEXT,
             timestamp: Date.now()
         };
-        updatedSession = {
-            ...updatedSession,
-            messages: [...updatedSession.messages, placeholderMsg]
-        };
+        updatedSession = { ...updatedSession, messages: [...updatedSession.messages, placeholderMsg] };
         setSessions(prev => prev.map(s => s.id === session.id ? updatedSession : s));
 
         let lastUpdate = 0;
@@ -387,8 +335,8 @@ const App: React.FC = () => {
                     });
                 }
             },
-            userName, // Pass user name to Gemini
-            currentMode // Pass current mode (Thinking/Chat/Video/Search/Fast)
+            userName, 
+            currentMode 
         );
 
         const finalSession = {
@@ -402,11 +350,8 @@ const App: React.FC = () => {
       }
     } catch (err: any) {
       console.error(err);
-      let errorMessage = err.message || "Unknown error occurred.";
-      if (errorMessage.startsWith("Error: ")) errorMessage = errorMessage.substring(7);
-      if (errorMessage.includes('{"error":')) errorMessage = "Service Temporarily Unavailable";
+      const errorMessage = err.message || "Unknown error";
       setError(errorMessage);
-      
       const errorMsg: Message = {
         id: uuidv4(),
         role: Role.SYSTEM,
@@ -414,10 +359,7 @@ const App: React.FC = () => {
         type: MessageType.ERROR,
         timestamp: Date.now()
       };
-      const errorSession = {
-        ...updatedSession,
-        messages: [...updatedSession.messages, errorMsg]
-      };
+      const errorSession = { ...updatedSession, messages: [...updatedSession.messages, errorMsg] };
       setSessions(prev => prev.map(s => s.id === session.id ? errorSession : s));
       await saveSession(errorSession);
     } finally {
@@ -425,38 +367,19 @@ const App: React.FC = () => {
     }
   };
 
-  // Render Logic
-  if (authLoading) {
-    return (
-        <div className="flex h-[100dvh] w-full items-center justify-center bg-background text-zinc-500 gap-3">
-            <Loader2 className="animate-spin text-primary" size={24} />
-        </div>
-    );
-  }
+  if (authLoading) return <div className="flex h-[100dvh] items-center justify-center bg-background"><Loader2 className="animate-spin" /></div>;
+  if (!user) return <LoginPage onLoginSuccess={() => {}} />;
+  if (isInitializing) return <div className="flex h-[100dvh] items-center justify-center bg-background"><Loader2 className="animate-spin mr-2" /> Loading...</div>;
 
-  if (!user) {
-    return <LoginPage onLoginSuccess={() => {}} />;
-  }
-
-  if (isInitializing) {
-    return (
-        <div className="flex h-[100dvh] w-full items-center justify-center bg-background text-zinc-500 gap-3">
-            <Loader2 className="animate-spin text-primary" size={24} />
-            <span className="font-medium">Initializing WesAI...</span>
-        </div>
-    );
-  }
-
-  // Quick Action Cards Data
   const quickActions = [
-    { label: "Brainstorm Strategy", icon: Sparkles, prompt: "I need to brainstorm a strategy for a new SaaS product. Help me outline the core value proposition and target audience." },
-    { label: "Analyze Code", icon: Code, prompt: "Review this code snippet for potential bugs, optimization opportunities, and security vulnerabilities." },
-    { label: "Draft Content", icon: PenTool, prompt: "Draft a professional email to a client explaining a delay in the project timeline, emphasizing quality assurance." },
-    { label: "Generate Image", icon: ImageIcon, prompt: "Create a high-fidelity image of a futuristic workspace with neon accents." }
+    { label: "Brainstorm", icon: Sparkles, prompt: "Brainstorm strategy for..." },
+    { label: "Code Review", icon: Code, prompt: "Review this code for bugs..." },
+    { label: "Write", icon: PenTool, prompt: "Draft a professional email..." },
+    { label: "Image", icon: ImageIcon, prompt: "Generate an image of..." }
   ];
 
   return (
-    <div className="flex h-[100dvh] bg-background text-zinc-800 dark:text-zinc-200 overflow-hidden font-sans transition-colors duration-300">
+    <div className="flex h-[100dvh] bg-background text-zinc-900 dark:text-zinc-100 overflow-hidden font-sans">
       <Sidebar 
         sessions={sessions}
         currentSessionId={currentSessionId}
@@ -478,90 +401,91 @@ const App: React.FC = () => {
         onUpdateAvatar={handleUpdateAvatar}
       />
 
-      <div className="flex-1 flex flex-col h-full relative min-w-0 transition-all duration-300">
-        <div className="flex items-center p-4 border-b border-black/5 dark:border-white/5 bg-surface/80 backdrop-blur z-10 shrink-0 transition-colors duration-300">
-          <button 
-            onClick={toggleSidebar} 
-            className="p-2 hover:bg-black/5 dark:hover:bg-white/10 rounded-lg text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-colors"
-            aria-label="Toggle sidebar"
-          >
-            {window.innerWidth < 768 ? <Menu size={24} /> : <PanelLeft size={24} />}
-          </button>
-          <span className="ml-3 font-semibold text-zinc-900 dark:text-white truncate">
-            {currentSession?.title || "WesAI"}
-          </span>
+      <div className="flex-1 flex flex-col h-full relative min-w-0">
+        
+        {/* Top Mobile Bar / Toggle Area */}
+        <div className="absolute top-2 left-2 z-20">
+           {!desktopSidebarOpen && (
+               <button 
+                  onClick={toggleSidebar}
+                  className="p-2 rounded-lg text-zinc-500 hover:bg-zinc-100 dark:hover:bg-white/10"
+               >
+                   <PanelLeft size={20} />
+               </button>
+           )}
+           {/* Mobile Trigger */}
+           <button 
+              onClick={toggleSidebar}
+              className="md:hidden p-2 rounded-lg text-zinc-500 hover:bg-zinc-100 dark:hover:bg-white/10"
+           >
+               <Menu size={20} />
+           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto custom-scrollbar relative">
-          <div className="pb-4">
-             {currentSession?.messages.map((msg) => (
-               <ChatMessage 
-                  key={msg.id} 
-                  message={msg} 
-                  userName={userName} 
-                  userAvatar={userAvatar}
-                />
-             ))}
-             
-             {/* Quick Actions (Empty State) */}
-             {!isLoading && currentSession?.messages.length === 1 && currentMode === AppMode.CHAT && (
-                <div className="max-w-4xl mx-auto px-4 mt-8 animate-fade-in-up">
-                    <h3 className="text-xs font-semibold text-zinc-500 mb-4 uppercase tracking-wider pl-1">Quick Actions</h3>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        {quickActions.map((action, idx) => (
-                            <button
-                                key={idx}
-                                onClick={() => handleSendMessage(action.prompt, [])}
-                                className="flex items-center gap-4 p-4 rounded-xl bg-white dark:bg-white/5 border border-zinc-200 dark:border-white/5 hover:border-primary/50 dark:hover:border-primary/30 hover:shadow-lg dark:hover:bg-white/10 transition-all text-left group"
-                            >
-                                <div className="p-2.5 rounded-lg bg-zinc-100 dark:bg-black/20 text-zinc-500 dark:text-zinc-400 group-hover:text-primary transition-colors">
-                                    <action.icon size={20} />
-                                </div>
-                                <div>
-                                    <div className="font-medium text-zinc-900 dark:text-zinc-200 group-hover:text-primary dark:group-hover:text-white text-sm">{action.label}</div>
-                                    <div className="text-xs text-zinc-500 dark:text-zinc-500 truncate max-w-[200px] mt-0.5">{action.prompt}</div>
-                                </div>
-                            </button>
-                        ))}
-                    </div>
-                </div>
-             )}
+        {/* Main Content Area */}
+        <div className="flex-1 overflow-y-auto custom-scrollbar relative flex flex-col items-center">
+            <div className="w-full max-w-3xl flex-1 flex flex-col">
+                {/* Spacer for top */}
+                <div className="h-12" />
 
-             {/* Neural Loading State */}
-             {isLoading && currentSession?.messages[currentSession.messages.length-1]?.role === Role.USER && (
-                <div className="p-4 md:p-6 animate-pulse">
-                    <div className="flex gap-4 max-w-4xl mx-auto w-full">
-                         {/* Avatar Skeleton */}
-                        <div className="w-8 h-8 rounded-lg bg-black/5 dark:bg-white/5 flex-shrink-0" />
-                        
-                         {/* Text Skeleton */}
-                        <div className="flex-1 space-y-3 pt-1">
-                            <div className="h-2.5 bg-black/10 dark:bg-white/10 rounded w-1/4" />
-                            <div className="space-y-2 pt-2">
-                                <div className="h-2 bg-black/5 dark:bg-white/5 rounded w-3/4" />
-                                <div className="h-2 bg-black/5 dark:bg-white/5 rounded w-5/6" />
-                                <div className="h-2 bg-black/5 dark:bg-white/5 rounded w-2/3" />
-                            </div>
+                {currentSession?.messages.map((msg) => (
+                    <ChatMessage 
+                        key={msg.id} 
+                        message={msg} 
+                        userName={userName} 
+                        userAvatar={userAvatar}
+                    />
+                ))}
+
+                {/* Empty State / Quick Actions */}
+                {!isLoading && currentSession?.messages.length === 1 && currentMode === AppMode.CHAT && (
+                    <div className="flex-1 flex flex-col items-center justify-center p-6 opacity-0 animate-fade-in-up" style={{ animationDelay: '0.2s' }}>
+                        <div className="mb-8 p-4 bg-zinc-100 dark:bg-white/5 rounded-full">
+                            <Sparkles size={32} className="text-zinc-400" />
+                        </div>
+                        <h2 className="text-xl font-semibold mb-6">How can I help you today?</h2>
+                        <div className="grid grid-cols-2 gap-3 w-full max-w-xl">
+                            {quickActions.map((action, idx) => (
+                                <button
+                                    key={idx}
+                                    onClick={() => handleSendMessage(action.prompt, [])}
+                                    className="p-4 rounded-xl border border-zinc-200 dark:border-white/10 hover:bg-zinc-50 dark:hover:bg-white/5 text-left transition-colors"
+                                >
+                                    <action.icon size={20} className="mb-2 text-zinc-500" />
+                                    <div className="font-medium text-sm">{action.label}</div>
+                                </button>
+                            ))}
                         </div>
                     </div>
-                </div>
-             )}
-             {error && (
-                 <div className="mx-auto max-w-4xl p-4 mt-4 bg-red-100 dark:bg-red-900/10 border border-red-200 dark:border-red-900/30 rounded-lg text-red-600 dark:text-red-400 text-sm flex items-center gap-3">
-                     <div className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
-                     {error}
-                 </div>
-             )}
-             <div ref={bottomRef} />
-          </div>
+                )}
+
+                {/* Loading Indicator */}
+                {isLoading && currentSession?.messages[currentSession.messages.length-1]?.role === Role.USER && (
+                    <div className="p-6 flex justify-center">
+                        <Loader2 className="animate-spin text-zinc-400" />
+                    </div>
+                )}
+                
+                {/* Error Banner */}
+                {error && (
+                    <div className="mx-4 p-3 bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-300 rounded-lg text-sm text-center my-4">
+                        {error}
+                    </div>
+                )}
+
+                <div ref={bottomRef} className="h-4" />
+            </div>
         </div>
 
-        <InputArea 
-            onSend={handleSendMessage} 
-            isLoading={isLoading} 
-            mode={currentMode}
-            onSetMode={handleModeChange}
-        />
+        {/* Floating Input Area */}
+        <div className="w-full bg-gradient-to-t from-background via-background to-transparent pt-10">
+            <InputArea 
+                onSend={handleSendMessage} 
+                isLoading={isLoading} 
+                mode={currentMode}
+                onSetMode={handleModeChange}
+            />
+        </div>
       </div>
     </div>
   );
