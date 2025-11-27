@@ -2,7 +2,8 @@ import React, { memo, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Message, Role, MessageType } from '../types';
-import { Copy, Check, Bot } from 'lucide-react';
+import { Copy, Check } from 'lucide-react';
+import WesAILogo from './WesAILogo';
 
 interface ChatMessageProps {
   message: Message;
@@ -10,10 +11,10 @@ interface ChatMessageProps {
   userAvatar?: string | null;
 }
 
-// Minimal WesAI Icon - Transparent/Outline for cleaner look
+// Minimal WesAI Icon - Uses the Brand Logo
 const WesAIIcon = () => (
-    <div className="w-8 h-8 rounded-full flex items-center justify-center border border-zinc-200 dark:border-white/10 bg-white dark:bg-transparent">
-       <Bot size={16} className="text-zinc-800 dark:text-zinc-200" />
+    <div className="flex items-center justify-center">
+       <WesAILogo variant="icon" size="small" />
     </div>
 );
 

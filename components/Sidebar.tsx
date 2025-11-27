@@ -172,31 +172,37 @@ const Sidebar: React.FC<SidebarProps> = ({
         <div className="flex flex-col h-full min-w-[200px]">
             {/* Header */}
             <div className="p-3 pb-0">
-                <div className="flex items-center justify-between px-2 mb-4 mt-2">
-                     {/* Mobile Close */}
-                     <button 
-                         onClick={onCloseMobile}
-                         className="md:hidden text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200"
-                     >
-                         <PanelLeftClose size={20} />
-                     </button>
-                     
-                     {/* Desktop Sidebar Toggle (Close) */}
-                     <button 
-                         onClick={toggleSidebar}
-                         className="hidden md:block text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200"
-                         title="Close Sidebar"
-                     >
-                         <PanelLeftClose size={20} />
-                     </button>
+                <div className="flex items-center justify-between px-1 mb-6 mt-3">
+                     <div className="pl-1">
+                        <WesAILogo variant="full" size="small" />
+                     </div>
 
-                     <button
-                        onClick={onNewSession}
-                        className="p-1.5 text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200"
-                        title="New Chat"
-                     >
-                        <Plus size={20} />
-                     </button>
+                     <div className="flex items-center gap-1">
+                        <button
+                            onClick={onNewSession}
+                            className="p-1.5 text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200 transition-colors rounded-md hover:bg-zinc-200/50 dark:hover:bg-white/5"
+                            title="New Chat"
+                        >
+                            <Plus size={18} />
+                        </button>
+                         
+                         {/* Mobile Close */}
+                         <button 
+                             onClick={onCloseMobile}
+                             className="md:hidden p-1.5 text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200 transition-colors rounded-md hover:bg-zinc-200/50 dark:hover:bg-white/5"
+                         >
+                             <PanelLeftClose size={18} />
+                         </button>
+                         
+                         {/* Desktop Sidebar Toggle (Close) */}
+                         <button 
+                             onClick={toggleSidebar}
+                             className="hidden md:block p-1.5 text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200 transition-colors rounded-md hover:bg-zinc-200/50 dark:hover:bg-white/5"
+                             title="Close Sidebar"
+                         >
+                             <PanelLeftClose size={18} />
+                         </button>
+                     </div>
                 </div>
             </div>
 
