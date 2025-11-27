@@ -1,6 +1,6 @@
 import React, { memo, useState, useMemo } from 'react';
 import { Session, AppMode } from '../types';
-import { MessageSquare, Image, Plus, Trash2, Settings, Video, Pencil } from 'lucide-react';
+import { MessageSquare, Image, Plus, Trash2, Settings, Video, Pencil, AlertTriangle } from 'lucide-react';
 import WesAILogo from './WesAILogo';
 import SettingsModal from './SettingsModal';
 import clsx from 'clsx';
@@ -73,6 +73,9 @@ const Sidebar: React.FC<SidebarProps> = ({
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [editingSessionId, setEditingSessionId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState('');
+  
+  // State for delete confirmation
+  const [sessionToDelete, setSessionToDelete] = useState<string | null>(null);
 
   // Group sessions by date
   const groupedSessions = useMemo(() => {
@@ -141,6 +144,53 @@ const Sidebar: React.FC<SidebarProps> = ({
         userAvatar={userAvatar}
         onUpdateAvatar={onUpdateAvatar}
       />
+
+      {/* Delete Confirmation Modal */}
+      {sessionToDelete && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <div 
+                className="absolute inset-0 bg-black/60 backdrop-blur-sm transition-opacity"
+                onClick={(e) => {
+                    e.stopPropagation();
+                    setSessionToDelete(null);
+                }}
+            />
+            <div className="relative w-full max-w-sm bg-surface border border-zinc-200 dark:border-white/10 rounded-xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+                 <div className="p-6">
+                     <div className="flex items-center gap-4 mb-4">
+                         <div className="w-10 h-10 rounded-full bg-red-100 dark:bg-red-900/30 flex items-center justify-center text-red-600 dark:text-red-400 shrink-0 border border-red-500/20">
+                             <Trash2 size={20} />
+                         </div>
+                         <div>
+                             <h3 className="text-lg font-semibold text-zinc-900 dark:text-white">Delete Chat?</h3>
+                             <p className="text-sm text-zinc-500 dark:text-gray-400">This action cannot be undone.</p>
+                         </div>
+                     </div>
+                     
+                     <div className="flex justify-end gap-3 mt-4">
+                         <button 
+                             onClick={(e) => {
+                                 e.stopPropagation();
+                                 setSessionToDelete(null);
+                             }}
+                             className="px-4 py-2 text-sm font-medium text-zinc-700 dark:text-gray-300 hover:bg-zinc-100 dark:hover:bg-white/5 rounded-lg transition-colors border border-transparent hover:border-zinc-200 dark:hover:border-white/5"
+                         >
+                             Cancel
+                         </button>
+                         <button 
+                             onClick={(e) => {
+                                 onDeleteSession(sessionToDelete, e);
+                                 setSessionToDelete(null);
+                             }}
+                             className="px-4 py-2 text-sm font-medium text-white bg-red-600 hover:bg-red-700 rounded-lg shadow-sm transition-colors ring-1 ring-red-700"
+                         >
+                             Delete
+                         </button>
+                     </div>
+                 </div>
+            </div>
+        </div>
+      )}
 
       {/* Mobile Overlay */}
       {isOpen && (
@@ -278,9 +328,9 @@ const Sidebar: React.FC<SidebarProps> = ({
                                                 {editingSessionId !== session.id && (
                                                     <div className={clsx(
                                                         "flex items-center gap-1 absolute right-2 pl-4 transition-opacity",
-                                                        // Always show actions on hover, or if focused. Mobile handling via double click helps, but kept clean for desktop.
+                                                        // Always show actions on hover, or if focused.
                                                         "opacity-0 group-hover:opacity-100",
-                                                        // Ensure long titles don't overlap actions messily by adding a gradient background to the actions container
+                                                        // Ensure long titles don't overlap actions messily
                                                         "bg-gradient-to-l from-surface via-surface to-transparent dark:from-[#18181b] dark:via-[#18181b]"
                                                     )}>
                                                         <button 
@@ -292,7 +342,10 @@ const Sidebar: React.FC<SidebarProps> = ({
                                                             <Pencil size={13} />
                                                         </button>
                                                         <button 
-                                                            onClick={(e) => onDeleteSession(session.id, e)}
+                                                            onClick={(e) => {
+                                                                e.stopPropagation();
+                                                                setSessionToDelete(session.id);
+                                                            }}
                                                             className="p-1.5 rounded-md hover:bg-red-500/10 hover:text-red-600 dark:hover:text-red-400 transition-colors"
                                                             title="Delete Session"
                                                             aria-label={`Delete session ${session.title}`}
