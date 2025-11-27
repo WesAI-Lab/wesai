@@ -109,7 +109,7 @@ export const deleteAllSessions = async (): Promise<void> => {
 /**
  * Factory for new session objects.
  */
-export const createNewSession = (mode: 'chat' | 'image' | 'video' = 'chat'): Session => {
+export const createNewSession = (mode: 'chat' | 'image' | 'video' | 'thinking' = 'chat'): Session => {
   return {
     id: uuidv4(),
     title: 'New Conversation',

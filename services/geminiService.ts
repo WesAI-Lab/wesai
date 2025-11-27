@@ -1,6 +1,6 @@
 import { GoogleGenAI, GenerateContentResponse, Part } from "@google/genai";
-import { Message, Role, Attachment } from '../types';
-import { getSystemInstruction, TEXT_MODEL, IMAGE_MODEL, VIDEO_MODEL } from '../constants';
+import { Message, Role, Attachment, AppMode } from '../types';
+import { getSystemInstruction, TEXT_MODEL, IMAGE_MODEL, VIDEO_MODEL, THINKING_MODEL } from '../constants';
 
 const getClient = () => {
   // Check local storage for user override first
@@ -21,7 +21,8 @@ export const streamChatResponse = async (
   newMessage: string,
   attachments: Attachment[],
   onChunk: (text: string) => void,
-  userName: string = "Partner"
+  userName: string = "Partner",
+  mode: AppMode = AppMode.CHAT
 ): Promise<string> => {
   const ai = getClient();
   
@@ -56,28 +57,41 @@ export const streamChatResponse = async (
     });
 
   // Determine which model to use.
-  // If there are video attachments in the CURRENT message OR in HISTORY, 
-  // we MUST use the Video capable model (gemini-3-pro-preview).
-  const hasVideoInCurrent = attachments.some(att => att.mimeType.startsWith('video/'));
-  const hasVideoInHistory = history.some(m => m.attachments?.some(a => a.mimeType.startsWith('video/')));
+  // Check for video in current or history
+  const hasVideo = attachments.some(att => att.mimeType.startsWith('video/')) || 
+                   history.some(m => m.attachments?.some(a => a.mimeType.startsWith('video/')));
   
-  const model = (hasVideoInCurrent || hasVideoInHistory) ? VIDEO_MODEL : TEXT_MODEL;
+  let model = TEXT_MODEL;
+  let chatConfig: any = {
+      systemInstruction: getSystemInstruction(userName), // We'll add custom instructions below
+      temperature: 0.7,
+  };
+  
+  // Model Selection Logic
+  if (mode === AppMode.THINKING) {
+      model = THINKING_MODEL;
+      chatConfig.thinkingConfig = { thinkingBudget: 32768 };
+      // Note: Do not set maxOutputTokens when thinkingBudget is set, unless you want to limit the post-thinking output.
+      // For this requirement, we avoid setting maxOutputTokens.
+  } else if (hasVideo || mode === AppMode.VIDEO) {
+      model = VIDEO_MODEL;
+  } else {
+      model = TEXT_MODEL;
+  }
 
-  // Build System Instruction
+  // Handle Custom User Instructions
   // Combine the core persona with user's custom "Neural Imprint" from settings
-  const baseInstruction = getSystemInstruction(userName);
   const customInstruction = typeof window !== 'undefined' ? localStorage.getItem('wesai_custom_instruction') : null;
   const finalSystemInstruction = customInstruction 
-    ? `${baseInstruction}\n\n**User Custom Protocol:**\n${customInstruction}` 
-    : baseInstruction;
+    ? `${chatConfig.systemInstruction}\n\n**User Custom Protocol:**\n${customInstruction}` 
+    : chatConfig.systemInstruction;
+    
+  chatConfig.systemInstruction = finalSystemInstruction;
 
   const chat = ai.chats.create({
     model: model,
     history: historyParts,
-    config: {
-      systemInstruction: finalSystemInstruction,
-      temperature: 0.7,
-    }
+    config: chatConfig
   });
 
   // Construct current message parts (Optional Images/Videos + Text)
@@ -99,8 +113,6 @@ export const streamChatResponse = async (
   }
 
   // Use sendMessageStream. 
-  // Note: If we have multiple parts, we pass them as an array.
-  // If we only have text, we could pass string, but array is always safe.
   const responseStream = await chat.sendMessageStream({ 
     message: parts
   });
@@ -167,7 +179,6 @@ export const generateImage = async (prompt: string): Promise<{ url: string, mime
       let msg = e.message || "Unknown error";
       
       // Attempt to parse the raw error message from the SDK (often includes full JSON)
-      // The SDK often throws an error where the message is the stringified JSON response
       const jsonMatch = msg.match(/\{.*"error":.*\}/s);
       
       if (jsonMatch) {

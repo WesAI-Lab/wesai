@@ -1,6 +1,6 @@
 import React, { memo, useState, useMemo, useRef, useCallback, useEffect } from 'react';
 import { Session, AppMode } from '../types';
-import { MessageSquare, Image, Plus, Trash2, Settings, Video, Pencil, Search, X, GripVertical } from 'lucide-react';
+import { MessageSquare, Image, Plus, Trash2, Settings, Video, Pencil, Search, X, GripVertical, Brain } from 'lucide-react';
 import WesAILogo from './WesAILogo';
 import SettingsModal from './SettingsModal';
 import clsx from 'clsx';
@@ -346,6 +346,18 @@ const Sidebar: React.FC<SidebarProps> = ({
                             <MessageSquare size={18} />
                         </button>
                         <button 
+                            onClick={() => onSetMode(AppMode.THINKING)}
+                            title="Thinking Mode"
+                            className={clsx(
+                                "flex-1 flex items-center justify-center py-2 rounded-lg transition-colors",
+                                currentMode === AppMode.THINKING 
+                                  ? "bg-teal-500/10 text-teal-600 dark:text-teal-400" 
+                                  : "text-zinc-500 dark:text-zinc-400 hover:bg-black/5 dark:hover:bg-white/5"
+                            )}
+                        >
+                            <Brain size={18} />
+                        </button>
+                        <button 
                             onClick={() => onSetMode(AppMode.VIDEO)}
                             title="Video Analysis"
                             className={clsx(
@@ -432,10 +444,12 @@ const Sidebar: React.FC<SidebarProps> = ({
                                                             "shrink-0",
                                                             session.mode === 'image' ? "text-purple-500" :
                                                             session.mode === 'video' ? "text-pink-500" :
+                                                            session.mode === 'thinking' ? "text-teal-500" :
                                                             "text-zinc-400"
                                                         )}>
                                                             {session.mode === 'image' ? <Image size={12} /> :
                                                              session.mode === 'video' ? <Video size={12} /> :
+                                                             session.mode === 'thinking' ? <Brain size={12} /> :
                                                              <MessageSquare size={12} />}
                                                         </span>
                                                         <span className="truncate" title={session.title}>
@@ -522,30 +536,33 @@ const Sidebar: React.FC<SidebarProps> = ({
 
 // Check properties for re-render optimization
 const areSidebarPropsEqual = (prev: SidebarProps, next: SidebarProps) => {
-  const prevSessions = prev.sessions as Session[];
-  const nextSessions = next.sessions as Session[];
-
+  // Shallow check for primitives
   if (
     prev.isOpen !== next.isOpen ||
     prev.isDesktopOpen !== next.isDesktopOpen ||
     prev.currentSessionId !== next.currentSessionId ||
     prev.currentMode !== next.currentMode ||
-    prevSessions.length !== nextSessions.length ||
-    prev.user?.id !== next.user?.id ||
     prev.theme !== next.theme ||
-    prev.userAvatar !== next.userAvatar
+    prev.userAvatar !== next.userAvatar ||
+    prev.user?.id !== next.user?.id
   ) {
     return false;
   }
 
+  // Check array length
+  if (prev.sessions.length !== next.sessions.length) {
+    return false;
+  }
+
   // Deep check session list changes (title/updatedAt)
-  for (let i = 0; i < prevSessions.length; i++) {
-    const s1 = prevSessions[i];
-    const s2 = nextSessions[i];
+  for (let i = 0; i < prev.sessions.length; i++) {
+    const s1 = prev.sessions[i];
+    const s2 = next.sessions[i];
     if (
         s1.id !== s2.id || 
         s1.title !== s2.title ||
-        s1.updatedAt !== s2.updatedAt 
+        s1.updatedAt !== s2.updatedAt ||
+        s1.mode !== s2.mode
     ) {
         return false;
     }

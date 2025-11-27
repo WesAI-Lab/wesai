@@ -3,6 +3,7 @@ export const TEXT_MODEL = 'gemini-2.5-flash';
 export const REASONING_MODEL = 'gemini-3-pro-preview';
 export const IMAGE_MODEL = 'gemini-2.5-flash-image';
 export const VIDEO_MODEL = 'gemini-3-pro-preview';
+export const THINKING_MODEL = 'gemini-3-pro-preview';
 
 // Configuration
 export const STREAMING_UPDATE_INTERVAL_MS = 50; // Throttle UI updates during streaming

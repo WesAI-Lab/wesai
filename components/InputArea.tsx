@@ -92,7 +92,9 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode }) => {
     ? "Describe the image you want to generate..." 
     : mode === AppMode.VIDEO 
       ? "Upload a video and ask questions about it..." 
-      : "Ask WesAI something...";
+      : mode === AppMode.THINKING
+        ? "Ask a complex question requiring deep reasoning..."
+        : "Ask WesAI something...";
 
   const canSend = (text.trim().length > 0 || attachments.length > 0) && !isLoading;
 
@@ -101,7 +103,9 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode }) => {
     ? 'focus-within:ring-purple-500/30 focus-within:border-purple-500/30' 
     : mode === AppMode.VIDEO 
         ? 'focus-within:ring-pink-500/30 focus-within:border-pink-500/30'
-        : 'focus-within:ring-primary/30 focus-within:border-primary/30';
+        : mode === AppMode.THINKING
+            ? 'focus-within:ring-teal-500/30 focus-within:border-teal-500/30'
+            : 'focus-within:ring-primary/30 focus-within:border-primary/30';
 
   return (
     <>
@@ -224,6 +228,7 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode }) => {
                   !canSend ? "bg-transparent text-zinc-400 dark:text-gray-600 cursor-not-allowed" : 
                   mode === AppMode.IMAGE ? "bg-purple-600 text-white hover:bg-purple-700 shadow-[0_0_15px_rgba(147,51,234,0.3)]" :
                   mode === AppMode.VIDEO ? "bg-pink-600 text-white hover:bg-pink-700 shadow-[0_0_15px_rgba(236,72,153,0.3)]" :
+                  mode === AppMode.THINKING ? "bg-teal-600 text-white hover:bg-teal-700 shadow-[0_0_15px_rgba(20,184,166,0.3)]" :
                   "bg-primary text-white hover:bg-primary-hover shadow-[0_0_15px_rgba(59,130,246,0.3)]",
                   canSend && "hover:shadow-lg transform active:scale-95"
               )}
@@ -237,9 +242,13 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode }) => {
                   "text-[10px] uppercase tracking-widest font-medium opacity-70 transition-colors",
                   mode === AppMode.IMAGE ? "text-purple-500/70" :
                   mode === AppMode.VIDEO ? "text-pink-500/70" :
+                  mode === AppMode.THINKING ? "text-teal-500/70" :
                   "text-zinc-400 dark:text-gray-600"
               )}>
-                  {mode === AppMode.IMAGE ? 'Gemini 2.5 Flash Image' : mode === AppMode.VIDEO ? 'Gemini 3 Pro Video Analysis' : 'Gemini 2.5 Flash • Secure'}
+                  {mode === AppMode.IMAGE ? 'Gemini 2.5 Flash Image' : 
+                   mode === AppMode.VIDEO ? 'Gemini 3 Pro Video Analysis' : 
+                   mode === AppMode.THINKING ? 'Gemini 3 Pro • Reasoning' :
+                   'Gemini 2.5 Flash • Secure'}
               </span>
           </div>
         </div>
