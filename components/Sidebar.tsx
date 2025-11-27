@@ -479,9 +479,9 @@ const Sidebar: React.FC<SidebarProps> = ({
                                     </div>
                                 </div>
                             );
-                        })
-                    )}
-                </div>
+                        })}
+                    </div>
+                )}
             </div>
 
             {/* Footer (Sticky Bottom) */}
@@ -522,8 +522,8 @@ const Sidebar: React.FC<SidebarProps> = ({
 
 // Check properties for re-render optimization
 const areSidebarPropsEqual = (prev: SidebarProps, next: SidebarProps) => {
-  const prevSessions = prev.sessions;
-  const nextSessions = next.sessions;
+  const prevSessions = prev.sessions as Session[];
+  const nextSessions = next.sessions as Session[];
 
   if (
     prev.isOpen !== next.isOpen ||
