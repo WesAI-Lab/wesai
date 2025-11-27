@@ -57,7 +57,9 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                             {user?.email?.[0].toUpperCase() || 'W'}
                         </div>
                         <div className="overflow-hidden">
-                            <p className="text-white font-medium truncate">{user?.email}</p>
+                            <p className="text-white font-medium truncate">
+                                {user?.user_metadata?.full_name || user?.email}
+                            </p>
                             <p className="text-xs text-gray-500 font-mono truncate max-w-[200px]">ID: {user?.id}</p>
                         </div>
                     </div>

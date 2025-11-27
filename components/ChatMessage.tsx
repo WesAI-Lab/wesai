@@ -6,6 +6,7 @@ import { User, AlertTriangle, Image as ImageIcon } from 'lucide-react';
 
 interface ChatMessageProps {
   message: Message;
+  userName?: string;
 }
 
 // Custom WesAI Brand Icon Component
@@ -32,7 +33,7 @@ const WesAIIcon = () => (
   </svg>
 );
 
-const ChatMessage: React.FC<ChatMessageProps> = ({ message }) => {
+const ChatMessage: React.FC<ChatMessageProps> = ({ message, userName = 'User' }) => {
   const isUser = message.role === Role.USER;
   const isError = message.type === MessageType.ERROR;
   const isImage = message.type === MessageType.IMAGE;
@@ -41,7 +42,7 @@ const ChatMessage: React.FC<ChatMessageProps> = ({ message }) => {
     <div 
       className={`flex w-full p-6 border-b border-white/5 ${isUser ? 'bg-transparent' : 'bg-white/5'}`}
       role="article"
-      aria-label={`Message from ${isUser ? 'John Wesley' : 'WesAI'}`}
+      aria-label={`Message from ${isUser ? userName : 'WesAI'}`}
     >
       <div className="flex gap-4 max-w-4xl mx-auto w-full">
         <div className={`flex-shrink-0 w-8 h-8 rounded-lg flex items-center justify-center border border-white/5 ${
@@ -62,7 +63,7 @@ const ChatMessage: React.FC<ChatMessageProps> = ({ message }) => {
 
         <div className="flex-1 overflow-hidden">
           <div className="font-medium text-sm text-gray-400 mb-1 select-none flex items-center gap-2">
-            {isUser ? 'John Wesley' : 'WesAI'}
+            {isUser ? userName : 'WesAI'}
           </div>
           
           {isImage ? (

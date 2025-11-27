@@ -1,6 +1,6 @@
 import { GoogleGenAI, GenerateContentResponse, Part } from "@google/genai";
 import { Message, Role, Attachment } from '../types';
-import { WESAI_SYSTEM_INSTRUCTION, TEXT_MODEL, IMAGE_MODEL, VIDEO_MODEL } from '../constants';
+import { getSystemInstruction, TEXT_MODEL, IMAGE_MODEL, VIDEO_MODEL } from '../constants';
 
 const getClient = () => {
   // Update: API Key retrieval to support VITE_ prefix (standard for Vite)
@@ -17,7 +17,8 @@ export const streamChatResponse = async (
   history: Message[],
   newMessage: string,
   attachments: Attachment[],
-  onChunk: (text: string) => void
+  onChunk: (text: string) => void,
+  userName: string = "Partner"
 ): Promise<string> => {
   const ai = getClient();
   
@@ -63,7 +64,7 @@ export const streamChatResponse = async (
     model: model,
     history: historyParts,
     config: {
-      systemInstruction: WESAI_SYSTEM_INSTRUCTION,
+      systemInstruction: getSystemInstruction(userName),
       temperature: 0.7,
     }
   });

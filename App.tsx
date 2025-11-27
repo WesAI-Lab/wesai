@@ -8,7 +8,7 @@ import { Session, Message, Role, MessageType, AppMode, Attachment } from './type
 import { loadSessions, saveSession, createNewSession, deleteSession, deleteAllSessions, updateSessionTitle } from './services/storageService';
 import { streamChatResponse, generateImage } from './services/geminiService';
 import { getSession, getSupabaseClient, signOut } from './services/supabaseService';
-import { INITIAL_GREETING, STREAMING_UPDATE_INTERVAL_MS } from './constants';
+import { getInitialGreeting, STREAMING_UPDATE_INTERVAL_MS } from './constants';
 import { v4 as uuidv4 } from 'uuid';
 
 const App: React.FC = () => {
@@ -30,6 +30,12 @@ const App: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   
   const bottomRef = useRef<HTMLDivElement>(null);
+
+  // Derived User Name
+  const userName = useMemo(() => {
+    if (!user) return 'Partner';
+    return user.user_metadata?.full_name || user.email?.split('@')[0] || 'Partner';
+  }, [user]);
 
   // 1. Auth Initialization
   useEffect(() => {
@@ -82,7 +88,7 @@ const App: React.FC = () => {
             id: uuidv4(),
             role: Role.MODEL,
             type: MessageType.TEXT,
-            content: INITIAL_GREETING,
+            content: getInitialGreeting(userName),
             timestamp: Date.now()
         });
         setSessions([newSession]);
@@ -125,7 +131,7 @@ const App: React.FC = () => {
             id: uuidv4(),
             role: Role.MODEL,
             type: MessageType.TEXT,
-            content: INITIAL_GREETING,
+            content: getInitialGreeting(userName),
             timestamp: Date.now()
         });
     }
@@ -170,7 +176,7 @@ const App: React.FC = () => {
              id: uuidv4(),
              role: Role.MODEL,
              type: MessageType.TEXT,
-             content: INITIAL_GREETING,
+             content: getInitialGreeting(userName),
              timestamp: Date.now()
          });
          setSessions([defaultSession]);
@@ -298,7 +304,8 @@ const App: React.FC = () => {
                         });
                     });
                 }
-            }
+            },
+            userName // Pass user name to Gemini
         );
 
         const finalSession = {
@@ -392,7 +399,7 @@ const App: React.FC = () => {
         <div className="flex-1 overflow-y-auto custom-scrollbar relative">
           <div className="pb-4">
              {currentSession?.messages.map((msg) => (
-               <ChatMessage key={msg.id} message={msg} />
+               <ChatMessage key={msg.id} message={msg} userName={userName} />
              ))}
              {isLoading && currentSession?.messages[currentSession.messages.length-1]?.role === Role.USER && (
                 <div className="p-6">
