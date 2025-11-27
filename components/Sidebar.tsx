@@ -310,7 +310,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                             {user?.user_metadata?.full_name || 'Partner'}
                         </div>
                         <div className="text-[10px] text-zinc-500 dark:text-zinc-400 truncate">
-                            Settings & Preferences
+                            Settings
                         </div>
                     </div>
                     <Settings size={18} className="text-zinc-400 group-hover:rotate-45 transition-transform duration-300" />
