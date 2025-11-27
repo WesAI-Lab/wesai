@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import WesAILogo from './WesAILogo';
 
 interface LoadingScreenProps {
@@ -6,35 +6,72 @@ interface LoadingScreenProps {
 }
 
 const LoadingScreen: React.FC<LoadingScreenProps> = ({ status = "Initializing Protocol..." }) => {
+  const [progress, setProgress] = useState(0);
+
+  useEffect(() => {
+    // Reset progress when status changes to trigger new animation
+    setProgress(0);
+    
+    // Simulate a "work" progress bar
+    // This creates a visual indicator that something is happening
+    const duration = 1200; // 1.2s animation
+    const intervalTime = 20;
+    const steps = duration / intervalTime;
+    let currentStep = 0;
+
+    const timer = setInterval(() => {
+      currentStep++;
+      // Easing out curve for natural feel
+      const newProgress = Math.min(100, (1 - Math.pow(1 - currentStep / steps, 3)) * 100);
+      setProgress(newProgress);
+      
+      if (currentStep >= steps) {
+        clearInterval(timer);
+      }
+    }, intervalTime);
+
+    return () => clearInterval(timer);
+  }, [status]);
+
   return (
     <div className="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-white dark:bg-[#171717] transition-colors duration-300">
       
       {/* Centered Logo with Pulse */}
-      <div className="relative">
+      <div className="relative mb-12">
         <div className="absolute inset-0 bg-blue-500/20 dark:bg-purple-500/20 rounded-full blur-3xl animate-pulse" />
         <div className="relative animate-in fade-in zoom-in-95 duration-700">
             <WesAILogo variant="icon" size="large" />
         </div>
       </div>
 
-      {/* Loading Status Text */}
-      <div className="mt-8 flex flex-col items-center gap-3">
-        <div className="flex items-center gap-1">
-             <div className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-[bounce_1s_infinite_0ms]" />
-             <div className="w-1.5 h-1.5 rounded-full bg-purple-500 animate-[bounce_1s_infinite_200ms]" />
-             <div className="w-1.5 h-1.5 rounded-full bg-pink-500 animate-[bounce_1s_infinite_400ms]" />
-        </div>
+      {/* Status & Progress Section */}
+      <div className="w-full max-w-xs flex flex-col gap-3 px-8 animate-in fade-in slide-in-from-bottom-4 duration-700 delay-100">
         
-        <p className="text-sm font-medium text-zinc-400 dark:text-zinc-500 uppercase tracking-[0.2em] animate-pulse font-mono">
-            {status}
-        </p>
+        {/* Status Text & Percentage */}
+        <div className="flex justify-between items-end">
+            <span className="text-[10px] font-mono text-zinc-500 dark:text-zinc-400 uppercase tracking-widest animate-pulse">
+                {status}
+            </span>
+            <span className="text-[10px] font-mono text-zinc-400 dark:text-zinc-600">
+                {Math.round(progress)}%
+            </span>
+        </div>
+
+        {/* Progress Bar */}
+        <div className="h-0.5 w-full bg-zinc-100 dark:bg-zinc-800 rounded-full overflow-hidden">
+            <div 
+                className="h-full bg-gradient-to-r from-blue-500 via-purple-500 to-pink-500 transition-all duration-75 ease-linear shadow-[0_0_10px_rgba(168,85,247,0.5)]"
+                style={{ width: `${progress}%` }}
+            />
+        </div>
       </div>
 
       {/* Footer Branding */}
-      <div className="absolute bottom-8 text-center">
-        <p className="text-[10px] text-zinc-300 dark:text-zinc-700 font-semibold uppercase tracking-widest opacity-60">
+      <div className="absolute bottom-8 text-center animate-in fade-in duration-1000 delay-200">
+        <div className="flex items-center gap-2 justify-center text-[10px] text-zinc-300 dark:text-zinc-800 font-semibold uppercase tracking-widest opacity-60">
+            <div className="w-1.5 h-1.5 bg-green-500 rounded-full animate-ping" />
             WesAI Generalist Codex
-        </p>
+        </div>
       </div>
     </div>
   );

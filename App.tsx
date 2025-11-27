@@ -1,8 +1,6 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useMemo, Suspense } from 'react';
 import { Menu, PanelLeft, Loader2, Sparkles, Code, PenTool, Image as ImageIcon } from 'lucide-react';
-import Sidebar from './components/Sidebar';
 import ChatMessage from './components/ChatMessage';
-import InputArea from './components/InputArea';
 import LoadingScreen from './components/LoadingScreen';
 import { LoginPage } from './LoginPage';
 import { Session, Message, Role, MessageType, AppMode, Attachment } from './types';
@@ -11,6 +9,10 @@ import { streamChatResponse, generateImage } from './services/geminiService';
 import { getSession, getSupabaseClient, signOut } from './services/supabaseService';
 import { getInitialGreeting, STREAMING_UPDATE_INTERVAL_MS } from './constants';
 import { v4 as uuidv4 } from 'uuid';
+
+// Lazy Load heavy components for better initial boot performance
+const Sidebar = React.lazy(() => import('./components/Sidebar'));
+const InputArea = React.lazy(() => import('./components/InputArea'));
 
 const App: React.FC = () => {
   // Auth State
@@ -21,6 +23,7 @@ const App: React.FC = () => {
   const [sessions, setSessions] = useState<Session[]>([]);
   const [currentSessionId, setCurrentSessionId] = useState<string | null>(null);
   const [isInitializing, setIsInitializing] = useState(false);
+  const [loadingStatus, setLoadingStatus] = useState("Decrypting Codex History...");
   
   // Theme State
   const [theme, setTheme] = useState<'light' | 'dark'>('dark');
@@ -40,6 +43,22 @@ const App: React.FC = () => {
     if (!user) return 'Partner';
     return user.user_metadata?.full_name || user.email?.split('@')[0] || 'Partner';
   }, [user]);
+
+  // Handle Online/Offline "Back to Online" Event
+  useEffect(() => {
+    const handleOnline = () => {
+        // Simulate a brief resync/boot sequence when connection is restored
+        setLoadingStatus("Resyncing Neural Uplink...");
+        setIsInitializing(true);
+        setTimeout(() => {
+            setIsInitializing(false);
+            setLoadingStatus("Decrypting Codex History..."); // Reset default
+        }, 1500);
+    };
+
+    window.addEventListener('online', handleOnline);
+    return () => window.removeEventListener('online', handleOnline);
+  }, []);
 
   // Theme Init
   useEffect(() => {
@@ -98,6 +117,7 @@ const App: React.FC = () => {
 
     const initData = async () => {
       setIsInitializing(true);
+      setLoadingStatus("Syncing Database...");
       const loaded = await loadSessions();
       setSessions(loaded);
       
@@ -371,7 +391,7 @@ const App: React.FC = () => {
   // Improved Loading State with Branding
   if (authLoading) return <LoadingScreen status="Authenticating Protocol..." />;
   if (!user) return <LoginPage onLoginSuccess={() => {}} />;
-  if (isInitializing) return <LoadingScreen status="Decrypting Codex History..." />;
+  if (isInitializing) return <LoadingScreen status={loadingStatus} />;
 
   const quickActions = [
     { label: "Brainstorm", icon: Sparkles, prompt: "Brainstorm strategy for..." },
@@ -382,118 +402,120 @@ const App: React.FC = () => {
 
   return (
     <div className="flex h-[100dvh] bg-background text-zinc-900 dark:text-zinc-100 overflow-hidden font-sans">
-      <Sidebar 
-        sessions={sessions}
-        currentSessionId={currentSessionId}
-        onSelectSession={handleSelectSession}
-        onDeleteSession={handleDeleteSession}
-        onUpdateSessionTitle={handleUpdateSessionTitle}
-        onNewSession={handleNewSession}
-        onSetMode={handleModeChange}
-        onLogout={handleLogout}
-        onClearAllHistory={handleClearAllHistory}
-        user={user}
-        currentMode={currentMode}
-        isOpen={sidebarOpen}
-        isDesktopOpen={desktopSidebarOpen}
-        onCloseMobile={() => setSidebarOpen(false)}
-        theme={theme}
-        onToggleTheme={toggleTheme}
-        userAvatar={userAvatar}
-        onUpdateAvatar={handleUpdateAvatar}
-        toggleSidebar={toggleSidebar}
-      />
+      <Suspense fallback={<LoadingScreen status="Loading Workspace Modules..." />}>
+        <Sidebar 
+            sessions={sessions}
+            currentSessionId={currentSessionId}
+            onSelectSession={handleSelectSession}
+            onDeleteSession={handleDeleteSession}
+            onUpdateSessionTitle={handleUpdateSessionTitle}
+            onNewSession={handleNewSession}
+            onSetMode={handleModeChange}
+            onLogout={handleLogout}
+            onClearAllHistory={handleClearAllHistory}
+            user={user}
+            currentMode={currentMode}
+            isOpen={sidebarOpen}
+            isDesktopOpen={desktopSidebarOpen}
+            onCloseMobile={() => setSidebarOpen(false)}
+            theme={theme}
+            onToggleTheme={toggleTheme}
+            userAvatar={userAvatar}
+            onUpdateAvatar={handleUpdateAvatar}
+            toggleSidebar={toggleSidebar}
+        />
 
-      <div className="flex-1 flex flex-col h-full relative min-w-0">
-        
-        {/* Floating Sidebar Toggle (Only Visible when Desktop Sidebar is CLOSED) */}
-        {!desktopSidebarOpen && (
-           <div className="absolute top-3 left-3 z-30 hidden md:block">
-               <button 
-                  onClick={toggleSidebar}
-                  className="p-2 rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
-                  aria-label="Open Sidebar"
-               >
-                   <PanelLeft size={24} />
-               </button>
-           </div>
-        )}
+        <div className="flex-1 flex flex-col h-full relative min-w-0">
+            
+            {/* Floating Sidebar Toggle (Only Visible when Desktop Sidebar is CLOSED) */}
+            {!desktopSidebarOpen && (
+            <div className="absolute top-3 left-3 z-30 hidden md:block">
+                <button 
+                    onClick={toggleSidebar}
+                    className="p-2 rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+                    aria-label="Open Sidebar"
+                >
+                    <PanelLeft size={24} />
+                </button>
+            </div>
+            )}
 
-        {/* Mobile Menu Trigger */}
-        <div className="absolute top-3 left-3 z-30 md:hidden">
-            <button 
-                onClick={toggleSidebar}
-                className="p-2 rounded-lg text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
-            >
-                <Menu size={24} />
-            </button>
-        </div>
+            {/* Mobile Menu Trigger */}
+            <div className="absolute top-3 left-3 z-30 md:hidden">
+                <button 
+                    onClick={toggleSidebar}
+                    className="p-2 rounded-lg text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+                >
+                    <Menu size={24} />
+                </button>
+            </div>
 
-        {/* Main Content Area */}
-        <div className="flex-1 overflow-y-auto custom-scrollbar relative flex flex-col items-center">
-            <div className="w-full max-w-3xl flex-1 flex flex-col px-2">
-                {/* Spacer for top */}
-                <div className="h-12" />
+            {/* Main Content Area */}
+            <div className="flex-1 overflow-y-auto custom-scrollbar relative flex flex-col items-center">
+                <div className="w-full max-w-3xl flex-1 flex flex-col px-2">
+                    {/* Spacer for top */}
+                    <div className="h-12" />
 
-                {currentSession?.messages.map((msg) => (
-                    <ChatMessage 
-                        key={msg.id} 
-                        message={msg} 
-                        userName={userName} 
-                        userAvatar={userAvatar}
-                    />
-                ))}
+                    {currentSession?.messages.map((msg) => (
+                        <ChatMessage 
+                            key={msg.id} 
+                            message={msg} 
+                            userName={userName} 
+                            userAvatar={userAvatar}
+                        />
+                    ))}
 
-                {/* Empty State / Quick Actions */}
-                {!isLoading && currentSession?.messages.length === 1 && currentMode === AppMode.CHAT && (
-                    <div className="flex-1 flex flex-col items-center justify-center p-6 opacity-0 animate-fade-in-up" style={{ animationDelay: '0.2s' }}>
-                        <div className="mb-8 p-4 bg-zinc-100 dark:bg-white/5 rounded-full">
-                            <Sparkles size={32} className="text-zinc-400" />
+                    {/* Empty State / Quick Actions */}
+                    {!isLoading && currentSession?.messages.length === 1 && currentMode === AppMode.CHAT && (
+                        <div className="flex-1 flex flex-col items-center justify-center p-6 opacity-0 animate-fade-in-up" style={{ animationDelay: '0.2s' }}>
+                            <div className="mb-8 p-4 bg-zinc-100 dark:bg-white/5 rounded-full">
+                                <Sparkles size={32} className="text-zinc-400" />
+                            </div>
+                            <h2 className="text-xl font-semibold mb-6">How can I help you today?</h2>
+                            <div className="grid grid-cols-2 gap-3 w-full max-w-xl">
+                                {quickActions.map((action, idx) => (
+                                    <button
+                                        key={idx}
+                                        onClick={() => handleSendMessage(action.prompt, [])}
+                                        className="p-4 rounded-xl border border-zinc-200 dark:border-white/10 hover:bg-zinc-50 dark:hover:bg-white/5 text-left transition-colors"
+                                    >
+                                        <action.icon size={20} className="mb-2 text-zinc-500" />
+                                        <div className="font-medium text-sm">{action.label}</div>
+                                    </button>
+                                ))}
+                            </div>
                         </div>
-                        <h2 className="text-xl font-semibold mb-6">How can I help you today?</h2>
-                        <div className="grid grid-cols-2 gap-3 w-full max-w-xl">
-                            {quickActions.map((action, idx) => (
-                                <button
-                                    key={idx}
-                                    onClick={() => handleSendMessage(action.prompt, [])}
-                                    className="p-4 rounded-xl border border-zinc-200 dark:border-white/10 hover:bg-zinc-50 dark:hover:bg-white/5 text-left transition-colors"
-                                >
-                                    <action.icon size={20} className="mb-2 text-zinc-500" />
-                                    <div className="font-medium text-sm">{action.label}</div>
-                                </button>
-                            ))}
+                    )}
+
+                    {/* Loading Indicator */}
+                    {isLoading && currentSession?.messages[currentSession.messages.length-1]?.role === Role.USER && (
+                        <div className="p-6 flex justify-center">
+                            <Loader2 className="animate-spin text-zinc-400" />
                         </div>
-                    </div>
-                )}
+                    )}
+                    
+                    {/* Error Banner */}
+                    {error && (
+                        <div className="mx-4 p-3 bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-300 rounded-lg text-sm text-center my-4">
+                            {error}
+                        </div>
+                    )}
 
-                {/* Loading Indicator */}
-                {isLoading && currentSession?.messages[currentSession.messages.length-1]?.role === Role.USER && (
-                    <div className="p-6 flex justify-center">
-                        <Loader2 className="animate-spin text-zinc-400" />
-                    </div>
-                )}
-                
-                {/* Error Banner */}
-                {error && (
-                    <div className="mx-4 p-3 bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-300 rounded-lg text-sm text-center my-4">
-                        {error}
-                    </div>
-                )}
+                    <div ref={bottomRef} className="h-4" />
+                </div>
+            </div>
 
-                <div ref={bottomRef} className="h-4" />
+            {/* Floating Input Area */}
+            <div className="w-full bg-gradient-to-t from-white dark:from-[#212121] via-white/80 dark:via-[#212121]/80 to-transparent pt-10">
+                <InputArea 
+                    onSend={handleSendMessage} 
+                    isLoading={isLoading} 
+                    mode={currentMode}
+                    onSetMode={handleModeChange}
+                />
             </div>
         </div>
-
-        {/* Floating Input Area */}
-        <div className="w-full bg-gradient-to-t from-white dark:from-[#212121] via-white/80 dark:via-[#212121]/80 to-transparent pt-10">
-            <InputArea 
-                onSend={handleSendMessage} 
-                isLoading={isLoading} 
-                mode={currentMode}
-                onSetMode={handleModeChange}
-            />
-        </div>
-      </div>
+      </Suspense>
     </div>
   );
 };
