@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { X, User, Shield, HardDrive, LogOut, Activity, Key, HelpCircle } from 'lucide-react';
+import { X, User, Shield, HardDrive, LogOut, Activity, Key, HelpCircle, FileText } from 'lucide-react';
 import WesAILogo from './WesAILogo';
 
 interface SettingsModalProps {
@@ -17,22 +17,39 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   onSignOut,
   onClearAllHistory 
 }) => {
+  // API Key State
   const [apiKeyInput, setApiKeyInput] = useState('');
   const [isKeySaved, setIsKeySaved] = useState(false);
 
+  // Custom Instruction State
+  const [customInstruction, setCustomInstruction] = useState('');
+  const [isInstructionSaved, setIsInstructionSaved] = useState(false);
+
   useEffect(() => {
     if (isOpen) {
-        const saved = localStorage.getItem('wesai_custom_api_key');
-        if (saved) {
-            setApiKeyInput(saved);
+        // Load API Key
+        const savedKey = localStorage.getItem('wesai_custom_api_key');
+        if (savedKey) {
+            setApiKeyInput(savedKey);
             setIsKeySaved(true);
         } else {
             setApiKeyInput('');
             setIsKeySaved(false);
         }
+
+        // Load Custom Instructions
+        const savedInstruction = localStorage.getItem('wesai_custom_instruction');
+        if (savedInstruction) {
+            setCustomInstruction(savedInstruction);
+            setIsInstructionSaved(true);
+        } else {
+            setCustomInstruction('');
+            setIsInstructionSaved(false);
+        }
     }
   }, [isOpen]);
 
+  // API Key Handlers
   const handleSaveKey = () => {
     if (!apiKeyInput.trim()) return;
     localStorage.setItem('wesai_custom_api_key', apiKeyInput.trim());
@@ -43,6 +60,19 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
     localStorage.removeItem('wesai_custom_api_key');
     setApiKeyInput('');
     setIsKeySaved(false);
+  };
+
+  // Custom Instruction Handlers
+  const handleSaveInstruction = () => {
+    if (!customInstruction.trim()) return;
+    localStorage.setItem('wesai_custom_instruction', customInstruction.trim());
+    setIsInstructionSaved(true);
+  };
+
+  const handleClearInstruction = () => {
+    localStorage.removeItem('wesai_custom_instruction');
+    setCustomInstruction('');
+    setIsInstructionSaved(false);
   };
 
   if (!isOpen) return null;
@@ -135,6 +165,56 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                             </div>
                         </div>
                     </div>
+                </div>
+            </section>
+
+            {/* Neural Imprinting (Custom Instructions) */}
+            <section>
+                <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-4 flex items-center gap-2">
+                    <FileText size={14} /> Neural Imprinting
+                </h3>
+                <div className="bg-white/5 rounded-xl p-4 border border-white/5 space-y-3">
+                    <p className="text-xs text-gray-400 leading-relaxed">
+                        Inject specific rules, context, or formatting preferences into the WesAI protocol. 
+                        These will be appended to the core system instructions for every session.
+                    </p>
+                    <textarea 
+                        value={customInstruction}
+                        onChange={(e) => {
+                            setCustomInstruction(e.target.value);
+                            if (isInstructionSaved) setIsInstructionSaved(false);
+                        }}
+                        placeholder="E.g., Always answer in bullet points. Focus on Python code. Be ultra-concise."
+                        className="w-full bg-black/20 border border-white/10 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-primary/50 font-mono placeholder-gray-600 resize-none h-24 custom-scrollbar"
+                    />
+                    <div className="flex justify-end gap-2">
+                         {isInstructionSaved && customInstruction === localStorage.getItem('wesai_custom_instruction') ? (
+                            <button 
+                                onClick={handleClearInstruction}
+                                className="px-3 py-1.5 bg-red-500/10 text-red-400 hover:bg-red-500/20 border border-red-500/20 rounded-lg text-xs font-medium transition-colors"
+                            >
+                                Clear
+                            </button>
+                        ) : (
+                            <button 
+                                onClick={handleSaveInstruction}
+                                disabled={!customInstruction.trim()}
+                                className={`px-3 py-1.5 border rounded-lg text-xs font-medium transition-colors ${
+                                    !customInstruction.trim() 
+                                        ? 'bg-white/5 text-gray-600 border-white/5 cursor-not-allowed'
+                                        : 'bg-primary/10 text-primary hover:bg-primary/20 border-primary/20'
+                                }`}
+                            >
+                                Save Imprint
+                            </button>
+                        )}
+                    </div>
+                     {isInstructionSaved && customInstruction === localStorage.getItem('wesai_custom_instruction') && (
+                        <div className="flex items-center gap-2 text-xs text-green-400 animate-in fade-in duration-300 mt-1">
+                            <Activity size={12} />
+                            <span>Imprint Active</span>
+                        </div>
+                    )}
                 </div>
             </section>
 

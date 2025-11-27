@@ -62,11 +62,19 @@ export const streamChatResponse = async (
   
   const model = (hasVideoInCurrent || hasVideoInHistory) ? VIDEO_MODEL : TEXT_MODEL;
 
+  // Build System Instruction
+  // Combine the core persona with user's custom "Neural Imprint" from settings
+  const baseInstruction = getSystemInstruction(userName);
+  const customInstruction = typeof window !== 'undefined' ? localStorage.getItem('wesai_custom_instruction') : null;
+  const finalSystemInstruction = customInstruction 
+    ? `${baseInstruction}\n\n**User Custom Protocol:**\n${customInstruction}` 
+    : baseInstruction;
+
   const chat = ai.chats.create({
     model: model,
     history: historyParts,
     config: {
-      systemInstruction: getSystemInstruction(userName),
+      systemInstruction: finalSystemInstruction,
       temperature: 0.7,
     }
   });
