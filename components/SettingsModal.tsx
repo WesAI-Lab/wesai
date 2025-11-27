@@ -1,5 +1,6 @@
+
 import React, { useState, useEffect, useRef } from 'react';
-import { X, User, Shield, HardDrive, LogOut, Activity, Key, HelpCircle, FileText, Moon, Sun, Camera, Trash2, Loader2 } from 'lucide-react';
+import { X, User, Shield, HardDrive, LogOut, Activity, Key, HelpCircle, FileText, Moon, Sun, Camera, Trash2, Loader2, Map } from 'lucide-react';
 import WesAILogo from './WesAILogo';
 
 interface SettingsModalProps {
@@ -12,6 +13,7 @@ interface SettingsModalProps {
   onToggleTheme: () => void;
   userAvatar: string | null;
   onUpdateAvatar: (avatar: string | null) => void;
+  onRestartTour?: () => void;
 }
 
 const SettingsModal: React.FC<SettingsModalProps> = ({ 
@@ -23,7 +25,8 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   theme,
   onToggleTheme,
   userAvatar,
-  onUpdateAvatar
+  onUpdateAvatar,
+  onRestartTour
 }) => {
   // API Key State
   const [apiKeyInput, setApiKeyInput] = useState('');
@@ -312,6 +315,19 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                                 </ul>
                             </div>
                         </div>
+                        
+                        {onRestartTour && (
+                            <button 
+                                onClick={() => {
+                                    onRestartTour();
+                                    onClose();
+                                }}
+                                className="w-full flex items-center justify-center gap-2 mt-2 px-3 py-2 rounded-lg bg-zinc-100 dark:bg-white/5 hover:bg-zinc-200 dark:hover:bg-white/10 text-xs font-medium transition-colors text-zinc-700 dark:text-zinc-300"
+                            >
+                                <Map size={14} />
+                                Restart Welcome Tour
+                            </button>
+                        )}
                     </div>
                 </div>
             </section>

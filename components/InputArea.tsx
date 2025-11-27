@@ -1,3 +1,4 @@
+
 import React, { useState, useRef, useEffect, KeyboardEvent } from 'react';
 import { Send, X, Loader2, Video, Plus, MessageSquare, Zap, Brain, Globe, Image, Upload } from 'lucide-react';
 import { Attachment, AppMode } from '../types';
@@ -178,6 +179,7 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMod
 
           {/* The Omni-Bar Capsule */}
           <div 
+            id="tour-input-container"
             className={clsx(
                 "relative flex items-end gap-2 p-2 pl-3 rounded-[26px] transition-all duration-300",
                 // High contrast background (White vs Dark Gray) for readability
@@ -194,6 +196,7 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMod
               {/* Plus / Mode Menu */}
               <div className="relative shrink-0 pb-1.5">
                   <button 
+                      id="tour-mode-selector"
                       onClick={() => setIsMenuOpen(!isMenuOpen)}
                       className={clsx(
                           "w-8 h-8 flex items-center justify-center rounded-full transition-all duration-200",

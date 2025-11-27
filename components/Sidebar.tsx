@@ -1,3 +1,4 @@
+
 import React, { memo, useState, useMemo, useCallback, useEffect } from 'react';
 import { Session, AppMode } from '../types';
 import { Plus, Trash2, Settings, Pencil, Search, PanelLeftClose, MessageSquarePlus } from 'lucide-react';
@@ -25,6 +26,7 @@ interface SidebarProps {
   userAvatar: string | null;
   onUpdateAvatar: (avatar: string | null) => void;
   toggleSidebar?: () => void;
+  onRestartTour?: () => void;
 }
 
 const Sidebar: React.FC<SidebarProps> = ({ 
@@ -44,7 +46,8 @@ const Sidebar: React.FC<SidebarProps> = ({
   onClearAllHistory,
   userAvatar,
   onUpdateAvatar,
-  toggleSidebar
+  toggleSidebar,
+  onRestartTour
 }) => {
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [editingSessionId, setEditingSessionId] = useState<string | null>(null);
@@ -156,9 +159,11 @@ const Sidebar: React.FC<SidebarProps> = ({
         onToggleTheme={onToggleTheme}
         userAvatar={userAvatar}
         onUpdateAvatar={onUpdateAvatar}
+        onRestartTour={onRestartTour}
       />
 
       <div 
+        id="tour-sidebar"
         className={clsx(
             "relative h-full bg-[#fcfcfc] dark:bg-[#171717] flex flex-col transition-[width,opacity] ease-in-out shrink-0 z-40 border-r border-zinc-200 dark:border-white/5",
             isOpen ? "w-[260px] opacity-100" : "w-0 opacity-0",
@@ -295,6 +300,7 @@ const Sidebar: React.FC<SidebarProps> = ({
             {/* User Profile / Settings (Glass Effect) */}
             <div className="p-3 border-t border-zinc-200 dark:border-white/5 bg-white/50 dark:bg-black/20 backdrop-blur-sm">
                 <button 
+                    id="tour-settings"
                     onClick={() => setIsSettingsOpen(true)}
                     className="flex items-center gap-3 w-full p-2.5 hover:bg-white dark:hover:bg-zinc-800 rounded-xl transition-all duration-200 text-left group border border-transparent hover:border-zinc-200 dark:hover:border-white/5 hover:shadow-sm"
                 >

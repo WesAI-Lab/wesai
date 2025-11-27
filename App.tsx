@@ -1,3 +1,4 @@
+
 import React, { useState, useEffect, useRef, useMemo, Suspense } from 'react';
 import { Menu, PanelLeft, Loader2, Sparkles, Code, PenTool, Image as ImageIcon } from 'lucide-react';
 import ChatMessage from './components/ChatMessage';
@@ -13,6 +14,7 @@ import { v4 as uuidv4 } from 'uuid';
 // Lazy Load heavy components for better initial boot performance
 const Sidebar = React.lazy(() => import('./components/Sidebar'));
 const InputArea = React.lazy(() => import('./components/InputArea'));
+const WelcomeTour = React.lazy(() => import('./components/WelcomeTour'));
 
 const App: React.FC = () => {
   // Auth State
@@ -36,6 +38,9 @@ const App: React.FC = () => {
   const [currentMode, setCurrentMode] = useState<AppMode>(AppMode.CHAT);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  
+  // Tour State
+  const [isTourOpen, setIsTourOpen] = useState(false);
   
   const bottomRef = useRef<HTMLDivElement>(null);
 
@@ -148,6 +153,13 @@ const App: React.FC = () => {
         saveSession(newSession);
       }
       setIsInitializing(false);
+
+      // Check for Tour
+      const tourCompleted = localStorage.getItem('wesai_tour_completed');
+      if (!tourCompleted) {
+        // Delay slightly for dramatic effect
+        setTimeout(() => setIsTourOpen(true), 1000);
+      }
     };
     initData();
   }, [user]);
@@ -275,6 +287,19 @@ const App: React.FC = () => {
   const toggleSidebar = () => {
     if (window.innerWidth < 768) setSidebarOpen(prev => !prev);
     else setDesktopSidebarOpen(prev => !prev);
+  };
+
+  const handleTourComplete = () => {
+      setIsTourOpen(false);
+      localStorage.setItem('wesai_tour_completed', 'true');
+  };
+
+  const handleRestartTour = () => {
+      // Ensure desktop sidebar is open for best experience if on desktop
+      if (window.innerWidth >= 768) {
+          setDesktopSidebarOpen(true);
+      }
+      setIsTourOpen(true);
   };
 
   const handleSendMessage = async (text: string, attachments: Attachment[]) => {
@@ -423,6 +448,7 @@ const App: React.FC = () => {
             userAvatar={userAvatar}
             onUpdateAvatar={handleUpdateAvatar}
             toggleSidebar={toggleSidebar}
+            onRestartTour={handleRestartTour}
         />
 
         <div className="flex-1 flex flex-col h-full relative min-w-0">
@@ -515,6 +541,12 @@ const App: React.FC = () => {
                 />
             </div>
         </div>
+
+        {/* Welcome Tour Overlay */}
+        <WelcomeTour 
+            isOpen={isTourOpen} 
+            onComplete={handleTourComplete} 
+        />
       </Suspense>
     </div>
   );
