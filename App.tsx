@@ -9,6 +9,7 @@ import { loadSessions, saveSession, createNewSession, deleteSession, deleteAllSe
 import { streamChatResponse, generateImage } from './services/geminiService';
 import { getSession, getSupabaseClient, signOut } from './services/supabaseService';
 import { getInitialGreeting, STREAMING_UPDATE_INTERVAL_MS } from './constants';
+import { mapSessionModeToAppMode, mapAppModeToSessionMode } from './utils/appUtils';
 import { v4 as uuidv4 } from 'uuid';
 import clsx from 'clsx';
 
@@ -16,6 +17,14 @@ import clsx from 'clsx';
 const Sidebar = React.lazy(() => import('./components/Sidebar'));
 const InputArea = React.lazy(() => import('./components/InputArea'));
 const WelcomeTour = React.lazy(() => import('./components/WelcomeTour'));
+
+// Static Configuration moved outside component to prevent recreation on render
+const QUICK_ACTIONS = [
+    { label: "Brainstorm", icon: Sparkles, prompt: "Brainstorm strategy for...", color: "text-amber-500", bg: "bg-amber-500/10" },
+    { label: "Code Review", icon: Code, prompt: "Review this code for bugs...", color: "text-blue-500", bg: "bg-blue-500/10" },
+    { label: "Drafting", icon: PenTool, prompt: "Draft a professional email...", color: "text-emerald-500", bg: "bg-emerald-500/10" },
+    { label: "Generate Image", icon: ImageIcon, prompt: "Generate an image of...", color: "text-purple-500", bg: "bg-purple-500/10" }
+];
 
 const App: React.FC = () => {
   // Auth State
@@ -147,16 +156,7 @@ const App: React.FC = () => {
       
       if (loaded.length > 0) {
         setCurrentSessionId(loaded[0].id);
-        const modeMap: Record<string, AppMode> = {
-            'chat': AppMode.CHAT,
-            'image': AppMode.IMAGE,
-            'video': AppMode.VIDEO,
-            'thinking': AppMode.THINKING,
-            'search': AppMode.SEARCH,
-            'fast': AppMode.FAST
-        };
-        const loadedMode = modeMap[loaded[0].mode] || AppMode.CHAT;
-        setCurrentMode(loadedMode);
+        setCurrentMode(mapSessionModeToAppMode(loaded[0].mode));
       } else {
         const newSession = createNewSession('chat');
         // Initial Greeting
@@ -212,15 +212,11 @@ const App: React.FC = () => {
   }, []);
 
   const handleNewSession = useCallback(async () => {
-    // Access latest mode from ref
-    let modeStr = 'chat';
-    if (currentModeRef.current === AppMode.IMAGE) modeStr = 'image';
-    if (currentModeRef.current === AppMode.VIDEO) modeStr = 'video';
-    if (currentModeRef.current === AppMode.THINKING) modeStr = 'thinking';
-    if (currentModeRef.current === AppMode.SEARCH) modeStr = 'search';
-    if (currentModeRef.current === AppMode.FAST) modeStr = 'fast';
-
-    const newSession = createNewSession(modeStr as any);
+    // Access latest mode from ref and convert to string for DB
+    const modeStr = mapAppModeToSessionMode(currentModeRef.current);
+    
+    // Explicitly cast modeStr to the union type expected by createNewSession
+    const newSession = createNewSession(modeStr as 'chat' | 'image' | 'video' | 'thinking' | 'search' | 'fast');
     newSession.messages.push({
         id: uuidv4(),
         role: Role.MODEL,
@@ -240,15 +236,7 @@ const App: React.FC = () => {
     // Logic to sync mode from session - read from REF
     const session = sessionsRef.current.find(s => s.id === id);
     if (session) {
-        const modeMap: Record<string, AppMode> = {
-            'chat': AppMode.CHAT,
-            'image': AppMode.IMAGE,
-            'video': AppMode.VIDEO,
-            'thinking': AppMode.THINKING,
-            'search': AppMode.SEARCH,
-            'fast': AppMode.FAST
-        };
-        setCurrentMode(modeMap[session.mode] || AppMode.CHAT);
+        setCurrentMode(mapSessionModeToAppMode(session.mode));
     }
     if (window.innerWidth < 768) setSidebarOpen(false);
     isAtBottomRef.current = true;
@@ -268,15 +256,7 @@ const App: React.FC = () => {
     if (currentSessionIdRef.current === id) {
       if (newSessions.length > 0) {
         setCurrentSessionId(newSessions[0].id);
-        const modeMap: Record<string, AppMode> = {
-            'chat': AppMode.CHAT,
-            'image': AppMode.IMAGE,
-            'video': AppMode.VIDEO,
-            'thinking': AppMode.THINKING,
-            'search': AppMode.SEARCH,
-            'fast': AppMode.FAST
-        };
-        setCurrentMode(modeMap[newSessions[0].mode] || AppMode.CHAT);
+        setCurrentMode(mapSessionModeToAppMode(newSessions[0].mode));
       } else {
          const defaultSession = createNewSession('chat');
          defaultSession.messages.push({
@@ -316,12 +296,7 @@ const App: React.FC = () => {
     setCurrentMode(mode);
     const session = sessionsRef.current.find(s => s.id === currentSessionIdRef.current);
     const isEmpty = session && session.messages.length <= 1;
-    let sessionModeStr = 'chat';
-    if (mode === AppMode.IMAGE) sessionModeStr = 'image';
-    if (mode === AppMode.VIDEO) sessionModeStr = 'video';
-    if (mode === AppMode.THINKING) sessionModeStr = 'thinking';
-    if (mode === AppMode.SEARCH) sessionModeStr = 'search';
-    if (mode === AppMode.FAST) sessionModeStr = 'fast';
+    const sessionModeStr = mapAppModeToSessionMode(mode);
 
     if (!isEmpty || session?.mode !== sessionModeStr) {
         handleNewSession();
@@ -531,14 +506,6 @@ const App: React.FC = () => {
   if (!user) return <LoginPage onLoginSuccess={() => {}} />;
   if (isInitializing) return <LoadingScreen status={loadingStatus} />;
 
-  // Memoized Quick Actions
-  const quickActions = [
-    { label: "Brainstorm", icon: Sparkles, prompt: "Brainstorm strategy for...", color: "text-amber-500", bg: "bg-amber-500/10" },
-    { label: "Code Review", icon: Code, prompt: "Review this code for bugs...", color: "text-blue-500", bg: "bg-blue-500/10" },
-    { label: "Drafting", icon: PenTool, prompt: "Draft a professional email...", color: "text-emerald-500", bg: "bg-emerald-500/10" },
-    { label: "Generate Image", icon: ImageIcon, prompt: "Generate an image of...", color: "text-purple-500", bg: "bg-purple-500/10" }
-  ];
-
   return (
     <div 
         className="flex h-[100dvh] bg-background text-zinc-900 dark:text-zinc-100 overflow-hidden font-sans"
@@ -636,7 +603,7 @@ const App: React.FC = () => {
                             <p className="text-zinc-500 dark:text-zinc-400 mb-8">Select a starting point or just start typing.</p>
                             
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full max-w-xl">
-                                {quickActions.map((action, idx) => (
+                                {QUICK_ACTIONS.map((action, idx) => (
                                     <button
                                         key={idx}
                                         onClick={() => handleSendMessage(action.prompt, [])}

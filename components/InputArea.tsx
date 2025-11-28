@@ -1,8 +1,8 @@
-
 import React, { useState, useRef, useEffect, KeyboardEvent } from 'react';
-import { Send, X, Loader2, Video, Plus, MessageSquare, Zap, Brain, Globe, Image as ImageIcon, Upload, Sparkles, File as FileIcon, FileUp } from 'lucide-react';
+import { Send, X, Loader2, Video, Plus, MessageSquare, Zap, Brain, Globe, Image as ImageIcon, Upload, Sparkles, FileUp } from 'lucide-react';
 import { Attachment, AppMode } from '../types';
 import { MAX_VIDEO_SIZE_BYTES } from '../constants';
+import ImagePreview from './ImagePreview';
 import clsx from 'clsx';
 
 interface InputAreaProps {
@@ -84,7 +84,6 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMod
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     if (!e.target.files || e.target.files.length === 0) return;
-    // Fix: Explicitly cast to File[] to prevent 'unknown[]' error
     const files = Array.from(e.target.files) as File[];
     await processFiles(files);
     if (fileInputRef.current) fileInputRef.current.value = '';
@@ -110,10 +109,7 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMod
       setIsDragging(false);
 
       if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-          // Fix: Explicitly cast to File[] to prevent 'unknown[]' error
           const files = Array.from(e.dataTransfer.files) as File[];
-          // Filter allowed types based on current mode if strict, 
-          // but mostly we accept images/videos generally
           await processFiles(files);
       }
   };
@@ -145,7 +141,6 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMod
     [AppMode.SETTINGS]: 'text-zinc-500'
   }[mode];
 
-  // Dynamic glow ring based on mode
   const focusRingColor = {
       [AppMode.CHAT]: "ring-primary/20 border-primary/40",
       [AppMode.THINKING]: "ring-teal-500/20 border-teal-500/40",
@@ -158,31 +153,12 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMod
 
   return (
     <>
-      {/* Image Preview Lightbox */}
-      {previewImage && (
-        <div 
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/90 backdrop-blur-md animate-in fade-in duration-200"
-            onClick={() => setPreviewImage(null)}
-        >
-            <div className="relative max-w-4xl max-h-[90vh] w-full flex items-center justify-center">
-                <button 
-                    className="absolute -top-12 right-0 p-2 text-white/70 hover:text-white bg-white/10 hover:bg-white/20 rounded-full transition-colors"
-                    onClick={() => setPreviewImage(null)}
-                    aria-label="Close preview"
-                >
-                    <X size={24} />
-                </button>
-                <img 
-                    src={previewImage} 
-                    alt="Full preview" 
-                    className="max-w-full max-h-[90vh] object-contain rounded-lg shadow-2xl"
-                    onClick={(e) => e.stopPropagation()} 
-                />
-            </div>
-        </div>
-      )}
+      <ImagePreview 
+        src={previewImage} 
+        onClose={() => setPreviewImage(null)} 
+        alt="Attachment Preview"
+      />
 
-      {/* Hidden File Input */}
       <input 
         type="file" 
         ref={fileInputRef}
@@ -192,11 +168,9 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMod
         multiple
       />
 
-      {/* Floating Input Container - Updated padding for mobile safe area */}
       <div className="w-full px-4 pt-2 pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
         <div className="max-w-3xl mx-auto w-full relative">
           
-          {/* Error Message */}
           {errorMsg && (
               <div className="absolute -top-14 left-0 right-0 mx-auto w-fit mb-3 p-2.5 rounded-lg bg-red-100 dark:bg-red-900/50 text-red-600 dark:text-red-200 text-xs border border-red-500/20 flex items-center gap-2 animate-in fade-in slide-in-from-bottom-2 shadow-sm z-10">
                   <div className="w-1.5 h-1.5 rounded-full bg-red-500" />
@@ -204,7 +178,6 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMod
               </div>
           )}
 
-          {/* Attachment Previews */}
           {attachments.length > 0 && (
             <div className="flex gap-2 mb-3 overflow-x-auto py-1 px-1 custom-scrollbar">
               {attachments.map((att, idx) => (
@@ -228,7 +201,6 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMod
                           </div>
                       )}
 
-                      {/* Remove Button (Hover) */}
                       <button 
                          onClick={(e) => {
                              e.stopPropagation();
@@ -245,7 +217,6 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMod
             </div>
           )}
 
-          {/* The Omni-Bar Capsule */}
           <div 
             id="tour-input-container"
             onDragOver={handleDragOver}
@@ -261,7 +232,6 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMod
             )}
           >
               
-              {/* Drag & Drop Overlay */}
               {isDragging && (
                   <div className="absolute inset-0 z-50 rounded-[26px] bg-primary/5 dark:bg-primary/10 backdrop-blur-md border-2 border-dashed border-primary flex flex-col items-center justify-center text-primary animate-in fade-in duration-200">
                       <div className="bg-white dark:bg-[#1a1a1a] p-3 rounded-full shadow-lg mb-2">
@@ -271,7 +241,6 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMod
                   </div>
               )}
 
-              {/* Plus / Mode Menu Trigger */}
               <div className="relative shrink-0 pb-1">
                   <button 
                       id="tour-mode-selector"
@@ -289,7 +258,6 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMod
                       <Plus size={18} />
                   </button>
 
-                  {/* Popover Menu */}
                   {isMenuOpen && (
                       <>
                         <div className="fixed inset-0 z-40" onClick={() => setIsMenuOpen(false)} aria-hidden="true" />
@@ -352,7 +320,6 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMod
                   )}
               </div>
 
-              {/* Mode Pill (Visible when not standard chat) */}
               {mode !== AppMode.CHAT && (
                   <div className="pb-1.5 animate-in fade-in slide-in-from-left-2 duration-300">
                       <div className={clsx(
@@ -377,7 +344,6 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMod
                   </div>
               )}
 
-              {/* Text Input */}
               <textarea
                 ref={textareaRef}
                 value={text}
@@ -393,7 +359,6 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMod
                 aria-label="Message input"
               />
 
-              {/* Send Button */}
               <div className="shrink-0 pb-1 pr-1">
                 <button
                   onClick={handleSend}

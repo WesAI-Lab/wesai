@@ -4,6 +4,7 @@ import remarkGfm from 'remark-gfm';
 import { Message, Role, MessageType } from '../types';
 import { Copy, Check, Terminal, Download, FileSpreadsheet, Table as TableIcon, AlertTriangle, RefreshCw } from 'lucide-react';
 import WesAILogo from './WesAILogo';
+import ImagePreview from './ImagePreview';
 import clsx from 'clsx';
 import { parseCSV } from '../utils/textUtils';
 
@@ -124,16 +125,11 @@ const TableWrapper = memo(({ children, ...props }: any) => {
     const tableRef = useRef<HTMLTableElement>(null);
 
     const handleCopy = async () => {
-        // Fix: Explicitly cast tableRef.current to HTMLTableElement to satisfy strict type checks
-        // and handle cases where inference might be 'unknown'
         const table = tableRef.current as HTMLTableElement | null;
         if (!table) return;
 
         try {
-            // Get all rows
             const rows = Array.from(table.querySelectorAll('tr'));
-            
-            // Convert to TSV (Tab Separated Values) - pastes well into Excel/Sheets
             const tsv = rows.map(row => {
                 const cells = Array.from(row.querySelectorAll('th, td'));
                 return cells.map(cell => (cell as HTMLElement).innerText).join('\t');
@@ -189,7 +185,6 @@ const TableWrapper = memo(({ children, ...props }: any) => {
 });
 
 // --- Existing CodeBlock ---
-// Optimization: Memoize to prevent flickering of copy buttons/headers during parent re-renders
 const CodeBlock = memo(({ className, children, ...props }: any) => {
     const [isCopied, setIsCopied] = useState(false);
     const textContent = String(children).replace(/\n$/, '');
@@ -275,6 +270,7 @@ const ChatMessage: React.FC<ChatMessageProps> = ({ message, userName = 'User', u
   const isError = message.type === MessageType.ERROR;
   const isImage = message.type === MessageType.IMAGE;
   const [isCopied, setIsCopied] = useState(false);
+  const [previewImage, setPreviewImage] = useState<string | null>(null);
 
   const handleCopyMessage = async () => {
     if (!message.content) return;
@@ -322,6 +318,12 @@ const ChatMessage: React.FC<ChatMessageProps> = ({ message, userName = 'User', u
 
   return (
     <div className={`w-full text-[15px] animate-in fade-in slide-in-from-bottom-2 duration-300 ${isUser ? 'py-6' : 'py-2'}`}>
+      <ImagePreview 
+         src={previewImage} 
+         onClose={() => setPreviewImage(null)} 
+         alt="Content Preview" 
+      />
+
       <div className={`max-w-3xl mx-auto flex ${isUser ? 'justify-end' : 'gap-5'} px-4`}>
         
         {/* Avatar Area (Only for AI) */}
@@ -343,7 +345,7 @@ const ChatMessage: React.FC<ChatMessageProps> = ({ message, userName = 'User', u
                 
                 {/* The Content */}
                 {isImage ? (
-                    <div className="mt-2 group relative inline-block">
+                    <div className="mt-2 group relative inline-block cursor-zoom-in" onClick={() => setPreviewImage(message.content)}>
                         <img 
                             src={message.content} 
                             alt="Generated content" 
@@ -362,7 +364,11 @@ const ChatMessage: React.FC<ChatMessageProps> = ({ message, userName = 'User', u
                 {message.attachments && message.attachments.length > 0 && (
                     <div className="mt-4 flex flex-wrap gap-3">
                         {message.attachments.map((att, idx) => (
-                            <div key={idx} className="relative rounded-xl overflow-hidden border border-zinc-200 dark:border-white/10 shadow-sm group bg-black/5 dark:bg-white/5">
+                            <div 
+                                key={idx} 
+                                className="relative rounded-xl overflow-hidden border border-zinc-200 dark:border-white/10 shadow-sm group bg-black/5 dark:bg-white/5 cursor-pointer"
+                                onClick={() => !att.mimeType.startsWith('video/') && setPreviewImage(`data:${att.mimeType};base64,${att.data}`)}
+                            >
                                 {att.mimeType.startsWith('video/') ? (
                                     <video src={`data:${att.mimeType};base64,${att.data}`} controls className="max-w-xs max-h-[200px]" />
                                 ) : (
