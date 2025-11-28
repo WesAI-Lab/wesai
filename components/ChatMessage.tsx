@@ -1,3 +1,4 @@
+
 import React, { memo, useState, useMemo } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -14,7 +15,7 @@ interface ChatMessageProps {
 
 // Minimal WesAI Icon - Uses the Brand Logo
 const WesAIIcon = () => (
-    <div className="flex items-center justify-center pt-1">
+    <div className="flex items-center justify-center pt-1 animate-in fade-in duration-500">
        <WesAILogo variant="icon" size="small" />
     </div>
 );
@@ -176,29 +177,29 @@ const CodeBlock = ({ className, children, ...props }: any) => {
     };
 
     return (
-        <div className="relative font-mono text-sm bg-zinc-50 dark:bg-[#0d0d0d] rounded-xl overflow-hidden border border-zinc-200 dark:border-white/10 my-6 shadow-sm group">
+        <div className="relative font-mono text-sm bg-white dark:bg-[#0d0d0d] rounded-xl overflow-hidden border border-zinc-200 dark:border-white/10 my-6 shadow-sm group ring-1 ring-zinc-200 dark:ring-white/5">
             {/* Window Controls Header */}
-            <div className="flex items-center justify-between px-4 py-2 bg-zinc-100 dark:bg-[#1a1a1a] border-b border-zinc-200 dark:border-white/5">
-                <div className="flex items-center gap-2">
-                    <div className="flex gap-1.5">
-                        <div className="w-2.5 h-2.5 rounded-full bg-red-400/80" />
-                        <div className="w-2.5 h-2.5 rounded-full bg-yellow-400/80" />
-                        <div className="w-2.5 h-2.5 rounded-full bg-green-400/80" />
+            <div className="flex items-center justify-between px-4 py-2.5 bg-zinc-50/50 dark:bg-[#1a1a1a] border-b border-zinc-200 dark:border-white/5">
+                <div className="flex items-center gap-3">
+                    <div className="flex gap-1.5 opacity-60 hover:opacity-100 transition-opacity">
+                        <div className="w-2.5 h-2.5 rounded-full bg-red-500/80" />
+                        <div className="w-2.5 h-2.5 rounded-full bg-yellow-500/80" />
+                        <div className="w-2.5 h-2.5 rounded-full bg-green-500/80" />
                     </div>
-                    <span className="ml-2 text-xs text-zinc-500 font-medium font-sans uppercase tracking-wider opacity-70">
+                    <span className="text-xs text-zinc-500 font-medium font-sans uppercase tracking-wider opacity-70">
                         {className?.replace('language-', '') || 'Text'}
                     </span>
                 </div>
                 <button 
                     onClick={handleCopy}
-                    className="flex items-center gap-1.5 p-1.5 rounded hover:bg-zinc-200 dark:hover:bg-white/10 text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 transition-all opacity-70 group-hover:opacity-100"
+                    className="flex items-center gap-1.5 p-1.5 rounded-md hover:bg-zinc-200 dark:hover:bg-white/10 text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 transition-all opacity-0 group-hover:opacity-100"
                     title="Copy code"
                 >
                     {isCopied ? <Check size={14} className="text-green-500" /> : <Copy size={14} />}
                 </button>
             </div>
-            <div className="p-5 overflow-x-auto custom-scrollbar">
-                <code className={`${className} bg-transparent p-0 block`} {...props}>
+            <div className="p-5 overflow-x-auto custom-scrollbar bg-zinc-50 dark:bg-[#111]">
+                <code className={`${className} bg-transparent p-0 block leading-relaxed text-[13px]`} {...props}>
                     {children}
                 </code>
             </div>
@@ -234,15 +235,15 @@ const MarkdownComponents = {
     tr: ({node, ...props}: any) => <tr className="hover:bg-zinc-50 dark:hover:bg-white/5 transition-colors" {...props} />,
     th: ({node, ...props}: any) => <th className="px-4 py-3 text-left font-semibold text-zinc-900 dark:text-zinc-100 uppercase tracking-wider text-xs" {...props} />,
     td: ({node, ...props}: any) => <td className="px-4 py-3 text-zinc-700 dark:text-zinc-300 border-r border-zinc-200 dark:border-white/5 last:border-0" {...props} />,
-    a: ({node, ...props}: any) => <a className="text-primary hover:text-primary-hover underline underline-offset-2 decoration-primary/30 hover:decoration-primary transition-colors" target="_blank" rel="noopener noreferrer" {...props} />,
+    a: ({node, ...props}: any) => <a className="text-primary hover:text-primary-hover underline underline-offset-2 decoration-primary/30 hover:decoration-primary transition-colors font-medium" target="_blank" rel="noopener noreferrer" {...props} />,
     ul: ({node, ...props}: any) => <ul className="list-disc pl-5 space-y-2 my-4 marker:text-zinc-400" {...props} />,
     ol: ({node, ...props}: any) => <ol className="list-decimal pl-5 space-y-2 my-4 marker:text-zinc-400" {...props} />,
     p: ({node, ...props}: any) => <p className="leading-7 mb-4 last:mb-0" {...props} />,
     blockquote: ({node, ...props}: any) => <blockquote className="border-l-4 border-primary/50 pl-4 py-2 my-6 italic text-zinc-600 dark:text-zinc-400 bg-zinc-50 dark:bg-white/5 rounded-r-lg" {...props} />,
     hr: ({node, ...props}: any) => <hr className="my-8 border-zinc-200 dark:border-white/10" {...props} />,
-    h1: ({node, ...props}: any) => <h1 className="text-2xl font-bold mt-8 mb-4 text-zinc-900 dark:text-zinc-100 tracking-tight" {...props} />,
-    h2: ({node, ...props}: any) => <h2 className="text-xl font-bold mt-6 mb-3 text-zinc-900 dark:text-zinc-100 tracking-tight" {...props} />,
-    h3: ({node, ...props}: any) => <h3 className="text-lg font-semibold mt-4 mb-2 text-zinc-900 dark:text-zinc-100" {...props} />,
+    h1: ({node, ...props}: any) => <h1 className="text-3xl font-bold mt-10 mb-6 text-zinc-900 dark:text-zinc-50 tracking-tight" {...props} />,
+    h2: ({node, ...props}: any) => <h2 className="text-2xl font-semibold mt-8 mb-4 text-zinc-900 dark:text-zinc-100 tracking-tight border-b border-zinc-100 dark:border-white/5 pb-2" {...props} />,
+    h3: ({node, ...props}: any) => <h3 className="text-lg font-semibold mt-6 mb-3 text-zinc-900 dark:text-zinc-100" {...props} />,
 };
 
 const ChatMessage: React.FC<ChatMessageProps> = ({ message, userName = 'User', userAvatar }) => {
@@ -263,7 +264,7 @@ const ChatMessage: React.FC<ChatMessageProps> = ({ message, userName = 'User', u
   };
 
   return (
-    <div className={`w-full text-[15px] animate-in fade-in slide-in-from-bottom-2 duration-300 ${isUser ? 'py-8' : 'py-2'}`}>
+    <div className={`w-full text-[15px] animate-in fade-in slide-in-from-bottom-2 duration-300 ${isUser ? 'py-6' : 'py-2'}`}>
       <div className={`max-w-3xl mx-auto flex ${isUser ? 'justify-end' : 'gap-5'} px-4`}>
         
         {/* Avatar Area (Only for AI) */}
@@ -279,7 +280,7 @@ const ChatMessage: React.FC<ChatMessageProps> = ({ message, userName = 'User', u
            <div className={clsx(
                "relative transition-all duration-200",
                isUser 
-               ? "bg-[#f4f4f5] dark:bg-[#2f2f2f]/80 px-6 py-3.5 rounded-2xl rounded-tr-sm text-zinc-800 dark:text-zinc-100 shadow-sm border border-zinc-200/50 dark:border-white/5 backdrop-blur-sm" 
+               ? "bg-gradient-to-br from-zinc-100 to-zinc-50 dark:from-[#2a2a2a] dark:to-[#1a1a1a] px-5 py-3.5 rounded-2xl rounded-tr-sm text-zinc-800 dark:text-zinc-100 shadow-sm border border-zinc-200/50 dark:border-white/5 ring-1 ring-inset ring-white/50 dark:ring-white/5" 
                : "w-full text-zinc-800 dark:text-zinc-100 pl-1 py-1"
            )}>
                 
@@ -293,7 +294,7 @@ const ChatMessage: React.FC<ChatMessageProps> = ({ message, userName = 'User', u
                         />
                     </div>
                 ) : (
-                    <div className={`prose prose-zinc dark:prose-invert max-w-none ${isError ? 'text-red-600 dark:text-red-400' : ''}`}>
+                    <div className={`prose prose-zinc dark:prose-invert max-w-none prose-p:leading-7 prose-pre:my-0 ${isError ? 'text-red-600 dark:text-red-400' : ''}`}>
                         <ReactMarkdown remarkPlugins={[remarkGfm]} components={MarkdownComponents}>
                             {message.content}
                         </ReactMarkdown>
@@ -318,11 +319,12 @@ const ChatMessage: React.FC<ChatMessageProps> = ({ message, userName = 'User', u
 
            {/* Actions Row (Copy, etc) - Only for AI */}
            {!isUser && !isError && (
-               <div className="flex items-center gap-2 mt-2 ml-1 opacity-0 hover:opacity-100 transition-opacity">
+               <div className="flex items-center gap-2 mt-2 ml-1 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
                    <button 
                        onClick={handleCopyMessage}
                        className="p-1.5 rounded-md text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors"
-                       aria-label="Copy"
+                       aria-label="Copy message"
+                       title="Copy to clipboard"
                    >
                        {isCopied ? <Check size={14} className="text-green-500" /> : <Copy size={14} />}
                    </button>

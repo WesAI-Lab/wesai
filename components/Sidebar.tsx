@@ -1,7 +1,7 @@
 
 import React, { memo, useState, useMemo, useCallback, useEffect } from 'react';
 import { Session, AppMode } from '../types';
-import { Plus, Trash2, Settings, Pencil, Search, PanelLeftClose, MessageSquarePlus } from 'lucide-react';
+import { Plus, Trash2, Settings, Pencil, Search, PanelLeftClose } from 'lucide-react';
 import SettingsModal from './SettingsModal';
 import clsx from 'clsx';
 import WesAILogo from './WesAILogo';
@@ -123,7 +123,7 @@ const Sidebar: React.FC<SidebarProps> = ({
   const resize = useCallback((e: MouseEvent) => {
     if (isResizing) {
         let newWidth = e.clientX;
-        if (newWidth < 220) newWidth = 220; // Slightly larger min width for better UX
+        if (newWidth < 220) newWidth = 220; 
         if (newWidth > 450) newWidth = 450;
         setWidth(newWidth);
     }
@@ -165,7 +165,7 @@ const Sidebar: React.FC<SidebarProps> = ({
       <div 
         id="tour-sidebar"
         className={clsx(
-            "relative h-full bg-[#fcfcfc] dark:bg-[#171717] flex flex-col transition-[width,opacity] ease-in-out shrink-0 z-40 border-r border-zinc-200 dark:border-white/5",
+            "relative h-full bg-[#fcfcfc] dark:bg-[#121212] flex flex-col transition-[width,opacity] ease-in-out shrink-0 z-40 border-r border-zinc-200 dark:border-white/5",
             isOpen ? "w-[260px] opacity-100" : "w-0 opacity-0",
             isDesktopOpen 
                 ? "md:w-[var(--sidebar-width)] md:opacity-100" 
@@ -187,6 +187,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                          <button 
                              onClick={onCloseMobile}
                              className="md:hidden p-1.5 text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200 transition-colors rounded-md hover:bg-zinc-200/50 dark:hover:bg-white/5"
+                             aria-label="Close sidebar"
                          >
                              <PanelLeftClose size={18} />
                          </button>
@@ -205,10 +206,10 @@ const Sidebar: React.FC<SidebarProps> = ({
                 {/* Primary CTA: New Thread */}
                 <button
                     onClick={onNewSession}
-                    className="w-full flex items-center justify-center gap-2 px-3 py-2.5 bg-zinc-900 dark:bg-white border border-transparent rounded-xl hover:bg-zinc-800 dark:hover:bg-zinc-200 text-white dark:text-black transition-all duration-200 shadow-sm hover:shadow group mb-3"
+                    className="w-full flex items-center justify-center gap-2 px-3 py-2.5 bg-zinc-900 dark:bg-white border border-transparent rounded-xl hover:bg-zinc-800 dark:hover:bg-zinc-200 text-white dark:text-black transition-all duration-200 shadow-sm hover:shadow group mb-3 font-medium text-sm"
                 >
                     <Plus size={16} />
-                    <span className="font-medium text-sm">New Thread</span>
+                    <span>New Thread</span>
                 </button>
 
                  {/* Search Bar */}
@@ -242,19 +243,17 @@ const Sidebar: React.FC<SidebarProps> = ({
                                     {groupSessions.map(session => (
                                         <div 
                                             key={session.id}
+                                            role="button"
+                                            tabIndex={0}
                                             className={clsx(
-                                                "group relative flex items-center gap-2 px-3 py-2 rounded-lg text-sm cursor-pointer transition-all duration-200 border border-transparent",
+                                                "group relative flex items-center gap-2 px-3 py-2.5 rounded-lg text-sm cursor-pointer transition-all duration-200",
                                                 currentSessionId === session.id 
-                                                ? "bg-white dark:bg-[#2f2f2f] text-zinc-900 dark:text-zinc-100 shadow-sm border-zinc-200/50 dark:border-white/5 font-medium" 
-                                                : "text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800/50 hover:text-zinc-900 dark:hover:text-zinc-200"
+                                                ? "bg-zinc-100 dark:bg-white/10 text-zinc-900 dark:text-zinc-100 font-medium border-l-2 border-primary" 
+                                                : "text-zinc-600 dark:text-zinc-400 hover:bg-zinc-50 dark:hover:bg-zinc-800/50 hover:text-zinc-900 dark:hover:text-zinc-200 border-l-2 border-transparent"
                                             )}
                                             onClick={() => onSelectSession(session.id)}
+                                            onKeyDown={(e) => e.key === 'Enter' && onSelectSession(session.id)}
                                         >
-                                            {/* Active Indicator Line */}
-                                            {currentSessionId === session.id && (
-                                                <div className="absolute left-1.5 top-1/2 -translate-y-1/2 h-4 w-0.5 bg-primary rounded-full" />
-                                            )}
-
                                             {editingSessionId === session.id ? (
                                                 <input 
                                                     type="text"
@@ -263,18 +262,20 @@ const Sidebar: React.FC<SidebarProps> = ({
                                                     onBlur={() => handleSaveEdit(session.id)}
                                                     onKeyDown={(e) => e.key === 'Enter' && handleSaveEdit(session.id)}
                                                     autoFocus
-                                                    className="w-full bg-transparent outline-none text-zinc-900 dark:text-zinc-100 font-medium ml-2"
+                                                    className="w-full bg-transparent outline-none text-zinc-900 dark:text-zinc-100 font-medium px-1 border-b border-primary/50"
                                                 />
                                             ) : (
                                                 <>
-                                                    <span className={clsx("truncate flex-1", currentSessionId === session.id ? "ml-2" : "")}>
+                                                    <span className="truncate flex-1">
                                                         {session.title}
                                                     </span>
-                                                    <div className="hidden group-hover:flex items-center absolute right-2 top-1/2 -translate-y-1/2 bg-gradient-to-l from-zinc-100 dark:from-[#2f2f2f] via-zinc-100 dark:via-[#2f2f2f] to-transparent pl-3">
+                                                    {/* Hover Actions */}
+                                                    <div className="hidden group-hover:flex items-center absolute right-2 top-1/2 -translate-y-1/2 bg-gradient-to-l from-zinc-100 dark:from-[#2a2a2a] via-zinc-100 dark:via-[#2a2a2a] to-transparent pl-3 rounded-r-lg">
                                                         <button 
                                                             onClick={(e) => handleStartEdit(e, session)}
                                                             className="p-1.5 hover:text-zinc-900 dark:hover:text-white transition-colors"
                                                             title="Rename"
+                                                            aria-label="Rename session"
                                                         >
                                                             <Pencil size={12} />
                                                         </button>
@@ -282,6 +283,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                                                             onClick={(e) => onDeleteSession(session.id, e)}
                                                             className="p-1.5 hover:text-red-500 transition-colors"
                                                             title="Delete"
+                                                            aria-label="Delete session"
                                                         >
                                                             <Trash2 size={12} />
                                                         </button>
@@ -303,6 +305,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                     id="tour-settings"
                     onClick={() => setIsSettingsOpen(true)}
                     className="flex items-center gap-3 w-full p-2.5 hover:bg-white dark:hover:bg-zinc-800 rounded-xl transition-all duration-200 text-left group border border-transparent hover:border-zinc-200 dark:hover:border-white/5 hover:shadow-sm"
+                    aria-label="Open settings"
                 >
                     {userAvatar ? (
                         <img src={userAvatar} className="w-8 h-8 rounded-full object-cover ring-2 ring-white/10" alt="User" />
@@ -316,7 +319,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                             {user?.user_metadata?.full_name || 'Partner'}
                         </div>
                         <div className="text-[10px] text-zinc-500 dark:text-zinc-400 truncate">
-                            Settings
+                            Settings & Preferences
                         </div>
                     </div>
                     <Settings size={16} className="text-zinc-400 group-hover:rotate-45 transition-transform duration-300" />
@@ -324,13 +327,13 @@ const Sidebar: React.FC<SidebarProps> = ({
             </div>
         </div>
 
-        {/* Improved Resizer Handle */}
+        {/* Resizer Handle */}
         <div
-            className="hidden md:block absolute right-0 top-0 bottom-0 w-2.5 cursor-col-resize z-50 group hover:bg-transparent -mr-1.5"
+            className="hidden md:block absolute right-0 top-0 bottom-0 w-3 cursor-col-resize z-50 group hover:bg-transparent -mr-1.5"
             onMouseDown={startResizing}
         >
             {/* Visual Line inside the hit area */}
-            <div className="absolute right-1/2 top-0 bottom-0 w-[1px] bg-transparent group-hover:bg-primary/30 transition-colors delay-100" />
+            <div className="absolute right-1/2 top-0 bottom-0 w-[1px] bg-transparent group-hover:bg-primary/50 transition-colors delay-75 shadow-[0_0_4px_rgba(59,130,246,0.5)]" />
         </div>
       </div>
     </>

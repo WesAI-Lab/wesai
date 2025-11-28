@@ -10,6 +10,7 @@ import { streamChatResponse, generateImage } from './services/geminiService';
 import { getSession, getSupabaseClient, signOut } from './services/supabaseService';
 import { getInitialGreeting, STREAMING_UPDATE_INTERVAL_MS } from './constants';
 import { v4 as uuidv4 } from 'uuid';
+import clsx from 'clsx';
 
 // Lazy Load heavy components for better initial boot performance
 const Sidebar = React.lazy(() => import('./components/Sidebar'));
@@ -419,10 +420,10 @@ const App: React.FC = () => {
   if (isInitializing) return <LoadingScreen status={loadingStatus} />;
 
   const quickActions = [
-    { label: "Brainstorm", icon: Sparkles, prompt: "Brainstorm strategy for..." },
-    { label: "Code Review", icon: Code, prompt: "Review this code for bugs..." },
-    { label: "Write", icon: PenTool, prompt: "Draft a professional email..." },
-    { label: "Image", icon: ImageIcon, prompt: "Generate an image of..." }
+    { label: "Brainstorm", icon: Sparkles, prompt: "Brainstorm strategy for...", color: "text-amber-500", bg: "bg-amber-500/10" },
+    { label: "Code Review", icon: Code, prompt: "Review this code for bugs...", color: "text-blue-500", bg: "bg-blue-500/10" },
+    { label: "Drafting", icon: PenTool, prompt: "Draft a professional email...", color: "text-emerald-500", bg: "bg-emerald-500/10" },
+    { label: "Generate Image", icon: ImageIcon, prompt: "Generate an image of...", color: "text-purple-500", bg: "bg-purple-500/10" }
   ];
 
   return (
@@ -451,7 +452,7 @@ const App: React.FC = () => {
             onRestartTour={handleRestartTour}
         />
 
-        <div className="flex-1 flex flex-col h-full relative min-w-0">
+        <div className="flex-1 flex flex-col h-full relative min-w-0 transition-all duration-300">
             
             {/* Floating Sidebar Toggle (Only Visible when Desktop Sidebar is CLOSED) */}
             {!desktopSidebarOpen && (
@@ -471,6 +472,7 @@ const App: React.FC = () => {
                 <button 
                     onClick={toggleSidebar}
                     className="p-2 rounded-lg text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+                    aria-label="Open Sidebar"
                 >
                     <Menu size={24} />
                 </button>
@@ -494,19 +496,24 @@ const App: React.FC = () => {
                     {/* Empty State / Quick Actions */}
                     {!isLoading && currentSession?.messages.length === 1 && currentMode === AppMode.CHAT && (
                         <div className="flex-1 flex flex-col items-center justify-center p-6 opacity-0 animate-fade-in-up" style={{ animationDelay: '0.2s' }}>
-                            <div className="mb-8 p-4 bg-zinc-100 dark:bg-white/5 rounded-full">
-                                <Sparkles size={32} className="text-zinc-400" />
+                            <div className="mb-8 p-6 bg-zinc-50 dark:bg-white/5 rounded-full border border-zinc-200 dark:border-white/10 shadow-sm">
+                                <Sparkles size={32} className="text-zinc-400 dark:text-zinc-500" />
                             </div>
-                            <h2 className="text-xl font-semibold mb-6">How can I help you today?</h2>
-                            <div className="grid grid-cols-2 gap-3 w-full max-w-xl">
+                            <h2 className="text-2xl font-semibold mb-2 text-zinc-900 dark:text-white">Ready to build, {userName.split(' ')[0]}.</h2>
+                            <p className="text-zinc-500 dark:text-zinc-400 mb-8">Select a starting point or just start typing.</p>
+                            
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full max-w-xl">
                                 {quickActions.map((action, idx) => (
                                     <button
                                         key={idx}
                                         onClick={() => handleSendMessage(action.prompt, [])}
-                                        className="p-4 rounded-xl border border-zinc-200 dark:border-white/10 hover:bg-zinc-50 dark:hover:bg-white/5 text-left transition-colors"
+                                        className="group p-4 rounded-xl border border-zinc-200 dark:border-white/10 hover:border-zinc-300 dark:hover:border-white/20 bg-white dark:bg-zinc-900/50 hover:bg-zinc-50 dark:hover:bg-white/5 text-left transition-all duration-200 hover:-translate-y-0.5 shadow-sm hover:shadow-md"
                                     >
-                                        <action.icon size={20} className="mb-2 text-zinc-500" />
-                                        <div className="font-medium text-sm">{action.label}</div>
+                                        <div className={clsx("w-8 h-8 rounded-lg flex items-center justify-center mb-3 transition-colors", action.bg, action.color)}>
+                                            <action.icon size={18} />
+                                        </div>
+                                        <div className="font-medium text-sm text-zinc-900 dark:text-zinc-200">{action.label}</div>
+                                        <div className="text-xs text-zinc-500 dark:text-zinc-500 mt-1 line-clamp-1 opacity-80 group-hover:opacity-100">{action.prompt}</div>
                                     </button>
                                 ))}
                             </div>

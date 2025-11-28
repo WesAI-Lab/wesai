@@ -29,12 +29,17 @@
             },
             animation: {
               'fade-in-up': 'fadeInUp 0.5s ease-out forwards',
-              'pulse-slow': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+              'pulse-slow': 'pulse 4s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+              'shimmer': 'shimmer 2s linear infinite',
             },
             keyframes: {
               fadeInUp: {
                 '0%': { opacity: '0', transform: 'translateY(10px)' },
                 '100%': { opacity: '1', transform: 'translateY(0)' },
+              },
+              shimmer: {
+                '0%': { backgroundPosition: '-200% 0' },
+                '100%': { backgroundPosition: '200% 0' },
               }
             }
           }
@@ -52,10 +57,10 @@
       }
       
       .dark {
-        /* Dark Mode - Soft Charcoal (ChatGPT-like) */
-        --background: 33 33 33;    
-        --surface: 23 23 23;       /* Sidebar darker */
-        --secondary: 47 47 47;     /* Elements */
+        /* Dark Mode - Deep Space (Enhanced Contrast) */
+        --background: 18 18 18;    /* True Black/Grey mix */
+        --surface: 28 28 28;       /* Sidebar/Card */
+        --secondary: 39 39 42;     /* Elements */
         --text-main: 236 236 236;  
       }
 
@@ -73,32 +78,37 @@
 
       /* Custom Text Selection Color - Brand Identity */
       ::selection {
-        background-color: rgba(59, 130, 246, 0.3); /* Blue 500 with opacity */
+        background-color: rgba(59, 130, 246, 0.2);
         color: inherit;
       }
       .dark ::selection {
-        background-color: rgba(139, 92, 246, 0.4); /* Purple 500 with opacity */
+        background-color: rgba(139, 92, 246, 0.3); /* Purple tint */
       }
       
-      /* Refined Minimal Scrollbar - Hover Effect */
+      /* Refined Minimal Scrollbar */
       ::-webkit-scrollbar { width: 6px; height: 6px; }
       ::-webkit-scrollbar-track { background: transparent; }
       ::-webkit-scrollbar-thumb { background: transparent; border-radius: 10px; transition: background 0.2s; }
-      *:hover::-webkit-scrollbar-thumb { background: rgba(156, 163, 175, 0.3); }
-      ::-webkit-scrollbar-thumb:hover { background: rgba(156, 163, 175, 0.5) !important; }
+      *:hover::-webkit-scrollbar-thumb { background: rgba(156, 163, 175, 0.2); }
+      ::-webkit-scrollbar-thumb:hover { background: rgba(156, 163, 175, 0.4) !important; }
       
-      .custom-scrollbar::-webkit-scrollbar { width: 4px; }
+      .custom-scrollbar::-webkit-scrollbar { width: 5px; }
 
       /* Utility for glass effects */
       .glass-panel {
-        background-color: rgba(255, 255, 255, 0.7);
-        backdrop-filter: blur(16px);
-        -webkit-backdrop-filter: blur(16px);
+        background-color: rgba(255, 255, 255, 0.8);
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
       }
       .dark .glass-panel {
-        background-color: rgba(33, 33, 33, 0.7);
-        backdrop-filter: blur(16px);
-        -webkit-backdrop-filter: blur(16px);
+        background-color: rgba(18, 18, 18, 0.8);
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+      }
+
+      /* Markdown specific tweaks */
+      .prose pre {
+        background-color: #1e1e1e !important; /* VS Code-like background */
       }
     </style>
   <script type="importmap">
