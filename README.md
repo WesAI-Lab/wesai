@@ -7,8 +7,8 @@
 ![Version](https://img.shields.io/badge/version-2.2-blueviolet?style=flat-square) ![Status](https://img.shields.io/badge/status-operational-success?style=flat-square) ![Model](https://img.shields.io/badge/model-Gemini%202.5%20Flash-4285F4?style=flat-square)
 
 <div align="center">
-  <img src="landing-login.png" alt="Login Screen" width="45%" />
-  <img src="dashboard.png" alt="Dashboard Interface" width="45%" />
+  <img src="/landing-login.png" alt="Login Screen" width="45%" />
+  <img src="/dashboard.png" alt="Dashboard Interface" width="45%" />
 </div>
 
 ## Core Capabilities
