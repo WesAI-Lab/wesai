@@ -1,4 +1,4 @@
-import { GoogleGenAI, GenerateContentResponse, Part } from "@google/genai";
+import { GoogleGenAI, GenerateContentResponse, Part, Content } from "@google/genai";
 import { Message, Role, Attachment, AppMode } from '../types';
 import { getSystemInstruction, TEXT_MODEL, IMAGE_MODEL, VIDEO_MODEL, THINKING_MODEL, SEARCH_MODEL, FAST_MODEL } from '../constants';
 
@@ -18,19 +18,12 @@ const getClient = () => {
   return new GoogleGenAI({ apiKey });
 };
 
-export const streamChatResponse = async (
-  history: Message[],
-  newMessage: string,
-  attachments: Attachment[],
-  onChunk: (text: string) => void,
-  userName: string = "Partner",
-  mode: AppMode = AppMode.CHAT
-): Promise<string> => {
-  const ai = getClient();
-  
-  // Convert internal history to Gemini format
-  // We MUST include previous attachments in history for the model to "see" them in multi-turn convos
-  const historyParts = history
+/**
+ * Converts internal message history into the specific Content format required by Gemini 2.5/3.0.
+ * Handles attachment binding and role mapping.
+ */
+const convertHistoryToGeminiParts = (history: Message[]): Content[] => {
+    return history
     .filter(m => m.type !== 'error')
     .map(m => {
       const parts: Part[] = [];
@@ -57,6 +50,20 @@ export const streamChatResponse = async (
         parts: parts
       };
     });
+};
+
+export const streamChatResponse = async (
+  history: Message[],
+  newMessage: string,
+  attachments: Attachment[],
+  onChunk: (text: string) => void,
+  userName: string = "Partner",
+  mode: AppMode = AppMode.CHAT
+): Promise<string> => {
+  const ai = getClient();
+  
+  // Convert internal history to Gemini format using helper
+  const historyParts = convertHistoryToGeminiParts(history);
 
   // Determine which model to use.
   // Check for video in current or history

@@ -30,6 +30,18 @@ interface SidebarProps {
   onRestartTour?: () => void;
 }
 
+interface SessionItemProps {
+    session: Session;
+    isActive: boolean;
+    editingId: string | null;
+    onSelect: (id: string) => void;
+    onStartEdit: (e: React.MouseEvent, session: Session) => void;
+    onDelete: (id: string, e: React.MouseEvent) => void;
+    onSaveEdit: (id: string) => void;
+    editTitle: string;
+    setEditTitle: (title: string) => void;
+}
+
 // Optimization: Memoized Session Item to prevent full list re-renders
 const SessionItem = memo(({ 
     session, 
@@ -41,7 +53,7 @@ const SessionItem = memo(({
     onSaveEdit, 
     editTitle, 
     setEditTitle 
-}: any) => {
+}: SessionItemProps) => {
     return (
         <div 
             role="button"

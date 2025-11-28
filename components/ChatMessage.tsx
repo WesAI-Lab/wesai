@@ -51,7 +51,7 @@ const TableWrapper = memo(({ children, ...props }: any) => {
     };
 
     return (
-        <div className="my-6 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#0d0d0d] shadow-sm overflow-hidden group ring-1 ring-zinc-200 dark:ring-white/5">
+        <div className="my-6 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#0d0d0d] shadow-md dark:shadow-black/20 overflow-hidden group ring-1 ring-zinc-200 dark:ring-white/5">
             <div className="flex items-center justify-between px-4 py-2.5 bg-zinc-50/80 dark:bg-white/5 border-b border-zinc-200 dark:border-white/5 backdrop-blur-sm">
                 <div className="flex items-center gap-2">
                     <div className="p-1 rounded bg-blue-500/10 text-blue-600 dark:text-blue-400">
