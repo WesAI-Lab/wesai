@@ -2,7 +2,7 @@ import React, { memo, useState, useMemo, useRef } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Message, Role, MessageType } from '../types';
-import { Copy, Check, Terminal, Download, FileSpreadsheet, Table as TableIcon } from 'lucide-react';
+import { Copy, Check, Terminal, Download, FileSpreadsheet, Table as TableIcon, AlertTriangle, RefreshCw } from 'lucide-react';
 import WesAILogo from './WesAILogo';
 import clsx from 'clsx';
 import { parseCSV } from '../utils/textUtils';
@@ -11,6 +11,7 @@ interface ChatMessageProps {
   message: Message;
   userName?: string;
   userAvatar?: string | null;
+  onRetry?: (id: string) => void;
 }
 
 // Optimization: Static plugin array to prevent ReactMarkdown from re-instantiating plugins on every render
@@ -269,7 +270,7 @@ const MarkdownComponents = {
     h3: ({node, ...props}: any) => <h3 className="text-lg font-semibold mt-6 mb-3 text-zinc-900 dark:text-zinc-100" {...props} />,
 };
 
-const ChatMessage: React.FC<ChatMessageProps> = ({ message, userName = 'User', userAvatar }) => {
+const ChatMessage: React.FC<ChatMessageProps> = ({ message, userName = 'User', userAvatar, onRetry }) => {
   const isUser = message.role === Role.USER;
   const isError = message.type === MessageType.ERROR;
   const isImage = message.type === MessageType.IMAGE;
@@ -285,6 +286,39 @@ const ChatMessage: React.FC<ChatMessageProps> = ({ message, userName = 'User', u
       console.error('Failed to copy message:', err);
     }
   };
+
+  if (isError) {
+      return (
+          <div className="w-full py-4 animate-in fade-in slide-in-from-bottom-2">
+               <div className="max-w-3xl mx-auto px-4 flex gap-4">
+                   <div className="flex-shrink-0 mt-1 text-red-500 dark:text-red-400">
+                       <div className="p-2 bg-red-50 dark:bg-red-900/20 rounded-full border border-red-100 dark:border-red-900/30">
+                          <AlertTriangle size={20} />
+                       </div>
+                   </div>
+                   <div className="flex-1 max-w-[85%]">
+                       <div className="bg-white dark:bg-[#1a1a1a] border border-red-200 dark:border-red-900/30 rounded-2xl rounded-tl-none p-5 shadow-sm">
+                           <h3 className="text-red-600 dark:text-red-400 font-semibold mb-2 flex items-center gap-2 text-sm uppercase tracking-wide">
+                               Generation Error
+                           </h3>
+                           <p className="text-zinc-700 dark:text-zinc-300 text-sm leading-relaxed mb-4">
+                               {message.content.replace('**System Alert:** ', '')}
+                           </p>
+                           {onRetry && (
+                               <button 
+                                   onClick={() => onRetry(message.id)}
+                                   className="flex items-center gap-2 px-4 py-2 bg-zinc-100 dark:bg-white/5 hover:bg-zinc-200 dark:hover:bg-white/10 text-zinc-900 dark:text-zinc-100 rounded-lg text-sm font-medium transition-colors border border-zinc-200 dark:border-white/5"
+                               >
+                                   <RefreshCw size={14} />
+                                   Try Again
+                               </button>
+                           )}
+                       </div>
+                   </div>
+               </div>
+          </div>
+      );
+  }
 
   return (
     <div className={`w-full text-[15px] animate-in fade-in slide-in-from-bottom-2 duration-300 ${isUser ? 'py-6' : 'py-2'}`}>
@@ -317,7 +351,7 @@ const ChatMessage: React.FC<ChatMessageProps> = ({ message, userName = 'User', u
                         />
                     </div>
                 ) : (
-                    <div className={`prose prose-zinc dark:prose-invert max-w-none prose-p:leading-7 prose-pre:my-0 ${isError ? 'text-red-600 dark:text-red-400' : ''}`}>
+                    <div className="prose prose-zinc dark:prose-invert max-w-none prose-p:leading-7 prose-pre:my-0">
                         <ReactMarkdown remarkPlugins={REMARK_PLUGINS} components={MarkdownComponents}>
                             {message.content}
                         </ReactMarkdown>

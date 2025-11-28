@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo, Suspense } from 'react';
+import React, { useState, useEffect, useRef, useMemo, Suspense, useCallback } from 'react';
 import { Menu, PanelLeft, Loader2, Sparkles, Code, PenTool, Image as ImageIcon } from 'lucide-react';
 import ChatMessage from './components/ChatMessage';
 import LoadingScreen from './components/LoadingScreen';
@@ -48,6 +48,21 @@ const App: React.FC = () => {
   const bottomRef = useRef<HTMLDivElement>(null);
   const isAtBottomRef = useRef(true); // Track if user is at the bottom
   
+  // Refs for stable callbacks (Optimization)
+  // These refs hold the latest state values so callbacks don't need to be recreated on every render
+  const sessionsRef = useRef(sessions);
+  const currentSessionIdRef = useRef(currentSessionId);
+  const currentModeRef = useRef(currentMode);
+  const userRef = useRef(user);
+
+  // Sync refs with state
+  useEffect(() => {
+    sessionsRef.current = sessions;
+    currentSessionIdRef.current = currentSessionId;
+    currentModeRef.current = currentMode;
+    userRef.current = user;
+  }, [sessions, currentSessionId, currentMode, user]);
+  
   // Gesture State
   const touchStartRef = useRef<number | null>(null);
   const touchEndRef = useRef<number | null>(null);
@@ -60,8 +75,6 @@ const App: React.FC = () => {
   // Handle Online/Offline "Back to Online" Event
   useEffect(() => {
     const handleOnline = () => {
-        // Log reconnection but do NOT block UI with loading screen
-        // This prevents the app from "reloading" visually when switching tabs
         console.log("Network connection restored - Background sync active.");
     };
 
@@ -88,12 +101,14 @@ const App: React.FC = () => {
     localStorage.setItem('wesai_theme', theme);
   }, [theme]);
 
-  const toggleTheme = () => setTheme(prev => prev === 'dark' ? 'light' : 'dark');
-  const handleUpdateAvatar = (newAvatar: string | null) => {
+  // Callbacks wrapped in useCallback
+  const toggleTheme = useCallback(() => setTheme(prev => prev === 'dark' ? 'light' : 'dark'), []);
+  
+  const handleUpdateAvatar = useCallback((newAvatar: string | null) => {
       setUserAvatar(newAvatar);
       if (newAvatar) localStorage.setItem('wesai_user_avatar', newAvatar);
       else localStorage.removeItem('wesai_user_avatar');
-  };
+  }, []);
 
   // Auth Init
   useEffect(() => {
@@ -161,12 +176,11 @@ const App: React.FC = () => {
       // Check for Tour
       const tourCompleted = localStorage.getItem('wesai_tour_completed');
       if (!tourCompleted) {
-        // Delay slightly for dramatic effect
         setTimeout(() => setIsTourOpen(true), 1000);
       }
     };
     initData();
-  }, [user?.id]);
+  }, [user?.id, userName]);
 
   const currentSession = useMemo(() => sessions.find(s => s.id === currentSessionId), [sessions, currentSessionId]);
 
@@ -174,7 +188,6 @@ const App: React.FC = () => {
   const handleScroll = () => {
       if (!scrollContainerRef.current) return;
       const { scrollTop, scrollHeight, clientHeight } = scrollContainerRef.current;
-      // If we are within 100px of the bottom, we are "at the bottom"
       const distanceToBottom = scrollHeight - scrollTop - clientHeight;
       isAtBottomRef.current = distanceToBottom < 100;
   };
@@ -182,31 +195,30 @@ const App: React.FC = () => {
   // Scroll Effect
   useEffect(() => {
     if (!currentSession) return;
-    
-    // Check if the last message is from user - force scroll in that case
     const lastMsg = currentSession.messages[currentSession.messages.length - 1];
     const isUserMessage = lastMsg?.role === Role.USER;
 
-    // Only auto-scroll if we are already at the bottom OR if it's a new user message
     if (isAtBottomRef.current || isUserMessage) {
         const id = requestAnimationFrame(() => {
             bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
         });
         return () => cancelAnimationFrame(id);
     }
-  }, [currentSessionId, sessions, isLoading]);
+  }, [currentSessionId, sessions, isLoading]); // Keep dependencies as is for scroll behavior
 
-  const handleLogout = async () => {
+  // Optimized Handlers using Refs to ensure stability
+  const handleLogout = useCallback(async () => {
     await signOut();
-  };
+  }, []);
 
-  const handleNewSession = async () => {
+  const handleNewSession = useCallback(async () => {
+    // Access latest mode from ref
     let modeStr = 'chat';
-    if (currentMode === AppMode.IMAGE) modeStr = 'image';
-    if (currentMode === AppMode.VIDEO) modeStr = 'video';
-    if (currentMode === AppMode.THINKING) modeStr = 'thinking';
-    if (currentMode === AppMode.SEARCH) modeStr = 'search';
-    if (currentMode === AppMode.FAST) modeStr = 'fast';
+    if (currentModeRef.current === AppMode.IMAGE) modeStr = 'image';
+    if (currentModeRef.current === AppMode.VIDEO) modeStr = 'video';
+    if (currentModeRef.current === AppMode.THINKING) modeStr = 'thinking';
+    if (currentModeRef.current === AppMode.SEARCH) modeStr = 'search';
+    if (currentModeRef.current === AppMode.FAST) modeStr = 'fast';
 
     const newSession = createNewSession(modeStr as any);
     newSession.messages.push({
@@ -220,12 +232,13 @@ const App: React.FC = () => {
     setSessions(prev => [newSession, ...prev]);
     setCurrentSessionId(newSession.id);
     if (window.innerWidth < 768) setSidebarOpen(false);
-    await saveSession(newSession, user?.id);
-  };
+    await saveSession(newSession, userRef.current?.id);
+  }, [userName]);
 
-  const handleSelectSession = (id: string) => {
+  const handleSelectSession = useCallback((id: string) => {
     setCurrentSessionId(id);
-    const session = sessions.find(s => s.id === id);
+    // Logic to sync mode from session - read from REF
+    const session = sessionsRef.current.find(s => s.id === id);
     if (session) {
         const modeMap: Record<string, AppMode> = {
             'chat': AppMode.CHAT,
@@ -238,17 +251,21 @@ const App: React.FC = () => {
         setCurrentMode(modeMap[session.mode] || AppMode.CHAT);
     }
     if (window.innerWidth < 768) setSidebarOpen(false);
-    
-    // Reset scroll to bottom on session switch
     isAtBottomRef.current = true;
-  };
+  }, []);
 
-  const handleDeleteSession = async (id: string, e: React.MouseEvent) => {
+  const handleDeleteSession = useCallback(async (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    const newSessions = sessions.filter(s => s.id !== id);
-    setSessions(newSessions);
+    // Functional update for sessions to avoid dependency
+    setSessions(prev => {
+        const newSessions = prev.filter(s => s.id !== id);
+        return newSessions;
+    });
+
+    const currentSessions = sessionsRef.current;
+    const newSessions = currentSessions.filter(s => s.id !== id);
     
-    if (currentSessionId === id) {
+    if (currentSessionIdRef.current === id) {
       if (newSessions.length > 0) {
         setCurrentSessionId(newSessions[0].id);
         const modeMap: Record<string, AppMode> = {
@@ -271,30 +288,33 @@ const App: React.FC = () => {
          });
          setSessions([defaultSession]);
          setCurrentSessionId(defaultSession.id);
-         saveSession(defaultSession, user?.id);
+         saveSession(defaultSession, userRef.current?.id);
       }
     }
     await deleteSession(id);
-  };
+  }, [userName]);
 
-  const handleUpdateSessionTitle = async (id: string, newTitle: string) => {
-      const session = sessions.find(s => s.id === id);
+  const handleUpdateSessionTitle = useCallback(async (id: string, newTitle: string) => {
+      // Find session in ref
+      const session = sessionsRef.current.find(s => s.id === id);
       if (!session || !newTitle.trim()) return;
       const updatedSession = { ...session, title: newTitle.trim() };
+      
       setSessions(prev => prev.map(s => s.id === id ? updatedSession : s));
-      await updateSessionTitle(id, newTitle.trim(), session, user?.id);
-  };
+      await updateSessionTitle(id, newTitle.trim(), session, userRef.current?.id);
+  }, []);
 
-  const handleClearAllHistory = async () => {
+  const handleClearAllHistory = useCallback(async () => {
       setSessions([]);
       setCurrentSessionId(null);
       await deleteAllSessions();
+      // Trigger new session
       handleNewSession();
-  };
+  }, [handleNewSession]);
 
-  const handleModeChange = (mode: AppMode) => {
+  const handleModeChange = useCallback((mode: AppMode) => {
     setCurrentMode(mode);
-    const session = currentSession;
+    const session = sessionsRef.current.find(s => s.id === currentSessionIdRef.current);
     const isEmpty = session && session.messages.length <= 1;
     let sessionModeStr = 'chat';
     if (mode === AppMode.IMAGE) sessionModeStr = 'image';
@@ -306,32 +326,31 @@ const App: React.FC = () => {
     if (!isEmpty || session?.mode !== sessionModeStr) {
         handleNewSession();
     }
-  };
+  }, [handleNewSession]);
 
-  const toggleSidebar = () => {
+  const toggleSidebar = useCallback(() => {
     if (window.innerWidth < 768) setSidebarOpen(prev => !prev);
     else setDesktopSidebarOpen(prev => !prev);
-  };
+  }, []);
 
-  const handleTourComplete = () => {
+  const handleTourComplete = useCallback(() => {
       setIsTourOpen(false);
       localStorage.setItem('wesai_tour_completed', 'true');
-  };
+  }, []);
 
-  const handleRestartTour = () => {
+  const handleRestartTour = useCallback(() => {
       if (window.innerWidth >= 768) {
           setDesktopSidebarOpen(true);
       }
       setIsTourOpen(true);
-  };
+  }, []);
 
-  const handleSendMessage = async (text: string, attachments: Attachment[]) => {
-    const session = currentSession;
+  const handleSendMessage = useCallback(async (text: string, attachments: Attachment[]) => {
+    const session = sessionsRef.current.find(s => s.id === currentSessionIdRef.current);
     if (!session) return;
 
     setError(null);
     setIsLoading(true);
-    // User sent a message, so snap to bottom
     isAtBottomRef.current = true;
 
     const userMsg: Message = {
@@ -355,10 +374,11 @@ const App: React.FC = () => {
     }
 
     setSessions(prev => prev.map(s => s.id === session.id ? updatedSession : s));
-    saveSession(updatedSession, user?.id);
+    saveSession(updatedSession, userRef.current?.id);
 
     try {
-      if (currentMode === AppMode.IMAGE) {
+      const mode = currentModeRef.current;
+      if (mode === AppMode.IMAGE) {
         const result = await generateImage(text);
         const aiMsg: Message = {
             id: uuidv4(),
@@ -369,7 +389,7 @@ const App: React.FC = () => {
         };
         updatedSession = { ...updatedSession, messages: [...updatedSession.messages, aiMsg] };
         setSessions(prev => prev.map(s => s.id === session.id ? updatedSession : s));
-        await saveSession(updatedSession, user?.id);
+        await saveSession(updatedSession, userRef.current?.id);
       } else {
         const aiMsgId = uuidv4();
         const placeholderMsg: Message = {
@@ -384,13 +404,14 @@ const App: React.FC = () => {
 
         let lastUpdate = 0;
         const fullResponseText = await streamChatResponse(
-            session.messages, 
+            session.messages, // Pass history (Gemini service appends new message internally)
             text, 
             attachments,
             (chunkText) => {
                 const now = Date.now();
                 if (now - lastUpdate > STREAMING_UPDATE_INTERVAL_MS) {
                     lastUpdate = now;
+                    // Functional update is crucial here
                     setSessions(currentSessions => {
                         return currentSessions.map(s => {
                             if (s.id === session.id) {
@@ -407,7 +428,7 @@ const App: React.FC = () => {
                 }
             },
             userName, 
-            currentMode 
+            mode
         );
 
         const finalSession = {
@@ -417,7 +438,7 @@ const App: React.FC = () => {
              )
         };
         setSessions(prev => prev.map(s => s.id === session.id ? finalSession : s));
-        await saveSession(finalSession, user?.id);
+        await saveSession(finalSession, userRef.current?.id);
       }
     } catch (err: any) {
       console.error(err);
@@ -432,16 +453,54 @@ const App: React.FC = () => {
       };
       const errorSession = { ...updatedSession, messages: [...updatedSession.messages, errorMsg] };
       setSessions(prev => prev.map(s => s.id === session.id ? errorSession : s));
-      await saveSession(errorSession, user?.id);
+      await saveSession(errorSession, userRef.current?.id);
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [userName]); // Only userName as dependency
+
+  const handleRetry = useCallback(async (errorMsgId: string) => {
+      const session = sessionsRef.current.find(s => s.id === currentSessionIdRef.current);
+      if (!session) return;
+
+      const errorIndex = session.messages.findIndex(m => m.id === errorMsgId);
+      if (errorIndex === -1) return;
+
+      // Find the last user message index before the error
+      let userMsgIndex = -1;
+      for (let i = errorIndex - 1; i >= 0; i--) {
+          if (session.messages[i].role === Role.USER) {
+              userMsgIndex = i;
+              break;
+          }
+      }
+
+      if (userMsgIndex === -1) return;
+
+      const userMsg = session.messages[userMsgIndex];
+      const text = userMsg.content;
+      const attachments = userMsg.attachments || [];
+
+      // Create new message history excluding the failed attempt
+      // We keep everything UP TO the user message, but remove the user message itself 
+      // because handleSendMessage adds it back.
+      const newMessages = session.messages.slice(0, userMsgIndex);
+      
+      const updatedSession = { ...session, messages: newMessages };
+      
+      // Update state and DB
+      setSessions(prev => prev.map(s => s.id === session.id ? updatedSession : s));
+      await saveSession(updatedSession, userRef.current?.id);
+      
+      // Call handleSendMessage after a brief delay to allow state and refs to update
+      setTimeout(() => {
+          handleSendMessage(text, attachments);
+      }, 50);
+
+  }, [handleSendMessage]);
 
   // --- Mobile Gesture Handlers ---
   const handleTouchStart = (e: React.TouchEvent) => {
-    // Only track if not scrolling code blocks/tables (simplified check)
-    // We only care about horizontal swipes starting from edges primarily
     touchStartRef.current = e.targetTouches[0].clientX;
   };
 
@@ -456,12 +515,10 @@ const App: React.FC = () => {
     const isLeftSwipe = distance > 50;
     const isRightSwipe = distance < -50;
     
-    // Swipe Right (Open Sidebar) - only if starting from left edge
     if (isRightSwipe && touchStartRef.current < 50 && !sidebarOpen) {
         setSidebarOpen(true);
     }
     
-    // Swipe Left (Close Sidebar)
     if (isLeftSwipe && sidebarOpen) {
         setSidebarOpen(false);
     }
@@ -474,6 +531,7 @@ const App: React.FC = () => {
   if (!user) return <LoginPage onLoginSuccess={() => {}} />;
   if (isInitializing) return <LoadingScreen status={loadingStatus} />;
 
+  // Memoized Quick Actions
   const quickActions = [
     { label: "Brainstorm", icon: Sparkles, prompt: "Brainstorm strategy for...", color: "text-amber-500", bg: "bg-amber-500/10" },
     { label: "Code Review", icon: Code, prompt: "Review this code for bugs...", color: "text-blue-500", bg: "bg-blue-500/10" },
@@ -564,6 +622,7 @@ const App: React.FC = () => {
                             message={msg} 
                             userName={userName} 
                             userAvatar={userAvatar}
+                            onRetry={handleRetry}
                         />
                     ))}
 
@@ -603,7 +662,7 @@ const App: React.FC = () => {
                     
                     {/* Error Banner */}
                     {error && (
-                        <div className="mx-4 p-3 bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-300 rounded-lg text-sm text-center my-4">
+                        <div className="mx-4 p-3 bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-300 rounded-lg text-sm text-center my-4 animate-in fade-in slide-in-from-bottom-2">
                             {error}
                         </div>
                     )}
