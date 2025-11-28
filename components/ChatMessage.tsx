@@ -1,9 +1,9 @@
 
-import React, { memo, useState, useMemo } from 'react';
+import React, { memo, useState, useMemo, useRef } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Message, Role, MessageType } from '../types';
-import { Copy, Check, Terminal, Download, FileSpreadsheet } from 'lucide-react';
+import { Copy, Check, Terminal, Download, FileSpreadsheet, Table as TableIcon } from 'lucide-react';
 import WesAILogo from './WesAILogo';
 import clsx from 'clsx';
 
@@ -161,6 +161,73 @@ const CsvPreview = ({ content }: { content: string }) => {
     );
 };
 
+// --- Table Wrapper with Copy Functionality ---
+const TableWrapper = ({ children, ...props }: any) => {
+    const [isCopied, setIsCopied] = useState(false);
+    const tableRef = useRef<HTMLTableElement>(null);
+
+    const handleCopy = async () => {
+        if (!tableRef.current) return;
+
+        try {
+            // Get all rows
+            const rows = Array.from(tableRef.current.querySelectorAll('tr'));
+            
+            // Convert to TSV (Tab Separated Values) - pastes well into Excel/Sheets
+            const tsv = rows.map(row => {
+                const cells = Array.from(row.querySelectorAll('th, td'));
+                return cells.map(cell => (cell as HTMLElement).innerText).join('\t');
+            }).join('\n');
+
+            await navigator.clipboard.writeText(tsv);
+            setIsCopied(true);
+            setTimeout(() => setIsCopied(false), 2000);
+        } catch (err) {
+            console.error('Failed to copy table!', err);
+        }
+    };
+
+    return (
+        <div className="my-6 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#0d0d0d] shadow-sm overflow-hidden group ring-1 ring-zinc-200 dark:ring-white/5">
+            {/* Toolbar */}
+            <div className="flex items-center justify-between px-4 py-2.5 bg-zinc-50/80 dark:bg-white/5 border-b border-zinc-200 dark:border-white/5 backdrop-blur-sm">
+                <div className="flex items-center gap-2">
+                    <div className="p-1 rounded bg-blue-500/10 text-blue-600 dark:text-blue-400">
+                        <TableIcon size={14} />
+                    </div>
+                    <span className="text-xs text-zinc-600 dark:text-zinc-300 font-medium font-sans uppercase tracking-wider">
+                        Table
+                    </span>
+                </div>
+                <button 
+                    onClick={handleCopy}
+                    className="flex items-center gap-1.5 p-1.5 rounded-md hover:bg-zinc-200 dark:hover:bg-white/10 text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 transition-all opacity-0 group-hover:opacity-100"
+                    title="Copy table data"
+                >
+                    {isCopied ? (
+                        <>
+                            <Check size={14} className="text-green-500" />
+                            <span className="text-[10px] font-medium text-green-600 dark:text-green-400">Copied</span>
+                        </>
+                    ) : (
+                        <>
+                            <Copy size={14} />
+                            <span className="text-[10px] font-medium">Copy Table</span>
+                        </>
+                    )}
+                </button>
+            </div>
+
+            {/* Table Container */}
+            <div className="overflow-x-auto custom-scrollbar">
+                <table ref={tableRef} className="min-w-full divide-y divide-zinc-200 dark:divide-zinc-800 text-sm" {...props}>
+                    {children}
+                </table>
+            </div>
+        </div>
+    );
+};
+
 // --- Existing CodeBlock ---
 const CodeBlock = ({ className, children, ...props }: any) => {
     const [isCopied, setIsCopied] = useState(false);
@@ -225,11 +292,7 @@ const MarkdownComponents = {
             </code>
         )
     },
-    table: ({node, ...props}: any) => (
-        <div className="overflow-x-auto my-6 rounded-lg border border-zinc-200 dark:border-zinc-700 shadow-sm">
-            <table className="min-w-full divide-y divide-zinc-200 dark:divide-zinc-700 text-sm" {...props} />
-        </div>
-    ),
+    table: ({node, ...props}: any) => <TableWrapper {...props} />,
     thead: ({node, ...props}: any) => <thead className="bg-zinc-50 dark:bg-white/5" {...props} />,
     tbody: ({node, ...props}: any) => <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800 bg-transparent" {...props} />,
     tr: ({node, ...props}: any) => <tr className="hover:bg-zinc-50 dark:hover:bg-white/5 transition-colors" {...props} />,
