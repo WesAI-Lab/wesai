@@ -250,7 +250,7 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMod
             onDragLeave={handleDragLeave}
             onDrop={handleDrop}
             className={clsx(
-                "relative flex items-end gap-2 p-2 pl-3 rounded-[26px] transition-all duration-300",
+                "relative flex items-end gap-2 p-1.5 pl-3 rounded-[26px] transition-all duration-300",
                 "bg-white dark:bg-zinc-900/90 backdrop-blur-xl",
                 "border border-zinc-200 dark:border-white/10",
                 isFocused 
@@ -270,7 +270,7 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMod
               )}
 
               {/* Plus / Mode Menu Trigger */}
-              <div className="relative shrink-0 pb-1.5">
+              <div className="relative shrink-0 pb-1">
                   <button 
                       id="tour-mode-selector"
                       onClick={() => setIsMenuOpen(!isMenuOpen)}
@@ -352,7 +352,7 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMod
 
               {/* Mode Pill (Visible when not standard chat) */}
               {mode !== AppMode.CHAT && (
-                  <div className="pb-2 animate-in fade-in slide-in-from-left-2 duration-300">
+                  <div className="pb-1.5 animate-in fade-in slide-in-from-left-2 duration-300">
                       <div className={clsx(
                           "flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border select-none whitespace-nowrap",
                           modeColor
@@ -384,7 +384,7 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMod
                 onFocus={() => setIsFocused(true)}
                 onBlur={() => setIsFocused(false)}
                 placeholder={placeholder}
-                className="w-full bg-transparent border-0 focus:ring-0 text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 dark:placeholder-zinc-500 resize-none py-3 min-h-[24px] max-h-[200px] leading-relaxed text-[15px]"
+                className="w-full bg-transparent border-0 focus:ring-0 text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 dark:placeholder-zinc-500 resize-none py-2 min-h-[24px] max-h-[200px] leading-relaxed text-[15px]"
                 rows={1}
                 disabled={isLoading}
                 autoFocus
@@ -392,7 +392,7 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMod
               />
 
               {/* Send Button */}
-              <div className="shrink-0 pb-1.5 pr-1">
+              <div className="shrink-0 pb-1 pr-1">
                 <button
                   onClick={handleSend}
                   disabled={!canSend}
