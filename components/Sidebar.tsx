@@ -2,6 +2,7 @@ import React, { memo, useState, useMemo, useCallback, useEffect, useRef } from '
 import { Session, AppMode } from '../types';
 import { Plus, Trash2, Settings, Pencil, Search, PanelLeftClose } from 'lucide-react';
 import SettingsModal from './SettingsModal';
+import Tooltip from './Tooltip';
 import clsx from 'clsx';
 import WesAILogo from './WesAILogo';
 
@@ -202,24 +203,27 @@ const Sidebar: React.FC<SidebarProps> = ({
                          </button>
                          
                          {/* Desktop Sidebar Toggle (Close) */}
-                         <button 
-                             onClick={toggleSidebar}
-                             className="hidden md:block p-1.5 text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200 transition-colors rounded-md hover:bg-zinc-200/50 dark:hover:bg-white/5"
-                             title="Close Sidebar"
-                         >
-                             <PanelLeftClose size={18} />
-                         </button>
+                         <Tooltip content="Collapse Sidebar" side="right">
+                            <button 
+                                onClick={toggleSidebar}
+                                className="hidden md:block p-1.5 text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200 transition-colors rounded-md hover:bg-zinc-200/50 dark:hover:bg-white/5"
+                            >
+                                <PanelLeftClose size={18} />
+                            </button>
+                         </Tooltip>
                      </div>
                 </div>
 
                 {/* Primary CTA: New Thread */}
-                <button
-                    onClick={onNewSession}
-                    className="w-full flex items-center justify-center gap-2 px-3 py-2.5 bg-zinc-900 dark:bg-white border border-transparent rounded-xl hover:bg-zinc-800 dark:hover:bg-zinc-200 text-white dark:text-black transition-all duration-200 shadow-sm hover:shadow group mb-3 font-medium text-sm"
-                >
-                    <Plus size={16} />
-                    <span>New Thread</span>
-                </button>
+                <Tooltip content="Start Fresh Conversation" side="bottom" className="w-full">
+                    <button
+                        onClick={onNewSession}
+                        className="w-full flex items-center justify-center gap-2 px-3 py-2.5 bg-zinc-900 dark:bg-white border border-transparent rounded-xl hover:bg-zinc-800 dark:hover:bg-zinc-200 text-white dark:text-black transition-all duration-200 shadow-sm hover:shadow group mb-3 font-medium text-sm"
+                    >
+                        <Plus size={16} />
+                        <span>New Thread</span>
+                    </button>
+                </Tooltip>
 
                  {/* Search Bar */}
                  {sessions.length > 0 && (
@@ -262,6 +266,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                                             )}
                                             onClick={() => onSelectSession(session.id)}
                                             onKeyDown={(e) => e.key === 'Enter' && onSelectSession(session.id)}
+                                            title={session.title}
                                         >
                                             {editingSessionId === session.id ? (
                                                 <input 
@@ -310,29 +315,31 @@ const Sidebar: React.FC<SidebarProps> = ({
 
             {/* User Profile / Settings (Glass Effect) */}
             <div className="p-3 border-t border-zinc-200 dark:border-white/5 bg-white/50 dark:bg-black/20 backdrop-blur-sm">
-                <button 
-                    id="tour-settings"
-                    onClick={() => setIsSettingsOpen(true)}
-                    className="flex items-center gap-3 w-full p-2.5 hover:bg-white dark:hover:bg-zinc-800 rounded-xl transition-all duration-200 text-left group border border-transparent hover:border-zinc-200 dark:hover:border-white/5 hover:shadow-sm"
-                    aria-label="Open settings"
-                >
-                    {userAvatar ? (
-                        <img src={userAvatar} className="w-8 h-8 rounded-full object-cover ring-2 ring-white/10" alt="User" />
-                    ) : (
-                        <div className="w-8 h-8 rounded-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-xs font-bold text-white shadow-sm">
-                             {user?.email?.[0].toUpperCase()}
+                <Tooltip content="Settings & Profile" side="top" className="w-full">
+                    <button 
+                        id="tour-settings"
+                        onClick={() => setIsSettingsOpen(true)}
+                        className="flex items-center gap-3 w-full p-2.5 hover:bg-white dark:hover:bg-zinc-800 rounded-xl transition-all duration-200 text-left group border border-transparent hover:border-zinc-200 dark:hover:border-white/5 hover:shadow-sm"
+                        aria-label="Open settings"
+                    >
+                        {userAvatar ? (
+                            <img src={userAvatar} className="w-8 h-8 rounded-full object-cover ring-2 ring-white/10" alt="User" />
+                        ) : (
+                            <div className="w-8 h-8 rounded-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-xs font-bold text-white shadow-sm">
+                                {user?.email?.[0].toUpperCase()}
+                            </div>
+                        )}
+                        <div className="flex-1 min-w-0">
+                            <div className="text-sm font-medium text-zinc-900 dark:text-zinc-100 truncate group-hover:text-primary transition-colors">
+                                {user?.user_metadata?.full_name || 'Partner'}
+                            </div>
+                            <div className="text-[10px] text-zinc-500 dark:text-zinc-400 truncate">
+                                Settings & Preferences
+                            </div>
                         </div>
-                    )}
-                    <div className="flex-1 min-w-0">
-                        <div className="text-sm font-medium text-zinc-900 dark:text-zinc-100 truncate group-hover:text-primary transition-colors">
-                            {user?.user_metadata?.full_name || 'Partner'}
-                        </div>
-                        <div className="text-[10px] text-zinc-500 dark:text-zinc-400 truncate">
-                            Settings & Preferences
-                        </div>
-                    </div>
-                    <Settings size={16} className="text-zinc-400 group-hover:rotate-45 transition-transform duration-300" />
-                </button>
+                        <Settings size={16} className="text-zinc-400 group-hover:rotate-45 transition-transform duration-300" />
+                    </button>
+                </Tooltip>
             </div>
         </div>
 

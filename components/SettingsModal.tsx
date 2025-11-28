@@ -2,6 +2,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { X, User, Shield, HardDrive, LogOut, Activity, Key, HelpCircle, FileText, Moon, Sun, Camera, Trash2, Loader2, Map } from 'lucide-react';
 import WesAILogo from './WesAILogo';
+import Tooltip from './Tooltip';
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -162,12 +163,14 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
              <WesAILogo variant="icon" size="small" />
              <h2 className="text-lg font-semibold text-zinc-900 dark:text-white">Settings</h2>
           </div>
-          <button 
-            onClick={onClose}
-            className="p-2 text-zinc-500 dark:text-gray-400 hover:text-zinc-900 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 rounded-full transition-colors"
-          >
-            <X size={20} />
-          </button>
+          <Tooltip content="Close Settings" side="left">
+            <button 
+                onClick={onClose}
+                className="p-2 text-zinc-500 dark:text-gray-400 hover:text-zinc-900 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 rounded-full transition-colors"
+            >
+                <X size={20} />
+            </button>
+          </Tooltip>
         </div>
 
         <div className="p-6 space-y-8 overflow-y-auto custom-scrollbar bg-surface text-zinc-900 dark:text-gray-200">
@@ -183,22 +186,24 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                             {theme === 'dark' ? 'Dark Mode Active' : 'Light Mode Active'}
                         </div>
                     </div>
-                    <button 
-                        onClick={onToggleTheme}
-                        className={`relative inline-flex h-7 w-12 items-center rounded-full transition-colors duration-300 focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 focus:ring-offset-surface ${theme === 'dark' ? 'bg-primary' : 'bg-zinc-300'}`}
-                        aria-label="Toggle Theme"
-                    >
-                        <span className="sr-only">Toggle Theme</span>
-                        <span 
-                            className={`inline-flex items-center justify-center h-5 w-5 transform rounded-full bg-white transition-transform duration-300 shadow-sm ${theme === 'dark' ? 'translate-x-6' : 'translate-x-1'}`} 
+                    <Tooltip content={theme === 'dark' ? "Switch to Light Mode" : "Switch to Dark Mode"} side="left">
+                        <button 
+                            onClick={onToggleTheme}
+                            className={`relative inline-flex h-7 w-12 items-center rounded-full transition-colors duration-300 focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 focus:ring-offset-surface ${theme === 'dark' ? 'bg-primary' : 'bg-zinc-300'}`}
+                            aria-label="Toggle Theme"
                         >
-                            {theme === 'dark' ? (
-                                <Moon size={10} className="text-primary" />
-                            ) : (
-                                <Sun size={10} className="text-amber-500" />
-                            )}
-                        </span>
-                    </button>
+                            <span className="sr-only">Toggle Theme</span>
+                            <span 
+                                className={`inline-flex items-center justify-center h-5 w-5 transform rounded-full bg-white transition-transform duration-300 shadow-sm ${theme === 'dark' ? 'translate-x-6' : 'translate-x-1'}`} 
+                            >
+                                {theme === 'dark' ? (
+                                    <Moon size={10} className="text-primary" />
+                                ) : (
+                                    <Sun size={10} className="text-amber-500" />
+                                )}
+                            </span>
+                        </button>
+                    </Tooltip>
                 </div>
             </section>
 
@@ -209,47 +214,49 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                 </h3>
                 <div className="bg-secondary/30 rounded-xl p-4 border border-zinc-200 dark:border-white/5">
                     <div className="flex items-center gap-4">
-                        <div className="relative group shrink-0">
-                            <input 
-                                type="file" 
-                                ref={fileInputRef} 
-                                onChange={handleAvatarSelect}
-                                accept="image/*"
-                                className="hidden"
-                                disabled={isAvatarUploading}
-                            />
-                            {userAvatar ? (
-                                <img 
-                                    src={userAvatar} 
-                                    alt="Profile" 
-                                    className="h-14 w-14 rounded-full object-cover border-2 border-white/10 shadow-md group-hover:brightness-50 transition-all cursor-pointer"
-                                    onClick={() => !isAvatarUploading && fileInputRef.current?.click()}
+                        <Tooltip content="Upload New Avatar" side="top">
+                            <div className="relative group shrink-0">
+                                <input 
+                                    type="file" 
+                                    ref={fileInputRef} 
+                                    onChange={handleAvatarSelect}
+                                    accept="image/*"
+                                    className="hidden"
+                                    disabled={isAvatarUploading}
                                 />
-                            ) : (
-                                <div 
-                                    className="h-14 w-14 rounded-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-white font-bold text-xl shadow-lg ring-2 ring-white/10 cursor-pointer group-hover:brightness-90 transition-all"
-                                    onClick={() => !isAvatarUploading && fileInputRef.current?.click()}
-                                >
-                                    {user?.email?.[0].toUpperCase() || 'W'}
-                                </div>
-                            )}
-                            
-                            {/* Loading Overlay */}
-                            {isAvatarUploading && (
-                                <div className="absolute inset-0 flex items-center justify-center bg-black/50 rounded-full backdrop-blur-sm z-10">
-                                    <Loader2 size={20} className="text-white animate-spin" />
-                                </div>
-                            )}
-                            
-                            {/* Camera Overlay Icon (Only when not loading) */}
-                            {!isAvatarUploading && (
-                                <div 
-                                    className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"
-                                >
-                                    <Camera size={20} className="text-white drop-shadow-md" />
-                                </div>
-                            )}
-                        </div>
+                                {userAvatar ? (
+                                    <img 
+                                        src={userAvatar} 
+                                        alt="Profile" 
+                                        className="h-14 w-14 rounded-full object-cover border-2 border-white/10 shadow-md group-hover:brightness-50 transition-all cursor-pointer"
+                                        onClick={() => !isAvatarUploading && fileInputRef.current?.click()}
+                                    />
+                                ) : (
+                                    <div 
+                                        className="h-14 w-14 rounded-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-white font-bold text-xl shadow-lg ring-2 ring-white/10 cursor-pointer group-hover:brightness-90 transition-all"
+                                        onClick={() => !isAvatarUploading && fileInputRef.current?.click()}
+                                    >
+                                        {user?.email?.[0].toUpperCase() || 'W'}
+                                    </div>
+                                )}
+                                
+                                {/* Loading Overlay */}
+                                {isAvatarUploading && (
+                                    <div className="absolute inset-0 flex items-center justify-center bg-black/50 rounded-full backdrop-blur-sm z-10">
+                                        <Loader2 size={20} className="text-white animate-spin" />
+                                    </div>
+                                )}
+                                
+                                {/* Camera Overlay Icon (Only when not loading) */}
+                                {!isAvatarUploading && (
+                                    <div 
+                                        className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"
+                                    >
+                                        <Camera size={20} className="text-white drop-shadow-md" />
+                                    </div>
+                                )}
+                            </div>
+                        </Tooltip>
 
                         <div className="overflow-hidden flex-1">
                             <p className="text-zinc-900 dark:text-white font-medium truncate">

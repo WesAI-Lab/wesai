@@ -5,6 +5,7 @@ import { Message, Role, MessageType } from '../types';
 import { Copy, Check, Terminal, Download, FileSpreadsheet, Table as TableIcon, AlertTriangle, RefreshCw } from 'lucide-react';
 import WesAILogo from './WesAILogo';
 import ImagePreview from './ImagePreview';
+import Tooltip from './Tooltip';
 import clsx from 'clsx';
 import { parseCSV } from '../utils/textUtils';
 
@@ -70,22 +71,24 @@ const CsvPreview = memo(({ content }: { content: string }) => {
                     </span>
                 </div>
                 <div className="flex items-center gap-1">
-                    <button 
-                        onClick={handleDownload}
-                        className="flex items-center gap-1.5 px-2 py-1 rounded hover:bg-zinc-200 dark:hover:bg-white/10 text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 transition-all text-xs font-medium"
-                        title="Download CSV"
-                    >
-                        <Download size={13} />
-                        <span>Export</span>
-                    </button>
+                    <Tooltip content="Download CSV" side="top">
+                        <button 
+                            onClick={handleDownload}
+                            className="flex items-center gap-1.5 px-2 py-1 rounded hover:bg-zinc-200 dark:hover:bg-white/10 text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 transition-all text-xs font-medium"
+                        >
+                            <Download size={13} />
+                            <span>Export</span>
+                        </button>
+                    </Tooltip>
                     <div className="w-px h-3 bg-zinc-300 dark:bg-zinc-700 mx-1" />
-                    <button 
-                        onClick={handleCopy}
-                        className="p-1.5 rounded hover:bg-zinc-200 dark:hover:bg-white/10 text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 transition-all"
-                        title="Copy raw text"
-                    >
-                        {isCopied ? <Check size={14} className="text-green-500" /> : <Copy size={14} />}
-                    </button>
+                    <Tooltip content="Copy Raw CSV" side="top">
+                        <button 
+                            onClick={handleCopy}
+                            className="p-1.5 rounded hover:bg-zinc-200 dark:hover:bg-white/10 text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 transition-all"
+                        >
+                            {isCopied ? <Check size={14} className="text-green-500" /> : <Copy size={14} />}
+                        </button>
+                    </Tooltip>
                 </div>
             </div>
 
@@ -213,13 +216,14 @@ const CodeBlock = memo(({ className, children, ...props }: any) => {
                         {className?.replace('language-', '') || 'Text'}
                     </span>
                 </div>
-                <button 
-                    onClick={handleCopy}
-                    className="flex items-center gap-1.5 p-1.5 rounded-md hover:bg-zinc-200 dark:hover:bg-white/10 text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 transition-all opacity-0 group-hover:opacity-100"
-                    title="Copy code"
-                >
-                    {isCopied ? <Check size={14} className="text-green-500" /> : <Copy size={14} />}
-                </button>
+                <Tooltip content={isCopied ? "Copied" : "Copy Code"} side="left">
+                    <button 
+                        onClick={handleCopy}
+                        className="flex items-center gap-1.5 p-1.5 rounded-md hover:bg-zinc-200 dark:hover:bg-white/10 text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 transition-all opacity-0 group-hover:opacity-100"
+                    >
+                        {isCopied ? <Check size={14} className="text-green-500" /> : <Copy size={14} />}
+                    </button>
+                </Tooltip>
             </div>
             <div className="p-5 overflow-x-auto custom-scrollbar bg-zinc-50 dark:bg-[#111]">
                 <code className={`${className} bg-transparent p-0 block leading-relaxed text-[13px]`} {...props}>
@@ -383,14 +387,15 @@ const ChatMessage: React.FC<ChatMessageProps> = ({ message, userName = 'User', u
            {/* Actions Row (Copy, etc) - Only for AI */}
            {!isUser && !isError && (
                <div className="flex items-center gap-2 mt-2 ml-1 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
-                   <button 
-                       onClick={handleCopyMessage}
-                       className="p-1.5 rounded-md text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors"
-                       aria-label="Copy message"
-                       title="Copy to clipboard"
-                   >
-                       {isCopied ? <Check size={14} className="text-green-500" /> : <Copy size={14} />}
-                   </button>
+                    <Tooltip content="Copy Response" side="top">
+                        <button 
+                            onClick={handleCopyMessage}
+                            className="p-1.5 rounded-md text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors"
+                            aria-label="Copy message"
+                        >
+                            {isCopied ? <Check size={14} className="text-green-500" /> : <Copy size={14} />}
+                        </button>
+                   </Tooltip>
                </div>
            )}
         </div>

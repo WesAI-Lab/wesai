@@ -3,6 +3,7 @@ import { Send, X, Loader2, Video, Plus, MessageSquare, Zap, Brain, Globe, Image 
 import { Attachment, AppMode } from '../types';
 import { MAX_VIDEO_SIZE_BYTES } from '../constants';
 import ImagePreview from './ImagePreview';
+import Tooltip from './Tooltip';
 import clsx from 'clsx';
 
 interface InputAreaProps {
@@ -201,16 +202,18 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMod
                           </div>
                       )}
 
-                      <button 
-                         onClick={(e) => {
-                             e.stopPropagation();
-                             setAttachments(prev => prev.filter((_, i) => i !== idx));
-                         }}
-                         className="absolute top-1 right-1 p-1 bg-black/50 hover:bg-red-500 text-white rounded-full opacity-0 group-hover:opacity-100 transition-all backdrop-blur-sm"
-                         aria-label="Remove"
-                      >
-                          <X size={10} />
-                      </button>
+                      <Tooltip content="Remove" side="top">
+                        <button 
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                setAttachments(prev => prev.filter((_, i) => i !== idx));
+                            }}
+                            className="absolute top-1 right-1 p-1 bg-black/50 hover:bg-red-500 text-white rounded-full opacity-0 group-hover:opacity-100 transition-all backdrop-blur-sm"
+                            aria-label="Remove"
+                        >
+                            <X size={10} />
+                        </button>
+                      </Tooltip>
                    </div>
                 </div>
               ))}
@@ -242,21 +245,22 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMod
               )}
 
               <div className="relative shrink-0 pb-1">
-                  <button 
-                      id="tour-mode-selector"
-                      onClick={() => setIsMenuOpen(!isMenuOpen)}
-                      className={clsx(
-                          "w-8 h-8 flex items-center justify-center rounded-full transition-all duration-200",
-                          isMenuOpen 
-                              ? "bg-zinc-100 dark:bg-white/10 text-zinc-900 dark:text-white rotate-45" 
-                              : "bg-zinc-50 dark:bg-white/5 hover:bg-zinc-100 dark:hover:bg-white/10 text-zinc-500 dark:text-zinc-400"
-                      )}
-                      title="Add content or change mode"
-                      aria-label="Open menu"
-                      aria-expanded={isMenuOpen}
-                  >
-                      <Plus size={18} />
-                  </button>
+                  <Tooltip content="Attachments & Modes" side="top">
+                    <button 
+                        id="tour-mode-selector"
+                        onClick={() => setIsMenuOpen(!isMenuOpen)}
+                        className={clsx(
+                            "w-8 h-8 flex items-center justify-center rounded-full transition-all duration-200",
+                            isMenuOpen 
+                                ? "bg-zinc-100 dark:bg-white/10 text-zinc-900 dark:text-white rotate-45" 
+                                : "bg-zinc-50 dark:bg-white/5 hover:bg-zinc-100 dark:hover:bg-white/10 text-zinc-500 dark:text-zinc-400"
+                        )}
+                        aria-label="Open menu"
+                        aria-expanded={isMenuOpen}
+                    >
+                        <Plus size={18} />
+                    </button>
+                  </Tooltip>
 
                   {isMenuOpen && (
                       <>
@@ -322,25 +326,27 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMod
 
               {mode !== AppMode.CHAT && (
                   <div className="pb-1.5 animate-in fade-in slide-in-from-left-2 duration-300">
-                      <div className={clsx(
-                          "flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border select-none whitespace-nowrap",
-                          modeColor
-                      )}>
-                          <ModeIcon size={12} />
-                          <span>
-                              {mode === AppMode.THINKING ? 'Reasoning' : 
-                               mode === AppMode.SEARCH ? 'Search' :
-                               mode === AppMode.IMAGE ? 'Image' :
-                               mode === AppMode.VIDEO ? 'Video' :
-                               mode === AppMode.FAST ? 'Fast' : 'Chat'}
-                          </span>
-                          <button 
-                            onClick={() => onSetMode(AppMode.CHAT)}
-                            className="ml-1 hover:bg-black/5 dark:hover:bg-white/10 rounded-full p-0.5 transition-colors opacity-60 hover:opacity-100"
-                          >
-                              <X size={10} />
-                          </button>
-                      </div>
+                      <Tooltip content="Reset to Chat Mode" side="top">
+                        <div className={clsx(
+                            "flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border select-none whitespace-nowrap cursor-default",
+                            modeColor
+                        )}>
+                            <ModeIcon size={12} />
+                            <span>
+                                {mode === AppMode.THINKING ? 'Reasoning' : 
+                                mode === AppMode.SEARCH ? 'Search' :
+                                mode === AppMode.IMAGE ? 'Image' :
+                                mode === AppMode.VIDEO ? 'Video' :
+                                mode === AppMode.FAST ? 'Fast' : 'Chat'}
+                            </span>
+                            <button 
+                                onClick={() => onSetMode(AppMode.CHAT)}
+                                className="ml-1 hover:bg-black/5 dark:hover:bg-white/10 rounded-full p-0.5 transition-colors opacity-60 hover:opacity-100 cursor-pointer"
+                            >
+                                <X size={10} />
+                            </button>
+                        </div>
+                      </Tooltip>
                   </div>
               )}
 
@@ -360,19 +366,21 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMod
               />
 
               <div className="shrink-0 pb-1 pr-1">
-                <button
-                  onClick={handleSend}
-                  disabled={!canSend}
-                  aria-label="Send message"
-                  className={clsx(
-                      "w-8 h-8 flex items-center justify-center rounded-full transition-all duration-300",
-                      !canSend 
-                        ? "bg-zinc-100 dark:bg-zinc-800 text-zinc-300 dark:text-zinc-600 cursor-not-allowed" 
-                        : "bg-gradient-to-br from-zinc-900 to-black dark:from-white dark:to-zinc-200 text-white dark:text-black hover:scale-105 active:scale-95 shadow-md hover:shadow-lg"
-                  )}
-                >
-                  {isLoading ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} className={canSend ? "ml-0.5" : ""} />}
-                </button>
+                <Tooltip content={canSend ? "Send Message" : "Type to Send"} side="top">
+                    <button
+                    onClick={handleSend}
+                    disabled={!canSend}
+                    aria-label="Send message"
+                    className={clsx(
+                        "w-8 h-8 flex items-center justify-center rounded-full transition-all duration-300",
+                        !canSend 
+                            ? "bg-zinc-100 dark:bg-zinc-800 text-zinc-300 dark:text-zinc-600 cursor-not-allowed" 
+                            : "bg-gradient-to-br from-zinc-900 to-black dark:from-white dark:to-zinc-200 text-white dark:text-black hover:scale-105 active:scale-95 shadow-md hover:shadow-lg"
+                    )}
+                    >
+                    {isLoading ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} className={canSend ? "ml-0.5" : ""} />}
+                    </button>
+                </Tooltip>
               </div>
           </div>
           
