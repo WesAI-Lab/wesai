@@ -1,8 +1,8 @@
 import React, { memo, useState, useRef } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { Message, Role, MessageType } from '../types';
-import { Copy, Check, Table as TableIcon, AlertTriangle, RefreshCw } from 'lucide-react';
+import { Message, Role, MessageType, Attachment } from '../types';
+import { Copy, Check, Table as TableIcon, AlertTriangle, RefreshCw, Video } from 'lucide-react';
 import WesAILogo from './WesAILogo';
 import ImagePreview from './ImagePreview';
 import Tooltip from './Tooltip';
@@ -16,18 +16,17 @@ interface ChatMessageProps {
   onRetry?: (id: string) => void;
 }
 
-// Optimization: Static plugin array to prevent ReactMarkdown from re-instantiating plugins on every render
+// Optimization: Static plugin array
 const REMARK_PLUGINS = [remarkGfm];
 
-// Minimal WesAI Icon - Uses the Brand Logo
+// Minimal WesAI Icon
 const WesAIIcon = () => (
     <div className="flex items-center justify-center pt-1 animate-in fade-in duration-500">
        <WesAILogo variant="icon" size="small" />
     </div>
 );
 
-// --- Table Wrapper with Copy Functionality ---
-// Optimization: Memoize to prevent re-rendering entire table during stream updates unless children change
+// --- Table Wrapper ---
 const TableWrapper = memo(({ children, ...props }: any) => {
     const [isCopied, setIsCopied] = useState(false);
     const tableRef = useRef<HTMLTableElement>(null);
@@ -53,7 +52,6 @@ const TableWrapper = memo(({ children, ...props }: any) => {
 
     return (
         <div className="my-6 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#0d0d0d] shadow-sm overflow-hidden group ring-1 ring-zinc-200 dark:ring-white/5">
-            {/* Toolbar */}
             <div className="flex items-center justify-between px-4 py-2.5 bg-zinc-50/80 dark:bg-white/5 border-b border-zinc-200 dark:border-white/5 backdrop-blur-sm">
                 <div className="flex items-center gap-2">
                     <div className="p-1 rounded bg-blue-500/10 text-blue-600 dark:text-blue-400">
@@ -81,8 +79,6 @@ const TableWrapper = memo(({ children, ...props }: any) => {
                     )}
                 </button>
             </div>
-
-            {/* Table Container */}
             <div className="overflow-x-auto custom-scrollbar">
                 <table ref={tableRef} className="min-w-full divide-y divide-zinc-200 dark:divide-zinc-800 text-sm" {...props}>
                     {children}
@@ -92,7 +88,7 @@ const TableWrapper = memo(({ children, ...props }: any) => {
     );
 });
 
-// --- Existing CodeBlock ---
+// --- CodeBlock ---
 const CodeBlock = memo(({ className, children, ...props }: any) => {
     const [isCopied, setIsCopied] = useState(false);
     const textContent = String(children).replace(/\n$/, '');
@@ -109,7 +105,6 @@ const CodeBlock = memo(({ className, children, ...props }: any) => {
 
     return (
         <div className="relative font-mono text-sm bg-white dark:bg-[#0d0d0d] rounded-xl overflow-hidden border border-zinc-200 dark:border-white/10 my-6 shadow-sm group ring-1 ring-zinc-200 dark:ring-white/5">
-            {/* Window Controls Header */}
             <div className="flex items-center justify-between px-4 py-2.5 bg-zinc-50/50 dark:bg-[#1a1a1a] border-b border-zinc-200 dark:border-white/5">
                 <div className="flex items-center gap-3">
                     <div className="flex gap-1.5 opacity-60 hover:opacity-100 transition-opacity">
@@ -135,6 +130,33 @@ const CodeBlock = memo(({ className, children, ...props }: any) => {
                     {children}
                 </code>
             </div>
+        </div>
+    );
+});
+
+// --- Attachment Grid ---
+const AttachmentGrid = memo(({ attachments, onPreview }: { attachments: Attachment[], onPreview: (src: string) => void }) => {
+    if (!attachments || attachments.length === 0) return null;
+
+    return (
+        <div className="mt-4 flex flex-wrap gap-3">
+            {attachments.map((att, idx) => (
+                <div 
+                    key={idx} 
+                    className="relative rounded-xl overflow-hidden border border-zinc-200 dark:border-white/10 shadow-sm group bg-black/5 dark:bg-white/5 cursor-pointer"
+                    onClick={() => !att.mimeType.startsWith('video/') && onPreview(`data:${att.mimeType};base64,${att.data}`)}
+                >
+                    {att.mimeType.startsWith('video/') ? (
+                        <video src={`data:${att.mimeType};base64,${att.data}`} controls className="max-w-xs max-h-[200px]" />
+                    ) : (
+                        <img 
+                            src={`data:${att.mimeType};base64,${att.data}`} 
+                            className="h-24 w-auto object-cover group-hover:scale-105 transition-transform duration-500" 
+                            alt="attachment" 
+                        />
+                    )}
+                </div>
+            ))}
         </div>
     );
 });
@@ -269,24 +291,11 @@ const ChatMessage: React.FC<ChatMessageProps> = ({ message, userName = 'User', u
                     </div>
                 )}
 
-                {/* Attachments */}
-                {message.attachments && message.attachments.length > 0 && (
-                    <div className="mt-4 flex flex-wrap gap-3">
-                        {message.attachments.map((att, idx) => (
-                            <div 
-                                key={idx} 
-                                className="relative rounded-xl overflow-hidden border border-zinc-200 dark:border-white/10 shadow-sm group bg-black/5 dark:bg-white/5 cursor-pointer"
-                                onClick={() => !att.mimeType.startsWith('video/') && setPreviewImage(`data:${att.mimeType};base64,${att.data}`)}
-                            >
-                                {att.mimeType.startsWith('video/') ? (
-                                    <video src={`data:${att.mimeType};base64,${att.data}`} controls className="max-w-xs max-h-[200px]" />
-                                ) : (
-                                    <img src={`data:${att.mimeType};base64,${att.data}`} className="h-24 w-auto object-cover group-hover:scale-105 transition-transform duration-500" alt="attachment" />
-                                )}
-                            </div>
-                        ))}
-                    </div>
-                )}
+                {/* Attachments (Componentized) */}
+                <AttachmentGrid 
+                    attachments={message.attachments || []} 
+                    onPreview={setPreviewImage} 
+                />
            </div>
 
            {/* Actions Row (Copy, etc) - Only for AI */}

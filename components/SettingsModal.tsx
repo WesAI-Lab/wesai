@@ -1,4 +1,3 @@
-
 import React, { useState, useEffect, useRef } from 'react';
 import { X, User, Shield, HardDrive, LogOut, Activity, Key, HelpCircle, FileText, Moon, Sun, Camera, Trash2, Loader2, Map } from 'lucide-react';
 import WesAILogo from './WesAILogo';
@@ -16,6 +15,20 @@ interface SettingsModalProps {
   onUpdateAvatar: (avatar: string | null) => void;
   onRestartTour?: () => void;
 }
+
+// Reusable Section Component
+const SettingsSection: React.FC<{ 
+    icon: React.ElementType, 
+    title: string, 
+    children: React.ReactNode 
+}> = ({ icon: Icon, title, children }) => (
+    <section>
+        <h3 className="text-xs font-semibold text-zinc-500 uppercase tracking-wider mb-4 flex items-center gap-2">
+            <Icon size={14} /> {title}
+        </h3>
+        {children}
+    </section>
+);
 
 const SettingsModal: React.FC<SettingsModalProps> = ({ 
   isOpen, 
@@ -97,22 +110,18 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
         setIsAvatarUploading(true);
         const file = e.target.files[0];
         
-        // Use FileReader to read the file
         const reader = new FileReader();
         reader.onload = (event) => {
             const img = new Image();
             img.onload = () => {
-                // Create a canvas to resize
                 const canvas = document.createElement('canvas');
                 const ctx = canvas.getContext('2d');
                 
-                // Max size constraints
                 const MAX_WIDTH = 150;
                 const MAX_HEIGHT = 150;
                 let width = img.width;
                 let height = img.height;
                 
-                // Calculate new dimensions
                 if (width > height) {
                     if (width > MAX_WIDTH) {
                         height *= MAX_WIDTH / width;
@@ -128,9 +137,8 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                 canvas.width = width;
                 canvas.height = height;
                 
-                // Draw and compress
                 ctx?.drawImage(img, 0, 0, width, height);
-                const dataUrl = canvas.toDataURL('image/jpeg', 0.7); // 70% quality JPEG
+                const dataUrl = canvas.toDataURL('image/jpeg', 0.7); 
                 
                 onUpdateAvatar(dataUrl);
                 setIsAvatarUploading(false);
@@ -139,7 +147,6 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
         };
         reader.readAsDataURL(file);
     }
-    // Reset input
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
@@ -147,14 +154,12 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      {/* Backdrop */}
       <div 
         className="absolute inset-0 bg-black/60 backdrop-blur-sm transition-opacity duration-300"
         onClick={onClose}
         aria-hidden="true"
       />
 
-      {/* Modal Content */}
       <div className="relative w-full max-w-md bg-surface border border-zinc-200 dark:border-white/10 rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200 flex flex-col max-h-[90vh] transition-colors duration-300">
         
         {/* Header */}
@@ -175,10 +180,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
 
         <div className="p-6 space-y-8 overflow-y-auto custom-scrollbar bg-surface text-zinc-900 dark:text-gray-200">
             {/* Appearance Section */}
-            <section>
-                <h3 className="text-xs font-semibold text-zinc-500 uppercase tracking-wider mb-4 flex items-center gap-2">
-                    {theme === 'dark' ? <Moon size={14} /> : <Sun size={14} />} Appearance
-                </h3>
+            <SettingsSection icon={theme === 'dark' ? Moon : Sun} title="Appearance">
                 <div className="bg-secondary/30 rounded-xl p-4 border border-zinc-200 dark:border-white/5 flex items-center justify-between group hover:border-primary/20 transition-all duration-300">
                     <div>
                         <div className="text-sm font-medium text-zinc-900 dark:text-white">Theme Preference</div>
@@ -205,13 +207,10 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                         </button>
                     </Tooltip>
                 </div>
-            </section>
+            </SettingsSection>
 
             {/* Profile Section */}
-            <section>
-                <h3 className="text-xs font-semibold text-zinc-500 uppercase tracking-wider mb-4 flex items-center gap-2">
-                    <User size={14} /> Profile
-                </h3>
+            <SettingsSection icon={User} title="Profile">
                 <div className="bg-secondary/30 rounded-xl p-4 border border-zinc-200 dark:border-white/5">
                     <div className="flex items-center gap-4">
                         <Tooltip content="Upload New Avatar" side="top">
@@ -240,14 +239,12 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                                     </div>
                                 )}
                                 
-                                {/* Loading Overlay */}
                                 {isAvatarUploading && (
                                     <div className="absolute inset-0 flex items-center justify-center bg-black/50 rounded-full backdrop-blur-sm z-10">
                                         <Loader2 size={20} className="text-white animate-spin" />
                                     </div>
                                 )}
                                 
-                                {/* Camera Overlay Icon (Only when not loading) */}
                                 {!isAvatarUploading && (
                                     <div 
                                         className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"
@@ -280,13 +277,10 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                         </div>
                     </div>
                 </div>
-            </section>
+            </SettingsSection>
 
             {/* Help Center */}
-            <section>
-                <h3 className="text-xs font-semibold text-zinc-500 uppercase tracking-wider mb-4 flex items-center gap-2">
-                    <HelpCircle size={14} /> Help Center
-                </h3>
+            <SettingsSection icon={HelpCircle} title="Help Center">
                 <div className="bg-secondary/30 rounded-xl p-4 border border-zinc-200 dark:border-white/5 space-y-4">
                     <div className="space-y-3">
                         <div className="flex gap-3">
@@ -315,10 +309,6 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                                         <div className="w-1 h-1 rounded-full bg-purple-500 dark:bg-purple-400 mt-1.5 shrink-0" />
                                         <span><strong className="text-zinc-800 dark:text-gray-300">Image Generation:</strong> Switch to Image Mode to create high-fidelity visuals.</span>
                                     </li>
-                                    <li className="flex items-start gap-2">
-                                        <div className="w-1 h-1 rounded-full bg-pink-500 dark:bg-pink-400 mt-1.5 shrink-0" />
-                                        <span><strong className="text-zinc-800 dark:text-gray-300">Context:</strong> Use specific instructions. The system remembers conversation history for deep context.</span>
-                                    </li>
                                 </ul>
                             </div>
                         </div>
@@ -337,17 +327,13 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                         )}
                     </div>
                 </div>
-            </section>
+            </SettingsSection>
 
-            {/* Neural Imprinting (Custom Instructions) */}
-            <section>
-                <h3 className="text-xs font-semibold text-zinc-500 uppercase tracking-wider mb-4 flex items-center gap-2">
-                    <FileText size={14} /> Neural Imprinting
-                </h3>
+            {/* Neural Imprinting */}
+            <SettingsSection icon={FileText} title="Neural Imprinting">
                 <div className="bg-secondary/30 rounded-xl p-4 border border-zinc-200 dark:border-white/5 space-y-3">
                     <p className="text-xs text-zinc-500 dark:text-gray-400 leading-relaxed">
                         Inject specific rules, context, or formatting preferences into the WesAI protocol. 
-                        These will be appended to the core system instructions for every session.
                     </p>
                     <textarea 
                         value={customInstruction}
@@ -387,17 +373,13 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                         </div>
                     )}
                 </div>
-            </section>
+            </SettingsSection>
 
             {/* API Configuration */}
-            <section>
-                <h3 className="text-xs font-semibold text-zinc-500 uppercase tracking-wider mb-4 flex items-center gap-2">
-                    <Key size={14} /> API Configuration
-                </h3>
+            <SettingsSection icon={Key} title="API Configuration">
                 <div className="bg-secondary/30 rounded-xl p-4 border border-zinc-200 dark:border-white/5 space-y-3">
                     <p className="text-xs text-zinc-500 dark:text-gray-400 leading-relaxed">
-                        Override the default API connection with your own Gemini API key. 
-                        The key is stored locally on your device and never transmitted to our servers.
+                        Override the default API connection with your own Gemini API key. Stored locally.
                     </p>
                     <div className="flex gap-2">
                         <input 
@@ -439,13 +421,10 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                         </div>
                     )}
                 </div>
-            </section>
+            </SettingsSection>
 
             {/* Data Management */}
-            <section>
-                <h3 className="text-xs font-semibold text-zinc-500 uppercase tracking-wider mb-4 flex items-center gap-2">
-                    <HardDrive size={14} /> Data Management
-                </h3>
+            <SettingsSection icon={HardDrive} title="Data Management">
                 <div className="space-y-3">
                     <button 
                         onClick={() => {
@@ -460,13 +439,10 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                         <Shield size={16} />
                     </button>
                 </div>
-            </section>
+            </SettingsSection>
 
              {/* System Info */}
-             <section>
-                <h3 className="text-xs font-semibold text-zinc-500 uppercase tracking-wider mb-4 flex items-center gap-2">
-                    <Activity size={14} /> System
-                </h3>
+             <SettingsSection icon={Activity} title="System">
                 <div className="bg-secondary/30 rounded-lg p-3 border border-zinc-200 dark:border-white/5">
                     <div className="flex justify-between text-xs py-1">
                         <span className="text-zinc-500">Version</span>
@@ -483,7 +459,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                         </span>
                     </div>
                 </div>
-            </section>
+            </SettingsSection>
         </div>
 
         {/* Footer Actions */}

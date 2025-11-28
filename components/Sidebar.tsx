@@ -30,8 +30,73 @@ interface SidebarProps {
   onRestartTour?: () => void;
 }
 
+// Optimization: Memoized Session Item to prevent full list re-renders
+const SessionItem = memo(({ 
+    session, 
+    isActive, 
+    editingId, 
+    onSelect, 
+    onStartEdit, 
+    onDelete, 
+    onSaveEdit, 
+    editTitle, 
+    setEditTitle 
+}: any) => {
+    return (
+        <div 
+            role="button"
+            tabIndex={0}
+            className={clsx(
+                "group relative flex items-center gap-2 px-3 py-2.5 rounded-lg text-sm cursor-pointer transition-all duration-200",
+                isActive
+                ? "bg-gradient-to-r from-zinc-100 to-transparent dark:from-white/10 dark:to-transparent text-zinc-900 dark:text-zinc-100 font-medium border-l-2 border-primary" 
+                : "text-zinc-600 dark:text-zinc-400 hover:bg-zinc-50 dark:hover:bg-zinc-800/50 hover:text-zinc-900 dark:hover:text-zinc-200 border-l-2 border-transparent"
+            )}
+            onClick={() => onSelect(session.id)}
+            onKeyDown={(e) => e.key === 'Enter' && onSelect(session.id)}
+            title={session.title}
+        >
+            {editingId === session.id ? (
+                <input 
+                    type="text"
+                    value={editTitle}
+                    onChange={(e) => setEditTitle(e.target.value)}
+                    onBlur={() => onSaveEdit(session.id)}
+                    onKeyDown={(e) => e.key === 'Enter' && onSaveEdit(session.id)}
+                    autoFocus
+                    className="w-full bg-transparent outline-none text-zinc-900 dark:text-zinc-100 font-medium px-1 border-b border-primary/50"
+                />
+            ) : (
+                <>
+                    <span className="truncate flex-1">
+                        {session.title}
+                    </span>
+                    {/* Hover Actions */}
+                    <div className="hidden group-hover:flex items-center absolute right-2 top-1/2 -translate-y-1/2 bg-gradient-to-l from-zinc-100 dark:from-[#2a2a2a] via-zinc-100 dark:via-[#2a2a2a] to-transparent pl-3 rounded-r-lg">
+                        <button 
+                            onClick={(e) => onStartEdit(e, session)}
+                            className="p-1.5 hover:text-zinc-900 dark:hover:text-white transition-colors"
+                            title="Rename"
+                            aria-label="Rename session"
+                        >
+                            <Pencil size={12} />
+                        </button>
+                        <button 
+                            onClick={(e) => onDelete(session.id, e)}
+                            className="p-1.5 hover:text-red-500 transition-colors"
+                            title="Delete"
+                            aria-label="Delete session"
+                        >
+                            <Trash2 size={12} />
+                        </button>
+                    </div>
+                </>
+            )}
+        </div>
+    );
+});
+
 const areSidebarPropsEqual = (prev: SidebarProps, next: SidebarProps) => {
-  // 1. Check simple scalar props & critical references
   if (
     prev.currentSessionId !== next.currentSessionId ||
     prev.currentMode !== next.currentMode ||
@@ -39,14 +104,12 @@ const areSidebarPropsEqual = (prev: SidebarProps, next: SidebarProps) => {
     prev.isDesktopOpen !== next.isDesktopOpen ||
     prev.theme !== next.theme ||
     prev.userAvatar !== next.userAvatar ||
-    prev.user !== next.user // Check reference for User object updates
+    prev.user !== next.user
   ) {
     return false;
   }
 
-  // 2. Check Sessions array efficiently
-  // We only care if ID, Title, UpdatedAt, or Mode changes for the list display.
-  // We explicitly ignore deep changes to 'messages' to prevent re-renders during streaming.
+  // Check Sessions array efficiently
   if (prev.sessions.length !== next.sessions.length) return false;
 
   for (let i = 0; i < prev.sessions.length; i++) {
@@ -101,26 +164,24 @@ const Sidebar: React.FC<SidebarProps> = ({
   });
   const [isResizing, setIsResizing] = useState(false);
   
-  // Optimization: Use ref for animation frame to throttle resize updates
   const animationFrame = useRef<number | null>(null);
   
-  // Use utility for grouping logic
   const groupedSessions = useMemo(() => {
     return groupSessionsByDate(sessions, searchQuery);
   }, [sessions, searchQuery]);
 
-  const handleStartEdit = (e: React.MouseEvent, session: Session) => {
+  const handleStartEdit = useCallback((e: React.MouseEvent, session: Session) => {
     e.stopPropagation();
     setEditingSessionId(session.id);
     setEditTitle(session.title);
-  };
+  }, []);
 
-  const handleSaveEdit = (id: string) => {
+  const handleSaveEdit = useCallback((id: string) => {
     if (editingSessionId === id && editTitle.trim()) {
         onUpdateSessionTitle(id, editTitle);
     }
     setEditingSessionId(null);
-  };
+  }, [editingSessionId, editTitle, onUpdateSessionTitle]);
 
   const startResizing = useCallback((e: React.MouseEvent) => {
     setIsResizing(true);
@@ -135,7 +196,6 @@ const Sidebar: React.FC<SidebarProps> = ({
 
   const resize = useCallback((e: MouseEvent) => {
     if (isResizing) {
-        // Optimization: Throttle resizing using requestAnimationFrame
         if (animationFrame.current) cancelAnimationFrame(animationFrame.current);
         
         animationFrame.current = requestAnimationFrame(() => {
@@ -194,7 +254,7 @@ const Sidebar: React.FC<SidebarProps> = ({
         style={{ '--sidebar-width': `${width}px` } as React.CSSProperties}
       >
         <div className="flex flex-col h-full min-w-[200px]">
-            {/* Header & Primary Actions */}
+            {/* Header */}
             <div className="px-3 pt-4 pb-2 shrink-0">
                 <div className="flex items-center justify-between px-1 mb-4">
                      <div className="pl-1">
@@ -202,7 +262,6 @@ const Sidebar: React.FC<SidebarProps> = ({
                      </div>
 
                      <div className="flex items-center gap-1">
-                         {/* Mobile Close */}
                          <button 
                              onClick={onCloseMobile}
                              className="md:hidden p-1.5 text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200 transition-colors rounded-md hover:bg-zinc-200/50 dark:hover:bg-white/5"
@@ -211,7 +270,6 @@ const Sidebar: React.FC<SidebarProps> = ({
                              <PanelLeftClose size={18} />
                          </button>
                          
-                         {/* Desktop Sidebar Toggle (Close) */}
                          <Tooltip content="Collapse Sidebar" side="right">
                             <button 
                                 onClick={toggleSidebar}
@@ -223,7 +281,6 @@ const Sidebar: React.FC<SidebarProps> = ({
                      </div>
                 </div>
 
-                {/* Primary CTA: New Thread */}
                 <Tooltip content="Start Fresh Conversation" side="bottom" className="w-full">
                     <button
                         onClick={onNewSession}
@@ -234,7 +291,6 @@ const Sidebar: React.FC<SidebarProps> = ({
                     </button>
                 </Tooltip>
 
-                 {/* Search Bar */}
                  {sessions.length > 0 && (
                      <div className="relative mb-2 group">
                          <Search size={14} className="absolute left-3 top-2.5 text-zinc-400 group-focus-within:text-primary transition-colors" />
@@ -263,57 +319,18 @@ const Sidebar: React.FC<SidebarProps> = ({
                                 </div>
                                 <div className="space-y-0.5">
                                     {groupSessions.map(session => (
-                                        <div 
+                                        <SessionItem 
                                             key={session.id}
-                                            role="button"
-                                            tabIndex={0}
-                                            className={clsx(
-                                                "group relative flex items-center gap-2 px-3 py-2.5 rounded-lg text-sm cursor-pointer transition-all duration-200",
-                                                currentSessionId === session.id 
-                                                ? "bg-gradient-to-r from-zinc-100 to-transparent dark:from-white/10 dark:to-transparent text-zinc-900 dark:text-zinc-100 font-medium border-l-2 border-primary" 
-                                                : "text-zinc-600 dark:text-zinc-400 hover:bg-zinc-50 dark:hover:bg-zinc-800/50 hover:text-zinc-900 dark:hover:text-zinc-200 border-l-2 border-transparent"
-                                            )}
-                                            onClick={() => onSelectSession(session.id)}
-                                            onKeyDown={(e) => e.key === 'Enter' && onSelectSession(session.id)}
-                                            title={session.title}
-                                        >
-                                            {editingSessionId === session.id ? (
-                                                <input 
-                                                    type="text"
-                                                    value={editTitle}
-                                                    onChange={(e) => setEditTitle(e.target.value)}
-                                                    onBlur={() => handleSaveEdit(session.id)}
-                                                    onKeyDown={(e) => e.key === 'Enter' && handleSaveEdit(session.id)}
-                                                    autoFocus
-                                                    className="w-full bg-transparent outline-none text-zinc-900 dark:text-zinc-100 font-medium px-1 border-b border-primary/50"
-                                                />
-                                            ) : (
-                                                <>
-                                                    <span className="truncate flex-1">
-                                                        {session.title}
-                                                    </span>
-                                                    {/* Hover Actions */}
-                                                    <div className="hidden group-hover:flex items-center absolute right-2 top-1/2 -translate-y-1/2 bg-gradient-to-l from-zinc-100 dark:from-[#2a2a2a] via-zinc-100 dark:via-[#2a2a2a] to-transparent pl-3 rounded-r-lg">
-                                                        <button 
-                                                            onClick={(e) => handleStartEdit(e, session)}
-                                                            className="p-1.5 hover:text-zinc-900 dark:hover:text-white transition-colors"
-                                                            title="Rename"
-                                                            aria-label="Rename session"
-                                                        >
-                                                            <Pencil size={12} />
-                                                        </button>
-                                                        <button 
-                                                            onClick={(e) => onDeleteSession(session.id, e)}
-                                                            className="p-1.5 hover:text-red-500 transition-colors"
-                                                            title="Delete"
-                                                            aria-label="Delete session"
-                                                        >
-                                                            <Trash2 size={12} />
-                                                        </button>
-                                                    </div>
-                                                </>
-                                            )}
-                                        </div>
+                                            session={session}
+                                            isActive={currentSessionId === session.id}
+                                            editingId={editingSessionId}
+                                            editTitle={editTitle}
+                                            setEditTitle={setEditTitle}
+                                            onSelect={onSelectSession}
+                                            onStartEdit={handleStartEdit}
+                                            onDelete={onDeleteSession}
+                                            onSaveEdit={handleSaveEdit}
+                                        />
                                     ))}
                                 </div>
                             </div>
@@ -322,7 +339,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                  </div>
             </div>
 
-            {/* User Profile / Settings (Glass Effect) */}
+            {/* User Profile */}
             <div className="p-3 border-t border-zinc-200 dark:border-white/5 bg-white/50 dark:bg-black/20 backdrop-blur-sm">
                 <Tooltip content="Settings & Profile" side="top" className="w-full">
                     <button 
@@ -357,7 +374,6 @@ const Sidebar: React.FC<SidebarProps> = ({
             className="hidden md:block absolute right-0 top-0 bottom-0 w-3 cursor-col-resize z-50 group hover:bg-transparent -mr-1.5"
             onMouseDown={startResizing}
         >
-            {/* Visual Line inside the hit area */}
             <div className="absolute right-1/2 top-0 bottom-0 w-[1px] bg-transparent group-hover:bg-primary/50 transition-colors delay-75 shadow-[0_0_4px_rgba(59,130,246,0.5)]" />
         </div>
       </div>
