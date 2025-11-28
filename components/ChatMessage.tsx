@@ -1,4 +1,3 @@
-
 import React, { memo, useState, useMemo, useRef } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -12,6 +11,9 @@ interface ChatMessageProps {
   userName?: string;
   userAvatar?: string | null;
 }
+
+// Optimization: Static plugin array to prevent ReactMarkdown from re-instantiating plugins on every render
+const REMARK_PLUGINS = [remarkGfm];
 
 // Minimal WesAI Icon - Uses the Brand Logo
 const WesAIIcon = () => (
@@ -69,7 +71,8 @@ const parseCSV = (text: string) => {
     return rows;
 };
 
-const CsvPreview = ({ content }: { content: string }) => {
+// Optimization: Memoize CsvPreview to avoid re-parsing CSV when other parts of the message change
+const CsvPreview = memo(({ content }: { content: string }) => {
     const [isCopied, setIsCopied] = useState(false);
     
     const data = useMemo(() => parseCSV(content), [content]);
@@ -159,7 +162,7 @@ const CsvPreview = ({ content }: { content: string }) => {
             </div>
         </div>
     );
-};
+});
 
 // --- Table Wrapper with Copy Functionality ---
 const TableWrapper = ({ children, ...props }: any) => {
@@ -358,7 +361,7 @@ const ChatMessage: React.FC<ChatMessageProps> = ({ message, userName = 'User', u
                     </div>
                 ) : (
                     <div className={`prose prose-zinc dark:prose-invert max-w-none prose-p:leading-7 prose-pre:my-0 ${isError ? 'text-red-600 dark:text-red-400' : ''}`}>
-                        <ReactMarkdown remarkPlugins={[remarkGfm]} components={MarkdownComponents}>
+                        <ReactMarkdown remarkPlugins={REMARK_PLUGINS} components={MarkdownComponents}>
                             {message.content}
                         </ReactMarkdown>
                     </div>

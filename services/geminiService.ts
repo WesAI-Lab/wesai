@@ -125,13 +125,21 @@ export const streamChatResponse = async (
 
   let fullText = "";
   let accumulatedGroundingChunks: any[] = [];
+  let lastChunkEmitTime = 0;
 
   for await (const chunk of responseStream) {
     const c = chunk as GenerateContentResponse;
     try {
         if (c.text) {
             fullText += c.text;
-            onChunk(fullText);
+            
+            // Optimization: Throttle UI updates to ~30fps (33ms) to prevent main thread blocking
+            // on high-speed streams, while ensuring the UI stays responsive.
+            const now = Date.now();
+            if (now - lastChunkEmitTime > 33) {
+                onChunk(fullText);
+                lastChunkEmitTime = now;
+            }
         }
         // Collect grounding metadata from candidates
         if (c.candidates?.[0]?.groundingMetadata?.groundingChunks) {
@@ -143,6 +151,9 @@ export const streamChatResponse = async (
         console.warn("Skipping malformed or blocked chunk", e);
     }
   }
+  
+  // Ensure the final state is always emitted after the stream finishes
+  onChunk(fullText);
 
   // Post-processing: Append Grounding Sources if available
   if (accumulatedGroundingChunks.length > 0) {
