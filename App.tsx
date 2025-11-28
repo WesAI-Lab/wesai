@@ -53,13 +53,9 @@ const App: React.FC = () => {
   // Handle Online/Offline "Back to Online" Event
   useEffect(() => {
     const handleOnline = () => {
-        // Simulate a brief resync/boot sequence when connection is restored
-        setLoadingStatus("Resyncing Neural Uplink...");
-        setIsInitializing(true);
-        setTimeout(() => {
-            setIsInitializing(false);
-            setLoadingStatus("Decrypting Codex History..."); // Reset default
-        }, 1500);
+        // Log reconnection but do NOT block UI with loading screen
+        // This prevents the app from "reloading" visually when switching tabs
+        console.log("Network connection restored - Background sync active.");
     };
 
     window.addEventListener('online', handleOnline);
@@ -118,6 +114,7 @@ const App: React.FC = () => {
   }, []);
 
   // Data Loading
+  // DEPENDENCY CHANGE: Only run on user ID change, not every token refresh (user object update)
   useEffect(() => {
     if (!user) return;
 
@@ -163,7 +160,7 @@ const App: React.FC = () => {
       }
     };
     initData();
-  }, [user]);
+  }, [user?.id]);
 
   const currentSession = useMemo(() => sessions.find(s => s.id === currentSessionId), [sessions, currentSessionId]);
 

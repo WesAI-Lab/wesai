@@ -7,8 +7,15 @@
 ![Version](https://img.shields.io/badge/version-2.2-blueviolet?style=flat-square) ![Status](https://img.shields.io/badge/status-operational-success?style=flat-square) ![Model](https://img.shields.io/badge/model-Gemini%202.5%20Flash-4285F4?style=flat-square)
 
 <div align="center">
-  <img src="/landing-login.png" alt="Login Screen" width="45%" />
-  <img src="/dashboard.png" alt="Dashboard Interface" width="45%" />
+  <!-- 
+    NOTE: These are placeholder images. 
+    To display actual screenshots:
+    1. Take screenshots of your app.
+    2. Save them as 'landing-login.png' and 'dashboard.png' in the root directory.
+    3. Update the src attributes below to src="landing-login.png" and src="dashboard.png".
+  -->
+  <img src="https://placehold.co/1200x800/121212/ececec?text=Login+Screen+Preview" alt="Login Screen" width="45%" />
+  <img src="https://placehold.co/1200x800/121212/ececec?text=Dashboard+Interface+Preview" alt="Dashboard Interface" width="45%" />
 </div>
 
 ## Core Capabilities
