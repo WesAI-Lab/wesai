@@ -5,6 +5,7 @@ import SettingsModal from './SettingsModal';
 import Tooltip from './Tooltip';
 import clsx from 'clsx';
 import WesAILogo from './WesAILogo';
+import { groupSessionsByDate, GROUP_ORDER } from '../utils/sessionUtils';
 
 interface SidebarProps {
   sessions: Session[];
@@ -28,6 +29,42 @@ interface SidebarProps {
   toggleSidebar?: () => void;
   onRestartTour?: () => void;
 }
+
+const areSidebarPropsEqual = (prev: SidebarProps, next: SidebarProps) => {
+  // 1. Check simple scalar props & critical references
+  if (
+    prev.currentSessionId !== next.currentSessionId ||
+    prev.currentMode !== next.currentMode ||
+    prev.isOpen !== next.isOpen ||
+    prev.isDesktopOpen !== next.isDesktopOpen ||
+    prev.theme !== next.theme ||
+    prev.userAvatar !== next.userAvatar ||
+    prev.user !== next.user // Check reference for User object updates
+  ) {
+    return false;
+  }
+
+  // 2. Check Sessions array efficiently
+  // We only care if ID, Title, UpdatedAt, or Mode changes for the list display.
+  // We explicitly ignore deep changes to 'messages' to prevent re-renders during streaming.
+  if (prev.sessions.length !== next.sessions.length) return false;
+
+  for (let i = 0; i < prev.sessions.length; i++) {
+    const s1 = prev.sessions[i];
+    const s2 = next.sessions[i];
+    
+    if (
+        s1.id !== s2.id ||
+        s1.title !== s2.title ||
+        s1.updatedAt !== s2.updatedAt ||
+        s1.mode !== s2.mode
+    ) {
+        return false;
+    }
+  }
+
+  return true;
+};
 
 const Sidebar: React.FC<SidebarProps> = ({ 
   sessions, 
@@ -67,38 +104,10 @@ const Sidebar: React.FC<SidebarProps> = ({
   // Optimization: Use ref for animation frame to throttle resize updates
   const animationFrame = useRef<number | null>(null);
   
+  // Use utility for grouping logic
   const groupedSessions = useMemo(() => {
-    const groups: Record<string, Session[]> = {
-        'Today': [],
-        'Yesterday': [],
-        'Previous 7 Days': [],
-        'Previous 30 Days': [],
-        'Older': []
-    };
-    
-    const filtered = sessions
-        .filter(s => !searchQuery.trim() || s.title.toLowerCase().includes(searchQuery.toLowerCase()))
-        .sort((a, b) => b.updatedAt - a.updatedAt);
-    
-    const now = new Date();
-    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const yesterday = new Date(today); yesterday.setDate(yesterday.getDate() - 1);
-    const lastWeek = new Date(today); lastWeek.setDate(lastWeek.getDate() - 7);
-    const lastMonth = new Date(today); lastMonth.setDate(lastMonth.getDate() - 30);
-
-    filtered.forEach(session => {
-        const date = new Date(session.updatedAt);
-        if (date >= today) groups['Today'].push(session);
-        else if (date >= yesterday) groups['Yesterday'].push(session);
-        else if (date >= lastWeek) groups['Previous 7 Days'].push(session);
-        else if (date >= lastMonth) groups['Previous 30 Days'].push(session);
-        else groups['Older'].push(session);
-    });
-    
-    return groups;
+    return groupSessionsByDate(sessions, searchQuery);
   }, [sessions, searchQuery]);
-
-  const groupOrder = ['Today', 'Yesterday', 'Previous 7 Days', 'Previous 30 Days', 'Older'];
 
   const handleStartEdit = (e: React.MouseEvent, session: Session) => {
     e.stopPropagation();
@@ -243,7 +252,7 @@ const Sidebar: React.FC<SidebarProps> = ({
             {/* History List */}
             <div className="flex-1 overflow-y-auto custom-scrollbar px-3 pb-2">
                  <div className="space-y-6 mt-2">
-                    {groupOrder.map(groupLabel => {
+                    {GROUP_ORDER.map(groupLabel => {
                         const groupSessions = groupedSessions[groupLabel];
                         if (groupSessions.length === 0) return null;
 
@@ -356,4 +365,4 @@ const Sidebar: React.FC<SidebarProps> = ({
   );
 };
 
-export default memo(Sidebar);
+export default memo(Sidebar, areSidebarPropsEqual);
