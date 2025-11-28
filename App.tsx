@@ -1,8 +1,8 @@
-
 import React, { useState, useEffect, useRef, useMemo, Suspense } from 'react';
 import { Menu, PanelLeft, Loader2, Sparkles, Code, PenTool, Image as ImageIcon } from 'lucide-react';
 import ChatMessage from './components/ChatMessage';
 import LoadingScreen from './components/LoadingScreen';
+import ErrorBoundary from './components/ErrorBoundary';
 import { LoginPage } from './LoginPage';
 import { Session, Message, Role, MessageType, AppMode, Attachment } from './types';
 import { loadSessions, saveSession, createNewSession, deleteSession, deleteAllSessions, updateSessionTitle } from './services/storageService';
@@ -463,6 +463,7 @@ const App: React.FC = () => {
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
     >
+      <ErrorBoundary>
       <Suspense fallback={<LoadingScreen status="Loading Workspace Modules..." />}>
         <Sidebar 
             sessions={sessions}
@@ -599,6 +600,7 @@ const App: React.FC = () => {
             onComplete={handleTourComplete} 
         />
       </Suspense>
+      </ErrorBoundary>
     </div>
   );
 };

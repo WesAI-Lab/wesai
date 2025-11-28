@@ -1,5 +1,4 @@
-
-import React, { memo, useState, useMemo, useCallback, useEffect } from 'react';
+import React, { memo, useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { Session, AppMode } from '../types';
 import { Plus, Trash2, Settings, Pencil, Search, PanelLeftClose } from 'lucide-react';
 import SettingsModal from './SettingsModal';
@@ -64,6 +63,9 @@ const Sidebar: React.FC<SidebarProps> = ({
   });
   const [isResizing, setIsResizing] = useState(false);
   
+  // Optimization: Use ref for animation frame to throttle resize updates
+  const animationFrame = useRef<number | null>(null);
+  
   const groupedSessions = useMemo(() => {
     const groups: Record<string, Session[]> = {
         'Today': [],
@@ -117,15 +119,21 @@ const Sidebar: React.FC<SidebarProps> = ({
 
   const stopResizing = useCallback(() => {
     setIsResizing(false);
+    if (animationFrame.current) cancelAnimationFrame(animationFrame.current);
     localStorage.setItem('wesai_sidebar_width', width.toString());
   }, [width]);
 
   const resize = useCallback((e: MouseEvent) => {
     if (isResizing) {
-        let newWidth = e.clientX;
-        if (newWidth < 220) newWidth = 220; 
-        if (newWidth > 450) newWidth = 450;
-        setWidth(newWidth);
+        // Optimization: Throttle resizing using requestAnimationFrame
+        if (animationFrame.current) cancelAnimationFrame(animationFrame.current);
+        
+        animationFrame.current = requestAnimationFrame(() => {
+            let newWidth = e.clientX;
+            if (newWidth < 220) newWidth = 220; 
+            if (newWidth > 450) newWidth = 450;
+            setWidth(newWidth);
+        });
     }
   }, [isResizing]);
 
@@ -144,6 +152,7 @@ const Sidebar: React.FC<SidebarProps> = ({
     return () => {
         window.removeEventListener('mousemove', resize);
         window.removeEventListener('mouseup', stopResizing);
+        if (animationFrame.current) cancelAnimationFrame(animationFrame.current);
     };
   }, [isResizing, resize, stopResizing]);
 
