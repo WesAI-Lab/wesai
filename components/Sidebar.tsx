@@ -248,7 +248,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                                             className={clsx(
                                                 "group relative flex items-center gap-2 px-3 py-2.5 rounded-lg text-sm cursor-pointer transition-all duration-200",
                                                 currentSessionId === session.id 
-                                                ? "bg-zinc-100 dark:bg-white/10 text-zinc-900 dark:text-zinc-100 font-medium border-l-2 border-primary" 
+                                                ? "bg-gradient-to-r from-zinc-100 to-transparent dark:from-white/10 dark:to-transparent text-zinc-900 dark:text-zinc-100 font-medium border-l-2 border-primary" 
                                                 : "text-zinc-600 dark:text-zinc-400 hover:bg-zinc-50 dark:hover:bg-zinc-800/50 hover:text-zinc-900 dark:hover:text-zinc-200 border-l-2 border-transparent"
                                             )}
                                             onClick={() => onSelectSession(session.id)}

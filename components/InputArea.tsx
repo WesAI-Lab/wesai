@@ -1,6 +1,6 @@
 
 import React, { useState, useRef, useEffect, KeyboardEvent } from 'react';
-import { Send, X, Loader2, Video, Plus, MessageSquare, Zap, Brain, Globe, Image as ImageIcon, Upload, Sparkles, File as FileIcon } from 'lucide-react';
+import { Send, X, Loader2, Video, Plus, MessageSquare, Zap, Brain, Globe, Image as ImageIcon, Upload, Sparkles, File as FileIcon, FileUp } from 'lucide-react';
 import { Attachment, AppMode } from '../types';
 import { MAX_VIDEO_SIZE_BYTES } from '../constants';
 import clsx from 'clsx';
@@ -19,6 +19,7 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMod
   const [previewImage, setPreviewImage] = useState<string | null>(null);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isFocused, setIsFocused] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
   
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -48,17 +49,13 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMod
     }
   };
 
-  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (!e.target.files || e.target.files.length === 0) return;
+  const processFiles = async (files: File[]) => {
     setErrorMsg(null);
-
-    const files: File[] = Array.from(e.target.files);
     
     // Check file sizes
     const invalidFile = files.find(f => f.type.startsWith('video/') && f.size > MAX_VIDEO_SIZE_BYTES);
     if (invalidFile) {
         setErrorMsg(`Video "${invalidFile.name}" exceeds the 20MB limit.`);
-        if (fileInputRef.current) fileInputRef.current.value = '';
         return;
     }
 
@@ -83,15 +80,46 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMod
     } catch (error) {
       console.error("Error reading files:", error);
     }
-    
+  };
+
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (!e.target.files || e.target.files.length === 0) return;
+    const files = Array.from(e.target.files);
+    await processFiles(files);
     if (fileInputRef.current) fileInputRef.current.value = '';
     setIsMenuOpen(false);
+  };
+
+  // Drag and Drop Handlers
+  const handleDragOver = (e: React.DragEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      setIsDragging(true);
+  };
+
+  const handleDragLeave = (e: React.DragEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      setIsDragging(false);
+  };
+
+  const handleDrop = async (e: React.DragEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      setIsDragging(false);
+
+      if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+          const files = Array.from(e.dataTransfer.files);
+          // Filter allowed types based on current mode if strict, 
+          // but mostly we accept images/videos generally
+          await processFiles(files);
+      }
   };
 
   const acceptTypes = mode === AppMode.IMAGE ? 'image/*' : mode === AppMode.VIDEO ? 'video/*' : 'image/*,video/*';
   const placeholder = mode === AppMode.IMAGE ? "Describe the image you want to generate..." 
                     : mode === AppMode.SEARCH ? "Ask a question to search the web..."
-                    : "Ask anything...";
+                    : "Ask anything, paste code, or drop files...";
 
   const canSend = (text.trim().length > 0 || attachments.length > 0) && !isLoading;
 
@@ -218,6 +246,9 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMod
           {/* The Omni-Bar Capsule */}
           <div 
             id="tour-input-container"
+            onDragOver={handleDragOver}
+            onDragLeave={handleDragLeave}
+            onDrop={handleDrop}
             className={clsx(
                 "relative flex items-end gap-2 p-2 pl-3 rounded-[26px] transition-all duration-300",
                 "bg-white dark:bg-zinc-900/90 backdrop-blur-xl",
@@ -228,6 +259,16 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMod
             )}
           >
               
+              {/* Drag & Drop Overlay */}
+              {isDragging && (
+                  <div className="absolute inset-0 z-50 rounded-[26px] bg-primary/5 dark:bg-primary/10 backdrop-blur-md border-2 border-dashed border-primary flex flex-col items-center justify-center text-primary animate-in fade-in duration-200">
+                      <div className="bg-white dark:bg-[#1a1a1a] p-3 rounded-full shadow-lg mb-2">
+                        <FileUp size={24} />
+                      </div>
+                      <span className="text-sm font-semibold text-zinc-900 dark:text-white">Drop to add to context</span>
+                  </div>
+              )}
+
               {/* Plus / Mode Menu Trigger */}
               <div className="relative shrink-0 pb-1.5">
                   <button 
