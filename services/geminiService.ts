@@ -4,18 +4,31 @@ import { getSystemInstruction, TEXT_MODEL, IMAGE_MODEL, VIDEO_MODEL, THINKING_MO
 
 const CONNECT_TIMEOUT_MS = 15000; // 15s timeout for initial handshake
 
+// Singleton Client Cache
+let clientInstance: GoogleGenAI | null = null;
+let lastUsedKey: string | null = null;
+
 const getClient = () => {
   // Check local storage for user override first
   const localKey = typeof window !== 'undefined' ? localStorage.getItem('wesai_custom_api_key') : null;
 
   // We check localKey, then import.meta.env.VITE_API_KEY, then fallbacks.
-  // Cast import.meta to any to avoid TS error about 'env' property
   const apiKey = localKey || (import.meta as any).env?.VITE_API_KEY || process.env.VITE_API_KEY || process.env.API_KEY;
   
   if (!apiKey) {
     throw new Error("API Key not found. Please set VITE_API_KEY in your environment or configure a custom key in settings.");
   }
-  return new GoogleGenAI({ apiKey });
+
+  // Return cached instance if key hasn't changed
+  if (clientInstance && lastUsedKey === apiKey) {
+    return clientInstance;
+  }
+
+  // Create new instance and cache it
+  clientInstance = new GoogleGenAI({ apiKey });
+  lastUsedKey = apiKey;
+  
+  return clientInstance;
 };
 
 /**

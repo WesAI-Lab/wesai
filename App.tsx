@@ -10,6 +10,8 @@ import { streamChatResponse, generateImage } from './services/geminiService';
 import { getSession, getSupabaseClient, signOut } from './services/supabaseService';
 import { getInitialGreeting, STREAMING_UPDATE_INTERVAL_MS } from './constants';
 import { mapSessionModeToAppMode, mapAppModeToSessionMode } from './utils/appUtils';
+import { useMobileSwipe } from './hooks/useMobileSwipe';
+import { useAutoScroll } from './hooks/useAutoScroll';
 import { v4 as uuidv4 } from 'uuid';
 import clsx from 'clsx';
 
@@ -52,11 +54,6 @@ const App: React.FC = () => {
   // Tour State
   const [isTourOpen, setIsTourOpen] = useState(false);
   
-  // Scroll & Layout Refs
-  const scrollContainerRef = useRef<HTMLDivElement>(null);
-  const bottomRef = useRef<HTMLDivElement>(null);
-  const isAtBottomRef = useRef(true); // Track if user is at the bottom
-  
   // Refs for stable callbacks (Optimization)
   // These refs hold the latest state values so callbacks don't need to be recreated on every render
   const sessionsRef = useRef(sessions);
@@ -72,9 +69,28 @@ const App: React.FC = () => {
     userRef.current = user;
   }, [sessions, currentSessionId, currentMode, user]);
   
-  // Gesture State
-  const touchStartRef = useRef<number | null>(null);
-  const touchEndRef = useRef<number | null>(null);
+  // Custom Hooks
+  const { handleTouchStart, handleTouchMove, handleTouchEnd } = useMobileSwipe(sidebarOpen, setSidebarOpen);
+  
+  const currentSession = useMemo(() => sessions.find(s => s.id === currentSessionId), [sessions, currentSessionId]);
+  
+  // Determine if we should trigger auto-scroll (e.g. user just sent a message)
+  const lastMsg = currentSession?.messages[currentSession.messages.length - 1];
+  const isUserMessage = lastMsg?.role === Role.USER;
+  
+  // Use the auto-scroll hook
+  const { scrollContainerRef, bottomRef, isAtBottomRef, handleScroll } = useAutoScroll(
+    [currentSessionId, sessions, isLoading], // Dependencies for triggering scroll check
+    !!currentSession // Only active if session exists
+  );
+
+  // Force scroll to bottom on user message
+  useEffect(() => {
+      if (isUserMessage && bottomRef.current) {
+         isAtBottomRef.current = true;
+         bottomRef.current.scrollIntoView({ behavior: 'smooth' });
+      }
+  }, [sessions, isUserMessage]);
 
   const userName = useMemo(() => {
     if (!user) return 'Partner';
@@ -181,30 +197,6 @@ const App: React.FC = () => {
     };
     initData();
   }, [user?.id, userName]);
-
-  const currentSession = useMemo(() => sessions.find(s => s.id === currentSessionId), [sessions, currentSessionId]);
-
-  // Smart Autoscroll Logic
-  const handleScroll = () => {
-      if (!scrollContainerRef.current) return;
-      const { scrollTop, scrollHeight, clientHeight } = scrollContainerRef.current;
-      const distanceToBottom = scrollHeight - scrollTop - clientHeight;
-      isAtBottomRef.current = distanceToBottom < 100;
-  };
-
-  // Scroll Effect
-  useEffect(() => {
-    if (!currentSession) return;
-    const lastMsg = currentSession.messages[currentSession.messages.length - 1];
-    const isUserMessage = lastMsg?.role === Role.USER;
-
-    if (isAtBottomRef.current || isUserMessage) {
-        const id = requestAnimationFrame(() => {
-            bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-        });
-        return () => cancelAnimationFrame(id);
-    }
-  }, [currentSessionId, sessions, isLoading]); // Keep dependencies as is for scroll behavior
 
   // Optimized Handlers using Refs to ensure stability
   const handleLogout = useCallback(async () => {
@@ -473,34 +465,6 @@ const App: React.FC = () => {
       }, 50);
 
   }, [handleSendMessage]);
-
-  // --- Mobile Gesture Handlers ---
-  const handleTouchStart = (e: React.TouchEvent) => {
-    touchStartRef.current = e.targetTouches[0].clientX;
-  };
-
-  const handleTouchMove = (e: React.TouchEvent) => {
-    touchEndRef.current = e.targetTouches[0].clientX;
-  };
-
-  const handleTouchEnd = () => {
-    if (!touchStartRef.current || !touchEndRef.current) return;
-    
-    const distance = touchStartRef.current - touchEndRef.current;
-    const isLeftSwipe = distance > 50;
-    const isRightSwipe = distance < -50;
-    
-    if (isRightSwipe && touchStartRef.current < 50 && !sidebarOpen) {
-        setSidebarOpen(true);
-    }
-    
-    if (isLeftSwipe && sidebarOpen) {
-        setSidebarOpen(false);
-    }
-
-    touchStartRef.current = null;
-    touchEndRef.current = null;
-  };
 
   if (authLoading) return <LoadingScreen status="Authenticating Protocol..." />;
   if (!user) return <LoginPage onLoginSuccess={() => {}} />;
