@@ -148,7 +148,7 @@ const App: React.FC = () => {
         });
         setSessions([newSession]);
         setCurrentSessionId(newSession.id);
-        saveSession(newSession);
+        saveSession(newSession, user.id);
       }
       setIsInitializing(false);
 
@@ -197,7 +197,7 @@ const App: React.FC = () => {
     setSessions(prev => [newSession, ...prev]);
     setCurrentSessionId(newSession.id);
     if (window.innerWidth < 768) setSidebarOpen(false);
-    await saveSession(newSession);
+    await saveSession(newSession, user?.id);
   };
 
   const handleSelectSession = (id: string) => {
@@ -245,7 +245,7 @@ const App: React.FC = () => {
          });
          setSessions([defaultSession]);
          setCurrentSessionId(defaultSession.id);
-         saveSession(defaultSession);
+         saveSession(defaultSession, user?.id);
       }
     }
     await deleteSession(id);
@@ -256,7 +256,7 @@ const App: React.FC = () => {
       if (!session || !newTitle.trim()) return;
       const updatedSession = { ...session, title: newTitle.trim() };
       setSessions(prev => prev.map(s => s.id === id ? updatedSession : s));
-      await updateSessionTitle(id, newTitle.trim(), session);
+      await updateSessionTitle(id, newTitle.trim(), session, user?.id);
   };
 
   const handleClearAllHistory = async () => {
@@ -328,7 +328,7 @@ const App: React.FC = () => {
     }
 
     setSessions(prev => prev.map(s => s.id === session.id ? updatedSession : s));
-    saveSession(updatedSession);
+    saveSession(updatedSession, user?.id);
 
     try {
       if (currentMode === AppMode.IMAGE) {
@@ -342,7 +342,7 @@ const App: React.FC = () => {
         };
         updatedSession = { ...updatedSession, messages: [...updatedSession.messages, aiMsg] };
         setSessions(prev => prev.map(s => s.id === session.id ? updatedSession : s));
-        await saveSession(updatedSession);
+        await saveSession(updatedSession, user?.id);
       } else {
         const aiMsgId = uuidv4();
         const placeholderMsg: Message = {
@@ -390,7 +390,7 @@ const App: React.FC = () => {
              )
         };
         setSessions(prev => prev.map(s => s.id === session.id ? finalSession : s));
-        await saveSession(finalSession);
+        await saveSession(finalSession, user?.id);
       }
     } catch (err: any) {
       console.error(err);
@@ -405,7 +405,7 @@ const App: React.FC = () => {
       };
       const errorSession = { ...updatedSession, messages: [...updatedSession.messages, errorMsg] };
       setSessions(prev => prev.map(s => s.id === session.id ? errorSession : s));
-      await saveSession(errorSession);
+      await saveSession(errorSession, user?.id);
     } finally {
       setIsLoading(false);
     }

@@ -32,16 +32,22 @@ export const loadSessions = async (): Promise<Session[]> => {
 /**
  * Saves (Upserts) a session to Supabase.
  * Stores the entire session object in the 'body' JSONB column.
- * Explicitly binds the user_id to ensure data integrity.
+ * 
+ * OPTIMIZATION: Accepts optional userId to bypass redundant auth.getUser() calls
+ * during high-frequency streaming updates.
  */
-export const saveSession = async (session: Session): Promise<void> => {
+export const saveSession = async (session: Session, userId?: string): Promise<void> => {
   try {
-    // 1. Get current user to ensure we are authenticated
-    const { data: { user } } = await supabase.auth.getUser();
+    let targetUserId = userId;
 
-    if (!user) {
-        console.warn("Save aborted: User not authenticated.");
-        return;
+    // Fallback: If no userId injected, fetch from Auth (Slower, legacy support)
+    if (!targetUserId) {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user) {
+            console.warn("Save aborted: User not authenticated.");
+            return;
+        }
+        targetUserId = user.id;
     }
 
     // 2. Upsert the session
@@ -49,7 +55,7 @@ export const saveSession = async (session: Session): Promise<void> => {
       .from(TABLE_NAME)
       .upsert({
         id: session.id,
-        user_id: user.id, // Explicitly bind ownership
+        user_id: targetUserId, // Explicitly bind ownership
         title: session.title, // Sync title for DB visibility
         mode: session.mode,   // Sync mode for DB visibility
         body: session,
@@ -123,7 +129,7 @@ export const createNewSession = (mode: 'chat' | 'image' | 'video' | 'thinking' |
 /**
  * Updates session title in Supabase.
  */
-export const updateSessionTitle = async (id: string, newTitle: string, currentSession: Session) => {
+export const updateSessionTitle = async (id: string, newTitle: string, currentSession: Session, userId?: string) => {
     const updatedSession = { ...currentSession, title: newTitle };
-    await saveSession(updatedSession);
+    await saveSession(updatedSession, userId);
 }
