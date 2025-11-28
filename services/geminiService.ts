@@ -52,6 +52,50 @@ const convertHistoryToGeminiParts = (history: Message[]): Content[] => {
     });
 };
 
+/**
+ * Configuration map for Model Selection Logic
+ * Centralizes the logic for which model and config to use based on the active AppMode
+ */
+const getModelConfiguration = (mode: AppMode, hasVideo: boolean) => {
+    // If video content is present, force Video Model regardless of mode (unless specialized logic overrides)
+    if (hasVideo || mode === AppMode.VIDEO) {
+        return {
+            model: VIDEO_MODEL,
+            config: { temperature: 0.7 }
+        };
+    }
+
+    switch (mode) {
+        case AppMode.THINKING:
+            return {
+                model: THINKING_MODEL,
+                config: { 
+                    thinkingConfig: { thinkingBudget: 32768 },
+                    temperature: 0.7 
+                }
+            };
+        case AppMode.SEARCH:
+            return {
+                model: SEARCH_MODEL,
+                config: { 
+                    tools: [{ googleSearch: {} }],
+                    temperature: 0.7 
+                }
+            };
+        case AppMode.FAST:
+            return {
+                model: FAST_MODEL,
+                config: { temperature: 0.7 }
+            };
+        case AppMode.CHAT:
+        default:
+            return {
+                model: TEXT_MODEL,
+                config: { temperature: 0.7 }
+            };
+    }
+};
+
 export const streamChatResponse = async (
   history: Message[],
   newMessage: string,
@@ -65,37 +109,20 @@ export const streamChatResponse = async (
   // Convert internal history to Gemini format using helper
   const historyParts = convertHistoryToGeminiParts(history);
 
-  // Determine which model to use.
   // Check for video in current or history
   const hasVideo = attachments.some(att => att.mimeType.startsWith('video/')) || 
                    history.some(m => m.attachments?.some(a => a.mimeType.startsWith('video/')));
   
-  let model = TEXT_MODEL;
-  let chatConfig: any = {
-      systemInstruction: getSystemInstruction(userName), // We'll add custom instructions below
-      temperature: 0.7,
+  // Determine Model & Base Config using helper
+  const { model, config: baseChatConfig } = getModelConfiguration(mode, hasVideo);
+
+  // Initialize Chat Config with Base settings + System Instruction
+  const chatConfig: any = {
+      ...baseChatConfig,
+      systemInstruction: getSystemInstruction(userName), 
   };
   
-  // Model Selection Logic
-  if (mode === AppMode.THINKING) {
-      model = THINKING_MODEL;
-      chatConfig.thinkingConfig = { thinkingBudget: 32768 };
-      // Note: Do not set maxOutputTokens when thinkingBudget is set, unless you want to limit the post-thinking output.
-      // For this requirement, we avoid setting maxOutputTokens.
-  } else if (mode === AppMode.SEARCH) {
-      model = SEARCH_MODEL;
-      chatConfig.tools = [{ googleSearch: {} }];
-      // Do NOT set responseMimeType or responseSchema when using googleSearch
-  } else if (mode === AppMode.FAST) {
-      model = FAST_MODEL;
-  } else if (hasVideo || mode === AppMode.VIDEO) {
-      model = VIDEO_MODEL;
-  } else {
-      model = TEXT_MODEL;
-  }
-
-  // Handle Custom User Instructions
-  // Combine the core persona with user's custom "Neural Imprint" from settings
+  // Handle Custom User Instructions (Neural Imprint)
   const customInstruction = typeof window !== 'undefined' ? localStorage.getItem('wesai_custom_instruction') : null;
   const finalSystemInstruction = customInstruction 
     ? `${chatConfig.systemInstruction}\n\n**User Custom Protocol:**\n${customInstruction}` 
@@ -128,7 +155,6 @@ export const streamChatResponse = async (
   }
 
   // Use sendMessageStream with a Timeout Race
-  // This prevents the UI from hanging indefinitely if the API accepts the request but never sends chunks
   const streamPromise = chat.sendMessageStream({ message: parts });
   
   const timeoutPromise = new Promise<never>((_, reject) => {
@@ -148,21 +174,18 @@ export const streamChatResponse = async (
         if (c.text) {
             fullText += c.text;
             
-            // Optimization: Throttle UI updates to ~30fps (33ms) to prevent main thread blocking
-            // on high-speed streams, while ensuring the UI stays responsive.
+            // Optimization: Throttle UI updates to ~30fps (33ms)
             const now = Date.now();
             if (now - lastChunkEmitTime > 33) {
                 onChunk(fullText);
                 lastChunkEmitTime = now;
             }
         }
-        // Collect grounding metadata from candidates
+        // Collect grounding metadata
         if (c.candidates?.[0]?.groundingMetadata?.groundingChunks) {
             accumulatedGroundingChunks.push(...c.candidates[0].groundingMetadata.groundingChunks);
         }
     } catch (e) {
-        // Suppress specific "candidate" errors from SDK if model blocks content
-        // This ensures the stream doesn't crash the UI loop
         console.warn("Skipping malformed or blocked chunk", e);
     }
   }
@@ -194,7 +217,6 @@ export const generateImage = async (prompt: string): Promise<{ url: string, mime
 
   try {
       // Using gemini-2.5-flash-image for generation
-      // We MUST provide imageConfig to reliably trigger the image generation capability
       const response = await ai.models.generateContent({
         model: IMAGE_MODEL,
         contents: {
@@ -219,7 +241,6 @@ export const generateImage = async (prompt: string): Promise<{ url: string, mime
         }
       }
       
-      // If no image found, check if the model returned a text refusal (e.g. "I cannot generate that...")
       const textPart = response.candidates?.[0]?.content?.parts?.find(p => p.text);
       if (textPart && textPart.text) {
           throw new Error(`Model Refusal: ${textPart.text}`);
@@ -231,7 +252,6 @@ export const generateImage = async (prompt: string): Promise<{ url: string, mime
       console.error("Gemini Image Gen Error:", e);
       let msg = e.message || "Unknown error";
       
-      // Attempt to parse the raw error message from the SDK (often includes full JSON)
       const jsonMatch = msg.match(/\{.*"error":.*\}/s);
       
       if (jsonMatch) {
@@ -240,15 +260,12 @@ export const generateImage = async (prompt: string): Promise<{ url: string, mime
               const errDetails = parsed.error;
               
               if (errDetails) {
-                   // Check for Quota/Rate Limit (429)
                    if (errDetails.code === 429 || errDetails.status === 'RESOURCE_EXHAUSTED') {
-                       // Check if it's a "limit: 0" issue (Feature unavailable/Empty Quota)
                        const stringified = JSON.stringify(errDetails);
                        if (stringified.includes("limit: 0")) {
                            throw new Error("Image Generation Unavailable: The Free Tier limit for this model is 0. Please check your billing.");
                        }
                        
-                       // Check for retry delay
                        const retryInfo = errDetails.details?.find((d: any) => d.retryDelay);
                        if (retryInfo) {
                            throw new Error(`System Busy: Please retry in ${retryInfo.retryDelay}.`);
@@ -257,22 +274,17 @@ export const generateImage = async (prompt: string): Promise<{ url: string, mime
                        throw new Error("Quota Exceeded: You have hit the rate limit. Please try again later.");
                    }
                    
-                   // Use the detailed message from Google if available
                    if (errDetails.message) {
                        throw new Error(errDetails.message);
                    }
               }
-          } catch (parseErr) {
-              // Parsing failed, stick to original logic below
-          }
+          } catch (parseErr) {}
       }
 
-      // Fallback check for keywords if JSON parsing failed or wasn't applicable
       if (msg.includes("429") || msg.toLowerCase().includes("quota")) {
            throw new Error("High traffic or quota exceeded. Please try again later.");
       }
       
-      // Throw the cleaned up error
       throw new Error(msg);
   }
 };

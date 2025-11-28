@@ -1,7 +1,8 @@
-import React, { useState, useRef, useEffect, KeyboardEvent, memo } from 'react';
+import React, { useState, useRef, useLayoutEffect, KeyboardEvent, memo } from 'react';
 import { Send, X, Loader2, Video, Plus, MessageSquare, Zap, Brain, Globe, Image as ImageIcon, Upload, Sparkles, FileUp } from 'lucide-react';
 import { Attachment, AppMode } from '../types';
 import { MAX_VIDEO_SIZE_BYTES } from '../constants';
+import { processFileAttachments } from '../utils/fileUtils';
 import ImagePreview from './ImagePreview';
 import Tooltip from './Tooltip';
 import clsx from 'clsx';
@@ -12,6 +13,46 @@ interface InputAreaProps {
   mode: AppMode;
   onSetMode: (mode: AppMode) => void;
 }
+
+// Static configuration extraction to optimize render cycles
+const MODE_ICONS = {
+  [AppMode.CHAT]: MessageSquare,
+  [AppMode.THINKING]: Brain,
+  [AppMode.SEARCH]: Globe,
+  [AppMode.IMAGE]: ImageIcon,
+  [AppMode.VIDEO]: Video,
+  [AppMode.FAST]: Zap,
+  [AppMode.SETTINGS]: MessageSquare 
+};
+
+const MODE_COLORS = {
+  [AppMode.CHAT]: 'text-zinc-500 border-zinc-200 dark:border-zinc-700',
+  [AppMode.THINKING]: 'text-teal-500 border-teal-500/30 bg-teal-500/5',
+  [AppMode.SEARCH]: 'text-orange-500 border-orange-500/30 bg-orange-500/5',
+  [AppMode.IMAGE]: 'text-purple-500 border-purple-500/30 bg-purple-500/5',
+  [AppMode.VIDEO]: 'text-pink-500 border-pink-500/30 bg-pink-500/5',
+  [AppMode.FAST]: 'text-yellow-500 border-yellow-500/30 bg-yellow-500/5',
+  [AppMode.SETTINGS]: 'text-zinc-500'
+};
+
+const FOCUS_RING_COLORS = {
+  [AppMode.CHAT]: "ring-primary/20 border-primary/40",
+  [AppMode.THINKING]: "ring-teal-500/20 border-teal-500/40",
+  [AppMode.SEARCH]: "ring-orange-500/20 border-orange-500/40",
+  [AppMode.IMAGE]: "ring-purple-500/20 border-purple-500/40",
+  [AppMode.VIDEO]: "ring-pink-500/20 border-pink-500/40",
+  [AppMode.FAST]: "ring-yellow-500/20 border-yellow-500/40",
+  [AppMode.SETTINGS]: "ring-zinc-500/20"
+};
+
+const MODE_OPTIONS = [
+    { m: AppMode.CHAT, label: 'Chat', icon: MessageSquare, color: 'text-blue-500', desc: 'Standard Gemini 2.5' },
+    { m: AppMode.THINKING, label: 'Reasoning', icon: Brain, color: 'text-teal-500', desc: 'Complex problem solving' },
+    { m: AppMode.SEARCH, label: 'Web Search', icon: Globe, color: 'text-orange-500', desc: 'Real-time grounding' },
+    { m: AppMode.IMAGE, label: 'Imagine', icon: ImageIcon, color: 'text-purple-500', desc: 'Generate visuals' },
+    { m: AppMode.VIDEO, label: 'Video Analysis', icon: Video, color: 'text-pink-500', desc: 'Visual understanding' },
+    { m: AppMode.FAST, label: 'Fast', icon: Zap, color: 'text-yellow-500', desc: 'Quick responses' },
+];
 
 const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMode }) => {
   const [text, setText] = useState('');
@@ -26,7 +67,8 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMod
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   // Auto-resize textarea
-  useEffect(() => {
+  // Optimization: useLayoutEffect prevents visual jitter by calculating height before paint
+  useLayoutEffect(() => {
     if (textareaRef.current) {
       textareaRef.current.style.height = 'auto'; 
       const newHeight = Math.min(textareaRef.current.scrollHeight, 200); 
@@ -50,43 +92,23 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMod
     }
   };
 
-  const processFiles = async (files: File[]) => {
+  const handleFiles = async (files: File[]) => {
     setErrorMsg(null);
     
-    // Check file sizes
-    const invalidFile = files.find(f => f.type.startsWith('video/') && f.size > MAX_VIDEO_SIZE_BYTES);
-    if (invalidFile) {
-        setErrorMsg(`Video "${invalidFile.name}" exceeds the 20MB limit.`);
+    const { attachments: newAttachments, error } = await processFileAttachments(files, MAX_VIDEO_SIZE_BYTES);
+    
+    if (error) {
+        setErrorMsg(error);
         return;
     }
 
-    const filePromises = files.map(file => {
-      return new Promise<Attachment>((resolve) => {
-        const reader = new FileReader();
-        reader.onloadend = () => {
-          const base64String = reader.result as string;
-          const base64Data = base64String.split(',')[1];
-          resolve({
-            mimeType: file.type,
-            data: base64Data
-          });
-        };
-        reader.readAsDataURL(file);
-      });
-    });
-
-    try {
-      const newAttachments = await Promise.all(filePromises);
-      setAttachments(prev => [...prev, ...newAttachments]);
-    } catch (error) {
-      console.error("Error reading files:", error);
-    }
+    setAttachments(prev => [...prev, ...newAttachments]);
   };
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     if (!e.target.files || e.target.files.length === 0) return;
     const files = Array.from(e.target.files) as File[];
-    await processFiles(files);
+    await handleFiles(files);
     if (fileInputRef.current) fileInputRef.current.value = '';
     setIsMenuOpen(false);
   };
@@ -111,7 +133,7 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMod
 
       if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
           const files = Array.from(e.dataTransfer.files) as File[];
-          await processFiles(files);
+          await handleFiles(files);
       }
   };
 
@@ -122,35 +144,9 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMod
 
   const canSend = (text.trim().length > 0 || attachments.length > 0) && !isLoading;
 
-  const ModeIcon = {
-    [AppMode.CHAT]: MessageSquare,
-    [AppMode.THINKING]: Brain,
-    [AppMode.SEARCH]: Globe,
-    [AppMode.IMAGE]: ImageIcon,
-    [AppMode.VIDEO]: Video,
-    [AppMode.FAST]: Zap,
-    [AppMode.SETTINGS]: MessageSquare 
-  }[mode];
-
-  const modeColor = {
-    [AppMode.CHAT]: 'text-zinc-500 border-zinc-200 dark:border-zinc-700',
-    [AppMode.THINKING]: 'text-teal-500 border-teal-500/30 bg-teal-500/5',
-    [AppMode.SEARCH]: 'text-orange-500 border-orange-500/30 bg-orange-500/5',
-    [AppMode.IMAGE]: 'text-purple-500 border-purple-500/30 bg-purple-500/5',
-    [AppMode.VIDEO]: 'text-pink-500 border-pink-500/30 bg-pink-500/5',
-    [AppMode.FAST]: 'text-yellow-500 border-yellow-500/30 bg-yellow-500/5',
-    [AppMode.SETTINGS]: 'text-zinc-500'
-  }[mode];
-
-  const focusRingColor = {
-      [AppMode.CHAT]: "ring-primary/20 border-primary/40",
-      [AppMode.THINKING]: "ring-teal-500/20 border-teal-500/40",
-      [AppMode.SEARCH]: "ring-orange-500/20 border-orange-500/40",
-      [AppMode.IMAGE]: "ring-purple-500/20 border-purple-500/40",
-      [AppMode.VIDEO]: "ring-pink-500/20 border-pink-500/40",
-      [AppMode.FAST]: "ring-yellow-500/20 border-yellow-500/40",
-      [AppMode.SETTINGS]: "ring-zinc-500/20"
-  }[mode];
+  const ModeIcon = MODE_ICONS[mode];
+  const activeModeColor = MODE_COLORS[mode];
+  const activeFocusRing = FOCUS_RING_COLORS[mode];
 
   return (
     <>
@@ -230,7 +226,7 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMod
                 "bg-white dark:bg-zinc-900/90 backdrop-blur-xl",
                 "border border-zinc-200 dark:border-white/10",
                 isFocused 
-                    ? clsx("ring-2 shadow-[0_4px_20px_-4px_rgba(0,0,0,0.1)] dark:shadow-[0_4px_25px_-5px_rgba(0,0,0,0.3)]", focusRingColor)
+                    ? clsx("ring-2 shadow-[0_4px_20px_-4px_rgba(0,0,0,0.1)] dark:shadow-[0_4px_25px_-5px_rgba(0,0,0,0.3)]", activeFocusRing)
                     : "shadow-sm hover:shadow-md hover:border-zinc-300 dark:hover:border-zinc-700"
             )}
           >
@@ -286,14 +282,7 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMod
                             </div>
                             
                             <div className="grid grid-cols-1 gap-1">
-                                {[
-                                    { m: AppMode.CHAT, label: 'Chat', icon: MessageSquare, color: 'text-blue-500', desc: 'Standard Gemini 2.5' },
-                                    { m: AppMode.THINKING, label: 'Reasoning', icon: Brain, color: 'text-teal-500', desc: 'Complex problem solving' },
-                                    { m: AppMode.SEARCH, label: 'Web Search', icon: Globe, color: 'text-orange-500', desc: 'Real-time grounding' },
-                                    { m: AppMode.IMAGE, label: 'Imagine', icon: ImageIcon, color: 'text-purple-500', desc: 'Generate visuals' },
-                                    { m: AppMode.VIDEO, label: 'Video Analysis', icon: Video, color: 'text-pink-500', desc: 'Visual understanding' },
-                                    { m: AppMode.FAST, label: 'Fast', icon: Zap, color: 'text-yellow-500', desc: 'Quick responses' },
-                                ].map((opt) => (
+                                {MODE_OPTIONS.map((opt) => (
                                     <button
                                         key={opt.m}
                                         onClick={() => {
@@ -329,7 +318,7 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMod
                       <Tooltip content="Reset to Chat Mode" side="top">
                         <div className={clsx(
                             "flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border select-none whitespace-nowrap cursor-default",
-                            modeColor
+                            activeModeColor
                         )}>
                             <ModeIcon size={12} />
                             <span>

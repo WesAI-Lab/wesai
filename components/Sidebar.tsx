@@ -108,39 +108,6 @@ const SessionItem = memo(({
     );
 });
 
-const areSidebarPropsEqual = (prev: SidebarProps, next: SidebarProps) => {
-  if (
-    prev.currentSessionId !== next.currentSessionId ||
-    prev.currentMode !== next.currentMode ||
-    prev.isOpen !== next.isOpen ||
-    prev.isDesktopOpen !== next.isDesktopOpen ||
-    prev.theme !== next.theme ||
-    prev.userAvatar !== next.userAvatar ||
-    prev.user !== next.user
-  ) {
-    return false;
-  }
-
-  // Check Sessions array efficiently
-  if (prev.sessions.length !== next.sessions.length) return false;
-
-  for (let i = 0; i < prev.sessions.length; i++) {
-    const s1 = prev.sessions[i];
-    const s2 = next.sessions[i];
-    
-    if (
-        s1.id !== s2.id ||
-        s1.title !== s2.title ||
-        s1.updatedAt !== s2.updatedAt ||
-        s1.mode !== s2.mode
-    ) {
-        return false;
-    }
-  }
-
-  return true;
-};
-
 const Sidebar: React.FC<SidebarProps> = ({ 
   sessions, 
   currentSessionId, 
@@ -393,4 +360,4 @@ const Sidebar: React.FC<SidebarProps> = ({
   );
 };
 
-export default memo(Sidebar, areSidebarPropsEqual);
+export default memo(Sidebar);
