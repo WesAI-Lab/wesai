@@ -190,8 +190,8 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMod
         multiple
       />
 
-      {/* Floating Input Container */}
-      <div className="w-full px-4 pb-6 pt-2">
+      {/* Floating Input Container - Updated padding for mobile safe area */}
+      <div className="w-full px-4 pt-2 pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
         <div className="max-w-3xl mx-auto w-full relative">
           
           {/* Error Message */}

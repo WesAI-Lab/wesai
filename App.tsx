@@ -44,6 +44,10 @@ const App: React.FC = () => {
   const [isTourOpen, setIsTourOpen] = useState(false);
   
   const bottomRef = useRef<HTMLDivElement>(null);
+  
+  // Gesture State
+  const touchStartRef = useRef<number | null>(null);
+  const touchEndRef = useRef<number | null>(null);
 
   const userName = useMemo(() => {
     if (!user) return 'Partner';
@@ -114,7 +118,6 @@ const App: React.FC = () => {
   }, []);
 
   // Data Loading
-  // DEPENDENCY CHANGE: Only run on user ID change, not every token refresh (user object update)
   useEffect(() => {
     if (!user) return;
 
@@ -293,7 +296,6 @@ const App: React.FC = () => {
   };
 
   const handleRestartTour = () => {
-      // Ensure desktop sidebar is open for best experience if on desktop
       if (window.innerWidth >= 768) {
           setDesktopSidebarOpen(true);
       }
@@ -411,7 +413,38 @@ const App: React.FC = () => {
     }
   };
 
-  // Improved Loading State with Branding
+  // --- Mobile Gesture Handlers ---
+  const handleTouchStart = (e: React.TouchEvent) => {
+    // Only track if not scrolling code blocks/tables (simplified check)
+    // We only care about horizontal swipes starting from edges primarily
+    touchStartRef.current = e.targetTouches[0].clientX;
+  };
+
+  const handleTouchMove = (e: React.TouchEvent) => {
+    touchEndRef.current = e.targetTouches[0].clientX;
+  };
+
+  const handleTouchEnd = () => {
+    if (!touchStartRef.current || !touchEndRef.current) return;
+    
+    const distance = touchStartRef.current - touchEndRef.current;
+    const isLeftSwipe = distance > 50;
+    const isRightSwipe = distance < -50;
+    
+    // Swipe Right (Open Sidebar) - only if starting from left edge
+    if (isRightSwipe && touchStartRef.current < 50 && !sidebarOpen) {
+        setSidebarOpen(true);
+    }
+    
+    // Swipe Left (Close Sidebar)
+    if (isLeftSwipe && sidebarOpen) {
+        setSidebarOpen(false);
+    }
+
+    touchStartRef.current = null;
+    touchEndRef.current = null;
+  };
+
   if (authLoading) return <LoadingScreen status="Authenticating Protocol..." />;
   if (!user) return <LoginPage onLoginSuccess={() => {}} />;
   if (isInitializing) return <LoadingScreen status={loadingStatus} />;
@@ -424,7 +457,12 @@ const App: React.FC = () => {
   ];
 
   return (
-    <div className="flex h-[100dvh] bg-background text-zinc-900 dark:text-zinc-100 overflow-hidden font-sans">
+    <div 
+        className="flex h-[100dvh] bg-background text-zinc-900 dark:text-zinc-100 overflow-hidden font-sans"
+        onTouchStart={handleTouchStart}
+        onTouchMove={handleTouchMove}
+        onTouchEnd={handleTouchEnd}
+    >
       <Suspense fallback={<LoadingScreen status="Loading Workspace Modules..." />}>
         <Sidebar 
             sessions={sessions}
@@ -448,6 +486,15 @@ const App: React.FC = () => {
             toggleSidebar={toggleSidebar}
             onRestartTour={handleRestartTour}
         />
+        
+        {/* Mobile Sidebar Backdrop Overlay */}
+        {sidebarOpen && (
+            <div 
+                className="fixed inset-0 bg-black/50 z-30 md:hidden backdrop-blur-sm animate-in fade-in duration-200"
+                onClick={() => setSidebarOpen(false)}
+                aria-hidden="true"
+            />
+        )}
 
         <div className="flex-1 flex flex-col h-full relative min-w-0 transition-all duration-300">
             
