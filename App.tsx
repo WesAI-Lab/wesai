@@ -43,7 +43,10 @@ const App: React.FC = () => {
   // Tour State
   const [isTourOpen, setIsTourOpen] = useState(false);
   
+  // Scroll & Layout Refs
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
+  const isAtBottomRef = useRef(true); // Track if user is at the bottom
   
   // Gesture State
   const touchStartRef = useRef<number | null>(null);
@@ -167,13 +170,30 @@ const App: React.FC = () => {
 
   const currentSession = useMemo(() => sessions.find(s => s.id === currentSessionId), [sessions, currentSessionId]);
 
-  // Scroll to bottom
+  // Smart Autoscroll Logic
+  const handleScroll = () => {
+      if (!scrollContainerRef.current) return;
+      const { scrollTop, scrollHeight, clientHeight } = scrollContainerRef.current;
+      // If we are within 100px of the bottom, we are "at the bottom"
+      const distanceToBottom = scrollHeight - scrollTop - clientHeight;
+      isAtBottomRef.current = distanceToBottom < 100;
+  };
+
+  // Scroll Effect
   useEffect(() => {
     if (!currentSession) return;
-    const id = requestAnimationFrame(() => {
-        bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-    });
-    return () => cancelAnimationFrame(id);
+    
+    // Check if the last message is from user - force scroll in that case
+    const lastMsg = currentSession.messages[currentSession.messages.length - 1];
+    const isUserMessage = lastMsg?.role === Role.USER;
+
+    // Only auto-scroll if we are already at the bottom OR if it's a new user message
+    if (isAtBottomRef.current || isUserMessage) {
+        const id = requestAnimationFrame(() => {
+            bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+        });
+        return () => cancelAnimationFrame(id);
+    }
   }, [currentSessionId, sessions, isLoading]);
 
   const handleLogout = async () => {
@@ -218,6 +238,9 @@ const App: React.FC = () => {
         setCurrentMode(modeMap[session.mode] || AppMode.CHAT);
     }
     if (window.innerWidth < 768) setSidebarOpen(false);
+    
+    // Reset scroll to bottom on session switch
+    isAtBottomRef.current = true;
   };
 
   const handleDeleteSession = async (id: string, e: React.MouseEvent) => {
@@ -308,6 +331,8 @@ const App: React.FC = () => {
 
     setError(null);
     setIsLoading(true);
+    // User sent a message, so snap to bottom
+    isAtBottomRef.current = true;
 
     const userMsg: Message = {
       id: uuidv4(),
@@ -523,8 +548,12 @@ const App: React.FC = () => {
                 </button>
             </div>
 
-            {/* Main Content Area */}
-            <div className="flex-1 overflow-y-auto custom-scrollbar relative flex flex-col items-center">
+            {/* Main Content Area - Smart Scrolling Container */}
+            <div 
+                ref={scrollContainerRef}
+                onScroll={handleScroll}
+                className="flex-1 overflow-y-auto custom-scrollbar relative flex flex-col items-center"
+            >
                 <div className="w-full max-w-3xl flex-1 flex flex-col px-2">
                     {/* Spacer for top */}
                     <div className="h-12" />

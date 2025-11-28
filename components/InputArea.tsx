@@ -84,7 +84,8 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMod
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     if (!e.target.files || e.target.files.length === 0) return;
-    const files = Array.from(e.target.files);
+    // Fix: Explicitly cast to File[] to prevent 'unknown[]' error
+    const files = Array.from(e.target.files) as File[];
     await processFiles(files);
     if (fileInputRef.current) fileInputRef.current.value = '';
     setIsMenuOpen(false);
@@ -109,7 +110,8 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMod
       setIsDragging(false);
 
       if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-          const files = Array.from(e.dataTransfer.files);
+          // Fix: Explicitly cast to File[] to prevent 'unknown[]' error
+          const files = Array.from(e.dataTransfer.files) as File[];
           // Filter allowed types based on current mode if strict, 
           // but mostly we accept images/videos generally
           await processFiles(files);

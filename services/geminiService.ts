@@ -2,6 +2,8 @@ import { GoogleGenAI, GenerateContentResponse, Part } from "@google/genai";
 import { Message, Role, Attachment, AppMode } from '../types';
 import { getSystemInstruction, TEXT_MODEL, IMAGE_MODEL, VIDEO_MODEL, THINKING_MODEL, SEARCH_MODEL, FAST_MODEL } from '../constants';
 
+const CONNECT_TIMEOUT_MS = 15000; // 15s timeout for initial handshake
+
 const getClient = () => {
   // Check local storage for user override first
   const localKey = typeof window !== 'undefined' ? localStorage.getItem('wesai_custom_api_key') : null;
@@ -118,10 +120,16 @@ export const streamChatResponse = async (
     parts.push({ text: newMessage });
   }
 
-  // Use sendMessageStream. 
-  const responseStream = await chat.sendMessageStream({ 
-    message: parts
+  // Use sendMessageStream with a Timeout Race
+  // This prevents the UI from hanging indefinitely if the API accepts the request but never sends chunks
+  const streamPromise = chat.sendMessageStream({ message: parts });
+  
+  const timeoutPromise = new Promise<never>((_, reject) => {
+      setTimeout(() => reject(new Error("Network Timeout: The model took too long to begin responding.")), CONNECT_TIMEOUT_MS);
   });
+
+  // Race the stream start against the timeout
+  const responseStream = await Promise.race([streamPromise, timeoutPromise]);
 
   let fullText = "";
   let accumulatedGroundingChunks: any[] = [];

@@ -117,16 +117,20 @@ const CsvPreview = memo(({ content }: { content: string }) => {
 });
 
 // --- Table Wrapper with Copy Functionality ---
-const TableWrapper = ({ children, ...props }: any) => {
+// Optimization: Memoize to prevent re-rendering entire table during stream updates unless children change
+const TableWrapper = memo(({ children, ...props }: any) => {
     const [isCopied, setIsCopied] = useState(false);
     const tableRef = useRef<HTMLTableElement>(null);
 
     const handleCopy = async () => {
-        if (!tableRef.current) return;
+        // Fix: Explicitly cast tableRef.current to HTMLTableElement to satisfy strict type checks
+        // and handle cases where inference might be 'unknown'
+        const table = tableRef.current as HTMLTableElement | null;
+        if (!table) return;
 
         try {
             // Get all rows
-            const rows = Array.from(tableRef.current.querySelectorAll('tr'));
+            const rows = Array.from(table.querySelectorAll('tr'));
             
             // Convert to TSV (Tab Separated Values) - pastes well into Excel/Sheets
             const tsv = rows.map(row => {
@@ -181,10 +185,11 @@ const TableWrapper = ({ children, ...props }: any) => {
             </div>
         </div>
     );
-};
+});
 
 // --- Existing CodeBlock ---
-const CodeBlock = ({ className, children, ...props }: any) => {
+// Optimization: Memoize to prevent flickering of copy buttons/headers during parent re-renders
+const CodeBlock = memo(({ className, children, ...props }: any) => {
     const [isCopied, setIsCopied] = useState(false);
     const textContent = String(children).replace(/\n$/, '');
 
@@ -227,7 +232,7 @@ const CodeBlock = ({ className, children, ...props }: any) => {
             </div>
         </div>
     );
-};
+});
 
 const MarkdownComponents = {
     code({node, inline, className, children, ...props}: any) {
