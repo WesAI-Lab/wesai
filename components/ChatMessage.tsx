@@ -120,6 +120,8 @@ const ChatMessage: React.FC<ChatMessageProps> = ({ message, userName = 'User', u
                             src={message.content} 
                             alt="Generated content" 
                             className="rounded-xl border border-zinc-200 dark:border-zinc-700 shadow-lg max-w-sm transition-transform group-hover:scale-[1.01]"
+                            loading="lazy"
+                            decoding="async"
                         />
                     </div>
                 ) : (

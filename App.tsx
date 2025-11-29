@@ -4,23 +4,21 @@ import ChatMessage from './components/ChatMessage';
 import LoadingScreen from './components/LoadingScreen';
 import ErrorBoundary from './components/ErrorBoundary';
 import { LoginPage } from './LoginPage';
-import { Session, Message, Role, MessageType, AppMode, Attachment, UserProfile } from './types';
-import { loadSessions, saveSession, createNewSession, deleteSession, deleteAllSessions, updateSessionTitle } from './services/storageService';
+import { Message, Role, MessageType, AppMode, Attachment, UserProfile } from './types';
 import { streamChatResponse, generateImage } from './services/geminiService';
 import { getSession, getSupabaseClient, signOut } from './services/supabaseService';
-import { getInitialGreeting, STREAMING_UPDATE_INTERVAL_MS } from './constants';
-import { mapSessionModeToAppMode, mapAppModeToSessionMode } from './utils/appUtils';
+import { STREAMING_UPDATE_INTERVAL_MS } from './constants';
 import { useMobileSwipe } from './hooks/useMobileSwipe';
 import { useAutoScroll } from './hooks/useAutoScroll';
+import { useSessionManager } from './hooks/useSessionManager';
 import { v4 as uuidv4 } from 'uuid';
 import clsx from 'clsx';
 
-// Lazy Load heavy components for better initial boot performance
+// Lazy Load heavy components
 const Sidebar = React.lazy(() => import('./components/Sidebar'));
 const InputArea = React.lazy(() => import('./components/InputArea'));
 const WelcomeTour = React.lazy(() => import('./components/WelcomeTour'));
 
-// Static Configuration moved outside component to prevent recreation on render
 const QUICK_ACTIONS = [
     { label: "Brainstorm", icon: Sparkles, prompt: "Brainstorm strategy for...", color: "text-amber-500", bg: "bg-amber-500/10" },
     { label: "Code Review", icon: Code, prompt: "Review this code for bugs...", color: "text-blue-500", bg: "bg-blue-500/10" },
@@ -29,62 +27,53 @@ const QUICK_ACTIONS = [
 ];
 
 const App: React.FC = () => {
-  // Auth State
+  // --- Auth State ---
   const [user, setUser] = useState<UserProfile | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
 
-  // App State
-  const [sessions, setSessions] = useState<Session[]>([]);
-  const [currentSessionId, setCurrentSessionId] = useState<string | null>(null);
-  const [isInitializing, setIsInitializing] = useState(false);
-  const [loadingStatus, setLoadingStatus] = useState("Decrypting Codex History...");
+  // --- Session State Manager (The Brain) ---
+  const { 
+      sessions, 
+      currentSessionId, 
+      currentMode, 
+      isInitializing, 
+      actions: sessionActions 
+  } = useSessionManager(user);
   
-  // Theme State
+  // --- UI State ---
   const [theme, setTheme] = useState<'light' | 'dark'>('dark');
   const [userAvatar, setUserAvatar] = useState<string | null>(null);
-
-  // Sidebar State
-  const [sidebarOpen, setSidebarOpen] = useState(false); // Mobile
-  const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(true); // Desktop
-
-  const [currentMode, setCurrentMode] = useState<AppMode>(AppMode.CHAT);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(true);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  
-  // Tour State
   const [isTourOpen, setIsTourOpen] = useState(false);
   
-  // Refs for stable callbacks (Optimization)
-  // These refs hold the latest state values so callbacks don't need to be recreated on every render
-  const sessionsRef = useRef(sessions);
-  const currentSessionIdRef = useRef(currentSessionId);
+  // --- Refs ---
+  // We still need a ref for currentMode to access it inside the Gemini Service callback safely
   const currentModeRef = useRef(currentMode);
-  const userRef = useRef(user);
+  useEffect(() => { currentModeRef.current = currentMode; }, [currentMode]);
 
-  // Sync refs with state
-  useEffect(() => {
-    sessionsRef.current = sessions;
-    currentSessionIdRef.current = currentSessionId;
-    currentModeRef.current = currentMode;
-    userRef.current = user;
-  }, [sessions, currentSessionId, currentMode, user]);
-  
-  // Custom Hooks
-  const { handleTouchStart, handleTouchMove, handleTouchEnd } = useMobileSwipe(sidebarOpen, setSidebarOpen);
-  
+  // --- Derived State ---
   const currentSession = useMemo(() => sessions.find(s => s.id === currentSessionId), [sessions, currentSessionId]);
   
-  // Determine if we should trigger auto-scroll (e.g. user just sent a message)
+  const userName = useMemo(() => {
+    if (!user) return 'Partner';
+    return user.user_metadata?.full_name || user.email?.split('@')[0] || 'Partner';
+  }, [user]);
+
+  // --- Hooks ---
+  const { handleTouchStart, handleTouchMove, handleTouchEnd } = useMobileSwipe(sidebarOpen, setSidebarOpen);
+  
   const lastMsg = currentSession?.messages[currentSession.messages.length - 1];
   const isUserMessage = lastMsg?.role === Role.USER;
   
-  // Use the auto-scroll hook
   const { scrollContainerRef, bottomRef, isAtBottomRef, handleScroll } = useAutoScroll(
-    [currentSessionId, sessions, isLoading], // Dependencies for triggering scroll check
-    !!currentSession // Only active if session exists
+    [currentSessionId, sessions, isLoading], 
+    !!currentSession
   );
 
-  // Force scroll to bottom on user message
+  // Scroll on user message
   useEffect(() => {
       if (isUserMessage && bottomRef.current) {
          isAtBottomRef.current = true;
@@ -92,31 +81,13 @@ const App: React.FC = () => {
       }
   }, [sessions, isUserMessage]);
 
-  const userName = useMemo(() => {
-    if (!user) return 'Partner';
-    return user.user_metadata?.full_name || user.email?.split('@')[0] || 'Partner';
-  }, [user]);
+  // --- Initialization Effects ---
 
-  // Handle Online/Offline "Back to Online" Event
-  useEffect(() => {
-    const handleOnline = () => {
-        console.log("Network connection restored - Background sync active.");
-    };
-
-    window.addEventListener('online', handleOnline);
-    return () => window.removeEventListener('online', handleOnline);
-  }, []);
-
-  // Theme Init & Dynamic Meta Tag Update
+  // 1. Theme
   useEffect(() => {
     const savedTheme = localStorage.getItem('wesai_theme') as 'light' | 'dark' | null;
     const systemPrefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-    let activeTheme: 'light' | 'dark' = 'dark';
-
-    if (savedTheme) activeTheme = savedTheme;
-    else if (systemPrefersDark) activeTheme = 'dark';
-    else activeTheme = 'light';
-    
+    const activeTheme = savedTheme || (systemPrefersDark ? 'dark' : 'light');
     setTheme(activeTheme);
     
     const savedAvatar = localStorage.getItem('wesai_user_avatar');
@@ -126,7 +97,6 @@ const App: React.FC = () => {
   useEffect(() => {
     const root = window.document.documentElement;
     const metaThemeColor = document.querySelector('meta[name="theme-color"]');
-
     if (theme === 'dark') {
         root.classList.add('dark');
         metaThemeColor?.setAttribute('content', '#121212');
@@ -137,16 +107,7 @@ const App: React.FC = () => {
     localStorage.setItem('wesai_theme', theme);
   }, [theme]);
 
-  // Callbacks wrapped in useCallback
-  const toggleTheme = useCallback(() => setTheme(prev => prev === 'dark' ? 'light' : 'dark'), []);
-  
-  const handleUpdateAvatar = useCallback((newAvatar: string | null) => {
-      setUserAvatar(newAvatar);
-      if (newAvatar) localStorage.setItem('wesai_user_avatar', newAvatar);
-      else localStorage.removeItem('wesai_user_avatar');
-  }, []);
-
-  // Auth Init
+  // 2. Auth
   useEffect(() => {
     const initAuth = async () => {
       try {
@@ -162,175 +123,70 @@ const App: React.FC = () => {
 
     const { data: { subscription } } = getSupabaseClient().auth.onAuthStateChange((_event, session) => {
       setUser((session?.user as UserProfile) ?? null);
-      if (!session) {
-        setSessions([]);
-        setCurrentSessionId(null);
-      }
     });
 
     return () => subscription.unsubscribe();
   }, []);
 
-  // Data Loading
+  // 3. Tour Check
   useEffect(() => {
-    if (!user) return;
-
-    const initData = async () => {
-      setIsInitializing(true);
-      setLoadingStatus("Syncing Database...");
-      const loaded = await loadSessions();
-      setSessions(loaded);
-      
-      if (loaded.length > 0) {
-        setCurrentSessionId(loaded[0].id);
-        setCurrentMode(mapSessionModeToAppMode(loaded[0].mode));
-      } else {
-        const newSession = createNewSession('chat');
-        // Initial Greeting
-        newSession.messages.push({
-            id: uuidv4(),
-            role: Role.MODEL,
-            type: MessageType.TEXT,
-            content: getInitialGreeting(userName),
-            timestamp: Date.now()
-        });
-        setSessions([newSession]);
-        setCurrentSessionId(newSession.id);
-        saveSession(newSession, user.id);
+      if (user && !isInitializing && !localStorage.getItem('wesai_tour_completed')) {
+          setTimeout(() => setIsTourOpen(true), 1000);
       }
-      setIsInitializing(false);
+  }, [user, isInitializing]);
 
-      // Check for Tour
-      const tourCompleted = localStorage.getItem('wesai_tour_completed');
-      if (!tourCompleted) {
-        setTimeout(() => setIsTourOpen(true), 1000);
-      }
-    };
-    initData();
-  }, [user?.id, userName]);
+  // --- Handlers ---
 
-  // Optimized Handlers using Refs to ensure stability
-  const handleLogout = useCallback(async () => {
-    await signOut();
+  const handleUpdateAvatar = useCallback((newAvatar: string | null) => {
+      setUserAvatar(newAvatar);
+      if (newAvatar) localStorage.setItem('wesai_user_avatar', newAvatar);
+      else localStorage.removeItem('wesai_user_avatar');
   }, []);
 
+  const handleLogout = useCallback(async () => { await signOut(); }, []);
+  const toggleTheme = useCallback(() => setTheme(prev => prev === 'dark' ? 'light' : 'dark'), []);
+  
   const handleNewSession = useCallback(async () => {
-    // Access latest mode from ref and convert to string for DB
-    const modeStr = mapAppModeToSessionMode(currentModeRef.current);
-    
-    // Explicitly cast modeStr to the union type expected by createNewSession
-    const newSession = createNewSession(modeStr as 'chat' | 'image' | 'video' | 'thinking' | 'search' | 'fast');
-    newSession.messages.push({
-        id: uuidv4(),
-        role: Role.MODEL,
-        type: MessageType.TEXT,
-        content: getInitialGreeting(userName),
-        timestamp: Date.now()
-    });
-    
-    setSessions(prev => [newSession, ...prev]);
-    setCurrentSessionId(newSession.id);
-    if (window.innerWidth < 768) setSidebarOpen(false);
-    await saveSession(newSession, userRef.current?.id);
-  }, [userName]);
+      await sessionActions.createSession(userName);
+      if (window.innerWidth < 768) setSidebarOpen(false);
+  }, [userName, sessionActions]);
 
   const handleSelectSession = useCallback((id: string) => {
-    setCurrentSessionId(id);
-    // Logic to sync mode from session - read from REF
-    const session = sessionsRef.current.find(s => s.id === id);
-    if (session) {
-        setCurrentMode(mapSessionModeToAppMode(session.mode));
-    }
-    if (window.innerWidth < 768) setSidebarOpen(false);
-    isAtBottomRef.current = true;
-  }, []);
+      sessionActions.switchSession(id);
+      if (window.innerWidth < 768) setSidebarOpen(false);
+      isAtBottomRef.current = true;
+  }, [sessionActions]);
 
   const handleDeleteSession = useCallback(async (id: string, e: React.MouseEvent) => {
-    e.stopPropagation();
-    // Functional update for sessions to avoid dependency
-    setSessions(prev => {
-        const newSessions = prev.filter(s => s.id !== id);
-        return newSessions;
-    });
-
-    const currentSessions = sessionsRef.current;
-    const newSessions = currentSessions.filter(s => s.id !== id);
-    
-    if (currentSessionIdRef.current === id) {
-      if (newSessions.length > 0) {
-        setCurrentSessionId(newSessions[0].id);
-        setCurrentMode(mapSessionModeToAppMode(newSessions[0].mode));
-      } else {
-         const defaultSession = createNewSession('chat');
-         defaultSession.messages.push({
-             id: uuidv4(),
-             role: Role.MODEL,
-             type: MessageType.TEXT,
-             content: getInitialGreeting(userName),
-             timestamp: Date.now()
-         });
-         setSessions([defaultSession]);
-         setCurrentSessionId(defaultSession.id);
-         saveSession(defaultSession, userRef.current?.id);
-      }
-    }
-    await deleteSession(id);
-  }, [userName]);
+      e.stopPropagation();
+      await sessionActions.removeSession(id, userName);
+  }, [sessionActions, userName]);
 
   const handleUpdateSessionTitle = useCallback(async (id: string, newTitle: string) => {
-      // Find session in ref
-      const session = sessionsRef.current.find(s => s.id === id);
-      if (!session || !newTitle.trim()) return;
-      const updatedSession = { ...session, title: newTitle.trim() };
-      
-      setSessions(prev => prev.map(s => s.id === id ? updatedSession : s));
-      await updateSessionTitle(id, newTitle.trim(), session, userRef.current?.id);
-  }, []);
-
-  const handleClearAllHistory = useCallback(async () => {
-      setSessions([]);
-      setCurrentSessionId(null);
-      await deleteAllSessions();
-      // Trigger new session
-      handleNewSession();
-  }, [handleNewSession]);
+      await sessionActions.renameSession(id, newTitle);
+  }, [sessionActions]);
 
   const handleModeChange = useCallback((mode: AppMode) => {
-    setCurrentMode(mode);
-    const session = sessionsRef.current.find(s => s.id === currentSessionIdRef.current);
-    const isEmpty = session && session.messages.length <= 1;
-    const sessionModeStr = mapAppModeToSessionMode(mode);
-
-    if (!isEmpty || session?.mode !== sessionModeStr) {
-        handleNewSession();
-    }
-  }, [handleNewSession]);
+      sessionActions.updateMode(mode, userName);
+  }, [sessionActions, userName]);
 
   const toggleSidebar = useCallback(() => {
     if (window.innerWidth < 768) setSidebarOpen(prev => !prev);
     else setDesktopSidebarOpen(prev => !prev);
   }, []);
 
-  const handleTourComplete = useCallback(() => {
-      setIsTourOpen(false);
-      localStorage.setItem('wesai_tour_completed', 'true');
-  }, []);
-
-  const handleRestartTour = useCallback(() => {
-      if (window.innerWidth >= 768) {
-          setDesktopSidebarOpen(true);
-      }
-      setIsTourOpen(true);
-  }, []);
+  // --- Core Chat Orchestration ---
 
   const handleSendMessage = useCallback(async (text: string, attachments: Attachment[]) => {
-    const session = sessionsRef.current.find(s => s.id === currentSessionIdRef.current);
+    // 1. Validation & Setup
+    const session = sessionActions.getCurrentSession();
     if (!session) return;
 
     setError(null);
     setIsLoading(true);
     isAtBottomRef.current = true;
 
+    // 2. Add User Message
     const userMsg: Message = {
       id: uuidv4(),
       role: Role.USER,
@@ -339,23 +195,15 @@ const App: React.FC = () => {
       timestamp: Date.now(),
       attachments: attachments
     };
-
-    let updatedSession = {
-      ...session,
-      messages: [...session.messages, userMsg],
-      updatedAt: Date.now()
-    };
     
-    if (session.messages.length <= 1) {
-        const title = text.length > 30 ? text.substring(0, 30) + '...' : text || 'New Chat';
-        updatedSession.title = title;
-    }
-
-    setSessions(prev => prev.map(s => s.id === session.id ? updatedSession : s));
-    saveSession(updatedSession, userRef.current?.id);
+    // Update state & persist (update title if new)
+    const updatedSession = await sessionActions.addMessage(session.id, userMsg, true);
+    if (!updatedSession) return;
 
     try {
       const mode = currentModeRef.current;
+      
+      // 3A. Image Generation Mode
       if (mode === AppMode.IMAGE) {
         const result = await generateImage(text);
         const aiMsg: Message = {
@@ -365,10 +213,10 @@ const App: React.FC = () => {
             type: MessageType.IMAGE,
             timestamp: Date.now()
         };
-        updatedSession = { ...updatedSession, messages: [...updatedSession.messages, aiMsg] };
-        setSessions(prev => prev.map(s => s.id === session.id ? updatedSession : s));
-        await saveSession(updatedSession, userRef.current?.id);
-      } else {
+        await sessionActions.addMessage(updatedSession.id, aiMsg);
+      } 
+      // 3B. Standard Chat/Reasoning Mode
+      else {
         const aiMsgId = uuidv4();
         const placeholderMsg: Message = {
             id: aiMsgId,
@@ -377,46 +225,31 @@ const App: React.FC = () => {
             type: MessageType.TEXT,
             timestamp: Date.now()
         };
-        updatedSession = { ...updatedSession, messages: [...updatedSession.messages, placeholderMsg] };
-        setSessions(prev => prev.map(s => s.id === session.id ? updatedSession : s));
+        
+        // Add placeholder for streaming
+        await sessionActions.addMessage(updatedSession.id, placeholderMsg);
 
         let lastUpdate = 0;
+        
+        // Call Gemini Service
         const fullResponseText = await streamChatResponse(
-            session.messages, // Pass history (Gemini service appends new message internally)
+            updatedSession.messages, // Pass current history (service will append new msg)
             text, 
             attachments,
             (chunkText) => {
                 const now = Date.now();
+                // Throttle UI updates for performance
                 if (now - lastUpdate > STREAMING_UPDATE_INTERVAL_MS) {
                     lastUpdate = now;
-                    // Functional update is crucial here
-                    setSessions(currentSessions => {
-                        return currentSessions.map(s => {
-                            if (s.id === session.id) {
-                                const msgs = [...s.messages];
-                                const lastIndex = msgs.length - 1;
-                                if (msgs[lastIndex].id === aiMsgId) {
-                                    msgs[lastIndex] = { ...msgs[lastIndex], content: chunkText };
-                                    return { ...s, messages: msgs };
-                                }
-                            }
-                            return s;
-                        });
-                    });
+                    sessionActions.updateMessageContent(updatedSession.id, aiMsgId, chunkText, false);
                 }
             },
             userName, 
             mode
         );
 
-        const finalSession = {
-            ...updatedSession,
-             messages: updatedSession.messages.map(m => 
-                m.id === aiMsgId ? { ...m, content: fullResponseText } : m
-             )
-        };
-        setSessions(prev => prev.map(s => s.id === session.id ? finalSession : s));
-        await saveSession(finalSession, userRef.current?.id);
+        // Finalize message with full text (saves to DB)
+        sessionActions.updateMessageContent(updatedSession.id, aiMsgId, fullResponseText, true);
       }
     } catch (err: any) {
       console.error(err);
@@ -429,16 +262,14 @@ const App: React.FC = () => {
         type: MessageType.ERROR,
         timestamp: Date.now()
       };
-      const errorSession = { ...updatedSession, messages: [...updatedSession.messages, errorMsg] };
-      setSessions(prev => prev.map(s => s.id === session.id ? errorSession : s));
-      await saveSession(errorSession, userRef.current?.id);
+      await sessionActions.addMessage(updatedSession.id, errorMsg);
     } finally {
       setIsLoading(false);
     }
-  }, [userName]); // Only userName as dependency
+  }, [userName, sessionActions]);
 
   const handleRetry = useCallback(async (errorMsgId: string) => {
-      const session = sessionsRef.current.find(s => s.id === currentSessionIdRef.current);
+      const session = sessionActions.getCurrentSession();
       if (!session) return;
 
       const errorIndex = session.messages.findIndex(m => m.id === errorMsgId);
@@ -459,27 +290,23 @@ const App: React.FC = () => {
       const text = userMsg.content;
       const attachments = userMsg.attachments || [];
 
-      // Create new message history excluding the failed attempt
-      // We keep everything UP TO the user message, but remove the user message itself 
-      // because handleSendMessage adds it back.
+      // Rewind history to just before the user message
       const newMessages = session.messages.slice(0, userMsgIndex);
       
-      const updatedSession = { ...session, messages: newMessages };
+      await sessionActions.setSessionMessages(session.id, newMessages);
       
-      // Update state and DB
-      setSessions(prev => prev.map(s => s.id === session.id ? updatedSession : s));
-      await saveSession(updatedSession, userRef.current?.id);
-      
-      // Call handleSendMessage after a brief delay to allow state and refs to update
+      // Re-trigger send
       setTimeout(() => {
           handleSendMessage(text, attachments);
       }, 50);
 
-  }, [handleSendMessage]);
+  }, [sessionActions, handleSendMessage]);
+
+  // --- Render ---
 
   if (authLoading) return <LoadingScreen status="Authenticating Protocol..." />;
   if (!user) return <LoginPage onLoginSuccess={() => {}} />;
-  if (isInitializing) return <LoadingScreen status={loadingStatus} />;
+  if (isInitializing) return <LoadingScreen status="Decrypting Codex History..." />;
 
   return (
     <div 
@@ -499,7 +326,7 @@ const App: React.FC = () => {
             onNewSession={handleNewSession}
             onSetMode={handleModeChange}
             onLogout={handleLogout}
-            onClearAllHistory={handleClearAllHistory}
+            onClearAllHistory={() => sessionActions.clearAllSessions(userName)}
             user={user}
             currentMode={currentMode}
             isOpen={sidebarOpen}
@@ -510,10 +337,13 @@ const App: React.FC = () => {
             userAvatar={userAvatar}
             onUpdateAvatar={handleUpdateAvatar}
             toggleSidebar={toggleSidebar}
-            onRestartTour={handleRestartTour}
+            onRestartTour={() => {
+                if (window.innerWidth >= 768) setDesktopSidebarOpen(true);
+                setIsTourOpen(true);
+            }}
         />
         
-        {/* Mobile Sidebar Backdrop Overlay */}
+        {/* Mobile Backdrop */}
         {sidebarOpen && (
             <div 
                 className="fixed inset-0 bg-black/50 z-30 md:hidden backdrop-blur-sm animate-in fade-in duration-200"
@@ -524,7 +354,7 @@ const App: React.FC = () => {
 
         <div className="flex-1 flex flex-col h-full relative min-w-0 transition-all duration-300">
             
-            {/* Floating Sidebar Toggle (Only Visible when Desktop Sidebar is CLOSED) */}
+            {/* Desktop Sidebar Toggle */}
             {!desktopSidebarOpen && (
             <div className="absolute top-3 left-3 z-30 hidden md:block">
                 <button 
@@ -548,14 +378,13 @@ const App: React.FC = () => {
                 </button>
             </div>
 
-            {/* Main Content Area - Smart Scrolling Container */}
+            {/* Main Chat Area */}
             <div 
                 ref={scrollContainerRef}
                 onScroll={handleScroll}
                 className="flex-1 overflow-y-auto custom-scrollbar relative flex flex-col items-center"
             >
                 <div className="w-full max-w-3xl flex-1 flex flex-col px-2">
-                    {/* Spacer for top */}
                     <div className="h-12" />
 
                     {currentSession?.messages.map((msg, index) => {
@@ -572,7 +401,7 @@ const App: React.FC = () => {
                         );
                     })}
 
-                    {/* Empty State / Quick Actions */}
+                    {/* Empty State */}
                     {!isLoading && currentSession?.messages.length === 1 && currentMode === AppMode.CHAT && (
                         <div className="flex-1 flex flex-col items-center justify-center p-6 opacity-0 animate-fade-in-up" style={{ animationDelay: '0.2s' }}>
                             <div className="mb-8 p-6 bg-zinc-50 dark:bg-white/5 rounded-full border border-zinc-200 dark:border-white/10 shadow-sm">
@@ -599,14 +428,14 @@ const App: React.FC = () => {
                         </div>
                     )}
 
-                    {/* Loading Indicator */}
+                    {/* Loader */}
                     {isLoading && currentSession?.messages[currentSession.messages.length-1]?.role === Role.USER && (
                         <div className="p-6 flex justify-center">
                             <Loader2 className="animate-spin text-zinc-400" />
                         </div>
                     )}
                     
-                    {/* Error Banner */}
+                    {/* Errors */}
                     {error && (
                         <div className="mx-4 p-3 bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-300 rounded-lg text-sm text-center my-4 animate-in fade-in slide-in-from-bottom-2">
                             {error}
@@ -617,7 +446,7 @@ const App: React.FC = () => {
                 </div>
             </div>
 
-            {/* Floating Input Area */}
+            {/* Input Area */}
             <div className="w-full bg-gradient-to-t from-white dark:from-[#212121] via-white/80 dark:via-[#212121]/80 to-transparent pt-10">
                 <InputArea 
                     onSend={handleSendMessage} 
@@ -628,10 +457,12 @@ const App: React.FC = () => {
             </div>
         </div>
 
-        {/* Welcome Tour Overlay */}
         <WelcomeTour 
             isOpen={isTourOpen} 
-            onComplete={handleTourComplete} 
+            onComplete={() => {
+                setIsTourOpen(false);
+                localStorage.setItem('wesai_tour_completed', 'true');
+            }} 
         />
       </Suspense>
       </ErrorBoundary>
