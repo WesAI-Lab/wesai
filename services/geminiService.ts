@@ -3,6 +3,8 @@ import { Message, Role, Attachment, AppMode } from '../types';
 import { getSystemInstruction, TEXT_MODEL, IMAGE_MODEL, VIDEO_MODEL, THINKING_MODEL, SEARCH_MODEL, FAST_MODEL, STREAMING_UPDATE_INTERVAL_MS } from '../constants';
 
 const CONNECT_TIMEOUT_MS = 15000; // 15s timeout for initial handshake
+const MAX_RETRIES = 3;
+const BASE_RETRY_DELAY_MS = 1000;
 
 // Singleton Client Cache
 let clientInstance: GoogleGenAI | null = null;
@@ -149,12 +151,6 @@ export const streamChatResponse = async (
     
   chatConfig.systemInstruction = finalSystemInstruction;
 
-  const chat = ai.chats.create({
-    model: model,
-    history: historyParts,
-    config: chatConfig
-  });
-
   // Construct current message parts (Optional Images/Videos + Text)
   const parts: Part[] = [];
   
@@ -173,40 +169,87 @@ export const streamChatResponse = async (
     parts.push({ text: newMessage });
   }
 
-  // Use sendMessageStream with a Timeout Race
-  const streamPromise = chat.sendMessageStream({ message: parts });
-  
-  const timeoutPromise = new Promise<never>((_, reject) => {
-      setTimeout(() => reject(new Error("Network Timeout: The model took too long to begin responding.")), CONNECT_TIMEOUT_MS);
-  });
+  let responseStream: AsyncIterable<GenerateContentResponse> | null = null;
+  let lastError: Error | null = null;
 
-  // Race the stream start against the timeout
-  const responseStream = await Promise.race([streamPromise, timeoutPromise]);
+  // Retry Loop
+  for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
+      try {
+          // Re-create chat session on every attempt to ensure clean state
+          const chat = ai.chats.create({
+            model: model,
+            history: historyParts,
+            config: chatConfig
+          });
+
+          // Use sendMessageStream with a Timeout Race
+          const streamPromise = chat.sendMessageStream({ message: parts });
+          
+          const timeoutPromise = new Promise<never>((_, reject) => {
+              setTimeout(() => reject(new Error("Network Timeout: The model took too long to begin responding.")), CONNECT_TIMEOUT_MS);
+          });
+
+          // Race the stream start against the timeout
+          responseStream = await Promise.race([streamPromise, timeoutPromise]);
+          
+          // If we got here, connection is established
+          break; 
+      } catch (e: any) {
+          lastError = e;
+          
+          // Determine if error is retryable (Network, 5xx, 429)
+          const isRetryable = 
+              e.message?.includes('network') || 
+              e.message?.includes('fetch failed') ||
+              e.message?.includes('Timeout') ||
+              e.status === 503 || 
+              e.status === 429;
+              
+          if (attempt === MAX_RETRIES || !isRetryable) {
+              console.error(`Gemini Streaming Error (Attempt ${attempt}/${MAX_RETRIES}):`, e);
+              throw e;
+          }
+
+          const delay = BASE_RETRY_DELAY_MS * Math.pow(2, attempt - 1); // 1s, 2s, 4s
+          console.warn(`Gemini API connection attempt ${attempt} failed. Retrying in ${delay}ms...`, e.message);
+          await new Promise(resolve => setTimeout(resolve, delay));
+      }
+  }
+
+  if (!responseStream) {
+      throw lastError || new Error("Failed to establish stream connection.");
+  }
 
   let fullText = "";
   let accumulatedGroundingChunks: any[] = [];
   let lastChunkEmitTime = 0;
 
-  for await (const chunk of responseStream) {
-    const c = chunk as GenerateContentResponse;
-    try {
-        if (c.text) {
-            fullText += c.text;
-            
-            // Optimization: Throttle UI updates based on constants
-            const now = Date.now();
-            if (now - lastChunkEmitTime > STREAMING_UPDATE_INTERVAL_MS) {
-                onChunk(fullText);
-                lastChunkEmitTime = now;
+  try {
+      for await (const chunk of responseStream) {
+        const c = chunk as GenerateContentResponse;
+        try {
+            if (c.text) {
+                fullText += c.text;
+                
+                // Optimization: Throttle UI updates based on constants
+                const now = Date.now();
+                if (now - lastChunkEmitTime > STREAMING_UPDATE_INTERVAL_MS) {
+                    onChunk(fullText);
+                    lastChunkEmitTime = now;
+                }
             }
+            // Collect grounding metadata
+            if (c.candidates?.[0]?.groundingMetadata?.groundingChunks) {
+                accumulatedGroundingChunks.push(...c.candidates[0].groundingMetadata.groundingChunks);
+            }
+        } catch (e) {
+            console.warn("Skipping malformed or blocked chunk", e);
         }
-        // Collect grounding metadata
-        if (c.candidates?.[0]?.groundingMetadata?.groundingChunks) {
-            accumulatedGroundingChunks.push(...c.candidates[0].groundingMetadata.groundingChunks);
-        }
-    } catch (e) {
-        console.warn("Skipping malformed or blocked chunk", e);
-    }
+      }
+  } catch (streamError: any) {
+      // If stream breaks mid-transmission, we throw to let the UI know it was interrupted
+      console.error("Stream interrupted during transmission:", streamError);
+      throw streamError;
   }
   
   // Ensure the final state is always emitted after the stream finishes
