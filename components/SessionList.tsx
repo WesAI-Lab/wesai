@@ -42,7 +42,7 @@ const SessionList: React.FC<SessionListProps> = ({
         );
     }
 
-    const hasResults = Object.values(groupedSessions).some(g => g.length > 0);
+    const hasResults = Object.values(groupedSessions).some((g: any) => g.length > 0);
 
     if (searchQuery && !hasResults) {
         return (

@@ -1,9 +1,8 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { Session, AppMode, Message, UserProfile, Role, MessageType } from '../types';
 import { loadSessions, saveSession, createNewSession, deleteSession, deleteAllSessions, updateSessionTitle } from '../services/storageService';
-import { mapSessionModeToAppMode, mapAppModeToSessionMode } from '../utils/appUtils';
+import { mapSessionModeToAppMode, mapAppModeToSessionMode, createMessage } from '../utils/appUtils';
 import { getInitialGreeting } from '../constants';
-import { v4 as uuidv4 } from 'uuid';
 
 export const useSessionManager = (user: UserProfile | null) => {
     const [sessions, setSessions] = useState<Session[]>([]);
@@ -41,13 +40,13 @@ export const useSessionManager = (user: UserProfile | null) => {
                 // Create default session if none exist
                 const userName = user.user_metadata?.full_name || 'Partner';
                 const newSession = createNewSession('chat');
-                newSession.messages.push({
-                    id: uuidv4(),
-                    role: Role.MODEL,
-                    type: MessageType.TEXT,
-                    content: getInitialGreeting(userName),
-                    timestamp: Date.now()
-                });
+                
+                // Use Factory
+                newSession.messages.push(createMessage(
+                    Role.MODEL, 
+                    getInitialGreeting(userName)
+                ));
+
                 setSessions([newSession]);
                 setCurrentSessionId(newSession.id);
                 saveSession(newSession, user.id);
@@ -72,13 +71,12 @@ export const useSessionManager = (user: UserProfile | null) => {
         const modeStr = mapAppModeToSessionMode(targetMode);
         
         const newSession = createNewSession(modeStr as any);
-        newSession.messages.push({
-            id: uuidv4(),
-            role: Role.MODEL,
-            type: MessageType.TEXT,
-            content: getInitialGreeting(userName),
-            timestamp: Date.now()
-        });
+        
+        // Use Factory
+        newSession.messages.push(createMessage(
+            Role.MODEL, 
+            getInitialGreeting(userName)
+        ));
         
         setSessions(prev => [newSession, ...prev]);
         setCurrentSessionId(newSession.id);

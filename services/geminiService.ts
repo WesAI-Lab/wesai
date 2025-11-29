@@ -1,7 +1,7 @@
 import { GoogleGenAI, GenerateContentResponse, Part } from "@google/genai";
 import { Message, Attachment, AppMode } from '../types';
 import { getSystemInstruction, IMAGE_MODEL, STREAMING_UPDATE_INTERVAL_MS } from '../constants';
-import { convertHistoryToGeminiParts, getModelConfiguration, parseGeminiError } from '../utils/geminiUtils';
+import { convertHistoryToGeminiParts, getModelConfiguration, parseGeminiError, formatGroundingMetadata } from '../utils/geminiUtils';
 
 const CONNECT_TIMEOUT_MS = 15000; // 15s timeout for initial handshake
 const MAX_RETRIES = 3;
@@ -195,17 +195,10 @@ export const streamChatResponse = async (
   // Ensure the final state is always emitted after the stream finishes
   onChunk(fullText);
 
-  // Post-processing: Append Grounding Sources if available
+  // Post-processing: Append Grounding Sources if available using utility
   if (accumulatedGroundingChunks.length > 0 && !signal?.aborted) {
-      const sources = accumulatedGroundingChunks
-        .filter((chunk: any) => chunk.web?.uri && chunk.web?.title)
-        .map((chunk: any) => ({ uri: chunk.web.uri, title: chunk.web.title }));
-        
-      // Deduplicate sources based on URI
-      const uniqueSources = Array.from(new Map(sources.map((s:any) => [s.uri, s])).values());
-      
-      if (uniqueSources.length > 0) {
-          const sourcesMarkdown = `\n\n---\n**Sources:**\n${uniqueSources.map((s: any) => `* [${s.title}](${s.uri})`).join('\n')}`;
+      const sourcesMarkdown = formatGroundingMetadata(accumulatedGroundingChunks);
+      if (sourcesMarkdown) {
           fullText += sourcesMarkdown;
           onChunk(fullText);
       }

@@ -1,4 +1,4 @@
-import { useLayoutEffect } from 'react';
+import React, { useLayoutEffect } from 'react';
 
 /**
  * Automatically adjusts the height of a textarea based on its content.

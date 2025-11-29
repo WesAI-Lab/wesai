@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback } from 'react';
+import React, { useState, useRef, useCallback } from 'react';
 import { Attachment } from '../types';
 import { processFileAttachments } from '../utils/fileUtils';
 import { MAX_VIDEO_SIZE_BYTES } from '../constants';

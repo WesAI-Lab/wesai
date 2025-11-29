@@ -137,3 +137,21 @@ export const parseGeminiError = (e: any): string => {
     
     return msg;
 };
+
+/**
+ * Formats grounding chunks from Gemini into a Markdown source list.
+ */
+export const formatGroundingMetadata = (groundingChunks: any[]): string => {
+    if (!groundingChunks || groundingChunks.length === 0) return '';
+
+    const sources = groundingChunks
+        .filter((chunk: any) => chunk.web?.uri && chunk.web?.title)
+        .map((chunk: any) => ({ uri: chunk.web.uri, title: chunk.web.title }));
+      
+    // Deduplicate sources based on URI using a Map
+    const uniqueSources = Array.from(new Map(sources.map((s:any) => [s.uri, s])).values());
+    
+    if (uniqueSources.length === 0) return '';
+
+    return `\n\n---\n**Sources:**\n${uniqueSources.map((s: any) => `* [${s.title}](${s.uri})`).join('\n')}`;
+};

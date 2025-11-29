@@ -1,9 +1,9 @@
-
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 import { AppMode, Message, Role, MessageType, Attachment } from '../types';
 import { streamChatResponse, generateImage } from '../services/geminiService';
 import { STREAMING_UPDATE_INTERVAL_MS } from '../constants';
+import { createMessage } from '../utils/appUtils';
 
 interface SessionActions {
     getCurrentSession: () => any;
@@ -57,15 +57,8 @@ export const useChatHandler = ({
         setIsLoading(true);
         if (onSendStart) onSendStart();
 
-        // 1. Add User Message
-        const userMsg: Message = {
-            id: uuidv4(),
-            role: Role.USER,
-            content: text,
-            type: MessageType.TEXT,
-            timestamp: Date.now(),
-            attachments: attachments
-        };
+        // 1. Add User Message via Factory
+        const userMsg = createMessage(Role.USER, text, MessageType.TEXT, attachments);
 
         const updatedSession = await sessionActions.addMessage(session.id, userMsg, true);
         if (!updatedSession) return;
@@ -76,25 +69,15 @@ export const useChatHandler = ({
             // 2A. Image Generation Mode
             if (mode === AppMode.IMAGE) {
                  const result = await generateImage(text);
-                 const aiMsg: Message = {
-                     id: uuidv4(),
-                     role: Role.MODEL,
-                     content: result.url,
-                     type: MessageType.IMAGE,
-                     timestamp: Date.now()
-                 };
+                 // Use Factory for Image Message
+                 const aiMsg = createMessage(Role.MODEL, result.url, MessageType.IMAGE);
                  await sessionActions.addMessage(updatedSession.id, aiMsg);
             } 
             // 2B. Standard Chat / Reasoning / Video Analysis
             else {
                 const aiMsgId = uuidv4();
-                const placeholderMsg: Message = {
-                    id: aiMsgId,
-                    role: Role.MODEL,
-                    content: '',
-                    type: MessageType.TEXT,
-                    timestamp: Date.now()
-                };
+                // Use Factory for Placeholder
+                const placeholderMsg = createMessage(Role.MODEL, '', MessageType.TEXT, undefined, aiMsgId);
 
                 // Add placeholder for streaming
                 await sessionActions.addMessage(updatedSession.id, placeholderMsg);
@@ -133,13 +116,9 @@ export const useChatHandler = ({
             const errorMessage = err.message || "Unknown error";
             setError(errorMessage);
             
-            const errorMsg: Message = {
-                id: uuidv4(),
-                role: Role.SYSTEM,
-                content: `**System Alert:** ${errorMessage}`,
-                type: MessageType.ERROR,
-                timestamp: Date.now()
-            };
+            // Use Factory for Error Message
+            const errorMsg = createMessage(Role.SYSTEM, `**System Alert:** ${errorMessage}`, MessageType.ERROR);
+            
             await sessionActions.addMessage(updatedSession.id, errorMsg);
         } finally {
             setIsLoading(false);

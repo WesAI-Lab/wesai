@@ -1,4 +1,5 @@
-import { AppMode } from '../types';
+import { v4 as uuidv4 } from 'uuid';
+import { AppMode, Message, Role, MessageType, Attachment } from '../types';
 
 /**
  * Maps the raw string mode stored in the database/session to the strongly typed AppMode enum.
@@ -29,4 +30,25 @@ export const mapAppModeToSessionMode = (mode: AppMode): string => {
         case AppMode.FAST: return 'fast';
         default: return 'chat';
     }
+};
+
+/**
+ * Factory function to create standard Message objects.
+ * Centralizes UUID generation and timestamping.
+ */
+export const createMessage = (
+    role: Role, 
+    content: string, 
+    type: MessageType = MessageType.TEXT, 
+    attachments?: Attachment[],
+    id?: string
+): Message => {
+    return {
+        id: id || uuidv4(),
+        role,
+        content,
+        type,
+        timestamp: Date.now(),
+        attachments
+    };
 };
