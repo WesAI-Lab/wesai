@@ -1,18 +1,13 @@
-import React, { memo, useState, useMemo, useCallback, Suspense } from 'react';
+import React, { memo, useState, useCallback, Suspense } from 'react';
 import { Session, AppMode, UserProfile } from '../types';
-import { Plus, Settings, Search, PanelLeftClose, X, Loader2 } from 'lucide-react';
-// import SettingsModal from './SettingsModal'; // Replaced with Lazy Import
+import { Plus, Settings, Search, PanelLeftClose, X } from 'lucide-react';
 import Tooltip from './Tooltip';
 import clsx from 'clsx';
 import WesAILogo from './WesAILogo';
-import { groupSessionsByDate, GROUP_ORDER } from '../utils/sessionUtils';
 import { useResizable } from '../hooks/useResizable';
-import { useDebounce } from '../hooks/useDebounce'; // New Hook
-import SessionItem from './SessionItem';
+import { useDebounce } from '../hooks/useDebounce';
 import ConfirmationModal from './ConfirmationModal';
-
-// Code Splitting: Lazy load the heavy Settings modal
-const SettingsModal = React.lazy(() => import('./SettingsModal'));
+import SessionList from './SessionList';
 
 interface SidebarProps {
   sessions: Session[];
@@ -35,7 +30,6 @@ interface SidebarProps {
   onUpdateAvatar: (avatar: string | null) => void;
   toggleSidebar?: () => void;
   onRestartTour?: () => void;
-  // New props for external settings control
   onOpenSettings?: () => void;
 }
 
@@ -69,10 +63,6 @@ const Sidebar: React.FC<SidebarProps> = ({
       maxWidth: 450,
       storageKey: 'wesai_sidebar_width'
   });
-  
-  const groupedSessions = useMemo(() => {
-    return groupSessionsByDate(sessions, debouncedSearchQuery);
-  }, [sessions, debouncedSearchQuery]); // Depend on debounced value
 
   const handleStartEdit = useCallback((e: React.MouseEvent, session: Session) => {
     e.stopPropagation();
@@ -179,50 +169,18 @@ const Sidebar: React.FC<SidebarProps> = ({
 
             {/* Session List */}
             <div className="flex-1 overflow-y-auto px-2 pb-2 custom-scrollbar">
-                {sessions.length === 0 ? (
-                    <div className="flex flex-col items-center justify-center h-40 text-center px-4">
-                        <p className="text-zinc-400 text-sm">No history yet.</p>
-                        <p className="text-zinc-500 text-xs mt-1">Start a new thread to begin.</p>
-                    </div>
-                ) : (
-                    <div className="space-y-4 mt-2">
-                        {GROUP_ORDER.map(group => {
-                            const groupSessions = groupedSessions[group];
-                            if (!groupSessions || groupSessions.length === 0) return null;
-
-                            return (
-                                <div key={group}>
-                                    <h3 className="px-3 text-[11px] font-semibold text-zinc-400 uppercase tracking-wider mb-1 mt-2">
-                                        {group}
-                                    </h3>
-                                    <div className="space-y-0.5">
-                                        {groupSessions.map(session => (
-                                            <SessionItem 
-                                                key={session.id}
-                                                session={session}
-                                                isActive={currentSessionId === session.id}
-                                                editingId={editingSessionId}
-                                                onSelect={onSelectSession}
-                                                onStartEdit={handleStartEdit}
-                                                onDelete={handleDeleteClick}
-                                                onSaveEdit={handleSaveEdit}
-                                                editTitle={editTitle}
-                                                setEditTitle={setEditTitle}
-                                            />
-                                        ))}
-                                    </div>
-                                </div>
-                            );
-                        })}
-                        
-                        {/* Empty search state */}
-                        {searchQuery && Object.values(groupedSessions).every(g => g.length === 0) && (
-                             <div className="text-center py-8 text-zinc-500 text-sm">
-                                 No results found for "{searchQuery}"
-                             </div>
-                        )}
-                    </div>
-                )}
+                <SessionList 
+                    sessions={sessions}
+                    searchQuery={debouncedSearchQuery}
+                    currentSessionId={currentSessionId}
+                    editingSessionId={editingSessionId}
+                    editTitle={editTitle}
+                    onSelectSession={onSelectSession}
+                    onStartEdit={handleStartEdit}
+                    onDeleteSession={handleDeleteClick}
+                    onSaveEdit={handleSaveEdit}
+                    setEditTitle={setEditTitle}
+                />
             </div>
 
             {/* Footer / User Profile */}
@@ -279,10 +237,7 @@ const Sidebar: React.FC<SidebarProps> = ({
 };
 
 // Strict optimization: Only re-render if metadata, selection, or visibility changes.
-// We purposely ignore changes to `sessions[i].messages` content to avoid re-rendering
-// the entire list while streaming a response.
 function areSidebarPropsEqual(prev: SidebarProps, next: SidebarProps) {
-  // 1. Simple primitives
   if (
       prev.isOpen !== next.isOpen ||
       prev.isDesktopOpen !== next.isDesktopOpen ||
@@ -295,14 +250,10 @@ function areSidebarPropsEqual(prev: SidebarProps, next: SidebarProps) {
       return false;
   }
 
-  // 2. Session List Structural Check
-  // Check length first
+  // Check length of sessions to trigger update on add/remove
   if (prev.sessions.length !== next.sessions.length) return false;
 
-  // Check metadata of first few sessions (usually where updates happen)
-  // We check up to 5 most recent sessions for title/updatedAt changes.
-  // This covers the case where a new message updates the 'updatedAt' of the current session
-  // or renames it.
+  // Shallow check of first 5 sessions for updates
   for (let i = 0; i < Math.min(prev.sessions.length, 5); i++) {
       if (
           prev.sessions[i].id !== next.sessions[i].id ||
@@ -314,8 +265,6 @@ function areSidebarPropsEqual(prev: SidebarProps, next: SidebarProps) {
       }
   }
 
-  // If strict deep equality on messages is required, we return false, 
-  // but for Sidebar, we return true to skip the render.
   return true;
 }
 

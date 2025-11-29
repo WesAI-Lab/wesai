@@ -1,9 +1,7 @@
 import React, { useState, useEffect, useMemo, Suspense, useCallback } from 'react';
-import { Menu, PanelLeft, Loader2, ArrowDown } from 'lucide-react';
-import ChatMessage from './ChatMessage';
+import { Menu, PanelLeft, ArrowDown } from 'lucide-react';
 import LoadingScreen from './LoadingScreen';
 import ErrorBoundary from './ErrorBoundary';
-import EmptyState from './EmptyState';
 import { Role, AppMode, UserProfile } from '../types';
 import { useMobileSwipe } from '../hooks/useMobileSwipe';
 import { useAutoScroll } from '../hooks/useAutoScroll';
@@ -12,6 +10,7 @@ import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import { useChatHandler } from '../hooks/useChatHandler';
 import { useTheme } from '../hooks/useTheme';
 import ImagePreview from './ImagePreview';
+import ChatStream from './ChatStream';
 
 // Lazy Load heavy components
 const Sidebar = React.lazy(() => import('./Sidebar'));
@@ -252,53 +251,22 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
                         </button>
                     </div>
 
-                    {/* Main Chat Area */}
-                    <div 
-                        ref={scrollContainerRef}
+                    {/* Main Chat Stream */}
+                    <ChatStream 
+                        messages={currentSession?.messages || []}
+                        isLoading={isLoading}
+                        error={error}
+                        userName={userName}
+                        userAvatar={userAvatar}
+                        currentMode={currentMode}
+                        onRetry={retryMessage}
+                        onEdit={editMessage}
+                        onPreviewImage={handlePreviewImage}
+                        onAction={(prompt) => sendMessage(prompt, [])}
+                        scrollRef={scrollContainerRef}
+                        bottomRef={bottomRef}
                         onScroll={handleScroll}
-                        className="flex-1 overflow-y-auto custom-scrollbar relative flex flex-col items-center"
-                    >
-                        <div className="w-full max-w-3xl flex-1 flex flex-col px-2">
-                            <div className="h-12" />
-
-                            {currentSession?.messages.map((msg, index) => {
-                                const isLast = index === currentSession.messages.length - 1;
-                                return (
-                                    <ChatMessage 
-                                        key={msg.id} 
-                                        message={msg} 
-                                        userName={userName} 
-                                        userAvatar={userAvatar}
-                                        onRetry={retryMessage}
-                                        onEdit={editMessage}
-                                        isStreaming={isLoading && isLast && msg.role === Role.MODEL}
-                                        onPreviewImage={handlePreviewImage}
-                                    />
-                                );
-                            })}
-
-                            {/* Empty State */}
-                            {!isLoading && currentSession?.messages.length === 1 && currentMode === AppMode.CHAT && (
-                                <EmptyState userName={userName} onAction={(prompt) => sendMessage(prompt, [])} />
-                            )}
-
-                            {/* Loader */}
-                            {isLoading && currentSession?.messages[currentSession.messages.length-1]?.role === Role.USER && (
-                                <div className="p-6 flex justify-center">
-                                    <Loader2 className="animate-spin text-zinc-400" />
-                                </div>
-                            )}
-                            
-                            {/* Errors */}
-                            {error && (
-                                <div className="mx-4 p-3 bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-300 rounded-lg text-sm text-center my-4 animate-in fade-in slide-in-from-bottom-2">
-                                    {error}
-                                </div>
-                            )}
-
-                            <div ref={bottomRef} className="h-4" />
-                        </div>
-                    </div>
+                    />
 
                     {/* Scroll to Bottom Button */}
                     {showScrollButton && (
@@ -341,7 +309,7 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
                     }} 
                 />
 
-                {/* Settings Modal (Rendered from Workspace to support Shortcut) */}
+                {/* Settings Modal */}
                 {isSettingsOpen && (
                     <Suspense fallback={null}>
                         {React.createElement(React.lazy(() => import('./SettingsModal')), {

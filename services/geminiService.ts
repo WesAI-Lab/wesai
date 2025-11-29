@@ -1,6 +1,7 @@
-import { GoogleGenAI, GenerateContentResponse, Part, Content } from "@google/genai";
-import { Message, Role, Attachment, AppMode } from '../types';
-import { getSystemInstruction, TEXT_MODEL, IMAGE_MODEL, VIDEO_MODEL, THINKING_MODEL, SEARCH_MODEL, FAST_MODEL, STREAMING_UPDATE_INTERVAL_MS } from '../constants';
+import { GoogleGenAI, GenerateContentResponse, Part } from "@google/genai";
+import { Message, Attachment, AppMode } from '../types';
+import { getSystemInstruction, IMAGE_MODEL, STREAMING_UPDATE_INTERVAL_MS } from '../constants';
+import { convertHistoryToGeminiParts, getModelConfiguration } from '../utils/geminiUtils';
 
 const CONNECT_TIMEOUT_MS = 15000; // 15s timeout for initial handshake
 const MAX_RETRIES = 3;
@@ -31,90 +32,6 @@ const getClient = () => {
   lastUsedKey = apiKey;
   
   return clientInstance;
-};
-
-/**
- * Converts internal message history into the specific Content format required by Gemini.
- * OPTIMIZATION: Uses a single-pass reduce instead of map/filter chains for efficiency.
- */
-const convertHistoryToGeminiParts = (history: Message[]): Content[] => {
-    return history.reduce<Content[]>((acc, m) => {
-        // Skip error messages or system alerts
-        if (m.type === 'error') return acc;
-
-        const parts: Part[] = [];
-
-        // 1. Add attachments (Images/Videos) - Gemini prefers media first
-        if (m.attachments?.length) {
-            m.attachments.forEach(att => {
-                parts.push({
-                    inlineData: {
-                        mimeType: att.mimeType,
-                        data: att.data
-                    }
-                });
-            });
-        }
-
-        // 2. Add text content
-        if (m.content) {
-            parts.push({ text: m.content });
-        }
-
-        // 3. Validation: Only add if there is actual content (Gemini rejects empty parts lists)
-        if (parts.length > 0) {
-            acc.push({
-                role: m.role === Role.USER ? 'user' : 'model',
-                parts: parts
-            });
-        }
-
-        return acc;
-    }, []);
-};
-
-/**
- * Configuration map for Model Selection Logic
- * Centralizes the logic for which model and config to use based on the active AppMode
- */
-const getModelConfiguration = (mode: AppMode, hasVideo: boolean) => {
-    // If video content is present, force Video Model regardless of mode (unless specialized logic overrides)
-    if (hasVideo || mode === AppMode.VIDEO) {
-        return {
-            model: VIDEO_MODEL,
-            config: { temperature: 0.7 }
-        };
-    }
-
-    switch (mode) {
-        case AppMode.THINKING:
-            return {
-                model: THINKING_MODEL,
-                config: { 
-                    thinkingConfig: { thinkingBudget: 32768 },
-                    temperature: 0.7 
-                }
-            };
-        case AppMode.SEARCH:
-            return {
-                model: SEARCH_MODEL,
-                config: { 
-                    tools: [{ googleSearch: {} }],
-                    temperature: 0.7 
-                }
-            };
-        case AppMode.FAST:
-            return {
-                model: FAST_MODEL,
-                config: { temperature: 0.7 }
-            };
-        case AppMode.CHAT:
-        default:
-            return {
-                model: TEXT_MODEL,
-                config: { temperature: 0.7 }
-            };
-    }
 };
 
 export const streamChatResponse = async (
