@@ -5,6 +5,7 @@ import Tooltip from './Tooltip';
 import clsx from 'clsx';
 import { useTextareaAutoHeight } from '../hooks/useTextareaAutoHeight';
 import { useFileHandler } from '../hooks/useFileHandler';
+import { useDragDrop } from '../hooks/useDragDrop';
 import ModeSelector from './ModeSelector';
 import AttachmentPreviewList from './AttachmentPreviewList';
 import DragOverlay from './DragOverlay';
@@ -32,9 +33,8 @@ const InputArea: React.FC<InputAreaProps> = ({
   const [text, setText] = useState('');
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isFocused, setIsFocused] = useState(false);
-  const [isDragging, setIsDragging] = useState(false);
   
-  // Custom Hook for File Handling
+  // Custom Hooks
   const { 
       attachments, 
       errorMsg, 
@@ -46,6 +46,11 @@ const InputArea: React.FC<InputAreaProps> = ({
       clearAttachments,
       triggerFileUpload 
   } = useFileHandler();
+
+  // Abstract Drag & Drop Logic
+  const { isDragging, dragHandlers } = useDragDrop({
+      onFilesDropped: handleFiles
+  });
   
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   useTextareaAutoHeight(textareaRef, text);
@@ -73,30 +78,6 @@ const InputArea: React.FC<InputAreaProps> = ({
             handleSend();
         }
     }
-  };
-
-  // Drag and Drop Handlers
-  const handleDragOver = (e: React.DragEvent) => {
-      e.preventDefault();
-      e.stopPropagation();
-      setIsDragging(true);
-  };
-
-  const handleDragLeave = (e: React.DragEvent) => {
-      e.preventDefault();
-      e.stopPropagation();
-      setIsDragging(false);
-  };
-
-  const handleDrop = async (e: React.DragEvent) => {
-      e.preventDefault();
-      e.stopPropagation();
-      setIsDragging(false);
-
-      if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-          const files = Array.from(e.dataTransfer.files) as File[];
-          await handleFiles(files);
-      }
   };
   
   // Handlers for Sub-Components
@@ -149,9 +130,7 @@ const InputArea: React.FC<InputAreaProps> = ({
 
           <div 
             id="tour-input-container"
-            onDragOver={handleDragOver}
-            onDragLeave={handleDragLeave}
-            onDrop={handleDrop}
+            {...dragHandlers}
             className={clsx(
                 "relative flex items-end gap-2 p-1.5 pl-3 rounded-[26px] transition-all duration-300",
                 "bg-white dark:bg-zinc-900/90 backdrop-blur-xl",

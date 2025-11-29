@@ -1,17 +1,14 @@
-
 import React, { memo, useState, useMemo } from 'react';
 import { Message, Role, MessageType } from '../types';
-import { Copy, Check, Pencil, RefreshCw } from 'lucide-react';
 import WesAILogo from './WesAILogo';
-import Tooltip from './Tooltip';
 import clsx from 'clsx';
 import AttachmentGrid from './AttachmentGrid';
 import MemoizedMarkdown from './MemoizedMarkdown';
 import ThinkingIndicator from './ThinkingIndicator';
 import { useTypewriter } from '../hooks/useTypewriter';
-import { useClipboard } from '../hooks/useClipboard';
 import EditMessageForm from './EditMessageForm';
 import GenerationErrorCard from './GenerationErrorCard';
+import MessageActions from './MessageActions';
 
 interface ChatMessageProps {
   message: Message;
@@ -43,7 +40,6 @@ const ChatMessage: React.FC<ChatMessageProps> = ({
   const isError = message.type === MessageType.ERROR;
   const isImage = message.type === MessageType.IMAGE;
   
-  const { isCopied, copyToClipboard } = useClipboard();
   const [isEditing, setIsEditing] = useState(false);
 
   // Format Timestamp
@@ -138,47 +134,16 @@ const ChatMessage: React.FC<ChatMessageProps> = ({
                             />
                     </div>
 
-                    {/* Actions Row (User) */}
-                    {isUser && onEdit && !isStreaming && (
-                        <div className="absolute top-1/2 -left-12 -translate-y-1/2 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
-                             <Tooltip content="Edit Message" side="top">
-                                <button 
-                                    onClick={() => setIsEditing(true)}
-                                    className="p-2 rounded-full text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors"
-                                    aria-label="Edit"
-                                >
-                                    <Pencil size={14} />
-                                </button>
-                             </Tooltip>
-                        </div>
-                    )}
-
-                    {/* Actions Row (AI) */}
-                    {!isUser && !isError && displayedContent.length > 0 && (
-                        <div className="flex items-center gap-1 mt-1 ml-1 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity duration-200">
-                                <Tooltip content="Copy Response" side="top">
-                                    <button 
-                                        onClick={() => copyToClipboard(message.content)}
-                                        className="p-1.5 rounded-md text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors"
-                                        aria-label="Copy message"
-                                    >
-                                        {isCopied ? <Check size={14} className="text-green-500" /> : <Copy size={14} />}
-                                    </button>
-                                </Tooltip>
-                                
-                                {onRetry && !isStreaming && (
-                                    <Tooltip content="Regenerate" side="top">
-                                        <button 
-                                            onClick={() => onRetry(message.id)}
-                                            className="p-1.5 rounded-md text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors"
-                                            aria-label="Regenerate response"
-                                        >
-                                            <RefreshCw size={14} />
-                                        </button>
-                                    </Tooltip>
-                                )}
-                        </div>
-                    )}
+                    {/* Extracted Actions Component */}
+                    <MessageActions 
+                        content={message.content}
+                        isUser={isUser}
+                        isError={isError}
+                        isStreaming={isStreaming}
+                        messageId={message.id}
+                        onRetry={onRetry}
+                        onEdit={() => setIsEditing(true)}
+                    />
                </>
            )}
         </div>
