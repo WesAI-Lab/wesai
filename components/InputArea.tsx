@@ -1,5 +1,5 @@
 import React, { useState, useRef, KeyboardEvent, memo, useCallback } from 'react';
-import { Send, X, Square, Video, Plus, MessageSquare, Zap, Brain, Globe, Image as ImageIcon, FileUp } from 'lucide-react';
+import { Send, X, Square, Video, Plus, MessageSquare, Zap, Brain, Globe, Image as ImageIcon } from 'lucide-react';
 import { Attachment, AppMode } from '../types';
 import Tooltip from './Tooltip';
 import clsx from 'clsx';
@@ -7,6 +7,7 @@ import { useTextareaAutoHeight } from '../hooks/useTextareaAutoHeight';
 import { useFileHandler } from '../hooks/useFileHandler';
 import ModeSelector from './ModeSelector';
 import AttachmentPreviewList from './AttachmentPreviewList';
+import DragOverlay from './DragOverlay';
 
 interface InputAreaProps {
   onSend: (text: string, attachments: Attachment[]) => void;
@@ -46,19 +47,6 @@ const FOCUS_RING_COLORS = {
   [AppMode.FAST]: "ring-yellow-500/20 border-yellow-500/40",
   [AppMode.SETTINGS]: "ring-zinc-500/20"
 };
-
-// 2. Drag Overlay (Memoized)
-const DragOverlay = memo(({ isDragging }: { isDragging: boolean }) => {
-    if (!isDragging) return null;
-    return (
-        <div className="absolute inset-0 z-50 rounded-[26px] bg-primary/5 dark:bg-primary/10 backdrop-blur-md border-2 border-dashed border-primary flex flex-col items-center justify-center text-primary animate-in fade-in duration-200">
-            <div className="bg-white dark:bg-[#1a1a1a] p-3 rounded-full shadow-lg mb-2">
-            <FileUp size={24} />
-            </div>
-            <span className="text-sm font-semibold text-zinc-900 dark:text-white">Drop to add to context</span>
-        </div>
-    );
-});
 
 // --- Main Component ---
 
