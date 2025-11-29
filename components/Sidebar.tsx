@@ -4,6 +4,7 @@ import { Plus, Settings, Search, PanelLeftClose, X } from 'lucide-react';
 import Tooltip from './Tooltip';
 import clsx from 'clsx';
 import WesAILogo from './WesAILogo';
+import UserAvatar from './UserAvatar';
 import { useResizable } from '../hooks/useResizable';
 import { useDebounce } from '../hooks/useDebounce';
 import ConfirmationModal from './ConfirmationModal';
@@ -191,13 +192,11 @@ const Sidebar: React.FC<SidebarProps> = ({
                     className="w-full flex items-center gap-3 p-2 rounded-xl hover:bg-zinc-100 dark:hover:bg-white/5 transition-colors group text-left"
                 >
                     <div className="relative shrink-0">
-                         {userAvatar ? (
-                             <img src={userAvatar} alt="Profile" className="w-8 h-8 rounded-full object-cover border border-zinc-200 dark:border-white/10" />
-                         ) : (
-                            <div className="w-8 h-8 rounded-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-white text-xs font-bold shadow-sm">
-                                {user?.email?.[0].toUpperCase() || 'U'}
-                            </div>
-                         )}
+                         <UserAvatar 
+                            src={userAvatar}
+                            name={user?.user_metadata?.full_name || user?.email}
+                            size="md"
+                         />
                          <div className="absolute -bottom-0.5 -right-0.5 bg-green-500 w-2.5 h-2.5 rounded-full border-2 border-white dark:border-[#121212]" />
                     </div>
                     <div className="flex-1 overflow-hidden">

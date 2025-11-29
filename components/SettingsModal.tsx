@@ -1,9 +1,10 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { X, User, Shield, HardDrive, LogOut, Activity, Key, HelpCircle, FileText, Moon, Sun, Camera, Trash2, Loader2, Map, Command } from 'lucide-react';
+import { X, User, Shield, HardDrive, LogOut, Activity, Key, Command, FileText, Moon, Sun, Camera, Trash2, Loader2 } from 'lucide-react';
 import WesAILogo from './WesAILogo';
 import Tooltip from './Tooltip';
+import UserAvatar from './UserAvatar';
 import { UserProfile } from '../types';
 import { resizeImage } from '../utils/imageUtils';
 
@@ -20,7 +21,8 @@ interface SettingsModalProps {
   onRestartTour?: () => void;
 }
 
-// Reusable Section Component
+// --- Reusable Sub-Components ---
+
 const SettingsSection: React.FC<{ 
     icon: React.ElementType, 
     title: string, 
@@ -47,6 +49,125 @@ const ShortcutItem: React.FC<{ label: string, keys: string[] }> = ({ label, keys
     </div>
 );
 
+const ThemeToggle: React.FC<{ theme: 'light' | 'dark', onToggle: () => void }> = ({ theme, onToggle }) => (
+    <div className="bg-secondary/30 rounded-xl p-4 border border-zinc-200 dark:border-white/5 flex items-center justify-between group hover:border-primary/20 transition-all duration-300">
+        <div>
+            <div className="text-sm font-medium text-zinc-900 dark:text-white">Theme Preference</div>
+            <div className="text-xs text-zinc-500 dark:text-gray-400 mt-1">
+                {theme === 'dark' ? 'Dark Mode Active' : 'Light Mode Active'}
+            </div>
+        </div>
+        <Tooltip content={theme === 'dark' ? "Switch to Light Mode" : "Switch to Dark Mode"} side="left">
+            <button 
+                onClick={onToggle}
+                className={`relative inline-flex h-7 w-12 items-center rounded-full transition-colors duration-300 focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 focus:ring-offset-surface ${theme === 'dark' ? 'bg-primary' : 'bg-zinc-300'}`}
+                aria-label="Toggle Theme"
+            >
+                <span className="sr-only">Toggle Theme</span>
+                <span 
+                    className={`inline-flex items-center justify-center h-5 w-5 transform rounded-full bg-white transition-transform duration-300 shadow-sm ${theme === 'dark' ? 'translate-x-6' : 'translate-x-1'}`} 
+                >
+                    {theme === 'dark' ? (
+                        <Moon size={10} className="text-primary" />
+                    ) : (
+                        <Sun size={10} className="text-amber-500" />
+                    )}
+                </span>
+            </button>
+        </Tooltip>
+    </div>
+);
+
+interface InputSettingProps {
+    description: string;
+    value: string;
+    onChange: (val: string) => void;
+    onSave: () => void;
+    onClear: () => void;
+    isSaved: boolean;
+    placeholder: string;
+    multiline?: boolean;
+    secure?: boolean;
+    saveLabel?: string;
+    activeLabel?: string;
+}
+
+const InputSetting: React.FC<InputSettingProps> = ({
+    description,
+    value,
+    onChange,
+    onSave,
+    onClear,
+    isSaved,
+    placeholder,
+    multiline = false,
+    secure = false,
+    saveLabel = "Save",
+    activeLabel = "Active"
+}) => {
+    return (
+        <div className="bg-secondary/30 rounded-xl p-4 border border-zinc-200 dark:border-white/5 space-y-3">
+            <p className="text-xs text-zinc-500 dark:text-gray-400 leading-relaxed">
+                {description}
+            </p>
+            {multiline ? (
+                <textarea 
+                    value={value}
+                    onChange={(e) => onChange(e.target.value)}
+                    placeholder={placeholder}
+                    className="w-full bg-white dark:bg-black/20 border border-zinc-300 dark:border-white/10 rounded-lg px-3 py-2 text-sm text-zinc-900 dark:text-white focus:outline-none focus:border-primary/50 font-mono placeholder-zinc-400 dark:placeholder-gray-600 resize-none h-24 custom-scrollbar transition-colors"
+                />
+            ) : (
+                <div className="flex gap-2">
+                    <input 
+                        type={secure ? "password" : "text"}
+                        value={value}
+                        onChange={(e) => onChange(e.target.value)}
+                        placeholder={placeholder}
+                        className="flex-1 bg-white dark:bg-black/20 border border-zinc-300 dark:border-white/10 rounded-lg px-3 py-2 text-sm text-zinc-900 dark:text-white focus:outline-none focus:border-primary/50 font-mono placeholder-zinc-400 dark:placeholder-gray-600 transition-colors"
+                        autoComplete="off"
+                    />
+                </div>
+            )}
+            
+            <div className="flex justify-between items-center mt-2">
+                 <div className="h-5">
+                    {isSaved && (
+                        <div className="flex items-center gap-2 text-xs text-green-500 dark:text-green-400 animate-in fade-in duration-300">
+                            <Activity size={12} />
+                            <span>{activeLabel}</span>
+                        </div>
+                    )}
+                 </div>
+                 <div className="flex gap-2">
+                     {isSaved ? (
+                        <button 
+                            onClick={onClear}
+                            className="px-3 py-1.5 bg-red-500/10 text-red-600 dark:text-red-400 hover:bg-red-500/20 border border-red-500/20 rounded-lg text-xs font-medium transition-colors"
+                        >
+                            Remove
+                        </button>
+                    ) : (
+                        <button 
+                            onClick={onSave}
+                            disabled={!value.trim()}
+                            className={`px-3 py-1.5 border rounded-lg text-xs font-medium transition-colors ${
+                                !value.trim() 
+                                    ? 'bg-zinc-100 dark:bg-white/5 text-zinc-400 dark:text-gray-600 border-zinc-200 dark:border-white/5 cursor-not-allowed'
+                                    : 'bg-primary/10 text-primary hover:bg-primary/20 border-primary/20'
+                            }`}
+                        >
+                            {saveLabel}
+                        </button>
+                    )}
+                 </div>
+            </div>
+        </div>
+    );
+};
+
+// --- Main Modal Component ---
+
 const SettingsModal: React.FC<SettingsModalProps> = ({ 
   isOpen, 
   onClose, 
@@ -57,7 +178,6 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   onToggleTheme,
   userAvatar,
   onUpdateAvatar,
-  onRestartTour
 }) => {
   // API Key State
   const [apiKeyInput, setApiKeyInput] = useState('');
@@ -152,7 +272,6 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
 
   if (!isOpen || !mounted) return null;
 
-  // Use Portal to render outside of Sidebar stacking context
   return createPortal(
     <div className="fixed inset-0 z-[90] flex items-center justify-center p-4">
       <div 
@@ -182,32 +301,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
         <div className="p-6 space-y-8 overflow-y-auto custom-scrollbar bg-surface text-zinc-900 dark:text-gray-200">
             {/* Appearance Section */}
             <SettingsSection icon={theme === 'dark' ? Moon : Sun} title="Appearance">
-                <div className="bg-secondary/30 rounded-xl p-4 border border-zinc-200 dark:border-white/5 flex items-center justify-between group hover:border-primary/20 transition-all duration-300">
-                    <div>
-                        <div className="text-sm font-medium text-zinc-900 dark:text-white">Theme Preference</div>
-                        <div className="text-xs text-zinc-500 dark:text-gray-400 mt-1">
-                            {theme === 'dark' ? 'Dark Mode Active' : 'Light Mode Active'}
-                        </div>
-                    </div>
-                    <Tooltip content={theme === 'dark' ? "Switch to Light Mode" : "Switch to Dark Mode"} side="left">
-                        <button 
-                            onClick={onToggleTheme}
-                            className={`relative inline-flex h-7 w-12 items-center rounded-full transition-colors duration-300 focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 focus:ring-offset-surface ${theme === 'dark' ? 'bg-primary' : 'bg-zinc-300'}`}
-                            aria-label="Toggle Theme"
-                        >
-                            <span className="sr-only">Toggle Theme</span>
-                            <span 
-                                className={`inline-flex items-center justify-center h-5 w-5 transform rounded-full bg-white transition-transform duration-300 shadow-sm ${theme === 'dark' ? 'translate-x-6' : 'translate-x-1'}`} 
-                            >
-                                {theme === 'dark' ? (
-                                    <Moon size={10} className="text-primary" />
-                                ) : (
-                                    <Sun size={10} className="text-amber-500" />
-                                )}
-                            </span>
-                        </button>
-                    </Tooltip>
-                </div>
+                <ThemeToggle theme={theme} onToggle={onToggleTheme} />
             </SettingsSection>
 
             {/* Profile Section */}
@@ -224,24 +318,17 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                                     className="hidden"
                                     disabled={isAvatarUploading}
                                 />
-                                {userAvatar ? (
-                                    <img 
-                                        src={userAvatar} 
-                                        alt="Profile" 
-                                        className="h-14 w-14 rounded-full object-cover border-2 border-white/10 shadow-md group-hover:brightness-50 transition-all cursor-pointer"
-                                        onClick={() => !isAvatarUploading && fileInputRef.current?.click()}
-                                    />
-                                ) : (
-                                    <div 
-                                        className="h-14 w-14 rounded-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-white font-bold text-xl shadow-lg ring-2 ring-white/10 cursor-pointer group-hover:brightness-90 transition-all"
-                                        onClick={() => !isAvatarUploading && fileInputRef.current?.click()}
-                                    >
-                                        {user?.email?.[0].toUpperCase() || 'W'}
-                                    </div>
-                                )}
+                                
+                                <UserAvatar 
+                                    src={userAvatar}
+                                    name={user?.user_metadata?.full_name || user?.email}
+                                    size="lg"
+                                    className="ring-2 ring-white/10"
+                                    onClick={() => !isAvatarUploading && fileInputRef.current?.click()}
+                                />
                                 
                                 {isAvatarUploading && (
-                                    <div className="absolute inset-0 flex items-center justify-center bg-black/50 rounded-full backdrop-blur-sm z-10">
+                                    <div className="absolute inset-0 flex items-center justify-center bg-black/50 rounded-full backdrop-blur-sm z-10 pointer-events-none">
                                         <Loader2 size={20} className="text-white animate-spin" />
                                     </div>
                                 )}
@@ -295,96 +382,44 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
 
             {/* Neural Imprinting */}
             <SettingsSection icon={FileText} title="Neural Imprinting">
-                <div className="bg-secondary/30 rounded-xl p-4 border border-zinc-200 dark:border-white/5 space-y-3">
-                    <p className="text-xs text-zinc-500 dark:text-gray-400 leading-relaxed">
-                        Inject specific rules, context, or formatting preferences into the WesAI protocol. 
-                    </p>
-                    <textarea 
-                        value={customInstruction}
-                        onChange={(e) => {
-                            setCustomInstruction(e.target.value);
-                            if (isInstructionSaved) setIsInstructionSaved(false);
-                        }}
-                        placeholder="E.g., Always answer in bullet points. Focus on Python code. Be ultra-concise."
-                        className="w-full bg-white dark:bg-black/20 border border-zinc-300 dark:border-white/10 rounded-lg px-3 py-2 text-sm text-zinc-900 dark:text-white focus:outline-none focus:border-primary/50 font-mono placeholder-zinc-400 dark:placeholder-gray-600 resize-none h-24 custom-scrollbar transition-colors"
-                    />
-                    <div className="flex justify-end gap-2">
-                         {isInstructionSaved && customInstruction === localStorage.getItem('wesai_custom_instruction') ? (
-                            <button 
-                                onClick={handleClearInstruction}
-                                className="px-3 py-1.5 bg-red-500/10 text-red-600 dark:text-red-400 hover:bg-red-500/20 border border-red-500/20 rounded-lg text-xs font-medium transition-colors"
-                            >
-                                Clear
-                            </button>
-                        ) : (
-                            <button 
-                                onClick={handleSaveInstruction}
-                                disabled={!customInstruction.trim()}
-                                className={`px-3 py-1.5 border rounded-lg text-xs font-medium transition-colors ${
-                                    !customInstruction.trim() 
-                                        ? 'bg-zinc-100 dark:bg-white/5 text-zinc-400 dark:text-gray-600 border-zinc-200 dark:border-white/5 cursor-not-allowed'
-                                        : 'bg-primary/10 text-primary hover:bg-primary/20 border-primary/20'
-                                }`}
-                            >
-                                Save Imprint
-                            </button>
-                        )}
-                    </div>
-                     {isInstructionSaved && customInstruction === localStorage.getItem('wesai_custom_instruction') && (
-                        <div className="flex items-center gap-2 text-xs text-green-500 dark:text-green-400 animate-in fade-in duration-300 mt-1">
-                            <Activity size={12} />
-                            <span>Imprint Active</span>
-                        </div>
-                    )}
-                </div>
+                <InputSetting
+                    description="Inject specific rules, context, or formatting preferences into the WesAI protocol."
+                    value={customInstruction}
+                    onChange={(val) => {
+                        setCustomInstruction(val);
+                        if (isInstructionSaved && val !== localStorage.getItem('wesai_custom_instruction')) {
+                            setIsInstructionSaved(false);
+                        }
+                    }}
+                    onSave={handleSaveInstruction}
+                    onClear={handleClearInstruction}
+                    isSaved={isInstructionSaved && customInstruction === localStorage.getItem('wesai_custom_instruction')}
+                    placeholder="E.g., Always answer in bullet points. Focus on Python code."
+                    multiline={true}
+                    saveLabel="Save Imprint"
+                    activeLabel="Imprint Active"
+                />
             </SettingsSection>
 
             {/* API Configuration */}
             <SettingsSection icon={Key} title="API Configuration">
-                <div className="bg-secondary/30 rounded-xl p-4 border border-zinc-200 dark:border-white/5 space-y-3">
-                    <p className="text-xs text-zinc-500 dark:text-gray-400 leading-relaxed">
-                        Override the default API connection with your own Gemini API key. Stored locally.
-                    </p>
-                    <div className="flex gap-2">
-                        <input 
-                            type="password" 
-                            value={apiKeyInput}
-                            onChange={(e) => {
-                                setApiKeyInput(e.target.value);
-                                if (isKeySaved) setIsKeySaved(false);
-                            }}
-                            placeholder="Paste your Gemini API Key..."
-                            className="flex-1 bg-white dark:bg-black/20 border border-zinc-300 dark:border-white/10 rounded-lg px-3 py-2 text-sm text-zinc-900 dark:text-white focus:outline-none focus:border-primary/50 font-mono placeholder-zinc-400 dark:placeholder-gray-600 transition-colors"
-                            autoComplete="off"
-                        />
-                        {isKeySaved && apiKeyInput === localStorage.getItem('wesai_custom_api_key') ? (
-                            <button 
-                                onClick={handleClearKey}
-                                className="px-4 py-2 bg-red-500/10 text-red-600 dark:text-red-400 hover:bg-red-500/20 border border-red-500/20 rounded-lg text-xs font-medium transition-colors whitespace-nowrap"
-                            >
-                                Remove
-                            </button>
-                        ) : (
-                            <button 
-                                onClick={handleSaveKey}
-                                disabled={!apiKeyInput.trim()}
-                                className={`px-4 py-2 border rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
-                                    !apiKeyInput.trim() 
-                                        ? 'bg-zinc-100 dark:bg-white/5 text-zinc-400 dark:text-gray-600 border-zinc-200 dark:border-white/5 cursor-not-allowed'
-                                        : 'bg-primary/10 text-primary hover:bg-primary/20 border-primary/20'
-                                }`}
-                            >
-                                Save Key
-                            </button>
-                        )}
-                    </div>
-                    {isKeySaved && apiKeyInput === localStorage.getItem('wesai_custom_api_key') && (
-                        <div className="flex items-center gap-2 text-xs text-green-500 dark:text-green-400 animate-in fade-in duration-300">
-                            <Activity size={12} />
-                            <span>Custom API Protocol Active</span>
-                        </div>
-                    )}
-                </div>
+                <InputSetting
+                    description="Override the default API connection with your own Gemini API key. Stored locally."
+                    value={apiKeyInput}
+                    onChange={(val) => {
+                        setApiKeyInput(val);
+                        if (isKeySaved && val !== localStorage.getItem('wesai_custom_api_key')) {
+                            setIsKeySaved(false);
+                        }
+                    }}
+                    onSave={handleSaveKey}
+                    onClear={handleClearKey}
+                    isSaved={isKeySaved && apiKeyInput === localStorage.getItem('wesai_custom_api_key')}
+                    placeholder="Paste your Gemini API Key..."
+                    secure={true}
+                    saveLabel="Save Key"
+                    activeLabel="Custom Protocol Active"
+                />
             </SettingsSection>
 
             {/* Data Management */}
