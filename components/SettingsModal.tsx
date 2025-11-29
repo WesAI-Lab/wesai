@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { X, User, Shield, HardDrive, LogOut, Activity, Key, HelpCircle, FileText, Moon, Sun, Camera, Trash2, Loader2, Map } from 'lucide-react';
 import WesAILogo from './WesAILogo';
 import Tooltip from './Tooltip';
@@ -53,6 +54,12 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   // Avatar Upload State
   const [isAvatarUploading, setIsAvatarUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+    return () => setMounted(false);
+  }, []);
 
   useEffect(() => {
     if (isOpen) {
@@ -75,7 +82,13 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
             setCustomInstruction('');
             setIsInstructionSaved(false);
         }
+
+        // Lock scroll
+        document.body.style.overflow = 'hidden';
+    } else {
+        document.body.style.overflow = '';
     }
+    return () => { document.body.style.overflow = ''; };
   }, [isOpen]);
 
   // API Key Handlers
@@ -150,10 +163,11 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
-  if (!isOpen) return null;
+  if (!isOpen || !mounted) return null;
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+  // Use Portal to render outside of Sidebar stacking context
+  return createPortal(
+    <div className="fixed inset-0 z-[90] flex items-center justify-center p-4">
       <div 
         className="absolute inset-0 bg-black/60 backdrop-blur-sm transition-opacity duration-300"
         onClick={onClose}
@@ -473,7 +487,8 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
             </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 

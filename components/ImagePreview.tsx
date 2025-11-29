@@ -1,4 +1,5 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 
 interface ImagePreviewProps {
@@ -8,6 +9,13 @@ interface ImagePreviewProps {
 }
 
 const ImagePreview: React.FC<ImagePreviewProps> = ({ src, onClose, alt = "Preview" }) => {
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+    return () => setMounted(false);
+  }, []);
+
   // Close on Escape key
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -26,11 +34,12 @@ const ImagePreview: React.FC<ImagePreviewProps> = ({ src, onClose, alt = "Previe
     };
   }, [src, onClose]);
 
-  if (!src) return null;
+  if (!src || !mounted) return null;
 
-  return (
+  // Portal the modal to document.body to ensure it sits above all other stacking contexts
+  return createPortal(
     <div 
-        className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/90 backdrop-blur-md animate-in fade-in duration-200"
+        className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/90 backdrop-blur-md animate-in fade-in duration-200"
         onClick={onClose}
     >
         <div className="relative max-w-5xl max-h-[90vh] w-full flex items-center justify-center">
@@ -51,7 +60,8 @@ const ImagePreview: React.FC<ImagePreviewProps> = ({ src, onClose, alt = "Previe
                 onClick={(e) => e.stopPropagation()} 
             />
         </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 
