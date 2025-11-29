@@ -1,16 +1,17 @@
-import React, { memo, useState, useRef } from 'react';
+import React, { memo, useRef } from 'react';
 import { Check, Copy, Table as TableIcon } from 'lucide-react';
 import Tooltip from './Tooltip';
+import { useClipboard } from '../hooks/useClipboard';
 
 interface TableWrapperProps {
   children: React.ReactNode;
 }
 
 const TableWrapper: React.FC<TableWrapperProps> = ({ children, ...props }) => {
-    const [isCopied, setIsCopied] = useState(false);
+    const { isCopied, copyToClipboard } = useClipboard();
     const tableRef = useRef<HTMLTableElement>(null);
 
-    const handleCopy = async () => {
+    const handleCopy = () => {
         const table = tableRef.current as HTMLTableElement | null;
         if (!table) return;
 
@@ -21,9 +22,7 @@ const TableWrapper: React.FC<TableWrapperProps> = ({ children, ...props }) => {
                 return cells.map(cell => (cell as HTMLElement).innerText).join('\t');
             }).join('\n');
 
-            await navigator.clipboard.writeText(tsv);
-            setIsCopied(true);
-            setTimeout(() => setIsCopied(false), 2000);
+            copyToClipboard(tsv);
         } catch (err) {
             console.error('Failed to copy table!', err);
         }

@@ -11,6 +11,7 @@ import AttachmentGrid from './AttachmentGrid';
 import { MarkdownRenderers } from './MarkdownRenderers';
 import ThinkingIndicator from './ThinkingIndicator';
 import { useTypewriter } from '../hooks/useTypewriter';
+import { useClipboard } from '../hooks/useClipboard';
 
 interface ChatMessageProps {
   message: Message;
@@ -41,7 +42,8 @@ const ChatMessage: React.FC<ChatMessageProps> = ({ message, userName = 'User', u
   const isUser = message.role === Role.USER;
   const isError = message.type === MessageType.ERROR;
   const isImage = message.type === MessageType.IMAGE;
-  const [isCopied, setIsCopied] = useState(false);
+  
+  const { isCopied, copyToClipboard } = useClipboard();
   const [previewImage, setPreviewImage] = useState<string | null>(null);
 
   // Format Timestamp
@@ -51,17 +53,6 @@ const ChatMessage: React.FC<ChatMessageProps> = ({ message, userName = 'User', u
 
   // --- Smooth Streaming Logic (Typewriter Effect) ---
   const displayedContent = useTypewriter(message.content, isStreaming);
-
-  const handleCopyMessage = async () => {
-    if (!message.content) return;
-    try {
-      await navigator.clipboard.writeText(message.content);
-      setIsCopied(true);
-      setTimeout(() => setIsCopied(false), 2000);
-    } catch (err) {
-      console.error('Failed to copy message:', err);
-    }
-  };
 
   if (isError) {
       return (
@@ -170,7 +161,7 @@ const ChatMessage: React.FC<ChatMessageProps> = ({ message, userName = 'User', u
                <div className="flex items-center gap-2 mt-2 ml-1 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity duration-200">
                     <Tooltip content="Copy Response" side="top">
                         <button 
-                            onClick={handleCopyMessage}
+                            onClick={() => copyToClipboard(message.content)}
                             className="p-1.5 rounded-md text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors"
                             aria-label="Copy message"
                         >

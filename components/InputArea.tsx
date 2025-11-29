@@ -1,5 +1,5 @@
 import React, { useState, useRef, KeyboardEvent, memo, useCallback } from 'react';
-import { Send, X, Square, Video, Plus, MessageSquare, Zap, Brain, Globe, Image as ImageIcon, Upload, Sparkles, FileUp } from 'lucide-react';
+import { Send, X, Square, Video, Plus, MessageSquare, Zap, Brain, Globe, Image as ImageIcon, Upload, Sparkles, FileUp, Eraser } from 'lucide-react';
 import { Attachment, AppMode } from '../types';
 import { MAX_VIDEO_SIZE_BYTES } from '../constants';
 import { processFileAttachments } from '../utils/fileUtils';
@@ -225,6 +225,11 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, onStop, isLoading, mode, 
     if (onStop) onStop();
   };
 
+  const handleClearText = () => {
+    setText('');
+    textareaRef.current?.focus();
+  };
+
   const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     // Send on Enter (unless Shift is held) OR Explicit Ctrl+Enter
     if (e.key === 'Enter') {
@@ -425,7 +430,20 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, onStop, isLoading, mode, 
                 aria-label="Message input"
               />
 
-              <div className="shrink-0 pb-1 pr-1">
+              <div className="shrink-0 pb-1 pr-1 flex items-center gap-2">
+                {/* Clear Button - Only visible when text exists and not loading */}
+                {text.length > 0 && !isLoading && (
+                    <Tooltip content="Clear" side="top">
+                        <button
+                            onClick={handleClearText}
+                            className="w-6 h-6 flex items-center justify-center rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors animate-in fade-in zoom-in-90 duration-200"
+                            aria-label="Clear input"
+                        >
+                            <X size={14} />
+                        </button>
+                    </Tooltip>
+                )}
+
                 {isLoading ? (
                     <Tooltip content="Stop Generation" side="top">
                         <button

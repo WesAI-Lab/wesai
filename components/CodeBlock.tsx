@@ -2,6 +2,7 @@ import React, { memo, useState, useCallback, useMemo } from 'react';
 import { Check, Copy, Download, WrapText, FileCode } from 'lucide-react';
 import Tooltip from './Tooltip';
 import clsx from 'clsx';
+import { useClipboard } from '../hooks/useClipboard';
 
 interface CodeBlockProps {
   className?: string;
@@ -90,7 +91,7 @@ const CodeToolbar = memo(({
 ));
 
 const CodeBlock: React.FC<CodeBlockProps> = ({ className, children, ...props }) => {
-    const [isCopied, setIsCopied] = useState(false);
+    const { isCopied, copyToClipboard } = useClipboard();
     const [isWrapped, setIsWrapped] = useState(false);
     
     // Memoize text content to avoid re-calculation on render
@@ -109,15 +110,9 @@ const CodeBlock: React.FC<CodeBlockProps> = ({ className, children, ...props }) 
         return { language: rawClass, fileName: null };
     }, [className]);
 
-    const handleCopy = useCallback(async () => {
-        try {
-            await navigator.clipboard.writeText(textContent);
-            setIsCopied(true);
-            setTimeout(() => setIsCopied(false), 2000);
-        } catch (err) {
-            console.error('Failed to copy!', err);
-        }
-    }, [textContent]);
+    const handleCopy = useCallback(() => {
+        copyToClipboard(textContent);
+    }, [copyToClipboard, textContent]);
 
     const handleDownload = useCallback(() => {
         try {

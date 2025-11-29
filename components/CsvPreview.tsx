@@ -1,23 +1,18 @@
-import React, { memo, useState, useMemo } from 'react';
+import React, { memo, useMemo } from 'react';
 import { FileSpreadsheet, Download, Check, Copy } from 'lucide-react';
 import Tooltip from './Tooltip';
 import { parseCSV } from '../utils/textUtils';
+import { useClipboard } from '../hooks/useClipboard';
 
 const CsvPreview = memo(({ content }: { content: string }) => {
-    const [isCopied, setIsCopied] = useState(false);
+    const { isCopied, copyToClipboard } = useClipboard();
     
     const data = useMemo(() => parseCSV(content), [content]);
     const headers = data.length > 0 ? data[0] : [];
     const body = data.length > 1 ? data.slice(1) : [];
 
-    const handleCopy = async () => {
-        try {
-            await navigator.clipboard.writeText(content);
-            setIsCopied(true);
-            setTimeout(() => setIsCopied(false), 2000);
-        } catch (err) {
-            console.error('Failed to copy!', err);
-        }
+    const handleCopy = () => {
+        copyToClipboard(content);
     };
 
     const handleDownload = () => {
