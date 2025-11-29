@@ -1,7 +1,9 @@
+
 import { GoogleGenAI, GenerateContentResponse, Part } from "@google/genai";
 import { Message, Attachment, AppMode } from '../types';
 import { getSystemInstruction, IMAGE_MODEL, STREAMING_UPDATE_INTERVAL_MS } from '../constants';
 import { convertHistoryToGeminiParts, getModelConfiguration, parseGeminiError, formatGroundingMetadata } from '../utils/geminiUtils';
+import { retryOperation } from '../utils/asyncUtils';
 
 const CONNECT_TIMEOUT_MS = 15000; // 15s timeout for initial handshake
 const MAX_RETRIES = 3;
@@ -115,49 +117,28 @@ export const streamChatResponse = async (
     parts.push({ text: newMessage });
   }
 
-  let responseStream: AsyncIterable<GenerateContentResponse> | null = null;
-  let lastError: Error | null = null;
-
-  // Retry Loop
-  for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
-      if (signal?.aborted) throw new Error("Aborted by user");
-
-      try {
-          responseStream = await establishChatStream(ai, model, historyParts, chatConfig, parts);
-          break; // Connection established
-      } catch (e: any) {
-          if (signal?.aborted) throw new Error("Aborted by user");
-          
-          lastError = e;
-          
-          // Determine if error is retryable (Network, 5xx, 429)
-          const isRetryable = 
-              e.message?.includes('network') || 
-              e.message?.includes('fetch failed') ||
-              e.message?.includes('Timeout') ||
-              e.status === 503 || 
-              e.status === 429;
-              
-          if (attempt === MAX_RETRIES || !isRetryable) {
-              console.error(`Gemini Streaming Error (Attempt ${attempt}/${MAX_RETRIES}):`, e);
-              throw e;
-          }
-
-          const delay = BASE_RETRY_DELAY_MS * Math.pow(2, attempt - 1); // Exponential backoff
-          console.warn(`Gemini API connection attempt ${attempt} failed. Retrying in ${delay}ms...`, e.message);
-          await new Promise(resolve => setTimeout(resolve, delay));
-      }
-  }
-
-  if (!responseStream) {
-      throw lastError || new Error("Failed to establish stream connection.");
-  }
-
-  let fullText = "";
   let accumulatedGroundingChunks: any[] = [];
-  let lastChunkEmitTime = 0;
-
+  let fullText = "";
+  
   try {
+      // Execute stream with retry logic
+      const responseStream = await retryOperation(
+          () => establishChatStream(ai, model, historyParts, chatConfig, parts),
+          {
+              maxRetries: MAX_RETRIES,
+              baseDelay: BASE_RETRY_DELAY_MS,
+              signal: signal,
+              isRetryable: (e: any) => 
+                  e.message?.includes('network') || 
+                  e.message?.includes('fetch failed') ||
+                  e.message?.includes('Timeout') ||
+                  e.status === 503 || 
+                  e.status === 429
+          }
+      );
+
+      let lastChunkEmitTime = 0;
+
       for await (const chunk of responseStream) {
         if (signal?.aborted) {
             break; // Stop processing stream
@@ -183,13 +164,13 @@ export const streamChatResponse = async (
             console.warn("Skipping malformed or blocked chunk", e);
         }
       }
-  } catch (streamError: any) {
+  } catch (err: any) {
       // If user aborted, we just return what we have so far
       if (signal?.aborted) {
           return fullText;
       }
-      console.error("Stream interrupted during transmission:", streamError);
-      throw streamError;
+      console.error("Stream failed after retries:", err);
+      throw err;
   }
   
   // Ensure the final state is always emitted after the stream finishes

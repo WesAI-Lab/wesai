@@ -1,13 +1,12 @@
+
 import React, { memo, useState, useMemo } from 'react';
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
 import { Message, Role, MessageType } from '../types';
 import { Copy, Check, Pencil, RefreshCw } from 'lucide-react';
 import WesAILogo from './WesAILogo';
 import Tooltip from './Tooltip';
 import clsx from 'clsx';
 import AttachmentGrid from './AttachmentGrid';
-import { MarkdownRenderers } from './MarkdownRenderers';
+import MemoizedMarkdown from './MemoizedMarkdown';
 import ThinkingIndicator from './ThinkingIndicator';
 import { useTypewriter } from '../hooks/useTypewriter';
 import { useClipboard } from '../hooks/useClipboard';
@@ -23,16 +22,6 @@ interface ChatMessageProps {
   isStreaming?: boolean;
   onPreviewImage: (url: string) => void;
 }
-
-// Optimization: Static plugin array
-const REMARK_PLUGINS = [remarkGfm];
-
-// Internal Memoized Component for Markdown to prevent re-parsing on parent state changes
-const MemoizedMarkdown = memo(({ content }: { content: string }) => (
-    <ReactMarkdown remarkPlugins={REMARK_PLUGINS} components={MarkdownRenderers}>
-        {content}
-    </ReactMarkdown>
-));
 
 // Minimal WesAI Icon
 const WesAIIcon = () => (
