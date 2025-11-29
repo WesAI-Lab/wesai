@@ -1,8 +1,8 @@
-import React, { memo, useState, useMemo, useRef, useEffect } from 'react';
+import React, { memo, useState, useMemo } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Message, Role, MessageType } from '../types';
-import { Copy, Check, AlertTriangle, RefreshCw, Pencil, Save, X } from 'lucide-react';
+import { Copy, Check, AlertTriangle, RefreshCw, Pencil } from 'lucide-react';
 import WesAILogo from './WesAILogo';
 import Tooltip from './Tooltip';
 import clsx from 'clsx';
@@ -11,7 +11,7 @@ import { MarkdownRenderers } from './MarkdownRenderers';
 import ThinkingIndicator from './ThinkingIndicator';
 import { useTypewriter } from '../hooks/useTypewriter';
 import { useClipboard } from '../hooks/useClipboard';
-import { useTextareaAutoHeight } from '../hooks/useTextareaAutoHeight';
+import EditMessageForm from './EditMessageForm';
 
 interface ChatMessageProps {
   message: Message;
@@ -39,55 +39,6 @@ const WesAIIcon = () => (
        <WesAILogo variant="icon" size="small" />
     </div>
 );
-
-// Internal Edit Form Component
-const EditMessageForm = ({ 
-    initialContent, 
-    onSave, 
-    onCancel 
-}: { 
-    initialContent: string, 
-    onSave: (val: string) => void, 
-    onCancel: () => void 
-}) => {
-    const [val, setVal] = useState(initialContent);
-    const textareaRef = useRef<HTMLTextAreaElement>(null);
-    useTextareaAutoHeight(textareaRef, val);
-
-    return (
-        <div className="w-full bg-white dark:bg-[#1a1a1a] rounded-xl border border-primary/50 ring-2 ring-primary/10 p-3 animate-in fade-in zoom-in-95 duration-200">
-            <textarea
-                ref={textareaRef}
-                value={val}
-                onChange={(e) => setVal(e.target.value)}
-                className="w-full bg-transparent border-none p-0 text-zinc-900 dark:text-zinc-100 resize-none focus:ring-0 text-[15px] leading-relaxed"
-                autoFocus
-                onKeyDown={(e) => {
-                    if (e.key === 'Enter' && !e.shiftKey) {
-                        e.preventDefault();
-                        onSave(val);
-                    }
-                    if (e.key === 'Escape') onCancel();
-                }}
-            />
-            <div className="flex justify-end gap-2 mt-3 pt-2 border-t border-zinc-100 dark:border-white/5">
-                <button 
-                    onClick={onCancel}
-                    className="px-3 py-1.5 text-xs font-medium text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300 bg-zinc-100 dark:bg-white/5 hover:bg-zinc-200 dark:hover:bg-white/10 rounded-lg transition-colors"
-                >
-                    Cancel
-                </button>
-                <button 
-                    onClick={() => onSave(val)}
-                    className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-primary hover:bg-primary-hover rounded-lg transition-colors shadow-sm"
-                >
-                    <Save size={12} />
-                    Save & Submit
-                </button>
-            </div>
-        </div>
-    );
-};
 
 const ChatMessage: React.FC<ChatMessageProps> = ({ 
     message, 

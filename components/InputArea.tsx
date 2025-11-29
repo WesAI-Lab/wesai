@@ -1,11 +1,10 @@
 import React, { useState, useRef, KeyboardEvent, memo, useCallback } from 'react';
-import { Send, X, Square, Video, Plus, MessageSquare, Zap, Brain, Globe, Image as ImageIcon, Upload, Sparkles, FileUp, Eraser } from 'lucide-react';
+import { Send, X, Square, Video, Plus, MessageSquare, Zap, Brain, Globe, Image as ImageIcon, Upload, Sparkles, FileUp } from 'lucide-react';
 import { Attachment, AppMode } from '../types';
-import { MAX_VIDEO_SIZE_BYTES } from '../constants';
-import { processFileAttachments } from '../utils/fileUtils';
 import Tooltip from './Tooltip';
 import clsx from 'clsx';
 import { useTextareaAutoHeight } from '../hooks/useTextareaAutoHeight';
+import { useFileHandler } from '../hooks/useFileHandler';
 
 interface InputAreaProps {
   onSend: (text: string, attachments: Attachment[]) => void;
@@ -208,24 +207,31 @@ const InputArea: React.FC<InputAreaProps> = ({
     onPreviewImage 
 }) => {
   const [text, setText] = useState('');
-  const [attachments, setAttachments] = useState<Attachment[]>([]);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isFocused, setIsFocused] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  // Custom Hook for File Handling
+  const { 
+      attachments, 
+      errorMsg, 
+      setErrorMsg,
+      fileInputRef, 
+      handleFiles, 
+      handleFileChange, 
+      handleRemoveAttachment, 
+      clearAttachments,
+      triggerFileUpload 
+  } = useFileHandler();
+  
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-
-  // Use custom hook for auto-resizing
   useTextareaAutoHeight(textareaRef, text);
 
   const handleSend = () => {
     if ((!text.trim() && attachments.length === 0) || isLoading) return;
     onSend(text, attachments);
     setText('');
-    setAttachments([]);
-    setErrorMsg(null);
+    clearAttachments();
   };
 
   const handleStop = () => {
@@ -238,34 +244,12 @@ const InputArea: React.FC<InputAreaProps> = ({
   };
 
   const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    // Send on Enter (unless Shift is held) OR Explicit Ctrl+Enter
     if (e.key === 'Enter') {
         if (!e.shiftKey || (e.ctrlKey || e.metaKey)) {
             e.preventDefault();
             handleSend();
         }
     }
-  };
-
-  const handleFiles = async (files: File[]) => {
-    setErrorMsg(null);
-    
-    const { attachments: newAttachments, error } = await processFileAttachments(files, MAX_VIDEO_SIZE_BYTES);
-    
-    if (error) {
-        setErrorMsg(error);
-        return;
-    }
-
-    setAttachments(prev => [...prev, ...newAttachments]);
-  };
-
-  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (!e.target.files || e.target.files.length === 0) return;
-    const files = Array.from(e.target.files) as File[];
-    await handleFiles(files);
-    if (fileInputRef.current) fileInputRef.current.value = '';
-    setIsMenuOpen(false);
   };
 
   // Drag and Drop Handlers
@@ -293,13 +277,9 @@ const InputArea: React.FC<InputAreaProps> = ({
   };
   
   // Handlers for Sub-Components
-  const handleRemoveAttachment = useCallback((idx: number) => {
-      setAttachments(prev => prev.filter((_, i) => i !== idx));
-  }, []);
-  
   const handleUploadClick = useCallback(() => {
-      fileInputRef.current?.click();
-  }, []);
+      triggerFileUpload();
+  }, [triggerFileUpload]);
   
   const handleCloseMenu = useCallback(() => setIsMenuOpen(false), []);
 
@@ -332,6 +312,9 @@ const InputArea: React.FC<InputAreaProps> = ({
               <div className="absolute -top-14 left-0 right-0 mx-auto w-fit mb-3 p-2.5 rounded-lg bg-red-100 dark:bg-red-900/50 text-red-600 dark:text-red-200 text-xs border border-red-500/20 flex items-center gap-2 animate-in fade-in slide-in-from-bottom-2 shadow-sm z-10">
                   <div className="w-1.5 h-1.5 rounded-full bg-red-500" />
                   {errorMsg}
+                  <button onClick={() => setErrorMsg(null)} className="ml-1 text-red-500/70 hover:text-red-500">
+                      <X size={10} />
+                  </button>
               </div>
           )}
 

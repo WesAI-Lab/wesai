@@ -1,5 +1,4 @@
-
-import React, { useState, useEffect, useRef, useMemo, Suspense, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, Suspense, useCallback } from 'react';
 import { Menu, PanelLeft, Loader2, ArrowDown } from 'lucide-react';
 import ChatMessage from './components/ChatMessage';
 import LoadingScreen from './components/LoadingScreen';
@@ -13,6 +12,7 @@ import { useAutoScroll } from './hooks/useAutoScroll';
 import { useSessionManager } from './hooks/useSessionManager';
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
 import { useChatHandler } from './hooks/useChatHandler';
+import { useTheme } from './hooks/useTheme';
 import ImagePreview from './components/ImagePreview';
 
 // Lazy Load heavy components
@@ -35,7 +35,7 @@ const App: React.FC = () => {
   } = useSessionManager(user);
   
   // --- UI State ---
-  const [theme, setTheme] = useState<'light' | 'dark'>('dark');
+  const { theme, toggleTheme } = useTheme();
   const [userAvatar, setUserAvatar] = useState<string | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(true);
@@ -95,32 +95,14 @@ const App: React.FC = () => {
   }, [sessions, isUserMessage, scrollToBottom]);
 
   // --- Initialization Effects ---
-
-  // 1. Theme
+  
+  // Avatar Init
   useEffect(() => {
-    const savedTheme = localStorage.getItem('wesai_theme') as 'light' | 'dark' | null;
-    const systemPrefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-    const activeTheme = savedTheme || (systemPrefersDark ? 'dark' : 'light');
-    setTheme(activeTheme);
-    
     const savedAvatar = localStorage.getItem('wesai_user_avatar');
     if (savedAvatar) setUserAvatar(savedAvatar);
   }, []);
 
-  useEffect(() => {
-    const root = window.document.documentElement;
-    const metaThemeColor = document.querySelector('meta[name="theme-color"]');
-    if (theme === 'dark') {
-        root.classList.add('dark');
-        metaThemeColor?.setAttribute('content', '#121212');
-    } else {
-        root.classList.remove('dark');
-        metaThemeColor?.setAttribute('content', '#ffffff');
-    }
-    localStorage.setItem('wesai_theme', theme);
-  }, [theme]);
-
-  // 2. Auth
+  // Auth Init
   useEffect(() => {
     const initAuth = async () => {
       try {
@@ -141,7 +123,7 @@ const App: React.FC = () => {
     return () => subscription.unsubscribe();
   }, []);
 
-  // 3. Tour Check
+  // Tour Check
   useEffect(() => {
       if (user && !isInitializing && !localStorage.getItem('wesai_tour_completed')) {
           setTimeout(() => setIsTourOpen(true), 1000);
@@ -157,7 +139,6 @@ const App: React.FC = () => {
   }, []);
 
   const handleLogout = useCallback(async () => { await signOut(); }, []);
-  const toggleTheme = useCallback(() => setTheme(prev => prev === 'dark' ? 'light' : 'dark'), []);
   
   const handleNewSession = useCallback(async () => {
       await sessionActions.createSession(userName);
