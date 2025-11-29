@@ -195,7 +195,7 @@ const ChatMessage: React.FC<ChatMessageProps> = ({
                     <div className={clsx(
                         "relative transition-all duration-200",
                         isUser 
-                        ? "bg-gradient-to-br from-zinc-100 to-zinc-50 dark:from-[#2a2a2a] dark:to-[#1a1a1a] px-5 py-3.5 rounded-2xl rounded-tr-sm text-zinc-800 dark:text-zinc-100 shadow-sm border border-zinc-200/50 dark:border-white/5 ring-1 ring-inset ring-white/50 dark:ring-white/5 text-left" 
+                        ? "bg-gradient-to-br from-zinc-100 to-zinc-50 dark:from-[#2a2a2a] dark:to-[#1a1a1a] px-5 py-3.5 rounded-2xl rounded-tr-sm text-zinc-800 dark:text-zinc-100 shadow-sm border border-zinc-200/50 dark:border-white/5 ring-1 ring-inset ring-white/50 dark:ring-white/5 text-left min-w-0" 
                         : "w-full text-zinc-800 dark:text-zinc-100 pl-1 py-1"
                     )}>
                             

@@ -152,7 +152,7 @@ const CodeBlock: React.FC<CodeBlockProps> = ({ className, children, ...props }) 
     }, [textContent, language]);
 
     return (
-        <div className="relative font-mono text-sm bg-white dark:bg-[#1e1e1e] rounded-xl overflow-hidden border border-zinc-200 dark:border-white/10 my-6 shadow-sm group ring-1 ring-zinc-200 dark:ring-white/5">
+        <div className="relative max-w-full font-mono text-sm bg-white dark:bg-[#1e1e1e] rounded-xl overflow-hidden border border-zinc-200 dark:border-white/10 my-6 shadow-sm group ring-1 ring-zinc-200 dark:ring-white/5">
             <CodeToolbar 
                 language={language}
                 fileName={fileName}
