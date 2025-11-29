@@ -3,7 +3,6 @@ import { Send, X, Square, Video, Plus, MessageSquare, Zap, Brain, Globe, Image a
 import { Attachment, AppMode } from '../types';
 import { MAX_VIDEO_SIZE_BYTES } from '../constants';
 import { processFileAttachments } from '../utils/fileUtils';
-import ImagePreview from './ImagePreview';
 import Tooltip from './Tooltip';
 import clsx from 'clsx';
 import { useTextareaAutoHeight } from '../hooks/useTextareaAutoHeight';
@@ -14,6 +13,7 @@ interface InputAreaProps {
   isLoading: boolean;
   mode: AppMode;
   onSetMode: (mode: AppMode) => void;
+  onPreviewImage: (url: string) => void;
 }
 
 // Static configuration extraction to optimize render cycles
@@ -199,11 +199,17 @@ const ModeMenu = memo(({
 
 // --- Main Component ---
 
-const InputArea: React.FC<InputAreaProps> = ({ onSend, onStop, isLoading, mode, onSetMode }) => {
+const InputArea: React.FC<InputAreaProps> = ({ 
+    onSend, 
+    onStop, 
+    isLoading, 
+    mode, 
+    onSetMode,
+    onPreviewImage 
+}) => {
   const [text, setText] = useState('');
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [previewImage, setPreviewImage] = useState<string | null>(null);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isFocused, setIsFocused] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
@@ -291,10 +297,6 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, onStop, isLoading, mode, 
       setAttachments(prev => prev.filter((_, i) => i !== idx));
   }, []);
   
-  const handlePreview = useCallback((data: string) => {
-      setPreviewImage(data);
-  }, []);
-  
   const handleUploadClick = useCallback(() => {
       fileInputRef.current?.click();
   }, []);
@@ -314,12 +316,6 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, onStop, isLoading, mode, 
 
   return (
     <>
-      <ImagePreview 
-        src={previewImage} 
-        onClose={() => setPreviewImage(null)} 
-        alt="Attachment Preview"
-      />
-
       <input 
         type="file" 
         ref={fileInputRef}
@@ -341,7 +337,7 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, onStop, isLoading, mode, 
 
           <AttachmentList 
             attachments={attachments}
-            onPreview={handlePreview}
+            onPreview={onPreviewImage}
             onRemove={handleRemoveAttachment}
           />
 

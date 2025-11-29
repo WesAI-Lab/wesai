@@ -4,7 +4,6 @@ import remarkGfm from 'remark-gfm';
 import { Message, Role, MessageType } from '../types';
 import { Copy, Check, AlertTriangle, RefreshCw, Pencil, Save, X } from 'lucide-react';
 import WesAILogo from './WesAILogo';
-import ImagePreview from './ImagePreview';
 import Tooltip from './Tooltip';
 import clsx from 'clsx';
 import AttachmentGrid from './AttachmentGrid';
@@ -21,6 +20,7 @@ interface ChatMessageProps {
   onRetry?: (id: string) => void;
   onEdit?: (id: string, newText: string) => void;
   isStreaming?: boolean;
+  onPreviewImage: (url: string) => void;
 }
 
 // Optimization: Static plugin array
@@ -95,14 +95,14 @@ const ChatMessage: React.FC<ChatMessageProps> = ({
     userAvatar, 
     onRetry, 
     onEdit, 
-    isStreaming = false 
+    isStreaming = false,
+    onPreviewImage
 }) => {
   const isUser = message.role === Role.USER;
   const isError = message.type === MessageType.ERROR;
   const isImage = message.type === MessageType.IMAGE;
   
   const { isCopied, copyToClipboard } = useClipboard();
-  const [previewImage, setPreviewImage] = useState<string | null>(null);
   const [isEditing, setIsEditing] = useState(false);
 
   // Format Timestamp
@@ -155,12 +155,6 @@ const ChatMessage: React.FC<ChatMessageProps> = ({
 
   return (
     <div className={`w-full text-[15px] animate-in fade-in slide-in-from-bottom-2 duration-300 ${isUser ? 'py-6' : 'py-2'}`}>
-      <ImagePreview 
-         src={previewImage} 
-         onClose={() => setPreviewImage(null)} 
-         alt="Content Preview" 
-      />
-
       <div className={`max-w-3xl mx-auto flex ${isUser ? 'justify-end' : 'gap-5'} px-4`}>
         
         {/* Avatar Area (Only for AI) */}
@@ -193,7 +187,7 @@ const ChatMessage: React.FC<ChatMessageProps> = ({
                <>
                     {/* Message Bubble container */}
                     <div className={clsx(
-                        "relative transition-all duration-200",
+                        "relative transition-all duration-200 will-change-transform",
                         isUser 
                         ? "bg-gradient-to-br from-zinc-100 to-zinc-50 dark:from-[#2a2a2a] dark:to-[#1a1a1a] px-5 py-3.5 rounded-2xl rounded-tr-sm text-zinc-800 dark:text-zinc-100 shadow-sm border border-zinc-200/50 dark:border-white/5 ring-1 ring-inset ring-white/50 dark:ring-white/5 text-left min-w-0" 
                         : "w-full text-zinc-800 dark:text-zinc-100 pl-1 py-1"
@@ -201,7 +195,7 @@ const ChatMessage: React.FC<ChatMessageProps> = ({
                             
                             {/* The Content */}
                             {isImage ? (
-                                <div className="mt-2 group relative inline-block cursor-zoom-in" onClick={() => setPreviewImage(message.content)}>
+                                <div className="mt-2 group relative inline-block cursor-zoom-in" onClick={() => onPreviewImage(message.content)}>
                                     <img 
                                         src={message.content} 
                                         alt="Generated content" 
@@ -228,7 +222,7 @@ const ChatMessage: React.FC<ChatMessageProps> = ({
                             {/* Attachments */}
                             <AttachmentGrid 
                                 attachments={message.attachments || []} 
-                                onPreview={setPreviewImage} 
+                                onPreview={onPreviewImage} 
                             />
                     </div>
 
@@ -290,7 +284,8 @@ function arePropsEqual(prev: ChatMessageProps, next: ChatMessageProps) {
         prev.isStreaming === next.isStreaming &&
         prev.userName === next.userName &&
         prev.userAvatar === next.userAvatar &&
-        prev.message.attachments?.length === next.message.attachments?.length
+        prev.message.attachments?.length === next.message.attachments?.length &&
+        prev.onPreviewImage === next.onPreviewImage
     );
 }
 

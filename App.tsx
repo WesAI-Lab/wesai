@@ -15,6 +15,7 @@ import { useSessionManager } from './hooks/useSessionManager';
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
 import { v4 as uuidv4 } from 'uuid';
 import clsx from 'clsx';
+import ImagePreview from './components/ImagePreview';
 
 // Lazy Load heavy components
 const Sidebar = React.lazy(() => import('./components/Sidebar'));
@@ -44,6 +45,9 @@ const App: React.FC = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isTourOpen, setIsTourOpen] = useState(false);
+  
+  // --- Hoisted Media Preview State (Optimization: Singleton Modal) ---
+  const [previewImage, setPreviewImage] = useState<string | null>(null);
   
   // --- Refs ---
   const currentModeRef = useRef(currentMode);
@@ -176,6 +180,11 @@ const App: React.FC = () => {
   const toggleSidebar = useCallback(() => {
     if (window.innerWidth < 768) setSidebarOpen(prev => !prev);
     else setDesktopSidebarOpen(prev => !prev);
+  }, []);
+  
+  // Optimization: Memoize this to prevent re-renders of chat messages
+  const handlePreviewImage = useCallback((url: string) => {
+      setPreviewImage(url);
   }, []);
 
   // --- Keyboard Shortcuts Handlers ---
@@ -481,6 +490,7 @@ const App: React.FC = () => {
                                 onRetry={handleRetry}
                                 onEdit={handleEditMessage}
                                 isStreaming={isLoading && isLast && msg.role === Role.MODEL}
+                                onPreviewImage={handlePreviewImage}
                             />
                         );
                     })}
@@ -529,10 +539,18 @@ const App: React.FC = () => {
                     isLoading={isLoading} 
                     mode={currentMode}
                     onSetMode={handleModeChange}
+                    onPreviewImage={handlePreviewImage}
                 />
             </div>
         </div>
 
+        {/* Global Components */}
+        <ImagePreview 
+            src={previewImage} 
+            onClose={() => setPreviewImage(null)} 
+            alt="Content Preview" 
+        />
+        
         <WelcomeTour 
             isOpen={isTourOpen} 
             onComplete={() => {
