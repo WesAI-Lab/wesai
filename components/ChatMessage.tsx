@@ -2,7 +2,7 @@ import React, { memo, useState, useMemo, useRef, useEffect } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Message, Role, MessageType } from '../types';
-import { Copy, Check, AlertTriangle, RefreshCw, Pencil, Save, X } from 'lucide-react';
+import { Copy, Check, AlertTriangle, RefreshCw, Pencil, Save, X, Activity } from 'lucide-react';
 import WesAILogo from './WesAILogo';
 import ImagePreview from './ImagePreview';
 import Tooltip from './Tooltip';
@@ -230,6 +230,18 @@ const ChatMessage: React.FC<ChatMessageProps> = ({
                                 attachments={message.attachments || []} 
                                 onPreview={setPreviewImage} 
                             />
+                            
+                            {/* Token Usage Stats */}
+                            {!isUser && !isStreaming && message.usage && (
+                                <div className="mt-4 pt-2 border-t border-zinc-100 dark:border-white/5 flex items-center gap-3 text-[10px] font-mono text-zinc-400 dark:text-zinc-600 opacity-0 group-hover:opacity-100 transition-opacity select-none">
+                                    <Activity size={10} className="text-zinc-400" />
+                                    <span>Input: {message.usage.promptTokenCount}</span>
+                                    <span className="text-zinc-300 dark:text-zinc-700">|</span>
+                                    <span>Output: {message.usage.candidatesTokenCount}</span>
+                                    <span className="text-zinc-300 dark:text-zinc-700">|</span>
+                                    <span>Total: {message.usage.totalTokenCount}</span>
+                                </div>
+                            )}
                     </div>
 
                     {/* Actions Row (User) */}
@@ -290,7 +302,8 @@ function arePropsEqual(prev: ChatMessageProps, next: ChatMessageProps) {
         prev.isStreaming === next.isStreaming &&
         prev.userName === next.userName &&
         prev.userAvatar === next.userAvatar &&
-        prev.message.attachments?.length === next.message.attachments?.length
+        prev.message.attachments?.length === next.message.attachments?.length &&
+        prev.message.usage === next.message.usage
     );
 }
 

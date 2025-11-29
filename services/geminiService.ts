@@ -1,5 +1,5 @@
 import { GoogleGenAI, GenerateContentResponse, Part, Content } from "@google/genai";
-import { Message, Role, Attachment, AppMode } from '../types';
+import { Message, Role, Attachment, AppMode, UsageMetadata } from '../types';
 import { getSystemInstruction, TEXT_MODEL, IMAGE_MODEL, VIDEO_MODEL, THINKING_MODEL, SEARCH_MODEL, FAST_MODEL, STREAMING_UPDATE_INTERVAL_MS } from '../constants';
 
 const CONNECT_TIMEOUT_MS = 15000; // 15s timeout for initial handshake
@@ -117,6 +117,11 @@ const getModelConfiguration = (mode: AppMode, hasVideo: boolean) => {
     }
 };
 
+interface StreamResponseResult {
+  text: string;
+  usage?: UsageMetadata;
+}
+
 export const streamChatResponse = async (
   history: Message[],
   newMessage: string,
@@ -125,7 +130,7 @@ export const streamChatResponse = async (
   userName: string = "Partner",
   mode: AppMode = AppMode.CHAT,
   signal?: AbortSignal
-): Promise<string> => {
+): Promise<StreamResponseResult> => {
   const ai = getClient();
   
   // Convert internal history to Gemini format using optimized helper
@@ -227,6 +232,7 @@ export const streamChatResponse = async (
 
   let fullText = "";
   let accumulatedGroundingChunks: any[] = [];
+  let usageMetadata: UsageMetadata | undefined;
   let lastChunkEmitTime = 0;
 
   try {
@@ -251,6 +257,15 @@ export const streamChatResponse = async (
             if (c.candidates?.[0]?.groundingMetadata?.groundingChunks) {
                 accumulatedGroundingChunks.push(...c.candidates[0].groundingMetadata.groundingChunks);
             }
+            
+            // Collect usage metadata (often arrives in the final chunk)
+            if (c.usageMetadata) {
+                usageMetadata = {
+                    promptTokenCount: c.usageMetadata.promptTokenCount,
+                    candidatesTokenCount: c.usageMetadata.candidatesTokenCount,
+                    totalTokenCount: c.usageMetadata.totalTokenCount
+                };
+            }
         } catch (e) {
             console.warn("Skipping malformed or blocked chunk", e);
         }
@@ -258,7 +273,7 @@ export const streamChatResponse = async (
   } catch (streamError: any) {
       // If user aborted, we just return what we have so far
       if (signal?.aborted) {
-          return fullText;
+          return { text: fullText, usage: usageMetadata };
       }
       // If stream breaks mid-transmission, we throw to let the UI know it was interrupted
       console.error("Stream interrupted during transmission:", streamError);
@@ -284,7 +299,7 @@ export const streamChatResponse = async (
       }
   }
 
-  return fullText;
+  return { text: fullText, usage: usageMetadata };
 };
 
 export const generateImage = async (prompt: string): Promise<{ url: string, mimeType: string }> => {

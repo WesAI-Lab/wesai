@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { Session, AppMode, Message, UserProfile, Role, MessageType } from '../types';
+import { Session, AppMode, Message, UserProfile, Role, MessageType, UsageMetadata } from '../types';
 import { loadSessions, saveSession, createNewSession, deleteSession, deleteAllSessions, updateSessionTitle } from '../services/storageService';
 import { mapSessionModeToAppMode, mapAppModeToSessionMode } from '../utils/appUtils';
 import { getInitialGreeting } from '../constants';
@@ -168,14 +168,19 @@ export const useSessionManager = (user: UserProfile | null) => {
     }, [getSession]);
 
     // Optimized for streaming updates - avoids full DB saves on every chunk
-    const updateMessageContent = useCallback((sessionId: string, messageId: string, content: string, isFinal: boolean = false) => {
+    const updateMessageContent = useCallback((sessionId: string, messageId: string, content: string, isFinal: boolean = false, usage?: UsageMetadata) => {
         setSessions(currentSessions => {
             return currentSessions.map(s => {
                 if (s.id === sessionId) {
                     const msgs = [...s.messages];
                     const targetIndex = msgs.findIndex(m => m.id === messageId);
                     if (targetIndex !== -1) {
-                        msgs[targetIndex] = { ...msgs[targetIndex], content };
+                        const updatedMsg = { ...msgs[targetIndex], content };
+                        // Update usage if provided
+                        if (usage) {
+                            updatedMsg.usage = usage;
+                        }
+                        msgs[targetIndex] = updatedMsg;
                         const updated = { ...s, messages: msgs };
                         // Only save to DB on final chunk to save writes
                         if (isFinal) {
