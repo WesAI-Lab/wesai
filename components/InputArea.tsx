@@ -1,4 +1,4 @@
-import React, { useState, useRef, KeyboardEvent, memo } from 'react';
+import React, { useState, useRef, KeyboardEvent, memo, useCallback } from 'react';
 import { Send, X, Loader2, Video, Plus, MessageSquare, Zap, Brain, Globe, Image as ImageIcon, Upload, Sparkles, FileUp } from 'lucide-react';
 import { Attachment, AppMode } from '../types';
 import { MAX_VIDEO_SIZE_BYTES } from '../constants';
@@ -186,6 +186,15 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMod
           await handleFiles(files);
       }
   };
+  
+  // OPTIMIZATION: Stable handlers to prevent AttachmentList re-renders on keystrokes
+  const handleRemoveAttachment = useCallback((idx: number) => {
+      setAttachments(prev => prev.filter((_, i) => i !== idx));
+  }, []);
+  
+  const handlePreview = useCallback((data: string) => {
+      setPreviewImage(data);
+  }, []);
 
   const acceptTypes = mode === AppMode.IMAGE ? 'image/*' : mode === AppMode.VIDEO ? 'video/*' : 'image/*,video/*';
   const placeholder = mode === AppMode.IMAGE ? "Describe the image you want to generate..." 
@@ -227,8 +236,8 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMod
 
           <AttachmentList 
             attachments={attachments}
-            onPreview={setPreviewImage}
-            onRemove={(idx) => setAttachments(prev => prev.filter((_, i) => i !== idx))}
+            onPreview={handlePreview}
+            onRemove={handleRemoveAttachment}
           />
 
           <div 

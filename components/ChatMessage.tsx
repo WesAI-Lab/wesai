@@ -62,30 +62,38 @@ const ChatMessage: React.FC<ChatMessageProps> = ({ message, userName = 'User', u
     }
 
     let animationFrameId: number;
+    let isCancelled = false;
     
     const animate = () => {
+      if (isCancelled) return;
+
       setDisplayedContent(prev => {
         const target = contentRef.current;
         
-        // If caught up (or target shrank due to some reset), stop interpolating
+        // OPTIMIZATION: If caught up, stop the loop to save CPU
         if (prev.length >= target.length) {
             return prev.length > target.length ? target : prev;
         }
         
         // Proportional speed control: 
         // Catch up 10% of the remaining distance per frame, but at least 1 char.
-        // This creates a fast-then-slow natural typing effect that keeps up with large data bursts.
         const delta = target.length - prev.length;
         const chunk = Math.max(1, Math.ceil(delta / 12)); 
         
+        // Continue loop only if we aren't done yet
+        animationFrameId = requestAnimationFrame(animate);
+        
         return target.substring(0, prev.length + chunk);
       });
-      animationFrameId = requestAnimationFrame(animate);
     };
 
     animationFrameId = requestAnimationFrame(animate);
-    return () => cancelAnimationFrame(animationFrameId);
-  }, [isStreaming, message.id]); // Dependencies: only restart if streaming toggles or message changes
+    
+    return () => {
+        isCancelled = true;
+        cancelAnimationFrame(animationFrameId);
+    };
+  }, [isStreaming, message.id]); 
 
   const handleCopyMessage = async () => {
     if (!message.content) return;
@@ -220,7 +228,6 @@ function arePropsEqual(prev: ChatMessageProps, next: ChatMessageProps) {
         prev.isStreaming === next.isStreaming &&
         prev.userName === next.userName &&
         prev.userAvatar === next.userAvatar &&
-        // Deep compare attachments if necessary, but length check is usually sufficient for chat
         prev.message.attachments?.length === next.message.attachments?.length
     );
 }
