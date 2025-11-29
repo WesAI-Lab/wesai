@@ -1,3 +1,4 @@
+
 // Models
 export const TEXT_MODEL = 'gemini-2.5-flash';
 export const REASONING_MODEL = 'gemini-3-pro-preview';
@@ -8,7 +9,7 @@ export const SEARCH_MODEL = 'gemini-2.5-flash';
 export const FAST_MODEL = 'gemini-2.5-flash-lite';
 
 // Configuration
-export const STREAMING_UPDATE_INTERVAL_MS = 50; // Throttle UI updates during streaming
+export const STREAMING_UPDATE_INTERVAL_MS = 30; // Throttle UI updates during streaming (approx 30fps)
 export const MAX_VIDEO_SIZE_BYTES = 20 * 1024 * 1024; // 20MB limit for inline video
 
 // Supabase Configuration

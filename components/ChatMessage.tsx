@@ -1,4 +1,5 @@
-import React, { memo, useState } from 'react';
+
+import React, { memo, useState, useEffect, useRef } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Message, Role, MessageType } from '../types';
@@ -9,6 +10,7 @@ import Tooltip from './Tooltip';
 import clsx from 'clsx';
 import AttachmentGrid from './AttachmentGrid';
 import { MarkdownRenderers } from './MarkdownRenderers';
+import ThinkingIndicator from './ThinkingIndicator';
 
 interface ChatMessageProps {
   message: Message;
@@ -41,6 +43,50 @@ const ChatMessage: React.FC<ChatMessageProps> = ({ message, userName = 'User', u
   const isImage = message.type === MessageType.IMAGE;
   const [isCopied, setIsCopied] = useState(false);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
+
+  // --- Smooth Streaming Logic (Typewriter Effect) ---
+  const [displayedContent, setDisplayedContent] = useState(message.content);
+  const contentRef = useRef(message.content);
+  const lastMessageIdRef = useRef(message.id);
+
+  // Keep ref in sync for the animation loop
+  useEffect(() => {
+    contentRef.current = message.content;
+  }, [message.content]);
+
+  useEffect(() => {
+    // Immediate update if not streaming or if the message identity changed (new message)
+    if (!isStreaming || message.id !== lastMessageIdRef.current) {
+        setDisplayedContent(message.content);
+        lastMessageIdRef.current = message.id;
+        return;
+    }
+
+    let animationFrameId: number;
+    
+    const animate = () => {
+      setDisplayedContent(prev => {
+        const target = contentRef.current;
+        
+        // If caught up (or target shrank due to some reset), stop interpolating
+        if (prev.length >= target.length) {
+            return prev.length > target.length ? target : prev;
+        }
+        
+        // Proportional speed control: 
+        // Catch up 10% of the remaining distance per frame, but at least 1 char.
+        // This creates a fast-then-slow natural typing effect that keeps up with large data bursts.
+        const delta = target.length - prev.length;
+        const chunk = Math.max(1, Math.ceil(delta / 12)); 
+        
+        return target.substring(0, prev.length + chunk);
+      });
+      animationFrameId = requestAnimationFrame(animate);
+    };
+
+    animationFrameId = requestAnimationFrame(animate);
+    return () => cancelAnimationFrame(animationFrameId);
+  }, [isStreaming, message.id]); // Dependencies: only restart if streaming toggles or message changes
 
   const handleCopyMessage = async () => {
     if (!message.content) return;
@@ -126,10 +172,16 @@ const ChatMessage: React.FC<ChatMessageProps> = ({ message, userName = 'User', u
                     </div>
                 ) : (
                     <div className={clsx(
-                        "prose prose-zinc dark:prose-invert max-w-none prose-p:leading-7 prose-pre:my-0",
-                        isStreaming && "blinking-cursor"
+                        "prose prose-zinc dark:prose-invert max-w-none prose-p:leading-7 prose-pre:my-0 min-h-[1.5em]",
+                        // We use the blinking cursor only if we have content and are streaming
+                        isStreaming && displayedContent.length > 0 && "blinking-cursor"
                     )}>
-                        <MemoizedMarkdown content={message.content} />
+                        {/* Show Thinking Indicator if streaming but no content yet */}
+                        {isStreaming && (!displayedContent || displayedContent.length === 0) ? (
+                            <ThinkingIndicator />
+                        ) : (
+                            <MemoizedMarkdown content={displayedContent} />
+                        )}
                     </div>
                 )}
 
@@ -140,8 +192,8 @@ const ChatMessage: React.FC<ChatMessageProps> = ({ message, userName = 'User', u
                 />
            </div>
 
-           {/* Actions Row (Copy, etc) - Only for AI */}
-           {!isUser && !isError && (
+           {/* Actions Row (Copy, etc) - Only for AI - Show only if not empty */}
+           {!isUser && !isError && displayedContent.length > 0 && (
                <div className="flex items-center gap-2 mt-2 ml-1 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
                     <Tooltip content="Copy Response" side="top">
                         <button 
