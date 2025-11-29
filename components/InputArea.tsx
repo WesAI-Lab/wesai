@@ -1,10 +1,12 @@
 import React, { useState, useRef, KeyboardEvent, memo, useCallback } from 'react';
-import { Send, X, Square, Video, Plus, MessageSquare, Zap, Brain, Globe, Image as ImageIcon, Upload, Sparkles, FileUp } from 'lucide-react';
+import { Send, X, Square, Video, Plus, MessageSquare, Zap, Brain, Globe, Image as ImageIcon, FileUp } from 'lucide-react';
 import { Attachment, AppMode } from '../types';
 import Tooltip from './Tooltip';
 import clsx from 'clsx';
 import { useTextareaAutoHeight } from '../hooks/useTextareaAutoHeight';
 import { useFileHandler } from '../hooks/useFileHandler';
+import ModeSelector from './ModeSelector';
+import AttachmentPreviewList from './AttachmentPreviewList';
 
 interface InputAreaProps {
   onSend: (text: string, attachments: Attachment[]) => void;
@@ -15,7 +17,6 @@ interface InputAreaProps {
   onPreviewImage: (url: string) => void;
 }
 
-// Static configuration extraction to optimize render cycles
 const MODE_ICONS = {
   [AppMode.CHAT]: MessageSquare,
   [AppMode.THINKING]: Brain,
@@ -46,72 +47,6 @@ const FOCUS_RING_COLORS = {
   [AppMode.SETTINGS]: "ring-zinc-500/20"
 };
 
-const MODE_OPTIONS = [
-    { m: AppMode.CHAT, label: 'Chat', icon: MessageSquare, color: 'text-blue-500', desc: 'Standard Gemini 2.5' },
-    { m: AppMode.THINKING, label: 'Reasoning', icon: Brain, color: 'text-teal-500', desc: 'Complex problem solving' },
-    { m: AppMode.SEARCH, label: 'Web Search', icon: Globe, color: 'text-orange-500', desc: 'Real-time grounding' },
-    { m: AppMode.IMAGE, label: 'Imagine', icon: ImageIcon, color: 'text-purple-500', desc: 'Generate visuals' },
-    { m: AppMode.VIDEO, label: 'Video Analysis', icon: Video, color: 'text-pink-500', desc: 'Visual understanding' },
-    { m: AppMode.FAST, label: 'Fast', icon: Zap, color: 'text-yellow-500', desc: 'Quick responses' },
-];
-
-// --- Sub-Components for Performance ---
-
-// 1. Attachment List (Memoized)
-const AttachmentList = memo(({ 
-    attachments, 
-    onRemove, 
-    onPreview 
-}: { 
-    attachments: Attachment[], 
-    onRemove: (idx: number) => void, 
-    onPreview: (data: string) => void 
-}) => {
-    if (attachments.length === 0) return null;
-    
-    return (
-        <div className="flex gap-2 mb-3 overflow-x-auto py-1 px-1 custom-scrollbar">
-            {attachments.map((att, idx) => (
-            <div key={idx} className="relative group flex-shrink-0 animate-in fade-in zoom-in-95 duration-200">
-                <div className="relative w-20 h-20 rounded-xl overflow-hidden border border-zinc-200 dark:border-white/10 shadow-sm bg-zinc-50 dark:bg-[#1a1a1a] flex items-center justify-center group-hover:ring-1 group-hover:ring-primary/30 transition-all">
-                    {att.mimeType.startsWith('video/') ? (
-                        <div className="flex flex-col items-center gap-1">
-                            <Video size={20} className="text-zinc-400" />
-                            <span className="text-[9px] font-mono text-zinc-500 uppercase">Video</span>
-                        </div>
-                    ) : (
-                        <div 
-                        className="w-full h-full cursor-zoom-in relative"
-                        onClick={() => onPreview(`data:${att.mimeType};base64,${att.data}`)}
-                        >
-                            <img 
-                            src={`data:${att.mimeType};base64,${att.data}`} 
-                            alt="preview" 
-                            className="w-full h-full object-cover opacity-90 group-hover:opacity-100 transition-opacity"
-                            decoding="async"
-                            />
-                        </div>
-                    )}
-
-                    <Tooltip content="Remove" side="top">
-                    <button 
-                        onClick={(e) => {
-                            e.stopPropagation();
-                            onRemove(idx);
-                        }}
-                        className="absolute top-1 right-1 p-1 bg-black/50 hover:bg-red-500 text-white rounded-full opacity-0 group-hover:opacity-100 transition-all backdrop-blur-sm"
-                        aria-label="Remove"
-                    >
-                        <X size={10} />
-                    </button>
-                    </Tooltip>
-                </div>
-            </div>
-            ))}
-        </div>
-    );
-});
-
 // 2. Drag Overlay (Memoized)
 const DragOverlay = memo(({ isDragging }: { isDragging: boolean }) => {
     if (!isDragging) return null;
@@ -122,77 +57,6 @@ const DragOverlay = memo(({ isDragging }: { isDragging: boolean }) => {
             </div>
             <span className="text-sm font-semibold text-zinc-900 dark:text-white">Drop to add to context</span>
         </div>
-    );
-});
-
-// 3. Mode Selection Menu (Memoized)
-const ModeMenu = memo(({ 
-    isOpen, 
-    currentMode, 
-    onClose, 
-    onSetMode, 
-    onUploadClick 
-}: { 
-    isOpen: boolean, 
-    currentMode: AppMode, 
-    onClose: () => void, 
-    onSetMode: (m: AppMode) => void, 
-    onUploadClick: () => void 
-}) => {
-    if (!isOpen) return null;
-
-    return (
-        <>
-        <div className="fixed inset-0 z-40" onClick={onClose} aria-hidden="true" />
-        <div className="absolute bottom-full left-0 mb-4 w-64 bg-white dark:bg-[#1a1a1a]/95 backdrop-blur-md border border-zinc-200 dark:border-white/10 rounded-2xl shadow-xl z-50 p-2 overflow-hidden animate-in slide-in-from-bottom-2 fade-in duration-200 origin-bottom-left">
-            
-            <button
-                onClick={onUploadClick}
-                className="w-full flex items-center gap-3 px-3 py-3 rounded-xl hover:bg-zinc-100 dark:hover:bg-white/10 text-left transition-colors text-sm text-zinc-800 dark:text-zinc-200 group mb-3 border border-transparent hover:border-zinc-200 dark:hover:border-white/5"
-            >
-                <div className="p-2 rounded-lg bg-blue-500/10 text-blue-500 group-hover:bg-blue-500 group-hover:text-white transition-colors">
-                    <Upload size={16} />
-                </div>
-                <div>
-                    <div className="font-medium">Upload Media</div>
-                    <div className="text-[10px] text-zinc-400">Images or Video</div>
-                </div>
-            </button>
-
-            <div className="px-3 py-1.5 text-[10px] uppercase font-bold text-zinc-400 tracking-wider flex items-center gap-2">
-                <span className="text-[9px]">Select Capability</span>
-                <div className="h-px bg-zinc-100 dark:bg-zinc-800 flex-1" />
-            </div>
-            
-            <div className="grid grid-cols-1 gap-1">
-                {MODE_OPTIONS.map((opt) => (
-                    <button
-                        key={opt.m}
-                        onClick={() => {
-                            onSetMode(opt.m);
-                            onClose();
-                        }}
-                        className={clsx(
-                            "w-full flex items-center gap-3 px-3 py-2 rounded-lg text-left transition-all text-sm group",
-                            currentMode === opt.m 
-                                ? "bg-zinc-100 dark:bg-white/10 text-zinc-900 dark:text-white font-medium" 
-                                : "hover:bg-zinc-50 dark:hover:bg-white/5 text-zinc-600 dark:text-zinc-400"
-                        )}
-                    >
-                        <div className={clsx("shrink-0 transition-transform group-hover:scale-110", opt.color)}>
-                            <opt.icon size={16} />
-                        </div>
-                        <div className="flex-1">
-                            <div className="flex items-center justify-between">
-                                <span>{opt.label}</span>
-                                {currentMode === opt.m && <Sparkles size={10} className="text-zinc-400" />}
-                            </div>
-                        </div>
-                    </button>
-                ))}
-            </div>
-        </div>
-        </>
     );
 });
 
@@ -318,7 +182,7 @@ const InputArea: React.FC<InputAreaProps> = ({
               </div>
           )}
 
-          <AttachmentList 
+          <AttachmentPreviewList 
             attachments={attachments}
             onPreview={onPreviewImage}
             onRemove={handleRemoveAttachment}
@@ -359,7 +223,7 @@ const InputArea: React.FC<InputAreaProps> = ({
                     </button>
                   </Tooltip>
 
-                  <ModeMenu 
+                  <ModeSelector 
                     isOpen={isMenuOpen}
                     currentMode={mode}
                     onClose={handleCloseMenu}
