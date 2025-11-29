@@ -91,3 +91,49 @@ export const getModelConfiguration = (mode: AppMode, hasVideo: boolean) => {
             };
     }
 };
+
+/**
+ * Robust error parsing for Gemini API responses.
+ * Handles nested JSON errors, quota limits, and generic network issues.
+ */
+export const parseGeminiError = (e: any): string => {
+    let msg = e.message || "Unknown error";
+      
+    // Attempt to parse nested JSON error structures often returned by the SDK/API
+    const jsonMatch = msg.match(/\{.*"error":.*\}/s);
+    
+    if (jsonMatch) {
+        try {
+            const parsed = JSON.parse(jsonMatch[0]);
+            const errDetails = parsed.error;
+            
+            if (errDetails) {
+                 if (errDetails.code === 429 || errDetails.status === 'RESOURCE_EXHAUSTED') {
+                     const stringified = JSON.stringify(errDetails);
+                     if (stringified.includes("limit: 0")) {
+                         return "Service Unavailable: The Free Tier limit for this model is 0. Please check your billing.";
+                     }
+                     
+                     const retryInfo = errDetails.details?.find((d: any) => d.retryDelay);
+                     if (retryInfo) {
+                         return `System Busy: Please retry in ${retryInfo.retryDelay}.`;
+                     }
+                     
+                     return "Quota Exceeded: You have hit the rate limit. Please try again later.";
+                 }
+                 
+                 if (errDetails.message) {
+                     return errDetails.message;
+                 }
+            }
+        } catch (parseErr) {
+            // Fallback to original message if parsing fails
+        }
+    }
+
+    if (msg.includes("429") || msg.toLowerCase().includes("quota")) {
+         return "High traffic or quota exceeded. Please try again later.";
+    }
+    
+    return msg;
+};

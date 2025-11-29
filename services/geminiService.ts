@@ -1,7 +1,7 @@
 import { GoogleGenAI, GenerateContentResponse, Part } from "@google/genai";
 import { Message, Attachment, AppMode } from '../types';
 import { getSystemInstruction, IMAGE_MODEL, STREAMING_UPDATE_INTERVAL_MS } from '../constants';
-import { convertHistoryToGeminiParts, getModelConfiguration } from '../utils/geminiUtils';
+import { convertHistoryToGeminiParts, getModelConfiguration, parseGeminiError } from '../utils/geminiUtils';
 
 const CONNECT_TIMEOUT_MS = 15000; // 15s timeout for initial handshake
 const MAX_RETRIES = 3;
@@ -32,6 +32,34 @@ const getClient = () => {
   lastUsedKey = apiKey;
   
   return clientInstance;
+};
+
+/**
+ * Helper to establish the chat stream with timeout logic.
+ */
+const establishChatStream = async (
+    ai: GoogleGenAI, 
+    model: string, 
+    historyParts: any[], 
+    chatConfig: any, 
+    messageParts: Part[]
+) => {
+    // Re-create chat session on every attempt to ensure clean state
+    const chat = ai.chats.create({
+      model: model,
+      history: historyParts,
+      config: chatConfig
+    });
+
+    // Use sendMessageStream with a Timeout Race
+    const streamPromise = chat.sendMessageStream({ message: messageParts });
+    
+    const timeoutPromise = new Promise<never>((_, reject) => {
+        setTimeout(() => reject(new Error("Network Timeout: The model took too long to begin responding.")), CONNECT_TIMEOUT_MS);
+    });
+
+    // Race the stream start against the timeout
+    return Promise.race([streamPromise, timeoutPromise]);
 };
 
 export const streamChatResponse = async (
@@ -95,25 +123,8 @@ export const streamChatResponse = async (
       if (signal?.aborted) throw new Error("Aborted by user");
 
       try {
-          // Re-create chat session on every attempt to ensure clean state
-          const chat = ai.chats.create({
-            model: model,
-            history: historyParts,
-            config: chatConfig
-          });
-
-          // Use sendMessageStream with a Timeout Race
-          const streamPromise = chat.sendMessageStream({ message: parts });
-          
-          const timeoutPromise = new Promise<never>((_, reject) => {
-              setTimeout(() => reject(new Error("Network Timeout: The model took too long to begin responding.")), CONNECT_TIMEOUT_MS);
-          });
-
-          // Race the stream start against the timeout
-          responseStream = await Promise.race([streamPromise, timeoutPromise]);
-          
-          // If we got here, connection is established
-          break; 
+          responseStream = await establishChatStream(ai, model, historyParts, chatConfig, parts);
+          break; // Connection established
       } catch (e: any) {
           if (signal?.aborted) throw new Error("Aborted by user");
           
@@ -132,7 +143,7 @@ export const streamChatResponse = async (
               throw e;
           }
 
-          const delay = BASE_RETRY_DELAY_MS * Math.pow(2, attempt - 1); // 1s, 2s, 4s
+          const delay = BASE_RETRY_DELAY_MS * Math.pow(2, attempt - 1); // Exponential backoff
           console.warn(`Gemini API connection attempt ${attempt} failed. Retrying in ${delay}ms...`, e.message);
           await new Promise(resolve => setTimeout(resolve, delay));
       }
@@ -177,7 +188,6 @@ export const streamChatResponse = async (
       if (signal?.aborted) {
           return fullText;
       }
-      // If stream breaks mid-transmission, we throw to let the UI know it was interrupted
       console.error("Stream interrupted during transmission:", streamError);
       throw streamError;
   }
@@ -242,44 +252,8 @@ export const generateImage = async (prompt: string): Promise<{ url: string, mime
 
   } catch (e: any) {
       console.error("Gemini Image Gen Error:", e);
-      let msg = e.message || "Unknown error";
-      
-      // Attempt to parse nested JSON error structures often returned by the SDK/API
-      const jsonMatch = msg.match(/\{.*"error":.*\}/s);
-      
-      if (jsonMatch) {
-          try {
-              const parsed = JSON.parse(jsonMatch[0]);
-              const errDetails = parsed.error;
-              
-              if (errDetails) {
-                   if (errDetails.code === 429 || errDetails.status === 'RESOURCE_EXHAUSTED') {
-                       const stringified = JSON.stringify(errDetails);
-                       if (stringified.includes("limit: 0")) {
-                           throw new Error("Image Generation Unavailable: The Free Tier limit for this model is 0. Please check your billing.");
-                       }
-                       
-                       const retryInfo = errDetails.details?.find((d: any) => d.retryDelay);
-                       if (retryInfo) {
-                           throw new Error(`System Busy: Please retry in ${retryInfo.retryDelay}.`);
-                       }
-                       
-                       throw new Error("Quota Exceeded: You have hit the rate limit. Please try again later.");
-                   }
-                   
-                   if (errDetails.message) {
-                       throw new Error(errDetails.message);
-                   }
-              }
-          } catch (parseErr) {
-              // Fallback to original message if parsing fails
-          }
-      }
-
-      if (msg.includes("429") || msg.toLowerCase().includes("quota")) {
-           throw new Error("High traffic or quota exceeded. Please try again later.");
-      }
-      
-      throw new Error(msg);
+      // Use shared error parser
+      const cleanError = parseGeminiError(e);
+      throw new Error(cleanError);
   }
 };

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, Suspense, useCallback } from 'react';
-import { Menu, PanelLeft, ArrowDown } from 'lucide-react';
+import { Menu, PanelLeft } from 'lucide-react';
 import LoadingScreen from './LoadingScreen';
 import ErrorBoundary from './ErrorBoundary';
 import { Role, AppMode, UserProfile } from '../types';
@@ -11,6 +11,7 @@ import { useChatHandler } from '../hooks/useChatHandler';
 import { useTheme } from '../hooks/useTheme';
 import ImagePreview from './ImagePreview';
 import ChatStream from './ChatStream';
+import ScrollToBottomButton from './ScrollToBottomButton';
 
 // Lazy Load heavy components
 const Sidebar = React.lazy(() => import('./Sidebar'));
@@ -270,15 +271,7 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
 
                     {/* Scroll to Bottom Button */}
                     {showScrollButton && (
-                        <div className="absolute bottom-24 right-6 z-20">
-                            <button
-                                onClick={() => scrollToBottom()}
-                                className="p-2.5 rounded-full bg-white dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 shadow-lg border border-zinc-200 dark:border-white/10 hover:bg-zinc-50 dark:hover:bg-zinc-700 transition-all animate-in fade-in zoom-in-95"
-                                aria-label="Scroll to bottom"
-                            >
-                                <ArrowDown size={20} />
-                            </button>
-                        </div>
+                        <ScrollToBottomButton onClick={() => scrollToBottom()} />
                     )}
 
                     {/* Input Area */}

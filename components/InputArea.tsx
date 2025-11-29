@@ -1,5 +1,5 @@
 import React, { useState, useRef, KeyboardEvent, memo, useCallback } from 'react';
-import { Send, X, Square, Video, Plus, MessageSquare, Zap, Brain, Globe, Image as ImageIcon } from 'lucide-react';
+import { Send, X, Square, Plus } from 'lucide-react';
 import { Attachment, AppMode } from '../types';
 import Tooltip from './Tooltip';
 import clsx from 'clsx';
@@ -8,6 +8,7 @@ import { useFileHandler } from '../hooks/useFileHandler';
 import ModeSelector from './ModeSelector';
 import AttachmentPreviewList from './AttachmentPreviewList';
 import DragOverlay from './DragOverlay';
+import { MODE_ICONS, MODE_COLORS, FOCUS_RING_COLORS } from '../utils/uiConstants';
 
 interface InputAreaProps {
   onSend: (text: string, attachments: Attachment[]) => void;
@@ -17,36 +18,6 @@ interface InputAreaProps {
   onSetMode: (mode: AppMode) => void;
   onPreviewImage: (url: string) => void;
 }
-
-const MODE_ICONS = {
-  [AppMode.CHAT]: MessageSquare,
-  [AppMode.THINKING]: Brain,
-  [AppMode.SEARCH]: Globe,
-  [AppMode.IMAGE]: ImageIcon,
-  [AppMode.VIDEO]: Video,
-  [AppMode.FAST]: Zap,
-  [AppMode.SETTINGS]: MessageSquare 
-};
-
-const MODE_COLORS = {
-  [AppMode.CHAT]: 'text-zinc-500 border-zinc-200 dark:border-zinc-700',
-  [AppMode.THINKING]: 'text-teal-500 border-teal-500/30 bg-teal-500/5',
-  [AppMode.SEARCH]: 'text-orange-500 border-orange-500/30 bg-orange-500/5',
-  [AppMode.IMAGE]: 'text-purple-500 border-purple-500/30 bg-purple-500/5',
-  [AppMode.VIDEO]: 'text-pink-500 border-pink-500/30 bg-pink-500/5',
-  [AppMode.FAST]: 'text-yellow-500 border-yellow-500/30 bg-yellow-500/5',
-  [AppMode.SETTINGS]: 'text-zinc-500'
-};
-
-const FOCUS_RING_COLORS = {
-  [AppMode.CHAT]: "ring-primary/20 border-primary/40",
-  [AppMode.THINKING]: "ring-teal-500/20 border-teal-500/40",
-  [AppMode.SEARCH]: "ring-orange-500/20 border-orange-500/40",
-  [AppMode.IMAGE]: "ring-purple-500/20 border-purple-500/40",
-  [AppMode.VIDEO]: "ring-pink-500/20 border-pink-500/40",
-  [AppMode.FAST]: "ring-yellow-500/20 border-yellow-500/40",
-  [AppMode.SETTINGS]: "ring-zinc-500/20"
-};
 
 // --- Main Component ---
 

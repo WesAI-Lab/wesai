@@ -2,7 +2,7 @@ import React, { memo, useState, useMemo } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Message, Role, MessageType } from '../types';
-import { Copy, Check, AlertTriangle, RefreshCw, Pencil } from 'lucide-react';
+import { Copy, Check, Pencil, RefreshCw } from 'lucide-react';
 import WesAILogo from './WesAILogo';
 import Tooltip from './Tooltip';
 import clsx from 'clsx';
@@ -12,6 +12,7 @@ import ThinkingIndicator from './ThinkingIndicator';
 import { useTypewriter } from '../hooks/useTypewriter';
 import { useClipboard } from '../hooks/useClipboard';
 import EditMessageForm from './EditMessageForm';
+import GenerationErrorCard from './GenerationErrorCard';
 
 interface ChatMessageProps {
   message: Message;
@@ -72,36 +73,7 @@ const ChatMessage: React.FC<ChatMessageProps> = ({
   };
 
   if (isError) {
-      return (
-          <div className="w-full py-4 animate-in fade-in slide-in-from-bottom-2">
-               <div className="max-w-3xl mx-auto px-4 flex gap-4">
-                   <div className="flex-shrink-0 mt-1 text-red-500 dark:text-red-400">
-                       <div className="p-2 bg-red-50 dark:bg-red-900/20 rounded-full border border-red-100 dark:border-red-900/30">
-                          <AlertTriangle size={20} />
-                       </div>
-                   </div>
-                   <div className="flex-1 max-w-[85%]">
-                       <div className="bg-white dark:bg-[#1a1a1a] border border-red-200 dark:border-red-900/30 rounded-2xl rounded-tl-none p-5 shadow-sm">
-                           <h3 className="text-red-600 dark:text-red-400 font-semibold mb-2 flex items-center gap-2 text-sm uppercase tracking-wide">
-                               Generation Error
-                           </h3>
-                           <p className="text-zinc-700 dark:text-zinc-300 text-sm leading-relaxed mb-4">
-                               {message.content.replace('**System Alert:** ', '')}
-                           </p>
-                           {onRetry && (
-                               <button 
-                                   onClick={() => onRetry(message.id)}
-                                   className="flex items-center gap-2 px-4 py-2 bg-zinc-100 dark:bg-white/5 hover:bg-zinc-200 dark:hover:bg-white/10 text-zinc-900 dark:text-zinc-100 rounded-lg text-sm font-medium transition-colors border border-zinc-200 dark:border-white/5"
-                               >
-                                   <RefreshCw size={14} />
-                                   Try Again
-                               </button>
-                           )}
-                       </div>
-                   </div>
-               </div>
-          </div>
-      );
+      return <GenerationErrorCard message={message} onRetry={onRetry} />;
   }
 
   return (
