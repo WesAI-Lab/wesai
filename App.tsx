@@ -324,16 +324,21 @@ const App: React.FC = () => {
     }
   }, [userName, sessionActions]);
 
-  const handleRetry = useCallback(async (errorMsgId: string) => {
+  const handleRetry = useCallback(async (msgId: string) => {
       const session = sessionActions.getCurrentSession();
       if (!session) return;
 
-      const errorIndex = session.messages.findIndex(m => m.id === errorMsgId);
-      if (errorIndex === -1) return;
+      const targetIndex = session.messages.findIndex(m => m.id === msgId);
+      if (targetIndex === -1) return;
 
-      // Find the last user message index before the error
+      // Logic:
+      // If we clicked Retry on an AI message, we want to find the User message immediately preceding it.
+      // If we clicked Retry on an Error message (which is also Role.SYSTEM usually, but treated as error type), same logic.
+      
       let userMsgIndex = -1;
-      for (let i = errorIndex - 1; i >= 0; i--) {
+      
+      // Look backwards from the target message
+      for (let i = targetIndex - 1; i >= 0; i--) {
           if (session.messages[i].role === Role.USER) {
               userMsgIndex = i;
               break;
@@ -346,7 +351,7 @@ const App: React.FC = () => {
       const text = userMsg.content;
       const attachments = userMsg.attachments || [];
 
-      // Rewind history to just before the user message
+      // Rewind history to just before the user message, so we "re-say" it
       const newMessages = session.messages.slice(0, userMsgIndex);
       
       await sessionActions.setSessionMessages(session.id, newMessages);
@@ -354,6 +359,27 @@ const App: React.FC = () => {
       // Re-trigger send
       setTimeout(() => {
           handleSendMessage(text, attachments);
+      }, 50);
+
+  }, [sessionActions, handleSendMessage]);
+
+  const handleEditMessage = useCallback(async (msgId: string, newText: string) => {
+      const session = sessionActions.getCurrentSession();
+      if (!session) return;
+
+      const targetIndex = session.messages.findIndex(m => m.id === msgId);
+      if (targetIndex === -1) return;
+
+      // Rewind history to just before THIS message
+      const newMessages = session.messages.slice(0, targetIndex);
+      
+      // Get any existing attachments from the original message to preserve context
+      const originalAttachments = session.messages[targetIndex].attachments || [];
+
+      await sessionActions.setSessionMessages(session.id, newMessages);
+      
+      setTimeout(() => {
+          handleSendMessage(newText, originalAttachments);
       }, 50);
 
   }, [sessionActions, handleSendMessage]);
@@ -453,6 +479,7 @@ const App: React.FC = () => {
                                 userName={userName} 
                                 userAvatar={userAvatar}
                                 onRetry={handleRetry}
+                                onEdit={handleEditMessage}
                                 isStreaming={isLoading && isLast && msg.role === Role.MODEL}
                             />
                         );

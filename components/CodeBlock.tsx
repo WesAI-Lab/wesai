@@ -1,4 +1,4 @@
-import React, { memo, useState, useCallback, useMemo } from 'react';
+import React, { memo, useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import { Check, Copy, Download, WrapText, FileCode } from 'lucide-react';
 import Tooltip from './Tooltip';
 import clsx from 'clsx';
@@ -27,7 +27,7 @@ const CodeToolbar = memo(({
     isWrapped: boolean,
     isCopied: boolean
 }) => (
-    <div className="flex items-center justify-between px-4 py-2.5 bg-zinc-50/50 dark:bg-[#1a1a1a] border-b border-zinc-200 dark:border-white/5">
+    <div className="flex items-center justify-between px-4 py-2.5 bg-zinc-50/50 dark:bg-[#1a1a1a] border-b border-zinc-200 dark:border-white/5 select-none">
         <div className="flex items-center gap-3">
             <div className="flex gap-1.5 opacity-60 hover:opacity-100 transition-opacity">
                 <div className="w-2.5 h-2.5 rounded-full bg-red-500/80" />
@@ -48,7 +48,7 @@ const CodeToolbar = memo(({
                 </div>
             ) : (
                 <span className="text-xs text-zinc-500 font-medium font-sans uppercase tracking-wider opacity-70">
-                    {language}
+                    {language || 'text'}
                 </span>
             )}
         </div>
@@ -93,13 +93,14 @@ const CodeToolbar = memo(({
 const CodeBlock: React.FC<CodeBlockProps> = ({ className, children, ...props }) => {
     const { isCopied, copyToClipboard } = useClipboard();
     const [isWrapped, setIsWrapped] = useState(false);
+    const codeRef = useRef<HTMLElement>(null);
     
     // Memoize text content to avoid re-calculation on render
     const textContent = useMemo(() => String(children).replace(/\n$/, ''), [children]);
     
     // Parse language and filename from classname (format: language-typescript:utils/api.ts)
     const { language, fileName } = useMemo(() => {
-        const rawClass = className?.replace('language-', '') || 'text';
+        const rawClass = className?.replace('language-', '') || '';
         
         // Check for colon separation (e.g., typescript:myFile.ts)
         if (rawClass.includes(':')) {
@@ -143,8 +144,15 @@ const CodeBlock: React.FC<CodeBlockProps> = ({ className, children, ...props }) 
         }
     }, [textContent, language, fileName]);
 
+    // Apply Prism highlighting
+    useEffect(() => {
+        if (codeRef.current && (window as any).Prism) {
+            (window as any).Prism.highlightElement(codeRef.current);
+        }
+    }, [textContent, language]);
+
     return (
-        <div className="relative font-mono text-sm bg-white dark:bg-[#0d0d0d] rounded-xl overflow-hidden border border-zinc-200 dark:border-white/10 my-6 shadow-sm group ring-1 ring-zinc-200 dark:ring-white/5">
+        <div className="relative font-mono text-sm bg-white dark:bg-[#1e1e1e] rounded-xl overflow-hidden border border-zinc-200 dark:border-white/10 my-6 shadow-sm group ring-1 ring-zinc-200 dark:ring-white/5">
             <CodeToolbar 
                 language={language}
                 fileName={fileName}
@@ -154,17 +162,20 @@ const CodeBlock: React.FC<CodeBlockProps> = ({ className, children, ...props }) 
                 isWrapped={isWrapped}
                 isCopied={isCopied}
             />
-            <div className="p-5 overflow-x-auto custom-scrollbar bg-zinc-50 dark:bg-[#111]">
-                <code 
-                    className={clsx(
-                        className,
-                        "bg-transparent p-0 block leading-relaxed text-[13px]",
-                        isWrapped ? "whitespace-pre-wrap break-words" : "whitespace-pre"
-                    )} 
-                    {...props}
-                >
-                    {children}
-                </code>
+            <div className="p-5 overflow-x-auto custom-scrollbar">
+                <pre className={clsx(!isWrapped && "overflow-x-auto")}>
+                    <code 
+                        ref={codeRef}
+                        className={clsx(
+                            `language-${language || 'text'}`,
+                            "bg-transparent p-0 block leading-relaxed text-[13px] font-mono",
+                            isWrapped ? "whitespace-pre-wrap break-words" : "whitespace-pre"
+                        )} 
+                        {...props}
+                    >
+                        {textContent}
+                    </code>
+                </pre>
             </div>
         </div>
     );
