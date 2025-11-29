@@ -1,14 +1,14 @@
-
 import React, { useState, useEffect, useRef, useMemo, Suspense, useCallback } from 'react';
-import { Menu, PanelLeft, Loader2, Sparkles, Code, PenTool, Image as ImageIcon } from 'lucide-react';
+import { Menu, PanelLeft, Loader2, ArrowDown } from 'lucide-react';
 import ChatMessage from './components/ChatMessage';
 import LoadingScreen from './components/LoadingScreen';
 import ErrorBoundary from './components/ErrorBoundary';
+import EmptyState from './components/EmptyState';
 import { LoginPage } from './LoginPage';
 import { Message, Role, MessageType, AppMode, Attachment, UserProfile } from './types';
 import { streamChatResponse, generateImage } from './services/geminiService';
 import { getSession, getSupabaseClient, signOut } from './services/supabaseService';
-import { STREAMING_UPDATE_INTERVAL_MS, QUICK_ACTION_DATA } from './constants';
+import { STREAMING_UPDATE_INTERVAL_MS } from './constants';
 import { useMobileSwipe } from './hooks/useMobileSwipe';
 import { useAutoScroll } from './hooks/useAutoScroll';
 import { useSessionManager } from './hooks/useSessionManager';
@@ -20,14 +20,6 @@ import clsx from 'clsx';
 const Sidebar = React.lazy(() => import('./components/Sidebar'));
 const InputArea = React.lazy(() => import('./components/InputArea'));
 const WelcomeTour = React.lazy(() => import('./components/WelcomeTour'));
-
-// Icon Mapping for Quick Actions
-const ACTION_ICONS: Record<string, React.ElementType> = {
-    brainstorm: Sparkles,
-    code_review: Code,
-    drafting: PenTool,
-    image_gen: ImageIcon
-};
 
 const App: React.FC = () => {
   // --- Auth State ---
@@ -73,7 +65,14 @@ const App: React.FC = () => {
   const lastMsg = currentSession?.messages[currentSession.messages.length - 1];
   const isUserMessage = lastMsg?.role === Role.USER;
   
-  const { scrollContainerRef, bottomRef, isAtBottomRef, handleScroll } = useAutoScroll(
+  const { 
+      scrollContainerRef, 
+      bottomRef, 
+      isAtBottomRef, 
+      handleScroll, 
+      showScrollButton, 
+      scrollToBottom 
+  } = useAutoScroll(
     [currentSessionId, sessions, isLoading], 
     !!currentSession
   );
@@ -81,10 +80,9 @@ const App: React.FC = () => {
   // Scroll on user message
   useEffect(() => {
       if (isUserMessage && bottomRef.current) {
-         isAtBottomRef.current = true;
-         bottomRef.current.scrollIntoView({ behavior: 'smooth' });
+         scrollToBottom();
       }
-  }, [sessions, isUserMessage]);
+  }, [sessions, isUserMessage, scrollToBottom]);
 
   // --- Initialization Effects ---
 
@@ -462,32 +460,7 @@ const App: React.FC = () => {
 
                     {/* Empty State */}
                     {!isLoading && currentSession?.messages.length === 1 && currentMode === AppMode.CHAT && (
-                        <div className="flex-1 flex flex-col items-center justify-center p-6 opacity-0 animate-fade-in-up" style={{ animationDelay: '0.2s' }}>
-                            <div className="mb-8 p-6 bg-zinc-50 dark:bg-white/5 rounded-full border border-zinc-200 dark:border-white/10 shadow-sm">
-                                <Sparkles size={32} className="text-zinc-400 dark:text-zinc-500" />
-                            </div>
-                            <h2 className="text-2xl font-semibold mb-2 text-zinc-900 dark:text-white">Ready to build, {userName.split(' ')[0]}.</h2>
-                            <p className="text-zinc-500 dark:text-zinc-400 mb-8">Select a starting point or just start typing.</p>
-                            
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full max-w-xl">
-                                {QUICK_ACTION_DATA.map((action) => {
-                                    const IconComponent = ACTION_ICONS[action.id] || Sparkles;
-                                    return (
-                                        <button
-                                            key={action.id}
-                                            onClick={() => handleSendMessage(action.prompt, [])}
-                                            className="group p-4 rounded-xl border border-zinc-200 dark:border-white/10 hover:border-zinc-300 dark:hover:border-white/20 bg-white dark:bg-zinc-900/50 hover:bg-zinc-50 dark:hover:bg-white/5 text-left transition-all duration-200 hover:-translate-y-0.5 shadow-sm hover:shadow-md"
-                                        >
-                                            <div className={clsx("w-8 h-8 rounded-lg flex items-center justify-center mb-3 transition-colors", action.bg, action.color)}>
-                                                <IconComponent size={18} />
-                                            </div>
-                                            <div className="font-medium text-sm text-zinc-900 dark:text-zinc-200">{action.label}</div>
-                                            <div className="text-xs text-zinc-500 dark:text-zinc-500 mt-1 line-clamp-1 opacity-80 group-hover:opacity-100">{action.prompt}</div>
-                                        </button>
-                                    );
-                                })}
-                            </div>
-                        </div>
+                        <EmptyState userName={userName} onAction={(prompt) => handleSendMessage(prompt, [])} />
                     )}
 
                     {/* Loader */}
@@ -507,6 +480,19 @@ const App: React.FC = () => {
                     <div ref={bottomRef} className="h-4" />
                 </div>
             </div>
+
+            {/* Scroll to Bottom Button */}
+            {showScrollButton && (
+                <div className="absolute bottom-24 right-6 z-20">
+                    <button
+                        onClick={() => scrollToBottom()}
+                        className="p-2.5 rounded-full bg-white dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 shadow-lg border border-zinc-200 dark:border-white/10 hover:bg-zinc-50 dark:hover:bg-zinc-700 transition-all animate-in fade-in zoom-in-95"
+                        aria-label="Scroll to bottom"
+                    >
+                        <ArrowDown size={20} />
+                    </button>
+                </div>
+            )}
 
             {/* Input Area */}
             <div className="w-full bg-gradient-to-t from-white dark:from-[#212121] via-white/80 dark:via-[#212121]/80 to-transparent pt-10">

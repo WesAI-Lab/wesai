@@ -1,4 +1,4 @@
-import React, { memo, useState } from 'react';
+import React, { memo, useState, useMemo } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Message, Role, MessageType } from '../types';
@@ -43,6 +43,11 @@ const ChatMessage: React.FC<ChatMessageProps> = ({ message, userName = 'User', u
   const isImage = message.type === MessageType.IMAGE;
   const [isCopied, setIsCopied] = useState(false);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
+
+  // Format Timestamp
+  const formattedTime = useMemo(() => {
+      return new Date(message.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  }, [message.timestamp]);
 
   // --- Smooth Streaming Logic (Typewriter Effect) ---
   const displayedContent = useTypewriter(message.content, isStreaming);
@@ -110,6 +115,15 @@ const ChatMessage: React.FC<ChatMessageProps> = ({ message, userName = 'User', u
 
         {/* Content Area */}
         <div className={`relative max-w-[88%] ${isUser ? 'order-1' : 'order-2'} group`}>
+           
+           {/* Message Metadata (Timestamp) - Hover only for cleaner look */}
+           <div className={clsx(
+               "absolute -top-5 text-[10px] text-zinc-400 dark:text-zinc-500 opacity-0 group-hover:opacity-100 transition-opacity duration-200 select-none",
+               isUser ? "right-1" : "left-1"
+           )}>
+               {formattedTime}
+           </div>
+
            {/* Message Bubble container */}
            <div className={clsx(
                "relative transition-all duration-200",
