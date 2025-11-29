@@ -158,4 +158,18 @@ const ChatMessage: React.FC<ChatMessageProps> = ({ message, userName = 'User', u
   );
 };
 
-export default memo(ChatMessage);
+// Strict comparison to prevent re-renders of history during streaming
+function arePropsEqual(prev: ChatMessageProps, next: ChatMessageProps) {
+    return (
+        prev.message.id === next.message.id &&
+        prev.message.content === next.message.content &&
+        prev.message.type === next.message.type &&
+        prev.isStreaming === next.isStreaming &&
+        prev.userName === next.userName &&
+        prev.userAvatar === next.userAvatar &&
+        // Deep compare attachments if necessary, but length check is usually sufficient for chat
+        prev.message.attachments?.length === next.message.attachments?.length
+    );
+}
+
+export default memo(ChatMessage, arePropsEqual);

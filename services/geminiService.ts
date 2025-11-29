@@ -53,16 +53,18 @@ const convertHistoryToGeminiParts = (history: Message[]): Content[] => {
         });
       }
       
-      // Add text content
+      // Add text content - Optimization: Ensure we don't send empty strings if attachments exist
       if (m.content) {
         parts.push({ text: m.content });
       }
 
+      // If parts is empty (edge case: model message placeholder before stream), skip it in filter below
       return {
         role: m.role === Role.USER ? 'user' : 'model',
         parts: parts
       };
-    });
+    })
+    .filter(content => content.parts.length > 0); // Remove empty messages to prevent 400 errors
 };
 
 /**
