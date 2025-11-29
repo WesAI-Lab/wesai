@@ -153,7 +153,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
             </div>
             
             <div className="text-center pt-8">
-                 <p className="text-[10px] text-zinc-300 dark:text-zinc-700 uppercase tracking-widest">
+                 <p className="text-[10px] text-zinc-500 dark:text-zinc-400 uppercase tracking-widest font-medium">
                     Authorized Access Only
                  </p>
             </div>
