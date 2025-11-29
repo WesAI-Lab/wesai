@@ -1,4 +1,4 @@
-import React, { memo, useState } from 'react';
+import React, { memo, useState, useCallback } from 'react';
 import { Check, Copy, Download, WrapText } from 'lucide-react';
 import Tooltip from './Tooltip';
 import clsx from 'clsx';
@@ -8,14 +8,80 @@ interface CodeBlockProps {
   children?: React.ReactNode;
 }
 
+// Separate toolbar to prevent full code re-renders on hover/click state changes
+const CodeToolbar = memo(({ 
+    language, 
+    onCopy, 
+    onDownload, 
+    onToggleWrap, 
+    isWrapped,
+    isCopied 
+}: {
+    language: string, 
+    onCopy: () => void, 
+    onDownload: () => void, 
+    onToggleWrap: () => void, 
+    isWrapped: boolean,
+    isCopied: boolean
+}) => (
+    <div className="flex items-center justify-between px-4 py-2.5 bg-zinc-50/50 dark:bg-[#1a1a1a] border-b border-zinc-200 dark:border-white/5">
+        <div className="flex items-center gap-3">
+            <div className="flex gap-1.5 opacity-60 hover:opacity-100 transition-opacity">
+                <div className="w-2.5 h-2.5 rounded-full bg-red-500/80" />
+                <div className="w-2.5 h-2.5 rounded-full bg-yellow-500/80" />
+                <div className="w-2.5 h-2.5 rounded-full bg-green-500/80" />
+            </div>
+            <span className="text-xs text-zinc-500 font-medium font-sans uppercase tracking-wider opacity-70">
+                {language}
+            </span>
+        </div>
+        <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+            <Tooltip content={isWrapped ? "Disable Wrapping" : "Wrap Text"} side="left">
+                <button 
+                    onClick={onToggleWrap}
+                    className={clsx(
+                        "flex items-center gap-1.5 p-1.5 rounded-md transition-all",
+                        isWrapped 
+                            ? "bg-blue-500/10 text-blue-600 dark:text-blue-400" 
+                            : "hover:bg-zinc-200 dark:hover:bg-white/10 text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200"
+                    )}
+                >
+                    <WrapText size={14} />
+                </button>
+            </Tooltip>
+
+            <Tooltip content="Download File" side="left">
+                    <button 
+                    onClick={onDownload}
+                    className="flex items-center gap-1.5 p-1.5 rounded-md hover:bg-zinc-200 dark:hover:bg-white/10 text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 transition-all"
+                >
+                    <Download size={14} />
+                </button>
+            </Tooltip>
+            
+            <div className="w-px h-3 bg-zinc-300 dark:bg-white/10 mx-1" />
+
+            <Tooltip content={isCopied ? "Copied" : "Copy Code"} side="left">
+                <button 
+                    onClick={onCopy}
+                    className="flex items-center gap-1.5 p-1.5 rounded-md hover:bg-zinc-200 dark:hover:bg-white/10 text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 transition-all"
+                >
+                    {isCopied ? <Check size={14} className="text-green-500" /> : <Copy size={14} />}
+                </button>
+            </Tooltip>
+        </div>
+    </div>
+));
+
 const CodeBlock: React.FC<CodeBlockProps> = ({ className, children, ...props }) => {
     const [isCopied, setIsCopied] = useState(false);
     const [isWrapped, setIsWrapped] = useState(false);
     
+    // Memoize text content to avoid re-calculation on render
     const textContent = String(children).replace(/\n$/, '');
     const language = className?.replace('language-', '') || 'text';
 
-    const handleCopy = async () => {
+    const handleCopy = useCallback(async () => {
         try {
             await navigator.clipboard.writeText(textContent);
             setIsCopied(true);
@@ -23,9 +89,9 @@ const CodeBlock: React.FC<CodeBlockProps> = ({ className, children, ...props }) 
         } catch (err) {
             console.error('Failed to copy!', err);
         }
-    };
+    }, [textContent]);
 
-    const handleDownload = () => {
+    const handleDownload = useCallback(() => {
         try {
             const blob = new Blob([textContent], { type: 'text/plain' });
             const url = URL.createObjectURL(blob);
@@ -37,7 +103,7 @@ const CodeBlock: React.FC<CodeBlockProps> = ({ className, children, ...props }) 
                 html: 'html', css: 'css', json: 'json', 
                 sql: 'sql', bash: 'sh', shell: 'sh', 
                 markdown: 'md', rust: 'rs', go: 'go',
-                jsx: 'jsx', tsx: 'tsx'
+                jsx: 'jsx', tsx: 'tsx', yaml: 'yaml', yml: 'yml'
             };
             const ext = extMap[language.toLowerCase()] || 'txt';
             
@@ -50,57 +116,18 @@ const CodeBlock: React.FC<CodeBlockProps> = ({ className, children, ...props }) 
         } catch (err) {
             console.error('Failed to download!', err);
         }
-    };
+    }, [textContent, language]);
 
     return (
         <div className="relative font-mono text-sm bg-white dark:bg-[#0d0d0d] rounded-xl overflow-hidden border border-zinc-200 dark:border-white/10 my-6 shadow-sm group ring-1 ring-zinc-200 dark:ring-white/5">
-            <div className="flex items-center justify-between px-4 py-2.5 bg-zinc-50/50 dark:bg-[#1a1a1a] border-b border-zinc-200 dark:border-white/5">
-                <div className="flex items-center gap-3">
-                    <div className="flex gap-1.5 opacity-60 hover:opacity-100 transition-opacity">
-                        <div className="w-2.5 h-2.5 rounded-full bg-red-500/80" />
-                        <div className="w-2.5 h-2.5 rounded-full bg-yellow-500/80" />
-                        <div className="w-2.5 h-2.5 rounded-full bg-green-500/80" />
-                    </div>
-                    <span className="text-xs text-zinc-500 font-medium font-sans uppercase tracking-wider opacity-70">
-                        {language}
-                    </span>
-                </div>
-                <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                    <Tooltip content={isWrapped ? "Disable Wrapping" : "Wrap Text"} side="left">
-                        <button 
-                            onClick={() => setIsWrapped(!isWrapped)}
-                            className={clsx(
-                                "flex items-center gap-1.5 p-1.5 rounded-md transition-all",
-                                isWrapped 
-                                    ? "bg-blue-500/10 text-blue-600 dark:text-blue-400" 
-                                    : "hover:bg-zinc-200 dark:hover:bg-white/10 text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200"
-                            )}
-                        >
-                            <WrapText size={14} />
-                        </button>
-                    </Tooltip>
-
-                    <Tooltip content="Download File" side="left">
-                         <button 
-                            onClick={handleDownload}
-                            className="flex items-center gap-1.5 p-1.5 rounded-md hover:bg-zinc-200 dark:hover:bg-white/10 text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 transition-all"
-                        >
-                            <Download size={14} />
-                        </button>
-                    </Tooltip>
-                    
-                    <div className="w-px h-3 bg-zinc-300 dark:bg-white/10 mx-1" />
-
-                    <Tooltip content={isCopied ? "Copied" : "Copy Code"} side="left">
-                        <button 
-                            onClick={handleCopy}
-                            className="flex items-center gap-1.5 p-1.5 rounded-md hover:bg-zinc-200 dark:hover:bg-white/10 text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 transition-all"
-                        >
-                            {isCopied ? <Check size={14} className="text-green-500" /> : <Copy size={14} />}
-                        </button>
-                    </Tooltip>
-                </div>
-            </div>
+            <CodeToolbar 
+                language={language}
+                onCopy={handleCopy}
+                onDownload={handleDownload}
+                onToggleWrap={() => setIsWrapped(prev => !prev)}
+                isWrapped={isWrapped}
+                isCopied={isCopied}
+            />
             <div className="p-5 overflow-x-auto custom-scrollbar bg-zinc-50 dark:bg-[#111]">
                 <code 
                     className={clsx(

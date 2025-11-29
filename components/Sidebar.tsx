@@ -264,4 +264,31 @@ const Sidebar: React.FC<SidebarProps> = ({
   );
 };
 
-export default memo(Sidebar);
+// Advanced Memoization:
+// Only re-render Sidebar if relevant props change.
+// CRITICAL: We intentionally ignore changes to 'messages' content within sessions
+// to prevent sidebar thrashing during streaming.
+function arePropsEqual(prev: SidebarProps, next: SidebarProps) {
+    if (prev.currentSessionId !== next.currentSessionId) return false;
+    if (prev.isOpen !== next.isOpen) return false;
+    if (prev.isDesktopOpen !== next.isDesktopOpen) return false;
+    if (prev.user !== next.user) return false;
+    if (prev.theme !== next.theme) return false;
+    if (prev.userAvatar !== next.userAvatar) return false;
+    if (prev.sessions.length !== next.sessions.length) return false;
+
+    // Deep check of session metadata (ID, Title, Mode, UpdateTime)
+    // This allows us to ignore message content updates
+    for (let i = 0; i < prev.sessions.length; i++) {
+        const s1 = prev.sessions[i];
+        const s2 = next.sessions[i];
+        if (s1.id !== s2.id) return false;
+        if (s1.title !== s2.title) return false;
+        if (s1.updatedAt !== s2.updatedAt) return false;
+        if (s1.mode !== s2.mode) return false;
+    }
+
+    return true;
+}
+
+export default memo(Sidebar, arePropsEqual);
