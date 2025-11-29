@@ -1,5 +1,5 @@
 import React, { memo } from 'react';
-import { Pencil, Trash2, Download } from 'lucide-react';
+import { Pencil, Trash2 } from 'lucide-react';
 import clsx from 'clsx';
 import { Session } from '../types';
 
@@ -26,33 +26,6 @@ const SessionItem: React.FC<SessionItemProps> = ({
     editTitle, 
     setEditTitle 
 }) => {
-    
-    const handleDownload = (e: React.MouseEvent, session: Session) => {
-        e.stopPropagation();
-        try {
-            const date = new Date(session.createdAt).toLocaleDateString();
-            const header = `# ${session.title}\nDate: ${date}\nMode: ${session.mode}\n\n---\n\n`;
-            
-            const content = session.messages.map(m => {
-                const role = m.role === 'user' ? 'User' : 'WesAI';
-                return `### ${role}:\n${m.content}\n`;
-            }).join('\n');
-            
-            const fullText = header + content;
-            const blob = new Blob([fullText], { type: 'text/markdown' });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = `${session.title.replace(/[^a-z0-9]/gi, '_').toLowerCase()}.md`;
-            document.body.appendChild(a);
-            a.click();
-            document.body.removeChild(a);
-            URL.revokeObjectURL(url);
-        } catch (err) {
-            console.error("Export failed", err);
-        }
-    };
-
     return (
         <div 
             role="button"
@@ -96,14 +69,6 @@ const SessionItem: React.FC<SessionItemProps> = ({
                             aria-label="Rename session"
                         >
                             <Pencil size={12} />
-                        </button>
-                        <button 
-                            onClick={(e) => handleDownload(e, session)}
-                            className="p-1.5 hover:text-blue-500 transition-colors"
-                            title="Export Markdown"
-                            aria-label="Export session"
-                        >
-                            <Download size={12} />
                         </button>
                         <button 
                             onClick={(e) => onDelete(session.id, e)}

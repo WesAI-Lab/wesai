@@ -279,7 +279,7 @@ const App: React.FC = () => {
         let lastUpdate = 0;
         
         // Call Gemini Service
-        const { text: fullResponseText, usage } = await streamChatResponse(
+        const fullResponseText = await streamChatResponse(
             updatedSession.messages, // Pass current history (service will append new msg)
             text, 
             attachments,
@@ -296,8 +296,8 @@ const App: React.FC = () => {
             abortControllerRef.current?.signal // Pass AbortSignal
         );
 
-        // Finalize message with full text and usage metadata (saves to DB)
-        sessionActions.updateMessageContent(updatedSession.id, aiMsgId, fullResponseText, true, usage);
+        // Finalize message with full text (saves to DB)
+        sessionActions.updateMessageContent(updatedSession.id, aiMsgId, fullResponseText, true);
       }
     } catch (err: any) {
       // Ignore user-initiated aborts

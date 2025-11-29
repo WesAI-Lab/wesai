@@ -15,12 +15,6 @@ export interface Attachment {
   data: string; // base64
 }
 
-export interface UsageMetadata {
-  promptTokenCount: number;
-  candidatesTokenCount: number;
-  totalTokenCount: number;
-}
-
 export interface Message {
   id: string;
   role: Role;
@@ -28,7 +22,6 @@ export interface Message {
   type: MessageType;
   timestamp: number;
   attachments?: Attachment[];
-  usage?: UsageMetadata;
 }
 
 export interface Session {
