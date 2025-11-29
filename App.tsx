@@ -1,3 +1,4 @@
+
 import React, { useState, useEffect, useRef, useMemo, Suspense, useCallback } from 'react';
 import { Menu, PanelLeft, Loader2, ArrowDown } from 'lucide-react';
 import ChatMessage from './components/ChatMessage';
@@ -5,16 +6,13 @@ import LoadingScreen from './components/LoadingScreen';
 import ErrorBoundary from './components/ErrorBoundary';
 import EmptyState from './components/EmptyState';
 import { LoginPage } from './LoginPage';
-import { Message, Role, MessageType, AppMode, Attachment, UserProfile } from './types';
-import { streamChatResponse, generateImage } from './services/geminiService';
+import { Role, AppMode, UserProfile } from './types';
 import { getSession, getSupabaseClient, signOut } from './services/supabaseService';
-import { STREAMING_UPDATE_INTERVAL_MS } from './constants';
 import { useMobileSwipe } from './hooks/useMobileSwipe';
 import { useAutoScroll } from './hooks/useAutoScroll';
 import { useSessionManager } from './hooks/useSessionManager';
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
-import { v4 as uuidv4 } from 'uuid';
-import clsx from 'clsx';
+import { useChatHandler } from './hooks/useChatHandler';
 import ImagePreview from './components/ImagePreview';
 
 // Lazy Load heavy components
@@ -41,20 +39,12 @@ const App: React.FC = () => {
   const [userAvatar, setUserAvatar] = useState<string | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(true);
-  const [isSettingsOpen, setIsSettingsOpen] = useState(false); // Hoisted state for shortcuts
-  const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isTourOpen, setIsTourOpen] = useState(false);
   
   // --- Hoisted Media Preview State (Optimization: Singleton Modal) ---
   const [previewImage, setPreviewImage] = useState<string | null>(null);
   
-  // --- Refs ---
-  const currentModeRef = useRef(currentMode);
-  const abortControllerRef = useRef<AbortController | null>(null);
-
-  useEffect(() => { currentModeRef.current = currentMode; }, [currentMode]);
-
   // --- Derived State ---
   const currentSession = useMemo(() => sessions.find(s => s.id === currentSessionId), [sessions, currentSessionId]);
   
@@ -69,6 +59,7 @@ const App: React.FC = () => {
   const lastMsg = currentSession?.messages[currentSession.messages.length - 1];
   const isUserMessage = lastMsg?.role === Role.USER;
   
+  // --- Auto Scroll ---
   const { 
       scrollContainerRef, 
       bottomRef, 
@@ -77,9 +68,24 @@ const App: React.FC = () => {
       showScrollButton, 
       scrollToBottom 
   } = useAutoScroll(
-    [currentSessionId, sessions, isLoading], 
+    [currentSessionId, sessions], // Dependency array
     !!currentSession
   );
+
+  // --- Chat Orchestration (Extracted Logic) ---
+  const {
+      isLoading,
+      error,
+      sendMessage,
+      stopGeneration,
+      retryMessage,
+      editMessage
+  } = useChatHandler({
+      sessionActions,
+      userName,
+      currentMode,
+      onSendStart: () => { isAtBottomRef.current = true; }
+  });
 
   // Scroll on user message
   useEffect(() => {
@@ -182,7 +188,6 @@ const App: React.FC = () => {
     else setDesktopSidebarOpen(prev => !prev);
   }, []);
   
-  // Optimization: Memoize this to prevent re-renders of chat messages
   const handlePreviewImage = useCallback((url: string) => {
       setPreviewImage(url);
   }, []);
@@ -196,7 +201,6 @@ const App: React.FC = () => {
       
       let newIndex = direction === 'next' ? currentIndex + 1 : currentIndex - 1;
       
-      // Stop at bounds (don't wrap) for better UX in history lists
       if (newIndex < 0) newIndex = 0;
       if (newIndex >= sessions.length) newIndex = sessions.length - 1;
       
@@ -218,180 +222,6 @@ const App: React.FC = () => {
       onToggleSidebar: toggleSidebar,
       onFocusInput: handleFocusInput
   });
-
-  // --- Core Chat Orchestration ---
-
-  const handleStopGeneration = useCallback(() => {
-      if (abortControllerRef.current) {
-          abortControllerRef.current.abort();
-          abortControllerRef.current = null;
-          setIsLoading(false);
-      }
-  }, []);
-
-  const handleSendMessage = useCallback(async (text: string, attachments: Attachment[]) => {
-    // 1. Validation & Setup
-    const session = sessionActions.getCurrentSession();
-    if (!session) return;
-
-    // Reset abort controller for new request
-    if (abortControllerRef.current) abortControllerRef.current.abort();
-    abortControllerRef.current = new AbortController();
-
-    setError(null);
-    setIsLoading(true);
-    isAtBottomRef.current = true;
-
-    // 2. Add User Message
-    const userMsg: Message = {
-      id: uuidv4(),
-      role: Role.USER,
-      content: text,
-      type: MessageType.TEXT,
-      timestamp: Date.now(),
-      attachments: attachments
-    };
-    
-    // Update state & persist (update title if new)
-    const updatedSession = await sessionActions.addMessage(session.id, userMsg, true);
-    if (!updatedSession) return;
-
-    try {
-      const mode = currentModeRef.current;
-      
-      // 3A. Image Generation Mode
-      if (mode === AppMode.IMAGE) {
-        const result = await generateImage(text);
-        const aiMsg: Message = {
-            id: uuidv4(),
-            role: Role.MODEL,
-            content: result.url,
-            type: MessageType.IMAGE,
-            timestamp: Date.now()
-        };
-        await sessionActions.addMessage(updatedSession.id, aiMsg);
-      } 
-      // 3B. Standard Chat/Reasoning Mode
-      else {
-        const aiMsgId = uuidv4();
-        const placeholderMsg: Message = {
-            id: aiMsgId,
-            role: Role.MODEL,
-            content: '',
-            type: MessageType.TEXT,
-            timestamp: Date.now()
-        };
-        
-        // Add placeholder for streaming
-        await sessionActions.addMessage(updatedSession.id, placeholderMsg);
-
-        let lastUpdate = 0;
-        
-        // Call Gemini Service
-        const fullResponseText = await streamChatResponse(
-            updatedSession.messages, // Pass current history (service will append new msg)
-            text, 
-            attachments,
-            (chunkText) => {
-                const now = Date.now();
-                // Throttle UI updates for performance
-                if (now - lastUpdate > STREAMING_UPDATE_INTERVAL_MS) {
-                    lastUpdate = now;
-                    sessionActions.updateMessageContent(updatedSession.id, aiMsgId, chunkText, false);
-                }
-            },
-            userName, 
-            mode,
-            abortControllerRef.current?.signal // Pass AbortSignal
-        );
-
-        // Finalize message with full text (saves to DB)
-        sessionActions.updateMessageContent(updatedSession.id, aiMsgId, fullResponseText, true);
-      }
-    } catch (err: any) {
-      // Ignore user-initiated aborts
-      if (err.message === "Aborted by user") {
-          console.log("Generation stopped by user");
-          // Optionally add a small indicator that generation was stopped
-          return;
-      }
-
-      console.error(err);
-      const errorMessage = err.message || "Unknown error";
-      setError(errorMessage);
-      const errorMsg: Message = {
-        id: uuidv4(),
-        role: Role.SYSTEM,
-        content: `**System Alert:** ${errorMessage}`,
-        type: MessageType.ERROR,
-        timestamp: Date.now()
-      };
-      await sessionActions.addMessage(updatedSession.id, errorMsg);
-    } finally {
-      setIsLoading(false);
-      abortControllerRef.current = null;
-    }
-  }, [userName, sessionActions]);
-
-  const handleRetry = useCallback(async (msgId: string) => {
-      const session = sessionActions.getCurrentSession();
-      if (!session) return;
-
-      const targetIndex = session.messages.findIndex(m => m.id === msgId);
-      if (targetIndex === -1) return;
-
-      // Logic:
-      // If we clicked Retry on an AI message, we want to find the User message immediately preceding it.
-      // If we clicked Retry on an Error message (which is also Role.SYSTEM usually, but treated as error type), same logic.
-      
-      let userMsgIndex = -1;
-      
-      // Look backwards from the target message
-      for (let i = targetIndex - 1; i >= 0; i--) {
-          if (session.messages[i].role === Role.USER) {
-              userMsgIndex = i;
-              break;
-          }
-      }
-
-      if (userMsgIndex === -1) return;
-
-      const userMsg = session.messages[userMsgIndex];
-      const text = userMsg.content;
-      const attachments = userMsg.attachments || [];
-
-      // Rewind history to just before the user message, so we "re-say" it
-      const newMessages = session.messages.slice(0, userMsgIndex);
-      
-      await sessionActions.setSessionMessages(session.id, newMessages);
-      
-      // Re-trigger send
-      setTimeout(() => {
-          handleSendMessage(text, attachments);
-      }, 50);
-
-  }, [sessionActions, handleSendMessage]);
-
-  const handleEditMessage = useCallback(async (msgId: string, newText: string) => {
-      const session = sessionActions.getCurrentSession();
-      if (!session) return;
-
-      const targetIndex = session.messages.findIndex(m => m.id === msgId);
-      if (targetIndex === -1) return;
-
-      // Rewind history to just before THIS message
-      const newMessages = session.messages.slice(0, targetIndex);
-      
-      // Get any existing attachments from the original message to preserve context
-      const originalAttachments = session.messages[targetIndex].attachments || [];
-
-      await sessionActions.setSessionMessages(session.id, newMessages);
-      
-      setTimeout(() => {
-          handleSendMessage(newText, originalAttachments);
-      }, 50);
-
-  }, [sessionActions, handleSendMessage]);
 
   // --- Render ---
 
@@ -487,8 +317,8 @@ const App: React.FC = () => {
                                 message={msg} 
                                 userName={userName} 
                                 userAvatar={userAvatar}
-                                onRetry={handleRetry}
-                                onEdit={handleEditMessage}
+                                onRetry={retryMessage}
+                                onEdit={editMessage}
                                 isStreaming={isLoading && isLast && msg.role === Role.MODEL}
                                 onPreviewImage={handlePreviewImage}
                             />
@@ -497,7 +327,7 @@ const App: React.FC = () => {
 
                     {/* Empty State */}
                     {!isLoading && currentSession?.messages.length === 1 && currentMode === AppMode.CHAT && (
-                        <EmptyState userName={userName} onAction={(prompt) => handleSendMessage(prompt, [])} />
+                        <EmptyState userName={userName} onAction={(prompt) => sendMessage(prompt, [])} />
                     )}
 
                     {/* Loader */}
@@ -534,8 +364,8 @@ const App: React.FC = () => {
             {/* Input Area */}
             <div className="w-full bg-gradient-to-t from-white dark:from-[#212121] via-white/80 dark:via-[#212121]/80 to-transparent pt-10">
                 <InputArea 
-                    onSend={handleSendMessage} 
-                    onStop={handleStopGeneration}
+                    onSend={sendMessage} 
+                    onStop={stopGeneration}
                     isLoading={isLoading} 
                     mode={currentMode}
                     onSetMode={handleModeChange}

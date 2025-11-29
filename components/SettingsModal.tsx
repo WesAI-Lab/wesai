@@ -1,9 +1,11 @@
+
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { X, User, Shield, HardDrive, LogOut, Activity, Key, HelpCircle, FileText, Moon, Sun, Camera, Trash2, Loader2, Map, Command } from 'lucide-react';
 import WesAILogo from './WesAILogo';
 import Tooltip from './Tooltip';
 import { UserProfile } from '../types';
+import { resizeImage } from '../utils/imageUtils';
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -132,47 +134,18 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   };
 
   // Avatar Handlers
-  const handleAvatarSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleAvatarSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
         setIsAvatarUploading(true);
-        const file = e.target.files[0];
-        
-        const reader = new FileReader();
-        reader.onload = (event) => {
-            const img = new Image();
-            img.onload = () => {
-                const canvas = document.createElement('canvas');
-                const ctx = canvas.getContext('2d');
-                
-                const MAX_WIDTH = 150;
-                const MAX_HEIGHT = 150;
-                let width = img.width;
-                let height = img.height;
-                
-                if (width > height) {
-                    if (width > MAX_WIDTH) {
-                        height *= MAX_WIDTH / width;
-                        width = MAX_WIDTH;
-                    }
-                } else {
-                    if (height > MAX_HEIGHT) {
-                        width *= MAX_HEIGHT / height;
-                        height = MAX_HEIGHT;
-                    }
-                }
-                
-                canvas.width = width;
-                canvas.height = height;
-                
-                ctx?.drawImage(img, 0, 0, width, height);
-                const dataUrl = canvas.toDataURL('image/jpeg', 0.7); 
-                
-                onUpdateAvatar(dataUrl);
-                setIsAvatarUploading(false);
-            };
-            img.src = event.target?.result as string;
-        };
-        reader.readAsDataURL(file);
+        try {
+            const file = e.target.files[0];
+            const dataUrl = await resizeImage(file, 150, 150);
+            onUpdateAvatar(dataUrl);
+        } catch (err) {
+            console.error("Failed to process avatar", err);
+        } finally {
+            setIsAvatarUploading(false);
+        }
     }
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
