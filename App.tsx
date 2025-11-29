@@ -107,13 +107,17 @@ const App: React.FC = () => {
     return () => window.removeEventListener('online', handleOnline);
   }, []);
 
-  // Theme Init
+  // Theme Init & Dynamic Meta Tag Update
   useEffect(() => {
     const savedTheme = localStorage.getItem('wesai_theme') as 'light' | 'dark' | null;
     const systemPrefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-    if (savedTheme) setTheme(savedTheme);
-    else if (systemPrefersDark) setTheme('dark');
-    else setTheme('light');
+    let activeTheme: 'light' | 'dark' = 'dark';
+
+    if (savedTheme) activeTheme = savedTheme;
+    else if (systemPrefersDark) activeTheme = 'dark';
+    else activeTheme = 'light';
+    
+    setTheme(activeTheme);
     
     const savedAvatar = localStorage.getItem('wesai_user_avatar');
     if (savedAvatar) setUserAvatar(savedAvatar);
@@ -121,8 +125,15 @@ const App: React.FC = () => {
 
   useEffect(() => {
     const root = window.document.documentElement;
-    if (theme === 'dark') root.classList.add('dark');
-    else root.classList.remove('dark');
+    const metaThemeColor = document.querySelector('meta[name="theme-color"]');
+
+    if (theme === 'dark') {
+        root.classList.add('dark');
+        metaThemeColor?.setAttribute('content', '#121212');
+    } else {
+        root.classList.remove('dark');
+        metaThemeColor?.setAttribute('content', '#ffffff');
+    }
     localStorage.setItem('wesai_theme', theme);
   }, [theme]);
 

@@ -21,6 +21,13 @@ interface ChatMessageProps {
 // Optimization: Static plugin array
 const REMARK_PLUGINS = [remarkGfm];
 
+// Internal Memoized Component for Markdown to prevent re-parsing on parent state changes
+const MemoizedMarkdown = memo(({ content }: { content: string }) => (
+    <ReactMarkdown remarkPlugins={REMARK_PLUGINS} components={MarkdownRenderers}>
+        {content}
+    </ReactMarkdown>
+));
+
 // Minimal WesAI Icon
 const WesAIIcon = () => (
     <div className="flex items-center justify-center pt-1 animate-in fade-in duration-500">
@@ -120,9 +127,7 @@ const ChatMessage: React.FC<ChatMessageProps> = ({ message, userName = 'User', u
                         "prose prose-zinc dark:prose-invert max-w-none prose-p:leading-7 prose-pre:my-0",
                         isStreaming && "blinking-cursor"
                     )}>
-                        <ReactMarkdown remarkPlugins={REMARK_PLUGINS} components={MarkdownRenderers}>
-                            {message.content}
-                        </ReactMarkdown>
+                        <MemoizedMarkdown content={message.content} />
                     </div>
                 )}
 

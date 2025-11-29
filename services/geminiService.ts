@@ -1,6 +1,6 @@
 import { GoogleGenAI, GenerateContentResponse, Part, Content } from "@google/genai";
 import { Message, Role, Attachment, AppMode } from '../types';
-import { getSystemInstruction, TEXT_MODEL, IMAGE_MODEL, VIDEO_MODEL, THINKING_MODEL, SEARCH_MODEL, FAST_MODEL } from '../constants';
+import { getSystemInstruction, TEXT_MODEL, IMAGE_MODEL, VIDEO_MODEL, THINKING_MODEL, SEARCH_MODEL, FAST_MODEL, STREAMING_UPDATE_INTERVAL_MS } from '../constants';
 
 const CONNECT_TIMEOUT_MS = 15000; // 15s timeout for initial handshake
 
@@ -187,9 +187,9 @@ export const streamChatResponse = async (
         if (c.text) {
             fullText += c.text;
             
-            // Optimization: Throttle UI updates to ~30fps (33ms)
+            // Optimization: Throttle UI updates based on constants
             const now = Date.now();
-            if (now - lastChunkEmitTime > 33) {
+            if (now - lastChunkEmitTime > STREAMING_UPDATE_INTERVAL_MS) {
                 onChunk(fullText);
                 lastChunkEmitTime = now;
             }
