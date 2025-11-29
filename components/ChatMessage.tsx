@@ -1,4 +1,3 @@
-
 import React, { memo, useState, useEffect, useRef } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -150,7 +149,7 @@ const ChatMessage: React.FC<ChatMessageProps> = ({ message, userName = 'User', u
         )}
 
         {/* Content Area */}
-        <div className={`relative max-w-[88%] ${isUser ? 'order-1' : 'order-2'}`}>
+        <div className={`relative max-w-[88%] ${isUser ? 'order-1' : 'order-2'} group`}>
            {/* Message Bubble container */}
            <div className={clsx(
                "relative transition-all duration-200",
@@ -194,7 +193,7 @@ const ChatMessage: React.FC<ChatMessageProps> = ({ message, userName = 'User', u
 
            {/* Actions Row (Copy, etc) - Only for AI - Show only if not empty */}
            {!isUser && !isError && displayedContent.length > 0 && (
-               <div className="flex items-center gap-2 mt-2 ml-1 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
+               <div className="flex items-center gap-2 mt-2 ml-1 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity duration-200">
                     <Tooltip content="Copy Response" side="top">
                         <button 
                             onClick={handleCopyMessage}
