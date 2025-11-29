@@ -1,4 +1,4 @@
-import { useRef, useCallback } from 'react';
+import React, { useRef, useCallback } from 'react';
 
 /**
  * Custom hook to handle mobile swipe gestures for sidebar toggling.

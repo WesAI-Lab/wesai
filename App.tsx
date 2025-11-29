@@ -547,15 +547,19 @@ const App: React.FC = () => {
                     {/* Spacer for top */}
                     <div className="h-12" />
 
-                    {currentSession?.messages.map((msg) => (
-                        <ChatMessage 
-                            key={msg.id} 
-                            message={msg} 
-                            userName={userName} 
-                            userAvatar={userAvatar}
-                            onRetry={handleRetry}
-                        />
-                    ))}
+                    {currentSession?.messages.map((msg, index) => {
+                        const isLast = index === currentSession.messages.length - 1;
+                        return (
+                            <ChatMessage 
+                                key={msg.id} 
+                                message={msg} 
+                                userName={userName} 
+                                userAvatar={userAvatar}
+                                onRetry={handleRetry}
+                                isStreaming={isLoading && isLast && msg.role === Role.MODEL}
+                            />
+                        );
+                    })}
 
                     {/* Empty State / Quick Actions */}
                     {!isLoading && currentSession?.messages.length === 1 && currentMode === AppMode.CHAT && (

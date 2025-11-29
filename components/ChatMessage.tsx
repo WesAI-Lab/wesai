@@ -1,19 +1,23 @@
-import React, { memo, useState, useRef } from 'react';
+import React, { memo, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { Message, Role, MessageType, Attachment } from '../types';
-import { Copy, Check, Table as TableIcon, AlertTriangle, RefreshCw, Video } from 'lucide-react';
+import { Message, Role, MessageType } from '../types';
+import { Copy, Check, AlertTriangle, RefreshCw } from 'lucide-react';
 import WesAILogo from './WesAILogo';
 import ImagePreview from './ImagePreview';
 import Tooltip from './Tooltip';
 import clsx from 'clsx';
 import CsvPreview from './CsvPreview';
+import CodeBlock from './CodeBlock';
+import TableWrapper from './TableWrapper';
+import AttachmentGrid from './AttachmentGrid';
 
 interface ChatMessageProps {
   message: Message;
   userName?: string;
   userAvatar?: string | null;
   onRetry?: (id: string) => void;
+  isStreaming?: boolean;
 }
 
 // Optimization: Static plugin array
@@ -25,141 +29,6 @@ const WesAIIcon = () => (
        <WesAILogo variant="icon" size="small" />
     </div>
 );
-
-// --- Table Wrapper ---
-const TableWrapper = memo(({ children, ...props }: any) => {
-    const [isCopied, setIsCopied] = useState(false);
-    const tableRef = useRef<HTMLTableElement>(null);
-
-    const handleCopy = async () => {
-        const table = tableRef.current as HTMLTableElement | null;
-        if (!table) return;
-
-        try {
-            const rows = Array.from(table.querySelectorAll('tr'));
-            const tsv = rows.map(row => {
-                const cells = Array.from(row.querySelectorAll('th, td'));
-                return cells.map(cell => (cell as HTMLElement).innerText).join('\t');
-            }).join('\n');
-
-            await navigator.clipboard.writeText(tsv);
-            setIsCopied(true);
-            setTimeout(() => setIsCopied(false), 2000);
-        } catch (err) {
-            console.error('Failed to copy table!', err);
-        }
-    };
-
-    return (
-        <div className="my-6 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#0d0d0d] shadow-md dark:shadow-black/20 overflow-hidden group ring-1 ring-zinc-200 dark:ring-white/5">
-            <div className="flex items-center justify-between px-4 py-2.5 bg-zinc-50/80 dark:bg-white/5 border-b border-zinc-200 dark:border-white/5 backdrop-blur-sm">
-                <div className="flex items-center gap-2">
-                    <div className="p-1 rounded bg-blue-500/10 text-blue-600 dark:text-blue-400">
-                        <TableIcon size={14} />
-                    </div>
-                    <span className="text-xs text-zinc-600 dark:text-zinc-300 font-medium font-sans uppercase tracking-wider">
-                        Table
-                    </span>
-                </div>
-                <button 
-                    onClick={handleCopy}
-                    className="flex items-center gap-1.5 p-1.5 rounded-md hover:bg-zinc-200 dark:hover:bg-white/10 text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 transition-all opacity-0 group-hover:opacity-100"
-                    title="Copy table data"
-                >
-                    {isCopied ? (
-                        <>
-                            <Check size={14} className="text-green-500" />
-                            <span className="text-[10px] font-medium text-green-600 dark:text-green-400">Copied</span>
-                        </>
-                    ) : (
-                        <>
-                            <Copy size={14} />
-                            <span className="text-[10px] font-medium">Copy Table</span>
-                        </>
-                    )}
-                </button>
-            </div>
-            <div className="overflow-x-auto custom-scrollbar">
-                <table ref={tableRef} className="min-w-full divide-y divide-zinc-200 dark:divide-zinc-800 text-sm" {...props}>
-                    {children}
-                </table>
-            </div>
-        </div>
-    );
-});
-
-// --- CodeBlock ---
-const CodeBlock = memo(({ className, children, ...props }: any) => {
-    const [isCopied, setIsCopied] = useState(false);
-    const textContent = String(children).replace(/\n$/, '');
-
-    const handleCopy = async () => {
-        try {
-            await navigator.clipboard.writeText(textContent);
-            setIsCopied(true);
-            setTimeout(() => setIsCopied(false), 2000);
-        } catch (err) {
-            console.error('Failed to copy!', err);
-        }
-    };
-
-    return (
-        <div className="relative font-mono text-sm bg-white dark:bg-[#0d0d0d] rounded-xl overflow-hidden border border-zinc-200 dark:border-white/10 my-6 shadow-sm group ring-1 ring-zinc-200 dark:ring-white/5">
-            <div className="flex items-center justify-between px-4 py-2.5 bg-zinc-50/50 dark:bg-[#1a1a1a] border-b border-zinc-200 dark:border-white/5">
-                <div className="flex items-center gap-3">
-                    <div className="flex gap-1.5 opacity-60 hover:opacity-100 transition-opacity">
-                        <div className="w-2.5 h-2.5 rounded-full bg-red-500/80" />
-                        <div className="w-2.5 h-2.5 rounded-full bg-yellow-500/80" />
-                        <div className="w-2.5 h-2.5 rounded-full bg-green-500/80" />
-                    </div>
-                    <span className="text-xs text-zinc-500 font-medium font-sans uppercase tracking-wider opacity-70">
-                        {className?.replace('language-', '') || 'Text'}
-                    </span>
-                </div>
-                <Tooltip content={isCopied ? "Copied" : "Copy Code"} side="left">
-                    <button 
-                        onClick={handleCopy}
-                        className="flex items-center gap-1.5 p-1.5 rounded-md hover:bg-zinc-200 dark:hover:bg-white/10 text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 transition-all opacity-0 group-hover:opacity-100"
-                    >
-                        {isCopied ? <Check size={14} className="text-green-500" /> : <Copy size={14} />}
-                    </button>
-                </Tooltip>
-            </div>
-            <div className="p-5 overflow-x-auto custom-scrollbar bg-zinc-50 dark:bg-[#111]">
-                <code className={`${className} bg-transparent p-0 block leading-relaxed text-[13px]`} {...props}>
-                    {children}
-                </code>
-            </div>
-        </div>
-    );
-});
-
-// --- Attachment Grid ---
-const AttachmentGrid = memo(({ attachments, onPreview }: { attachments: Attachment[], onPreview: (src: string) => void }) => {
-    if (!attachments || attachments.length === 0) return null;
-
-    return (
-        <div className="mt-4 flex flex-wrap gap-3">
-            {attachments.map((att, idx) => (
-                <div 
-                    key={idx} 
-                    className="relative rounded-xl overflow-hidden border border-zinc-200 dark:border-white/10 shadow-sm group bg-black/5 dark:bg-white/5 cursor-pointer"
-                    onClick={() => !att.mimeType.startsWith('video/') && onPreview(`data:${att.mimeType};base64,${att.data}`)}
-                >
-                    {att.mimeType.startsWith('video/') ? (
-                        <video src={`data:${att.mimeType};base64,${att.data}`} controls className="max-w-xs max-h-[200px]" />
-                    ) : (
-                        <img 
-                            src={`data:${att.mimeType};base64,${att.data}`} 
-                            className="h-24 w-auto object-cover group-hover:scale-105 transition-transform duration-500" 
-                            alt="attachment" 
-                        />
-                    )}
-                </div>
-            ))}
-        </div>
-    );
-});
 
 const MarkdownComponents = {
     code({node, inline, className, children, ...props}: any) {
@@ -179,7 +48,7 @@ const MarkdownComponents = {
             </code>
         )
     },
-    table: ({node, ...props}: any) => <TableWrapper {...props} />,
+    table: ({node, ...props}: any) => <TableWrapper {...props}>{props.children}</TableWrapper>,
     thead: ({node, ...props}: any) => <thead className="bg-zinc-50 dark:bg-white/5" {...props} />,
     tbody: ({node, ...props}: any) => <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800 bg-transparent" {...props} />,
     tr: ({node, ...props}: any) => <tr className="hover:bg-zinc-50 dark:hover:bg-white/5 transition-colors" {...props} />,
@@ -196,7 +65,7 @@ const MarkdownComponents = {
     h3: ({node, ...props}: any) => <h3 className="text-lg font-semibold mt-6 mb-3 text-zinc-900 dark:text-zinc-100" {...props} />,
 };
 
-const ChatMessage: React.FC<ChatMessageProps> = ({ message, userName = 'User', userAvatar, onRetry }) => {
+const ChatMessage: React.FC<ChatMessageProps> = ({ message, userName = 'User', userAvatar, onRetry, isStreaming = false }) => {
   const isUser = message.role === Role.USER;
   const isError = message.type === MessageType.ERROR;
   const isImage = message.type === MessageType.IMAGE;
@@ -284,7 +153,10 @@ const ChatMessage: React.FC<ChatMessageProps> = ({ message, userName = 'User', u
                         />
                     </div>
                 ) : (
-                    <div className="prose prose-zinc dark:prose-invert max-w-none prose-p:leading-7 prose-pre:my-0">
+                    <div className={clsx(
+                        "prose prose-zinc dark:prose-invert max-w-none prose-p:leading-7 prose-pre:my-0",
+                        isStreaming && "blinking-cursor"
+                    )}>
                         <ReactMarkdown remarkPlugins={REMARK_PLUGINS} components={MarkdownComponents}>
                             {message.content}
                         </ReactMarkdown>

@@ -137,6 +137,24 @@
       .prose pre {
         background-color: #1e1e1e !important; /* VS Code-like background */
       }
+
+      /* Streaming Cursor Animation */
+      .blinking-cursor::after {
+        content: "▋";
+        display: inline-block;
+        animation: blink 1s step-end infinite;
+        vertical-align: baseline;
+        margin-left: 2px;
+        color: #3b82f6; /* Primary Blue */
+      }
+      .dark .blinking-cursor::after {
+        color: #8b5cf6; /* Primary Purple in Dark Mode */
+      }
+
+      @keyframes blink {
+        0%, 100% { opacity: 1; }
+        50% { opacity: 0; }
+      }
     </style>
   <script type="importmap">
 {

@@ -59,15 +59,20 @@ const SessionItem = memo(({
             role="button"
             tabIndex={0}
             className={clsx(
-                "group relative flex items-center gap-2 px-3 py-2.5 rounded-lg text-sm cursor-pointer transition-all duration-200",
+                "group relative flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm cursor-pointer transition-all duration-200",
                 isActive
-                ? "bg-gradient-to-r from-zinc-100 to-transparent dark:from-white/10 dark:to-transparent text-zinc-900 dark:text-zinc-100 font-medium border-l-2 border-primary" 
-                : "text-zinc-600 dark:text-zinc-400 hover:bg-zinc-50 dark:hover:bg-zinc-800/50 hover:text-zinc-900 dark:hover:text-zinc-200 border-l-2 border-transparent"
+                ? "bg-white dark:bg-white/5 text-zinc-900 dark:text-zinc-100 font-medium shadow-sm ring-1 ring-zinc-200 dark:ring-white/5" 
+                : "text-zinc-600 dark:text-zinc-400 hover:bg-zinc-50 dark:hover:bg-zinc-800/50 hover:text-zinc-900 dark:hover:text-zinc-200"
             )}
             onClick={() => onSelect(session.id)}
             onKeyDown={(e) => e.key === 'Enter' && onSelect(session.id)}
             title={session.title}
         >
+            {/* Active Indicator Dot */}
+            {isActive && (
+                <div className="absolute left-0 top-1/2 -translate-y-1/2 -ml-1.5 w-1 h-6 bg-primary rounded-r-full shadow-[2px_0_8px_rgba(59,130,246,0.4)] animate-in fade-in duration-300" />
+            )}
+
             {editingId === session.id ? (
                 <input 
                     type="text"
@@ -80,11 +85,11 @@ const SessionItem = memo(({
                 />
             ) : (
                 <>
-                    <span className="truncate flex-1">
+                    <span className="truncate flex-1 pl-1">
                         {session.title}
                     </span>
                     {/* Hover Actions */}
-                    <div className="hidden group-hover:flex items-center absolute right-2 top-1/2 -translate-y-1/2 bg-gradient-to-l from-zinc-100 dark:from-[#2a2a2a] via-zinc-100 dark:via-[#2a2a2a] to-transparent pl-3 rounded-r-lg">
+                    <div className="hidden group-hover:flex items-center absolute right-2 top-1/2 -translate-y-1/2 bg-gradient-to-l from-white dark:from-[#1e1e1e] via-white dark:via-[#1e1e1e] to-transparent pl-3 rounded-r-lg">
                         <button 
                             onClick={(e) => onStartEdit(e, session)}
                             className="p-1.5 hover:text-zinc-900 dark:hover:text-white transition-colors"
