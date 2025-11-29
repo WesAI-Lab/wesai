@@ -1,5 +1,5 @@
 import React, { useState, useRef, KeyboardEvent, memo, useCallback } from 'react';
-import { Send, X, Loader2, Video, Plus, MessageSquare, Zap, Brain, Globe, Image as ImageIcon, Upload, Sparkles, FileUp } from 'lucide-react';
+import { Send, X, Square, Video, Plus, MessageSquare, Zap, Brain, Globe, Image as ImageIcon, Upload, Sparkles, FileUp } from 'lucide-react';
 import { Attachment, AppMode } from '../types';
 import { MAX_VIDEO_SIZE_BYTES } from '../constants';
 import { processFileAttachments } from '../utils/fileUtils';
@@ -10,6 +10,7 @@ import { useTextareaAutoHeight } from '../hooks/useTextareaAutoHeight';
 
 interface InputAreaProps {
   onSend: (text: string, attachments: Attachment[]) => void;
+  onStop?: () => void;
   isLoading: boolean;
   mode: AppMode;
   onSetMode: (mode: AppMode) => void;
@@ -197,7 +198,7 @@ const ModeMenu = memo(({
 
 // --- Main Component ---
 
-const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMode }) => {
+const InputArea: React.FC<InputAreaProps> = ({ onSend, onStop, isLoading, mode, onSetMode }) => {
   const [text, setText] = useState('');
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -218,6 +219,10 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMod
     setText('');
     setAttachments([]);
     setErrorMsg(null);
+  };
+
+  const handleStop = () => {
+    if (onStop) onStop();
   };
 
   const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -421,21 +426,33 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMod
               />
 
               <div className="shrink-0 pb-1 pr-1">
-                <Tooltip content={canSend ? "Send Message" : "Type to Send"} side="top">
-                    <button
-                    onClick={handleSend}
-                    disabled={!canSend}
-                    aria-label="Send message"
-                    className={clsx(
-                        "w-8 h-8 flex items-center justify-center rounded-full transition-all duration-300",
-                        !canSend 
-                            ? "bg-zinc-100 dark:bg-zinc-800 text-zinc-300 dark:text-zinc-600 cursor-not-allowed" 
-                            : "bg-gradient-to-br from-zinc-900 to-black dark:from-white dark:to-zinc-200 text-white dark:text-black hover:scale-105 active:scale-95 shadow-md hover:shadow-lg"
-                    )}
-                    >
-                    {isLoading ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} className={canSend ? "ml-0.5" : ""} />}
-                    </button>
-                </Tooltip>
+                {isLoading ? (
+                    <Tooltip content="Stop Generation" side="top">
+                        <button
+                            onClick={handleStop}
+                            className="w-8 h-8 flex items-center justify-center rounded-full bg-red-500/10 hover:bg-red-500/20 text-red-500 border border-red-500/30 transition-all duration-300 hover:scale-105 active:scale-95 animate-in fade-in zoom-in-90"
+                            aria-label="Stop generation"
+                        >
+                            <Square size={12} fill="currentColor" />
+                        </button>
+                    </Tooltip>
+                ) : (
+                    <Tooltip content={canSend ? "Send Message" : "Type to Send"} side="top">
+                        <button
+                        onClick={handleSend}
+                        disabled={!canSend}
+                        aria-label="Send message"
+                        className={clsx(
+                            "w-8 h-8 flex items-center justify-center rounded-full transition-all duration-300",
+                            !canSend 
+                                ? "bg-zinc-100 dark:bg-zinc-800 text-zinc-300 dark:text-zinc-600 cursor-not-allowed" 
+                                : "bg-gradient-to-br from-zinc-900 to-black dark:from-white dark:to-zinc-200 text-white dark:text-black hover:scale-105 active:scale-95 shadow-md hover:shadow-lg"
+                        )}
+                        >
+                        <Send size={16} className={canSend ? "ml-0.5" : ""} />
+                        </button>
+                    </Tooltip>
+                )}
               </div>
           </div>
           

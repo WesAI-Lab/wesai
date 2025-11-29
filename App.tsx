@@ -55,6 +55,8 @@ const App: React.FC = () => {
   
   // --- Refs ---
   const currentModeRef = useRef(currentMode);
+  const abortControllerRef = useRef<AbortController | null>(null);
+
   useEffect(() => { currentModeRef.current = currentMode; }, [currentMode]);
 
   // --- Derived State ---
@@ -212,10 +214,22 @@ const App: React.FC = () => {
 
   // --- Core Chat Orchestration ---
 
+  const handleStopGeneration = useCallback(() => {
+      if (abortControllerRef.current) {
+          abortControllerRef.current.abort();
+          abortControllerRef.current = null;
+          setIsLoading(false);
+      }
+  }, []);
+
   const handleSendMessage = useCallback(async (text: string, attachments: Attachment[]) => {
     // 1. Validation & Setup
     const session = sessionActions.getCurrentSession();
     if (!session) return;
+
+    // Reset abort controller for new request
+    if (abortControllerRef.current) abortControllerRef.current.abort();
+    abortControllerRef.current = new AbortController();
 
     setError(null);
     setIsLoading(true);
@@ -280,13 +294,21 @@ const App: React.FC = () => {
                 }
             },
             userName, 
-            mode
+            mode,
+            abortControllerRef.current?.signal // Pass AbortSignal
         );
 
         // Finalize message with full text (saves to DB)
         sessionActions.updateMessageContent(updatedSession.id, aiMsgId, fullResponseText, true);
       }
     } catch (err: any) {
+      // Ignore user-initiated aborts
+      if (err.message === "Aborted by user") {
+          console.log("Generation stopped by user");
+          // Optionally add a small indicator that generation was stopped
+          return;
+      }
+
       console.error(err);
       const errorMessage = err.message || "Unknown error";
       setError(errorMessage);
@@ -300,6 +322,7 @@ const App: React.FC = () => {
       await sessionActions.addMessage(updatedSession.id, errorMsg);
     } finally {
       setIsLoading(false);
+      abortControllerRef.current = null;
     }
   }, [userName, sessionActions]);
 
@@ -489,6 +512,7 @@ const App: React.FC = () => {
             <div className="w-full bg-gradient-to-t from-white dark:from-[#212121] via-white/80 dark:via-[#212121]/80 to-transparent pt-10">
                 <InputArea 
                     onSend={handleSendMessage} 
+                    onStop={handleStopGeneration}
                     isLoading={isLoading} 
                     mode={currentMode}
                     onSetMode={handleModeChange}

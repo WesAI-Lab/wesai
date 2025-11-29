@@ -1,5 +1,5 @@
-import React, { memo, useState, useCallback } from 'react';
-import { Check, Copy, Download, WrapText } from 'lucide-react';
+import React, { memo, useState, useCallback, useMemo } from 'react';
+import { Check, Copy, Download, WrapText, FileCode } from 'lucide-react';
 import Tooltip from './Tooltip';
 import clsx from 'clsx';
 
@@ -10,7 +10,8 @@ interface CodeBlockProps {
 
 // Separate toolbar to prevent full code re-renders on hover/click state changes
 const CodeToolbar = memo(({ 
-    language, 
+    language,
+    fileName,
     onCopy, 
     onDownload, 
     onToggleWrap, 
@@ -18,6 +19,7 @@ const CodeToolbar = memo(({
     isCopied 
 }: {
     language: string, 
+    fileName?: string | null,
     onCopy: () => void, 
     onDownload: () => void, 
     onToggleWrap: () => void, 
@@ -31,9 +33,23 @@ const CodeToolbar = memo(({
                 <div className="w-2.5 h-2.5 rounded-full bg-yellow-500/80" />
                 <div className="w-2.5 h-2.5 rounded-full bg-green-500/80" />
             </div>
-            <span className="text-xs text-zinc-500 font-medium font-sans uppercase tracking-wider opacity-70">
-                {language}
-            </span>
+            
+            {fileName ? (
+                <div className="flex items-center gap-2">
+                    <span className="text-xs text-zinc-500 font-medium font-sans uppercase tracking-wider opacity-70">
+                        {language}
+                    </span>
+                    <span className="text-zinc-300 dark:text-zinc-700">|</span>
+                    <div className="flex items-center gap-1.5 text-xs text-zinc-700 dark:text-zinc-300 font-medium font-mono">
+                        <FileCode size={12} className="text-zinc-400" />
+                        {fileName}
+                    </div>
+                </div>
+            ) : (
+                <span className="text-xs text-zinc-500 font-medium font-sans uppercase tracking-wider opacity-70">
+                    {language}
+                </span>
+            )}
         </div>
         <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
             <Tooltip content={isWrapped ? "Disable Wrapping" : "Wrap Text"} side="left">
@@ -78,8 +94,20 @@ const CodeBlock: React.FC<CodeBlockProps> = ({ className, children, ...props }) 
     const [isWrapped, setIsWrapped] = useState(false);
     
     // Memoize text content to avoid re-calculation on render
-    const textContent = String(children).replace(/\n$/, '');
-    const language = className?.replace('language-', '') || 'text';
+    const textContent = useMemo(() => String(children).replace(/\n$/, ''), [children]);
+    
+    // Parse language and filename from classname (format: language-typescript:utils/api.ts)
+    const { language, fileName } = useMemo(() => {
+        const rawClass = className?.replace('language-', '') || 'text';
+        
+        // Check for colon separation (e.g., typescript:myFile.ts)
+        if (rawClass.includes(':')) {
+            const [lang, name] = rawClass.split(':');
+            return { language: lang, fileName: name };
+        }
+        
+        return { language: rawClass, fileName: null };
+    }, [className]);
 
     const handleCopy = useCallback(async () => {
         try {
@@ -105,10 +133,12 @@ const CodeBlock: React.FC<CodeBlockProps> = ({ className, children, ...props }) 
                 markdown: 'md', rust: 'rs', go: 'go',
                 jsx: 'jsx', tsx: 'tsx', yaml: 'yaml', yml: 'yml'
             };
-            const ext = extMap[language.toLowerCase()] || 'txt';
+            
+            const fileExt = extMap[language.toLowerCase()] || 'txt';
+            const downloadName = fileName || `wesai_snippet_${Date.now()}.${fileExt}`;
             
             a.href = url;
-            a.download = `wesai_snippet_${Date.now()}.${ext}`;
+            a.download = downloadName;
             document.body.appendChild(a);
             a.click();
             document.body.removeChild(a);
@@ -116,12 +146,13 @@ const CodeBlock: React.FC<CodeBlockProps> = ({ className, children, ...props }) 
         } catch (err) {
             console.error('Failed to download!', err);
         }
-    }, [textContent, language]);
+    }, [textContent, language, fileName]);
 
     return (
         <div className="relative font-mono text-sm bg-white dark:bg-[#0d0d0d] rounded-xl overflow-hidden border border-zinc-200 dark:border-white/10 my-6 shadow-sm group ring-1 ring-zinc-200 dark:ring-white/5">
             <CodeToolbar 
                 language={language}
+                fileName={fileName}
                 onCopy={handleCopy}
                 onDownload={handleDownload}
                 onToggleWrap={() => setIsWrapped(prev => !prev)}

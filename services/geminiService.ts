@@ -123,7 +123,8 @@ export const streamChatResponse = async (
   attachments: Attachment[],
   onChunk: (text: string) => void,
   userName: string = "Partner",
-  mode: AppMode = AppMode.CHAT
+  mode: AppMode = AppMode.CHAT,
+  signal?: AbortSignal
 ): Promise<string> => {
   const ai = getClient();
   
@@ -174,6 +175,8 @@ export const streamChatResponse = async (
 
   // Retry Loop
   for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
+      if (signal?.aborted) throw new Error("Aborted by user");
+
       try {
           // Re-create chat session on every attempt to ensure clean state
           const chat = ai.chats.create({
@@ -195,6 +198,8 @@ export const streamChatResponse = async (
           // If we got here, connection is established
           break; 
       } catch (e: any) {
+          if (signal?.aborted) throw new Error("Aborted by user");
+          
           lastError = e;
           
           // Determine if error is retryable (Network, 5xx, 429)
@@ -226,6 +231,10 @@ export const streamChatResponse = async (
 
   try {
       for await (const chunk of responseStream) {
+        if (signal?.aborted) {
+            break; // Stop processing stream
+        }
+
         const c = chunk as GenerateContentResponse;
         try {
             if (c.text) {
@@ -247,6 +256,10 @@ export const streamChatResponse = async (
         }
       }
   } catch (streamError: any) {
+      // If user aborted, we just return what we have so far
+      if (signal?.aborted) {
+          return fullText;
+      }
       // If stream breaks mid-transmission, we throw to let the UI know it was interrupted
       console.error("Stream interrupted during transmission:", streamError);
       throw streamError;
@@ -256,7 +269,7 @@ export const streamChatResponse = async (
   onChunk(fullText);
 
   // Post-processing: Append Grounding Sources if available
-  if (accumulatedGroundingChunks.length > 0) {
+  if (accumulatedGroundingChunks.length > 0 && !signal?.aborted) {
       const sources = accumulatedGroundingChunks
         .filter((chunk: any) => chunk.web?.uri && chunk.web?.title)
         .map((chunk: any) => ({ uri: chunk.web.uri, title: chunk.web.title }));
