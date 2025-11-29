@@ -3,11 +3,12 @@ import { createPortal } from 'react-dom';
 import { X, User, Shield, HardDrive, LogOut, Activity, Key, HelpCircle, FileText, Moon, Sun, Camera, Trash2, Loader2, Map } from 'lucide-react';
 import WesAILogo from './WesAILogo';
 import Tooltip from './Tooltip';
+import { UserProfile } from '../types';
 
 interface SettingsModalProps {
   isOpen: boolean;
   onClose: () => void;
-  user: any;
+  user: UserProfile | null;
   onSignOut: () => void;
   onClearAllHistory: () => void;
   theme: 'light' | 'dark';

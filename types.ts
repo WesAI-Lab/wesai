@@ -38,6 +38,18 @@ export interface UserSettings {
   apiKey?: string; // Optional in type, but required for usage
 }
 
+export interface UserProfile {
+  id: string;
+  email?: string;
+  user_metadata?: {
+    full_name?: string;
+    avatar_url?: string;
+    [key: string]: any;
+  };
+  aud: string;
+  created_at: string;
+}
+
 export enum AppMode {
   CHAT = 'chat',
   IMAGE = 'image',

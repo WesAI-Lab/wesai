@@ -1,17 +1,18 @@
-import React, { memo, useState, useMemo, useCallback, useEffect, useRef } from 'react';
-import { Session, AppMode } from '../types';
+import React, { memo, useState, useMemo, useCallback, useRef } from 'react';
+import { Session, AppMode, UserProfile } from '../types';
 import { Plus, Trash2, Settings, Pencil, Search, PanelLeftClose } from 'lucide-react';
 import SettingsModal from './SettingsModal';
 import Tooltip from './Tooltip';
 import clsx from 'clsx';
 import WesAILogo from './WesAILogo';
 import { groupSessionsByDate, GROUP_ORDER } from '../utils/sessionUtils';
+import { useResizable } from '../hooks/useResizable';
 
 interface SidebarProps {
   sessions: Session[];
   currentSessionId: string | null;
   currentMode: AppMode;
-  user: any;
+  user: UserProfile | null;
   onSelectSession: (id: string) => void;
   onDeleteSession: (id: string, e: React.MouseEvent) => void;
   onUpdateSessionTitle: (id: string, newTitle: string) => void;
@@ -138,17 +139,13 @@ const Sidebar: React.FC<SidebarProps> = ({
   const [editTitle, setEditTitle] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   
-  // Resizable Sidebar State
-  const [width, setWidth] = useState(() => {
-    if (typeof window !== 'undefined') {
-        const saved = localStorage.getItem('wesai_sidebar_width');
-        return saved ? parseInt(saved) : 260; 
-    }
-    return 260;
+  // Resizable Logic abstracted to hook
+  const { width, isResizing, startResizing } = useResizable({
+      initialWidth: 260,
+      minWidth: 220,
+      maxWidth: 450,
+      storageKey: 'wesai_sidebar_width'
   });
-  const [isResizing, setIsResizing] = useState(false);
-  
-  const animationFrame = useRef<number | null>(null);
   
   const groupedSessions = useMemo(() => {
     return groupSessionsByDate(sessions, searchQuery);
@@ -166,49 +163,6 @@ const Sidebar: React.FC<SidebarProps> = ({
     }
     setEditingSessionId(null);
   }, [editingSessionId, editTitle, onUpdateSessionTitle]);
-
-  const startResizing = useCallback((e: React.MouseEvent) => {
-    setIsResizing(true);
-    e.preventDefault();
-  }, []);
-
-  const stopResizing = useCallback(() => {
-    setIsResizing(false);
-    if (animationFrame.current) cancelAnimationFrame(animationFrame.current);
-    localStorage.setItem('wesai_sidebar_width', width.toString());
-  }, [width]);
-
-  const resize = useCallback((e: MouseEvent) => {
-    if (isResizing) {
-        if (animationFrame.current) cancelAnimationFrame(animationFrame.current);
-        
-        animationFrame.current = requestAnimationFrame(() => {
-            let newWidth = e.clientX;
-            if (newWidth < 220) newWidth = 220; 
-            if (newWidth > 450) newWidth = 450;
-            setWidth(newWidth);
-        });
-    }
-  }, [isResizing]);
-
-  useEffect(() => {
-    if (isResizing) {
-        window.addEventListener('mousemove', resize);
-        window.addEventListener('mouseup', stopResizing);
-        document.body.style.cursor = 'col-resize';
-        document.body.classList.add('select-none');
-    } else {
-        window.removeEventListener('mousemove', resize);
-        window.removeEventListener('mouseup', stopResizing);
-        document.body.style.cursor = '';
-        document.body.classList.remove('select-none');
-    }
-    return () => {
-        window.removeEventListener('mousemove', resize);
-        window.removeEventListener('mouseup', stopResizing);
-        if (animationFrame.current) cancelAnimationFrame(animationFrame.current);
-    };
-  }, [isResizing, resize, stopResizing]);
 
   return (
     <>

@@ -4,7 +4,7 @@ import ChatMessage from './components/ChatMessage';
 import LoadingScreen from './components/LoadingScreen';
 import ErrorBoundary from './components/ErrorBoundary';
 import { LoginPage } from './LoginPage';
-import { Session, Message, Role, MessageType, AppMode, Attachment } from './types';
+import { Session, Message, Role, MessageType, AppMode, Attachment, UserProfile } from './types';
 import { loadSessions, saveSession, createNewSession, deleteSession, deleteAllSessions, updateSessionTitle } from './services/storageService';
 import { streamChatResponse, generateImage } from './services/geminiService';
 import { getSession, getSupabaseClient, signOut } from './services/supabaseService';
@@ -30,7 +30,7 @@ const QUICK_ACTIONS = [
 
 const App: React.FC = () => {
   // Auth State
-  const [user, setUser] = useState<any>(null);
+  const [user, setUser] = useState<UserProfile | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
 
   // App State
@@ -140,7 +140,7 @@ const App: React.FC = () => {
     const initAuth = async () => {
       try {
         const session = await getSession();
-        setUser(session?.user ?? null);
+        setUser((session?.user as UserProfile) ?? null);
       } catch (e) {
         console.error("Auth check failed", e);
       } finally {
@@ -150,7 +150,7 @@ const App: React.FC = () => {
     initAuth();
 
     const { data: { subscription } } = getSupabaseClient().auth.onAuthStateChange((_event, session) => {
-      setUser(session?.user ?? null);
+      setUser((session?.user as UserProfile) ?? null);
       if (!session) {
         setSessions([]);
         setCurrentSessionId(null);
