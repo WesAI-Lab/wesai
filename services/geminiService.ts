@@ -32,39 +32,43 @@ const getClient = () => {
 };
 
 /**
- * Converts internal message history into the specific Content format required by Gemini 2.5/3.0.
- * Handles attachment binding and role mapping.
+ * Converts internal message history into the specific Content format required by Gemini.
+ * OPTIMIZATION: Uses a single-pass reduce instead of map/filter chains for efficiency.
  */
 const convertHistoryToGeminiParts = (history: Message[]): Content[] => {
-    return history
-    .filter(m => m.type !== 'error')
-    .map(m => {
-      const parts: Part[] = [];
-      
-      // Add attachments first (images/video) - Gemini prefers media before text
-      if (m.attachments && m.attachments.length > 0) {
-        m.attachments.forEach(att => {
-          parts.push({
-            inlineData: {
-              mimeType: att.mimeType,
-              data: att.data
-            }
-          });
-        });
-      }
-      
-      // Add text content - Optimization: Ensure we don't send empty strings if attachments exist
-      if (m.content) {
-        parts.push({ text: m.content });
-      }
+    return history.reduce<Content[]>((acc, m) => {
+        // Skip error messages or system alerts
+        if (m.type === 'error') return acc;
 
-      // If parts is empty (edge case: model message placeholder before stream), skip it in filter below
-      return {
-        role: m.role === Role.USER ? 'user' : 'model',
-        parts: parts
-      };
-    })
-    .filter(content => content.parts.length > 0); // Remove empty messages to prevent 400 errors
+        const parts: Part[] = [];
+
+        // 1. Add attachments (Images/Videos) - Gemini prefers media first
+        if (m.attachments?.length) {
+            m.attachments.forEach(att => {
+                parts.push({
+                    inlineData: {
+                        mimeType: att.mimeType,
+                        data: att.data
+                    }
+                });
+            });
+        }
+
+        // 2. Add text content
+        if (m.content) {
+            parts.push({ text: m.content });
+        }
+
+        // 3. Validation: Only add if there is actual content (Gemini rejects empty parts lists)
+        if (parts.length > 0) {
+            acc.push({
+                role: m.role === Role.USER ? 'user' : 'model',
+                parts: parts
+            });
+        }
+
+        return acc;
+    }, []);
 };
 
 /**
@@ -121,7 +125,7 @@ export const streamChatResponse = async (
 ): Promise<string> => {
   const ai = getClient();
   
-  // Convert internal history to Gemini format using helper
+  // Convert internal history to Gemini format using optimized helper
   const historyParts = convertHistoryToGeminiParts(history);
 
   // Check for video in current or history
@@ -267,6 +271,7 @@ export const generateImage = async (prompt: string): Promise<{ url: string, mime
       console.error("Gemini Image Gen Error:", e);
       let msg = e.message || "Unknown error";
       
+      // Attempt to parse nested JSON error structures often returned by the SDK/API
       const jsonMatch = msg.match(/\{.*"error":.*\}/s);
       
       if (jsonMatch) {
@@ -293,7 +298,9 @@ export const generateImage = async (prompt: string): Promise<{ url: string, mime
                        throw new Error(errDetails.message);
                    }
               }
-          } catch (parseErr) {}
+          } catch (parseErr) {
+              // Fallback to original message if parsing fails
+          }
       }
 
       if (msg.includes("429") || msg.toLowerCase().includes("quota")) {

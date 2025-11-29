@@ -78,6 +78,10 @@
         --text-main: 236 236 236;  
       }
 
+      html {
+        scroll-behavior: smooth;
+      }
+
       body { 
         font-family: 'Inter', sans-serif; 
         background-color: rgb(var(--background)); 
@@ -89,6 +93,12 @@
       }
       
       pre { font-family: 'Fira Code', monospace; }
+
+      /* Hardware Acceleration Hint */
+      .gpu-accelerated {
+        transform: translateZ(0);
+        will-change: transform, opacity;
+      }
 
       /* Custom Text Selection Color - Brand Identity */
       ::selection {

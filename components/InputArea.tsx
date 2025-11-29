@@ -55,7 +55,9 @@ const MODE_OPTIONS = [
     { m: AppMode.FAST, label: 'Fast', icon: Zap, color: 'text-yellow-500', desc: 'Quick responses' },
 ];
 
-// Memoized Attachment List to prevent re-rendering during typing
+// --- Sub-Components for Performance ---
+
+// 1. Attachment List (Memoized)
 const AttachmentList = memo(({ 
     attachments, 
     onRemove, 
@@ -108,6 +110,92 @@ const AttachmentList = memo(({
         </div>
     );
 });
+
+// 2. Drag Overlay (Memoized)
+const DragOverlay = memo(({ isDragging }: { isDragging: boolean }) => {
+    if (!isDragging) return null;
+    return (
+        <div className="absolute inset-0 z-50 rounded-[26px] bg-primary/5 dark:bg-primary/10 backdrop-blur-md border-2 border-dashed border-primary flex flex-col items-center justify-center text-primary animate-in fade-in duration-200">
+            <div className="bg-white dark:bg-[#1a1a1a] p-3 rounded-full shadow-lg mb-2">
+            <FileUp size={24} />
+            </div>
+            <span className="text-sm font-semibold text-zinc-900 dark:text-white">Drop to add to context</span>
+        </div>
+    );
+});
+
+// 3. Mode Selection Menu (Memoized)
+const ModeMenu = memo(({ 
+    isOpen, 
+    currentMode, 
+    onClose, 
+    onSetMode, 
+    onUploadClick 
+}: { 
+    isOpen: boolean, 
+    currentMode: AppMode, 
+    onClose: () => void, 
+    onSetMode: (m: AppMode) => void, 
+    onUploadClick: () => void 
+}) => {
+    if (!isOpen) return null;
+
+    return (
+        <>
+        <div className="fixed inset-0 z-40" onClick={onClose} aria-hidden="true" />
+        <div className="absolute bottom-full left-0 mb-4 w-64 bg-white dark:bg-[#1a1a1a]/95 backdrop-blur-md border border-zinc-200 dark:border-white/10 rounded-2xl shadow-xl z-50 p-2 overflow-hidden animate-in slide-in-from-bottom-2 fade-in duration-200 origin-bottom-left">
+            
+            <button
+                onClick={onUploadClick}
+                className="w-full flex items-center gap-3 px-3 py-3 rounded-xl hover:bg-zinc-100 dark:hover:bg-white/10 text-left transition-colors text-sm text-zinc-800 dark:text-zinc-200 group mb-3 border border-transparent hover:border-zinc-200 dark:hover:border-white/5"
+            >
+                <div className="p-2 rounded-lg bg-blue-500/10 text-blue-500 group-hover:bg-blue-500 group-hover:text-white transition-colors">
+                    <Upload size={16} />
+                </div>
+                <div>
+                    <div className="font-medium">Upload Media</div>
+                    <div className="text-[10px] text-zinc-400">Images or Video</div>
+                </div>
+            </button>
+
+            <div className="px-3 py-1.5 text-[10px] uppercase font-bold text-zinc-400 tracking-wider flex items-center gap-2">
+                <span className="text-[9px]">Select Capability</span>
+                <div className="h-px bg-zinc-100 dark:bg-zinc-800 flex-1" />
+            </div>
+            
+            <div className="grid grid-cols-1 gap-1">
+                {MODE_OPTIONS.map((opt) => (
+                    <button
+                        key={opt.m}
+                        onClick={() => {
+                            onSetMode(opt.m);
+                            onClose();
+                        }}
+                        className={clsx(
+                            "w-full flex items-center gap-3 px-3 py-2 rounded-lg text-left transition-all text-sm group",
+                            currentMode === opt.m 
+                                ? "bg-zinc-100 dark:bg-white/10 text-zinc-900 dark:text-white font-medium" 
+                                : "hover:bg-zinc-50 dark:hover:bg-white/5 text-zinc-600 dark:text-zinc-400"
+                        )}
+                    >
+                        <div className={clsx("shrink-0 transition-transform group-hover:scale-110", opt.color)}>
+                            <opt.icon size={16} />
+                        </div>
+                        <div className="flex-1">
+                            <div className="flex items-center justify-between">
+                                <span>{opt.label}</span>
+                                {currentMode === opt.m && <Sparkles size={10} className="text-zinc-400" />}
+                            </div>
+                        </div>
+                    </button>
+                ))}
+            </div>
+        </div>
+        </>
+    );
+});
+
+// --- Main Component ---
 
 const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMode }) => {
   const [text, setText] = useState('');
@@ -187,7 +275,7 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMod
       }
   };
   
-  // OPTIMIZATION: Stable handlers to prevent AttachmentList re-renders on keystrokes
+  // Handlers for Sub-Components
   const handleRemoveAttachment = useCallback((idx: number) => {
       setAttachments(prev => prev.filter((_, i) => i !== idx));
   }, []);
@@ -195,6 +283,12 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMod
   const handlePreview = useCallback((data: string) => {
       setPreviewImage(data);
   }, []);
+  
+  const handleUploadClick = useCallback(() => {
+      fileInputRef.current?.click();
+  }, []);
+  
+  const handleCloseMenu = useCallback(() => setIsMenuOpen(false), []);
 
   const acceptTypes = mode === AppMode.IMAGE ? 'image/*' : mode === AppMode.VIDEO ? 'video/*' : 'image/*,video/*';
   const placeholder = mode === AppMode.IMAGE ? "Describe the image you want to generate..." 
@@ -255,14 +349,7 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMod
             )}
           >
               
-              {isDragging && (
-                  <div className="absolute inset-0 z-50 rounded-[26px] bg-primary/5 dark:bg-primary/10 backdrop-blur-md border-2 border-dashed border-primary flex flex-col items-center justify-center text-primary animate-in fade-in duration-200">
-                      <div className="bg-white dark:bg-[#1a1a1a] p-3 rounded-full shadow-lg mb-2">
-                        <FileUp size={24} />
-                      </div>
-                      <span className="text-sm font-semibold text-zinc-900 dark:text-white">Drop to add to context</span>
-                  </div>
-              )}
+              <DragOverlay isDragging={isDragging} />
 
               <div className="relative shrink-0 pb-1">
                   <Tooltip content="Attachments & Modes" side="top">
@@ -282,59 +369,13 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMod
                     </button>
                   </Tooltip>
 
-                  {isMenuOpen && (
-                      <>
-                        <div className="fixed inset-0 z-40" onClick={() => setIsMenuOpen(false)} aria-hidden="true" />
-                        <div className="absolute bottom-full left-0 mb-4 w-64 bg-white dark:bg-[#1a1a1a]/95 backdrop-blur-md border border-zinc-200 dark:border-white/10 rounded-2xl shadow-xl z-50 p-2 overflow-hidden animate-in slide-in-from-bottom-2 fade-in duration-200 origin-bottom-left">
-                            
-                            <button
-                                onClick={() => fileInputRef.current?.click()}
-                                className="w-full flex items-center gap-3 px-3 py-3 rounded-xl hover:bg-zinc-100 dark:hover:bg-white/10 text-left transition-colors text-sm text-zinc-800 dark:text-zinc-200 group mb-3 border border-transparent hover:border-zinc-200 dark:hover:border-white/5"
-                            >
-                                <div className="p-2 rounded-lg bg-blue-500/10 text-blue-500 group-hover:bg-blue-500 group-hover:text-white transition-colors">
-                                    <Upload size={16} />
-                                </div>
-                                <div>
-                                    <div className="font-medium">Upload Media</div>
-                                    <div className="text-[10px] text-zinc-400">Images or Video</div>
-                                </div>
-                            </button>
-
-                            <div className="px-3 py-1.5 text-[10px] uppercase font-bold text-zinc-400 tracking-wider flex items-center gap-2">
-                                <span className="text-[9px]">Select Capability</span>
-                                <div className="h-px bg-zinc-100 dark:bg-zinc-800 flex-1" />
-                            </div>
-                            
-                            <div className="grid grid-cols-1 gap-1">
-                                {MODE_OPTIONS.map((opt) => (
-                                    <button
-                                        key={opt.m}
-                                        onClick={() => {
-                                            onSetMode(opt.m);
-                                            setIsMenuOpen(false);
-                                        }}
-                                        className={clsx(
-                                            "w-full flex items-center gap-3 px-3 py-2 rounded-lg text-left transition-all text-sm group",
-                                            mode === opt.m 
-                                                ? "bg-zinc-100 dark:bg-white/10 text-zinc-900 dark:text-white font-medium" 
-                                                : "hover:bg-zinc-50 dark:hover:bg-white/5 text-zinc-600 dark:text-zinc-400"
-                                        )}
-                                    >
-                                        <div className={clsx("shrink-0 transition-transform group-hover:scale-110", opt.color)}>
-                                            <opt.icon size={16} />
-                                        </div>
-                                        <div className="flex-1">
-                                            <div className="flex items-center justify-between">
-                                                <span>{opt.label}</span>
-                                                {mode === opt.m && <Sparkles size={10} className="text-zinc-400" />}
-                                            </div>
-                                        </div>
-                                    </button>
-                                ))}
-                            </div>
-                        </div>
-                      </>
-                  )}
+                  <ModeMenu 
+                    isOpen={isMenuOpen}
+                    currentMode={mode}
+                    onClose={handleCloseMenu}
+                    onSetMode={onSetMode}
+                    onUploadClick={handleUploadClick}
+                  />
               </div>
 
               {mode !== AppMode.CHAT && (
