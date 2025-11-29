@@ -1,4 +1,4 @@
-import React, { memo, useState, useEffect, useRef } from 'react';
+import React, { memo, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Message, Role, MessageType } from '../types';
@@ -10,6 +10,7 @@ import clsx from 'clsx';
 import AttachmentGrid from './AttachmentGrid';
 import { MarkdownRenderers } from './MarkdownRenderers';
 import ThinkingIndicator from './ThinkingIndicator';
+import { useTypewriter } from '../hooks/useTypewriter';
 
 interface ChatMessageProps {
   message: Message;
@@ -44,56 +45,7 @@ const ChatMessage: React.FC<ChatMessageProps> = ({ message, userName = 'User', u
   const [previewImage, setPreviewImage] = useState<string | null>(null);
 
   // --- Smooth Streaming Logic (Typewriter Effect) ---
-  const [displayedContent, setDisplayedContent] = useState(message.content);
-  const contentRef = useRef(message.content);
-  const lastMessageIdRef = useRef(message.id);
-
-  // Keep ref in sync for the animation loop
-  useEffect(() => {
-    contentRef.current = message.content;
-  }, [message.content]);
-
-  useEffect(() => {
-    // Immediate update if not streaming or if the message identity changed (new message)
-    if (!isStreaming || message.id !== lastMessageIdRef.current) {
-        setDisplayedContent(message.content);
-        lastMessageIdRef.current = message.id;
-        return;
-    }
-
-    let animationFrameId: number;
-    let isCancelled = false;
-    
-    const animate = () => {
-      if (isCancelled) return;
-
-      setDisplayedContent(prev => {
-        const target = contentRef.current;
-        
-        // OPTIMIZATION: If caught up, stop the loop to save CPU
-        if (prev.length >= target.length) {
-            return prev.length > target.length ? target : prev;
-        }
-        
-        // Proportional speed control: 
-        // Catch up 10% of the remaining distance per frame, but at least 1 char.
-        const delta = target.length - prev.length;
-        const chunk = Math.max(1, Math.ceil(delta / 12)); 
-        
-        // Continue loop only if we aren't done yet
-        animationFrameId = requestAnimationFrame(animate);
-        
-        return target.substring(0, prev.length + chunk);
-      });
-    };
-
-    animationFrameId = requestAnimationFrame(animate);
-    
-    return () => {
-        isCancelled = true;
-        cancelAnimationFrame(animationFrameId);
-    };
-  }, [isStreaming, message.id]); 
+  const displayedContent = useTypewriter(message.content, isStreaming);
 
   const handleCopyMessage = async () => {
     if (!message.content) return;

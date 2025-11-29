@@ -278,4 +278,45 @@ const Sidebar: React.FC<SidebarProps> = ({
   );
 };
 
-export default memo(Sidebar);
+// Strict optimization: Only re-render if metadata, selection, or visibility changes.
+// We purposely ignore changes to `sessions[i].messages` content to avoid re-rendering
+// the entire list while streaming a response.
+function areSidebarPropsEqual(prev: SidebarProps, next: SidebarProps) {
+  // 1. Simple primitives
+  if (
+      prev.isOpen !== next.isOpen ||
+      prev.isDesktopOpen !== next.isDesktopOpen ||
+      prev.currentSessionId !== next.currentSessionId ||
+      prev.currentMode !== next.currentMode ||
+      prev.theme !== next.theme ||
+      prev.userAvatar !== next.userAvatar ||
+      prev.user?.id !== next.user?.id
+  ) {
+      return false;
+  }
+
+  // 2. Session List Structural Check
+  // Check length first
+  if (prev.sessions.length !== next.sessions.length) return false;
+
+  // Check metadata of first few sessions (usually where updates happen)
+  // We check up to 5 most recent sessions for title/updatedAt changes.
+  // This covers the case where a new message updates the 'updatedAt' of the current session
+  // or renames it.
+  for (let i = 0; i < Math.min(prev.sessions.length, 5); i++) {
+      if (
+          prev.sessions[i].id !== next.sessions[i].id ||
+          prev.sessions[i].updatedAt !== next.sessions[i].updatedAt ||
+          prev.sessions[i].title !== next.sessions[i].title ||
+          prev.sessions[i].mode !== next.sessions[i].mode
+      ) {
+          return false;
+      }
+  }
+
+  // If strict deep equality on messages is required, we return false, 
+  // but for Sidebar, we return true to skip the render.
+  return true;
+}
+
+export default memo(Sidebar, areSidebarPropsEqual);
