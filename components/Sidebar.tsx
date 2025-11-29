@@ -1,3 +1,4 @@
+
 import React, { memo, useState, useMemo, useCallback, Suspense } from 'react';
 import { Session, AppMode, UserProfile } from '../types';
 import { Plus, Settings, Search, PanelLeftClose, X, Loader2 } from 'lucide-react';
@@ -244,6 +245,16 @@ const Sidebar: React.FC<SidebarProps> = ({
 
 // Advanced Memoization:
 function arePropsEqual(prev: SidebarProps, next: SidebarProps) {
+    if (prev.sessions === next.sessions && 
+        prev.currentSessionId === next.currentSessionId && 
+        prev.isOpen === next.isOpen && 
+        prev.isDesktopOpen === next.isDesktopOpen &&
+        prev.user === next.user && 
+        prev.theme === next.theme &&
+        prev.userAvatar === next.userAvatar) {
+        return true;
+    }
+
     if (prev.currentSessionId !== next.currentSessionId) return false;
     if (prev.isOpen !== next.isOpen) return false;
     if (prev.isDesktopOpen !== next.isDesktopOpen) return false;

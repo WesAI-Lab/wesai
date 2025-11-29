@@ -1,3 +1,4 @@
+
 import React, { useState, useEffect, useRef, useMemo, Suspense, useCallback } from 'react';
 import { Menu, PanelLeft, Loader2, Sparkles, Code, PenTool, Image as ImageIcon } from 'lucide-react';
 import ChatMessage from './components/ChatMessage';
@@ -7,7 +8,7 @@ import { LoginPage } from './LoginPage';
 import { Message, Role, MessageType, AppMode, Attachment, UserProfile } from './types';
 import { streamChatResponse, generateImage } from './services/geminiService';
 import { getSession, getSupabaseClient, signOut } from './services/supabaseService';
-import { STREAMING_UPDATE_INTERVAL_MS } from './constants';
+import { STREAMING_UPDATE_INTERVAL_MS, QUICK_ACTION_DATA } from './constants';
 import { useMobileSwipe } from './hooks/useMobileSwipe';
 import { useAutoScroll } from './hooks/useAutoScroll';
 import { useSessionManager } from './hooks/useSessionManager';
@@ -20,12 +21,13 @@ const Sidebar = React.lazy(() => import('./components/Sidebar'));
 const InputArea = React.lazy(() => import('./components/InputArea'));
 const WelcomeTour = React.lazy(() => import('./components/WelcomeTour'));
 
-const QUICK_ACTIONS = [
-    { label: "Brainstorm", icon: Sparkles, prompt: "Brainstorm strategy for...", color: "text-amber-500", bg: "bg-amber-500/10" },
-    { label: "Code Review", icon: Code, prompt: "Review this code for bugs...", color: "text-blue-500", bg: "bg-blue-500/10" },
-    { label: "Drafting", icon: PenTool, prompt: "Draft a professional email...", color: "text-emerald-500", bg: "bg-emerald-500/10" },
-    { label: "Generate Image", icon: ImageIcon, prompt: "Generate an image of...", color: "text-purple-500", bg: "bg-purple-500/10" }
-];
+// Icon Mapping for Quick Actions
+const ACTION_ICONS: Record<string, React.ElementType> = {
+    brainstorm: Sparkles,
+    code_review: Code,
+    drafting: PenTool,
+    image_gen: ImageIcon
+};
 
 const App: React.FC = () => {
   // --- Auth State ---
@@ -445,19 +447,22 @@ const App: React.FC = () => {
                             <p className="text-zinc-500 dark:text-zinc-400 mb-8">Select a starting point or just start typing.</p>
                             
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full max-w-xl">
-                                {QUICK_ACTIONS.map((action, idx) => (
-                                    <button
-                                        key={idx}
-                                        onClick={() => handleSendMessage(action.prompt, [])}
-                                        className="group p-4 rounded-xl border border-zinc-200 dark:border-white/10 hover:border-zinc-300 dark:hover:border-white/20 bg-white dark:bg-zinc-900/50 hover:bg-zinc-50 dark:hover:bg-white/5 text-left transition-all duration-200 hover:-translate-y-0.5 shadow-sm hover:shadow-md"
-                                    >
-                                        <div className={clsx("w-8 h-8 rounded-lg flex items-center justify-center mb-3 transition-colors", action.bg, action.color)}>
-                                            <action.icon size={18} />
-                                        </div>
-                                        <div className="font-medium text-sm text-zinc-900 dark:text-zinc-200">{action.label}</div>
-                                        <div className="text-xs text-zinc-500 dark:text-zinc-500 mt-1 line-clamp-1 opacity-80 group-hover:opacity-100">{action.prompt}</div>
-                                    </button>
-                                ))}
+                                {QUICK_ACTION_DATA.map((action) => {
+                                    const IconComponent = ACTION_ICONS[action.id] || Sparkles;
+                                    return (
+                                        <button
+                                            key={action.id}
+                                            onClick={() => handleSendMessage(action.prompt, [])}
+                                            className="group p-4 rounded-xl border border-zinc-200 dark:border-white/10 hover:border-zinc-300 dark:hover:border-white/20 bg-white dark:bg-zinc-900/50 hover:bg-zinc-50 dark:hover:bg-white/5 text-left transition-all duration-200 hover:-translate-y-0.5 shadow-sm hover:shadow-md"
+                                        >
+                                            <div className={clsx("w-8 h-8 rounded-lg flex items-center justify-center mb-3 transition-colors", action.bg, action.color)}>
+                                                <IconComponent size={18} />
+                                            </div>
+                                            <div className="font-medium text-sm text-zinc-900 dark:text-zinc-200">{action.label}</div>
+                                            <div className="text-xs text-zinc-500 dark:text-zinc-500 mt-1 line-clamp-1 opacity-80 group-hover:opacity-100">{action.prompt}</div>
+                                        </button>
+                                    );
+                                })}
                             </div>
                         </div>
                     )}

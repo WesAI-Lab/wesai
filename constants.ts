@@ -16,6 +16,14 @@ export const MAX_VIDEO_SIZE_BYTES = 20 * 1024 * 1024; // 20MB limit for inline v
 export const SUPABASE_URL = 'https://dbjqscweltfqippnolqt.supabase.co';
 export const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRianFzY3dlbHRmcWlwcG5vbHF0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjQxODQzOTgsImV4cCI6MjA3OTc2MDM5OH0.eUtgcqJIJL6LMeCRPSh7zhcoor9A6WV3rrLXoxfAfHs';
 
+// UI Data
+export const QUICK_ACTION_DATA = [
+  { id: 'brainstorm', label: "Brainstorm", prompt: "Brainstorm strategy for...", color: "text-amber-500", bg: "bg-amber-500/10" },
+  { id: 'code_review', label: "Code Review", prompt: "Review this code for bugs...", color: "text-blue-500", bg: "bg-blue-500/10" },
+  { id: 'drafting', label: "Drafting", prompt: "Draft a professional email...", color: "text-emerald-500", bg: "bg-emerald-500/10" },
+  { id: 'image_gen', label: "Generate Image", prompt: "Generate an image of...", color: "text-purple-500", bg: "bg-purple-500/10" }
+];
+
 // Persona Definition
 export const getSystemInstruction = (userName: string = "Partner") => {
   const now = new Date();
