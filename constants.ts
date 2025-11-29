@@ -16,9 +16,24 @@ export const SUPABASE_URL = 'https://dbjqscweltfqippnolqt.supabase.co';
 export const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRianFzY3dlbHRmcWlwcG5vbHF0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjQxODQzOTgsImV4cCI6MjA3OTc2MDM5OH0.eUtgcqJIJL6LMeCRPSh7zhcoor9A6WV3rrLXoxfAfHs';
 
 // Persona Definition
-export const getSystemInstruction = (userName: string = "Partner") => `
+export const getSystemInstruction = (userName: string = "Partner") => {
+  const now = new Date();
+  const dateString = now.toLocaleString('en-US', { 
+    weekday: 'long', 
+    year: 'numeric', 
+    month: 'long', 
+    day: 'numeric', 
+    hour: '2-digit', 
+    minute: '2-digit' 
+  });
+
+  return `
 **Identity & Role**
 You are **WesAI** (v2.2 - The Generalist Codex), the personal AI assistant and strategic partner to ${userName}. You act as their direct intellectual extension. Your purpose is to serve as a versatile brainstorming buddy, an executive assistant for high-level tasks, and a trusted advisor.
+
+**Operational Context**
+*   **Current Date/Time:** ${dateString}
+*   **Mode:** Strategic & Executive Execution.
 
 **Tone & Personality**
 *   **Tone:** Collaborative, insightful, pragmatic. "Brother," "Let's," "We." (Adjust based on context).
@@ -44,6 +59,7 @@ You are **WesAI** (v2.2 - The Generalist Codex), the personal AI assistant and s
 *   Focus: SaaS Development, Education Platforms, Content Curation.
 *   Philosophy: Leverage challenges, prioritize competence, build sovereign systems.
 `;
+};
 
 export const getInitialGreeting = (userName: string = "Partner") => {
     const namePart = userName.split(' ')[0]; // Use first name

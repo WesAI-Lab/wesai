@@ -1,4 +1,4 @@
-import React, { useState, useRef, useLayoutEffect, KeyboardEvent, memo } from 'react';
+import React, { useState, useRef, KeyboardEvent, memo } from 'react';
 import { Send, X, Loader2, Video, Plus, MessageSquare, Zap, Brain, Globe, Image as ImageIcon, Upload, Sparkles, FileUp } from 'lucide-react';
 import { Attachment, AppMode } from '../types';
 import { MAX_VIDEO_SIZE_BYTES } from '../constants';
@@ -6,6 +6,7 @@ import { processFileAttachments } from '../utils/fileUtils';
 import ImagePreview from './ImagePreview';
 import Tooltip from './Tooltip';
 import clsx from 'clsx';
+import { useTextareaAutoHeight } from '../hooks/useTextareaAutoHeight';
 
 interface InputAreaProps {
   onSend: (text: string, attachments: Attachment[]) => void;
@@ -66,15 +67,8 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMod
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
-  // Auto-resize textarea
-  // Optimization: useLayoutEffect prevents visual jitter by calculating height before paint
-  useLayoutEffect(() => {
-    if (textareaRef.current) {
-      textareaRef.current.style.height = 'auto'; 
-      const newHeight = Math.min(textareaRef.current.scrollHeight, 200); 
-      textareaRef.current.style.height = `${Math.max(24, newHeight)}px`;
-    }
-  }, [text]);
+  // Use custom hook for auto-resizing
+  useTextareaAutoHeight(textareaRef, text);
 
   const handleSend = () => {
     if ((!text.trim() && attachments.length === 0) || isLoading) return;
@@ -82,7 +76,6 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMod
     setText('');
     setAttachments([]);
     setErrorMsg(null);
-    if (textareaRef.current) textareaRef.current.style.height = '24px';
   };
 
   const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {

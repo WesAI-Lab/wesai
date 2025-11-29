@@ -1,6 +1,7 @@
 import React, { memo, useState } from 'react';
-import { Check, Copy, Download } from 'lucide-react';
+import { Check, Copy, Download, WrapText } from 'lucide-react';
 import Tooltip from './Tooltip';
+import clsx from 'clsx';
 
 interface CodeBlockProps {
   className?: string;
@@ -9,6 +10,8 @@ interface CodeBlockProps {
 
 const CodeBlock: React.FC<CodeBlockProps> = ({ className, children, ...props }) => {
     const [isCopied, setIsCopied] = useState(false);
+    const [isWrapped, setIsWrapped] = useState(false);
+    
     const textContent = String(children).replace(/\n$/, '');
     const language = className?.replace('language-', '') || 'text';
 
@@ -63,6 +66,20 @@ const CodeBlock: React.FC<CodeBlockProps> = ({ className, children, ...props }) 
                     </span>
                 </div>
                 <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                    <Tooltip content={isWrapped ? "Disable Wrapping" : "Wrap Text"} side="left">
+                        <button 
+                            onClick={() => setIsWrapped(!isWrapped)}
+                            className={clsx(
+                                "flex items-center gap-1.5 p-1.5 rounded-md transition-all",
+                                isWrapped 
+                                    ? "bg-blue-500/10 text-blue-600 dark:text-blue-400" 
+                                    : "hover:bg-zinc-200 dark:hover:bg-white/10 text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200"
+                            )}
+                        >
+                            <WrapText size={14} />
+                        </button>
+                    </Tooltip>
+
                     <Tooltip content="Download File" side="left">
                          <button 
                             onClick={handleDownload}
@@ -85,7 +102,14 @@ const CodeBlock: React.FC<CodeBlockProps> = ({ className, children, ...props }) 
                 </div>
             </div>
             <div className="p-5 overflow-x-auto custom-scrollbar bg-zinc-50 dark:bg-[#111]">
-                <code className={`${className} bg-transparent p-0 block leading-relaxed text-[13px]`} {...props}>
+                <code 
+                    className={clsx(
+                        className,
+                        "bg-transparent p-0 block leading-relaxed text-[13px]",
+                        isWrapped ? "whitespace-pre-wrap break-words" : "whitespace-pre"
+                    )} 
+                    {...props}
+                >
                     {children}
                 </code>
             </div>

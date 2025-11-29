@@ -1,12 +1,13 @@
-import React, { memo, useState, useMemo, useCallback, useRef } from 'react';
+import React, { memo, useState, useMemo, useCallback } from 'react';
 import { Session, AppMode, UserProfile } from '../types';
-import { Plus, Trash2, Settings, Pencil, Search, PanelLeftClose } from 'lucide-react';
+import { Plus, Settings, Search, PanelLeftClose, X } from 'lucide-react';
 import SettingsModal from './SettingsModal';
 import Tooltip from './Tooltip';
 import clsx from 'clsx';
 import WesAILogo from './WesAILogo';
 import { groupSessionsByDate, GROUP_ORDER } from '../utils/sessionUtils';
 import { useResizable } from '../hooks/useResizable';
+import SessionItem from './SessionItem';
 
 interface SidebarProps {
   sessions: Session[];
@@ -30,89 +31,6 @@ interface SidebarProps {
   toggleSidebar?: () => void;
   onRestartTour?: () => void;
 }
-
-interface SessionItemProps {
-    session: Session;
-    isActive: boolean;
-    editingId: string | null;
-    onSelect: (id: string) => void;
-    onStartEdit: (e: React.MouseEvent, session: Session) => void;
-    onDelete: (id: string, e: React.MouseEvent) => void;
-    onSaveEdit: (id: string) => void;
-    editTitle: string;
-    setEditTitle: (title: string) => void;
-}
-
-// Optimization: Memoized Session Item to prevent full list re-renders
-const SessionItem = memo(({ 
-    session, 
-    isActive, 
-    editingId, 
-    onSelect, 
-    onStartEdit, 
-    onDelete, 
-    onSaveEdit, 
-    editTitle, 
-    setEditTitle 
-}: SessionItemProps) => {
-    return (
-        <div 
-            role="button"
-            tabIndex={0}
-            className={clsx(
-                "group relative flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm cursor-pointer transition-all duration-200",
-                isActive
-                ? "bg-white dark:bg-white/5 text-zinc-900 dark:text-zinc-100 font-medium shadow-sm ring-1 ring-zinc-200 dark:ring-white/5" 
-                : "text-zinc-600 dark:text-zinc-400 hover:bg-zinc-50 dark:hover:bg-zinc-800/50 hover:text-zinc-900 dark:hover:text-zinc-200"
-            )}
-            onClick={() => onSelect(session.id)}
-            onKeyDown={(e) => e.key === 'Enter' && onSelect(session.id)}
-            title={session.title}
-        >
-            {/* Active Indicator Dot */}
-            {isActive && (
-                <div className="absolute left-0 top-1/2 -translate-y-1/2 -ml-1.5 w-1 h-6 bg-primary rounded-r-full shadow-[2px_0_8px_rgba(59,130,246,0.4)] animate-in fade-in duration-300" />
-            )}
-
-            {editingId === session.id ? (
-                <input 
-                    type="text"
-                    value={editTitle}
-                    onChange={(e) => setEditTitle(e.target.value)}
-                    onBlur={() => onSaveEdit(session.id)}
-                    onKeyDown={(e) => e.key === 'Enter' && onSaveEdit(session.id)}
-                    autoFocus
-                    className="w-full bg-transparent outline-none text-zinc-900 dark:text-zinc-100 font-medium px-1 border-b border-primary/50"
-                />
-            ) : (
-                <>
-                    <span className="truncate flex-1 pl-1">
-                        {session.title}
-                    </span>
-                    {/* Hover Actions */}
-                    <div className="hidden group-hover:flex items-center absolute right-2 top-1/2 -translate-y-1/2 bg-gradient-to-l from-white dark:from-[#1e1e1e] via-white dark:via-[#1e1e1e] to-transparent pl-3 rounded-r-lg">
-                        <button 
-                            onClick={(e) => onStartEdit(e, session)}
-                            className="p-1.5 hover:text-zinc-900 dark:hover:text-white transition-colors"
-                            title="Rename"
-                            aria-label="Rename session"
-                        >
-                            <Pencil size={12} />
-                        </button>
-                        <button 
-                            onClick={(e) => onDelete(session.id, e)}
-                            className="p-1.5 hover:text-red-500 transition-colors"
-                            title="Delete"
-                            aria-label="Delete session"
-                        >
-                            <Trash2 size={12} />
-                        </button>
-                    </div>
-                </>
-            )}
-        </div>
-    );
-});
 
 const Sidebar: React.FC<SidebarProps> = ({ 
   sessions, 
@@ -163,6 +81,8 @@ const Sidebar: React.FC<SidebarProps> = ({
     }
     setEditingSessionId(null);
   }, [editingSessionId, editTitle, onUpdateSessionTitle]);
+
+  const clearSearch = () => setSearchQuery('');
 
   return (
     <>
@@ -237,8 +157,16 @@ const Sidebar: React.FC<SidebarProps> = ({
                              value={searchQuery}
                              onChange={(e) => setSearchQuery(e.target.value)}
                              placeholder="Search history..."
-                             className="w-full bg-zinc-100 dark:bg-zinc-800/50 rounded-lg py-2 pl-9 pr-3 text-sm text-zinc-700 dark:text-zinc-200 focus:outline-none focus:bg-white dark:focus:bg-zinc-800 focus:ring-1 focus:ring-zinc-300 dark:focus:ring-zinc-700 transition-all placeholder-zinc-400 border border-transparent focus:border-zinc-200 dark:focus:border-zinc-700"
+                             className="w-full bg-zinc-100 dark:bg-zinc-800/50 rounded-lg py-2 pl-9 pr-8 text-sm text-zinc-700 dark:text-zinc-200 focus:outline-none focus:bg-white dark:focus:bg-zinc-800 focus:ring-1 focus:ring-zinc-300 dark:focus:ring-zinc-700 transition-all placeholder-zinc-400 border border-transparent focus:border-zinc-200 dark:focus:border-zinc-700"
                          />
+                         {searchQuery && (
+                             <button 
+                                onClick={clearSearch}
+                                className="absolute right-2 top-2 p-0.5 text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200 rounded-full hover:bg-zinc-200 dark:hover:bg-white/10 transition-colors"
+                             >
+                                 <X size={14} />
+                             </button>
+                         )}
                      </div>
                  )}
             </div>
