@@ -1,4 +1,3 @@
-
 import React, { memo, useState, useMemo, useCallback, Suspense } from 'react';
 import { Session, AppMode, UserProfile } from '../types';
 import { Plus, Settings, Search, PanelLeftClose, X, Loader2 } from 'lucide-react';
@@ -10,6 +9,7 @@ import { groupSessionsByDate, GROUP_ORDER } from '../utils/sessionUtils';
 import { useResizable } from '../hooks/useResizable';
 import { useDebounce } from '../hooks/useDebounce'; // New Hook
 import SessionItem from './SessionItem';
+import ConfirmationModal from './ConfirmationModal';
 
 // Code Splitting: Lazy load the heavy Settings modal
 const SettingsModal = React.lazy(() => import('./SettingsModal'));
@@ -57,6 +57,7 @@ const Sidebar: React.FC<SidebarProps> = ({
   const [editingSessionId, setEditingSessionId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
+  const [sessionToDelete, setSessionToDelete] = useState<string | null>(null);
   
   // Performance: Debounce search to prevent layout thrashing on every keypress
   const debouncedSearchQuery = useDebounce(searchQuery, 300);
@@ -85,6 +86,20 @@ const Sidebar: React.FC<SidebarProps> = ({
     }
     setEditingSessionId(null);
   }, [editingSessionId, editTitle, onUpdateSessionTitle]);
+  
+  const handleDeleteClick = useCallback((id: string, e: React.MouseEvent) => {
+      e.stopPropagation();
+      setSessionToDelete(id);
+  }, []);
+
+  const handleConfirmDelete = useCallback(() => {
+      if (sessionToDelete) {
+          // Create a synthetic event or cast as needed since App.tsx expects an event for stopPropagation
+          const dummyEvent = { stopPropagation: () => {} } as React.MouseEvent;
+          onDeleteSession(sessionToDelete, dummyEvent);
+          setSessionToDelete(null);
+      }
+  }, [sessionToDelete, onDeleteSession]);
 
   const clearSearch = () => setSearchQuery('');
 
@@ -148,12 +163,12 @@ const Sidebar: React.FC<SidebarProps> = ({
                              value={searchQuery}
                              onChange={(e) => setSearchQuery(e.target.value)}
                              placeholder="Search history..."
-                             className="w-full bg-zinc-100 dark:bg-zinc-800/50 rounded-lg py-2 pl-9 pr-8 text-sm text-zinc-700 dark:text-zinc-200 focus:outline-none focus:bg-white dark:focus:bg-zinc-800 focus:ring-1 focus:ring-zinc-300 dark:focus:ring-zinc-700 transition-all placeholder-zinc-400 border border-transparent focus:border-zinc-200 dark:focus:border-zinc-700"
+                             className="w-full bg-zinc-100 dark:bg-zinc-900/50 border border-transparent focus:bg-white dark:focus:bg-black focus:border-zinc-300 dark:focus:border-zinc-700 rounded-lg pl-9 pr-8 py-2 text-sm text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none transition-all"
                          />
                          {searchQuery && (
                              <button 
-                                onClick={clearSearch}
-                                className="absolute right-2 top-2 p-0.5 text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200 rounded-full hover:bg-zinc-200 dark:hover:bg-white/10 transition-colors"
+                                 onClick={clearSearch}
+                                 className="absolute right-2 top-2 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300"
                              >
                                  <X size={14} />
                              </button>
@@ -162,118 +177,105 @@ const Sidebar: React.FC<SidebarProps> = ({
                  )}
             </div>
 
-            {/* History List */}
-            <div className="flex-1 overflow-y-auto custom-scrollbar px-3 pb-2">
-                 <div className="space-y-6 mt-2">
-                    {GROUP_ORDER.map(groupLabel => {
-                        const groupSessions = groupedSessions[groupLabel];
-                        if (groupSessions.length === 0) return null;
+            {/* Session List */}
+            <div className="flex-1 overflow-y-auto px-2 pb-2 custom-scrollbar">
+                {sessions.length === 0 ? (
+                    <div className="flex flex-col items-center justify-center h-40 text-center px-4">
+                        <p className="text-zinc-400 text-sm">No history yet.</p>
+                        <p className="text-zinc-500 text-xs mt-1">Start a new thread to begin.</p>
+                    </div>
+                ) : (
+                    <div className="space-y-4 mt-2">
+                        {GROUP_ORDER.map(group => {
+                            const groupSessions = groupedSessions[group];
+                            if (!groupSessions || groupSessions.length === 0) return null;
 
-                        return (
-                            <div key={groupLabel}>
-                                <div className="px-3 text-[10px] font-semibold text-zinc-400 dark:text-zinc-500 mb-2 uppercase tracking-wide opacity-80">
-                                    {groupLabel}
+                            return (
+                                <div key={group}>
+                                    <h3 className="px-3 text-[11px] font-semibold text-zinc-400 uppercase tracking-wider mb-1 mt-2">
+                                        {group}
+                                    </h3>
+                                    <div className="space-y-0.5">
+                                        {groupSessions.map(session => (
+                                            <SessionItem 
+                                                key={session.id}
+                                                session={session}
+                                                isActive={currentSessionId === session.id}
+                                                editingId={editingSessionId}
+                                                onSelect={onSelectSession}
+                                                onStartEdit={handleStartEdit}
+                                                onDelete={handleDeleteClick}
+                                                onSaveEdit={handleSaveEdit}
+                                                editTitle={editTitle}
+                                                setEditTitle={setEditTitle}
+                                            />
+                                        ))}
+                                    </div>
                                 </div>
-                                <div className="space-y-0.5">
-                                    {groupSessions.map(session => (
-                                        <SessionItem 
-                                            key={session.id}
-                                            session={session}
-                                            isActive={currentSessionId === session.id}
-                                            editingId={editingSessionId}
-                                            editTitle={editTitle}
-                                            setEditTitle={setEditTitle}
-                                            onSelect={onSelectSession}
-                                            onStartEdit={handleStartEdit}
-                                            onDelete={onDeleteSession}
-                                            onSaveEdit={handleSaveEdit}
-                                        />
-                                    ))}
-                                </div>
-                            </div>
-                        );
-                    })}
-                    {sessions.length > 0 && Object.values(groupedSessions).every(g => g.length === 0) && (
-                        <div className="text-center py-8 text-zinc-400 text-sm">
-                            No conversations found matching "{searchQuery}"
-                        </div>
-                    )}
-                 </div>
-            </div>
-
-            {/* User Profile */}
-            <div className="p-3 border-t border-zinc-200 dark:border-white/5 bg-white/50 dark:bg-black/20 backdrop-blur-sm">
-                <Tooltip content="Settings (Cmd+Shift+S)" side="top" className="w-full">
-                    <button 
-                        id="tour-settings"
-                        onClick={onOpenSettings}
-                        className="flex items-center gap-3 w-full p-2.5 hover:bg-white dark:hover:bg-zinc-800 rounded-xl transition-all duration-200 text-left group border border-transparent hover:border-zinc-200 dark:hover:border-white/5 hover:shadow-sm"
-                        aria-label="Open settings"
-                    >
-                        {userAvatar ? (
-                            <img src={userAvatar} className="w-8 h-8 rounded-full object-cover ring-2 ring-white/10" alt="User" />
-                        ) : (
-                            <div className="w-8 h-8 rounded-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-xs font-bold text-white shadow-sm">
-                                {user?.email?.[0].toUpperCase()}
-                            </div>
+                            );
+                        })}
+                        
+                        {/* Empty search state */}
+                        {searchQuery && Object.values(groupedSessions).every(g => g.length === 0) && (
+                             <div className="text-center py-8 text-zinc-500 text-sm">
+                                 No results found for "{searchQuery}"
+                             </div>
                         )}
-                        <div className="flex-1 min-w-0">
-                            <div className="text-sm font-medium text-zinc-900 dark:text-zinc-100 truncate group-hover:text-primary transition-colors">
-                                {user?.user_metadata?.full_name || 'Partner'}
+                    </div>
+                )}
+            </div>
+
+            {/* Footer / User Profile */}
+            <div className="p-3 border-t border-zinc-200 dark:border-white/5 shrink-0 bg-[#fcfcfc] dark:bg-[#121212]">
+                <button
+                    id="tour-settings"
+                    onClick={onOpenSettings}
+                    className="w-full flex items-center gap-3 p-2 rounded-xl hover:bg-zinc-100 dark:hover:bg-white/5 transition-colors group text-left"
+                >
+                    <div className="relative shrink-0">
+                         {userAvatar ? (
+                             <img src={userAvatar} alt="Profile" className="w-8 h-8 rounded-full object-cover border border-zinc-200 dark:border-white/10" />
+                         ) : (
+                            <div className="w-8 h-8 rounded-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-white text-xs font-bold shadow-sm">
+                                {user?.email?.[0].toUpperCase() || 'U'}
                             </div>
-                            <div className="text-[10px] text-zinc-500 dark:text-zinc-400 truncate">
-                                Settings & Preferences
-                            </div>
+                         )}
+                         <div className="absolute -bottom-0.5 -right-0.5 bg-green-500 w-2.5 h-2.5 rounded-full border-2 border-white dark:border-[#121212]" />
+                    </div>
+                    <div className="flex-1 overflow-hidden">
+                        <div className="text-sm font-medium text-zinc-900 dark:text-zinc-100 truncate">
+                            {user?.user_metadata?.full_name || 'Partner'}
                         </div>
-                        <Settings size={16} className="text-zinc-400 group-hover:rotate-45 transition-transform duration-300" />
-                    </button>
-                </Tooltip>
+                        <div className="text-xs text-zinc-500 truncate flex items-center gap-1">
+                             <Settings size={10} />
+                             <span>Configure Codex</span>
+                        </div>
+                    </div>
+                </button>
             </div>
         </div>
 
-        {/* Resizer Handle */}
-        <div
-            className="hidden md:block absolute right-0 top-0 bottom-0 w-3 cursor-col-resize z-50 group hover:bg-transparent -mr-1.5"
+        {/* Drag Handle */}
+        <div 
+            className={clsx(
+                "absolute right-0 top-0 bottom-0 w-1 cursor-col-resize hover:bg-primary/50 transition-colors z-50",
+                isResizing && "bg-primary"
+            )}
             onMouseDown={startResizing}
-        >
-            <div className="absolute right-1/2 top-0 bottom-0 w-[1px] bg-transparent group-hover:bg-primary/50 transition-colors delay-75 shadow-[0_0_4px_rgba(59,130,246,0.5)]" />
-        </div>
+        />
       </div>
+
+      {/* Confirmation Modal */}
+      <ConfirmationModal 
+        isOpen={!!sessionToDelete}
+        onClose={() => setSessionToDelete(null)}
+        onConfirm={handleConfirmDelete}
+        title="Delete Conversation?"
+        message="This action cannot be undone. The conversation history will be permanently removed."
+        confirmLabel="Delete Forever"
+      />
     </>
   );
 };
 
-// Advanced Memoization:
-function arePropsEqual(prev: SidebarProps, next: SidebarProps) {
-    if (prev.sessions === next.sessions && 
-        prev.currentSessionId === next.currentSessionId && 
-        prev.isOpen === next.isOpen && 
-        prev.isDesktopOpen === next.isDesktopOpen &&
-        prev.user === next.user && 
-        prev.theme === next.theme &&
-        prev.userAvatar === next.userAvatar) {
-        return true;
-    }
-
-    if (prev.currentSessionId !== next.currentSessionId) return false;
-    if (prev.isOpen !== next.isOpen) return false;
-    if (prev.isDesktopOpen !== next.isDesktopOpen) return false;
-    if (prev.user !== next.user) return false;
-    if (prev.theme !== next.theme) return false;
-    if (prev.userAvatar !== next.userAvatar) return false;
-    if (prev.sessions.length !== next.sessions.length) return false;
-
-    // Deep check of session metadata (ID, Title, Mode, UpdateTime)
-    for (let i = 0; i < prev.sessions.length; i++) {
-        const s1 = prev.sessions[i];
-        const s2 = next.sessions[i];
-        if (s1.id !== s2.id) return false;
-        if (s1.title !== s2.title) return false;
-        if (s1.updatedAt !== s2.updatedAt) return false;
-        if (s1.mode !== s2.mode) return false;
-    }
-
-    return true;
-}
-
-export default memo(Sidebar, arePropsEqual);
+export default memo(Sidebar);
