@@ -1,7 +1,7 @@
 import React, { memo } from 'react';
 import ChatMessage from './ChatMessage';
 import EmptyState from './EmptyState';
-import { Loader2 } from 'lucide-react';
+import ThinkingIndicator from './ThinkingIndicator';
 import { Message, Role, AppMode } from '../types';
 
 interface ChatStreamProps {
@@ -65,10 +65,10 @@ const ChatStream: React.FC<ChatStreamProps> = ({
                     <EmptyState userName={userName} onAction={onAction} />
                 )}
 
-                {/* Loader */}
+                {/* Loader / Thinking Indicator */}
                 {isLoading && messages[messages.length-1]?.role === Role.USER && (
-                    <div className="p-6 flex justify-center">
-                        <Loader2 className="animate-spin text-zinc-400" />
+                    <div className="py-6 flex justify-center animate-in fade-in duration-300">
+                        <ThinkingIndicator />
                     </div>
                 )}
                 

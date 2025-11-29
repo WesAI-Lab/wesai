@@ -9,7 +9,7 @@ import { useDragDrop } from '../hooks/useDragDrop';
 import ModeSelector from './ModeSelector';
 import AttachmentPreviewList from './AttachmentPreviewList';
 import DragOverlay from './DragOverlay';
-import { MODE_ICONS, MODE_COLORS, FOCUS_RING_COLORS } from '../utils/uiConstants';
+import { MODE_ICONS, MODE_COLORS, FOCUS_RING_COLORS, getPlaceholderForMode, getAcceptTypesForMode } from '../utils/uiConstants';
 
 interface InputAreaProps {
   onSend: (text: string, attachments: Attachment[]) => void;
@@ -87,10 +87,8 @@ const InputArea: React.FC<InputAreaProps> = ({
   
   const handleCloseMenu = useCallback(() => setIsMenuOpen(false), []);
 
-  const acceptTypes = mode === AppMode.IMAGE ? 'image/*' : mode === AppMode.VIDEO ? 'video/*' : 'image/*,video/*';
-  const placeholder = mode === AppMode.IMAGE ? "Describe the image you want to generate..." 
-                    : mode === AppMode.SEARCH ? "Ask a question to search the web..."
-                    : "Ask anything, paste code, or drop files...";
+  const acceptTypes = getAcceptTypesForMode(mode);
+  const placeholder = getPlaceholderForMode(mode);
 
   const canSend = (text.trim().length > 0 || attachments.length > 0) && !isLoading;
 

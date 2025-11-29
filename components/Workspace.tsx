@@ -8,6 +8,7 @@ import { useAutoScroll } from '../hooks/useAutoScroll';
 import { useSessionManager } from '../hooks/useSessionManager';
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import { useChatHandler } from '../hooks/useChatHandler';
+import { useWorkspaceController } from '../hooks/useWorkspaceController';
 import { useTheme } from '../hooks/useTheme';
 import ImagePreview from './ImagePreview';
 import ChatStream from './ChatStream';
@@ -40,8 +41,6 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
     const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(true);
     const [isSettingsOpen, setIsSettingsOpen] = useState(false);
     const [isTourOpen, setIsTourOpen] = useState(false);
-
-    // --- Hoisted Media Preview State (Optimization: Singleton Modal) ---
     const [previewImage, setPreviewImage] = useState<string | null>(null);
 
     // --- Derived State ---
@@ -51,7 +50,18 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
         return user.user_metadata?.full_name || user.email?.split('@')[0] || 'Partner';
     }, [user]);
 
-    // --- Hooks ---
+    // --- Controllers & Logic Hooks ---
+    
+    // Extracts event handling logic for sidebar, navigation, session CRUD
+    const controller = useWorkspaceController({
+        sessions,
+        currentSessionId,
+        userName,
+        sessionActions,
+        setSidebarOpen,
+        setDesktopSidebarOpen
+    });
+
     const { handleTouchStart, handleTouchMove, handleTouchEnd } = useMobileSwipe(sidebarOpen, setSidebarOpen);
 
     const lastMsg = currentSession?.messages[currentSession.messages.length - 1];
@@ -66,7 +76,7 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
         showScrollButton, 
         scrollToBottom 
     } = useAutoScroll(
-        [currentSessionId, sessions], // Dependency array
+        [currentSessionId, sessions], 
         !!currentSession
     );
 
@@ -85,7 +95,7 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
         onSendStart: () => { isAtBottomRef.current = true; }
     });
 
-    // Scroll on user message
+    // Scroll trigger
     useEffect(() => {
         if (isUserMessage && bottomRef.current) {
             scrollToBottom();
@@ -93,21 +103,18 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
     }, [sessions, isUserMessage, scrollToBottom]);
 
     // --- Initialization Effects ---
-    
-    // Avatar Init
     useEffect(() => {
         const savedAvatar = localStorage.getItem('wesai_user_avatar');
         if (savedAvatar) setUserAvatar(savedAvatar);
     }, []);
 
-    // Tour Check
     useEffect(() => {
         if (user && !isInitializing && !localStorage.getItem('wesai_tour_completed')) {
             setTimeout(() => setIsTourOpen(true), 1000);
         }
     }, [user, isInitializing]);
 
-    // --- Handlers ---
+    // --- Handlers (Simple actions only) ---
 
     const handleUpdateAvatar = useCallback((newAvatar: string | null) => {
         setUserAvatar(newAvatar);
@@ -115,67 +122,17 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
         else localStorage.removeItem('wesai_user_avatar');
     }, []);
 
-    const handleNewSession = useCallback(async () => {
-        await sessionActions.createSession(userName);
-        if (window.innerWidth < 768) setSidebarOpen(false);
-    }, [userName, sessionActions]);
-
-    const handleSelectSession = useCallback((id: string) => {
-        sessionActions.switchSession(id);
-        if (window.innerWidth < 768) setSidebarOpen(false);
-        isAtBottomRef.current = true;
-    }, [sessionActions]);
-
-    const handleDeleteSession = useCallback(async (id: string, e: React.MouseEvent) => {
-        e.stopPropagation();
-        await sessionActions.removeSession(id, userName);
-    }, [sessionActions, userName]);
-
-    const handleUpdateSessionTitle = useCallback(async (id: string, newTitle: string) => {
-        await sessionActions.renameSession(id, newTitle);
-    }, [sessionActions]);
-
-    const handleModeChange = useCallback((mode: AppMode) => {
-        sessionActions.updateMode(mode, userName);
-    }, [sessionActions, userName]);
-
-    const toggleSidebar = useCallback(() => {
-        if (window.innerWidth < 768) setSidebarOpen(prev => !prev);
-        else setDesktopSidebarOpen(prev => !prev);
-    }, []);
-
-    const handlePreviewImage = useCallback((url: string) => {
-        setPreviewImage(url);
-    }, []);
-
-    // --- Keyboard Shortcuts Handlers ---
-
-    const handleNavigateSession = useCallback((direction: 'next' | 'prev') => {
-        if (sessions.length === 0) return;
-        const currentIndex = sessions.findIndex(s => s.id === currentSessionId);
-        if (currentIndex === -1) return;
-        
-        let newIndex = direction === 'next' ? currentIndex + 1 : currentIndex - 1;
-        
-        if (newIndex < 0) newIndex = 0;
-        if (newIndex >= sessions.length) newIndex = sessions.length - 1;
-        
-        if (newIndex !== currentIndex) {
-            handleSelectSession(sessions[newIndex].id);
-        }
-    }, [sessions, currentSessionId, handleSelectSession]);
-
     const handleFocusInput = useCallback(() => {
         const input = document.getElementById('wesai-message-input');
         input?.focus();
     }, []);
 
     useKeyboardShortcuts({
-        onNewSession: handleNewSession,
+        onNewSession: controller.handleNewSession,
         onToggleSettings: () => setIsSettingsOpen(prev => !prev),
-        onSetMode: handleModeChange,
-        onNavigateSession: handleNavigateSession,
-        onToggleSidebar: toggleSidebar,
+        onSetMode: controller.handleModeChange,
+        onNavigateSession: controller.handleNavigateSession,
+        onToggleSidebar: controller.toggleSidebar,
         onFocusInput: handleFocusInput
     });
 
@@ -193,11 +150,11 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
                 <Sidebar 
                     sessions={sessions}
                     currentSessionId={currentSessionId}
-                    onSelectSession={handleSelectSession}
-                    onDeleteSession={handleDeleteSession}
-                    onUpdateSessionTitle={handleUpdateSessionTitle}
-                    onNewSession={handleNewSession}
-                    onSetMode={handleModeChange}
+                    onSelectSession={controller.handleSelectSession}
+                    onDeleteSession={controller.handleDeleteSession}
+                    onUpdateSessionTitle={controller.handleUpdateSessionTitle}
+                    onNewSession={controller.handleNewSession}
+                    onSetMode={controller.handleModeChange}
                     onLogout={onSignOut}
                     onClearAllHistory={() => sessionActions.clearAllSessions(userName)}
                     user={user}
@@ -209,7 +166,7 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
                     onToggleTheme={toggleTheme}
                     userAvatar={userAvatar}
                     onUpdateAvatar={handleUpdateAvatar}
-                    toggleSidebar={toggleSidebar}
+                    toggleSidebar={controller.toggleSidebar}
                     onRestartTour={() => {
                         if (window.innerWidth >= 768) setDesktopSidebarOpen(true);
                         setIsTourOpen(true);
@@ -232,7 +189,7 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
                     {!desktopSidebarOpen && (
                     <div className="absolute top-3 left-3 z-30 hidden md:block">
                         <button 
-                            onClick={toggleSidebar}
+                            onClick={controller.toggleSidebar}
                             className="p-2 rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
                             aria-label="Open Sidebar"
                         >
@@ -244,7 +201,7 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
                     {/* Mobile Menu Trigger */}
                     <div className="absolute top-3 left-3 z-30 md:hidden">
                         <button 
-                            onClick={toggleSidebar}
+                            onClick={controller.toggleSidebar}
                             className="p-2 rounded-lg text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
                             aria-label="Open Sidebar"
                         >
@@ -262,7 +219,7 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
                         currentMode={currentMode}
                         onRetry={retryMessage}
                         onEdit={editMessage}
-                        onPreviewImage={handlePreviewImage}
+                        onPreviewImage={setPreviewImage}
                         onAction={(prompt) => sendMessage(prompt, [])}
                         scrollRef={scrollContainerRef}
                         bottomRef={bottomRef}
@@ -281,8 +238,8 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
                             onStop={stopGeneration}
                             isLoading={isLoading} 
                             mode={currentMode}
-                            onSetMode={handleModeChange}
-                            onPreviewImage={handlePreviewImage}
+                            onSetMode={controller.handleModeChange}
+                            onPreviewImage={setPreviewImage}
                         />
                     </div>
                 </div>

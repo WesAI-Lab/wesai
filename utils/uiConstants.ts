@@ -30,3 +30,27 @@ export const FOCUS_RING_COLORS = {
   [AppMode.FAST]: "ring-yellow-500/20 border-yellow-500/40",
   [AppMode.SETTINGS]: "ring-zinc-500/20"
 };
+
+// --- Logic Helpers ---
+
+export const getPlaceholderForMode = (mode: AppMode): string => {
+  switch (mode) {
+    case AppMode.IMAGE:
+      return "Describe the image you want to generate...";
+    case AppMode.VIDEO:
+      return "Upload a video or image to analyze...";
+    case AppMode.SEARCH:
+      return "Ask a question to search the web...";
+    case AppMode.THINKING:
+      return "Ask a complex question for deep reasoning...";
+    default:
+      return "Ask anything, paste code, or drop files...";
+  }
+};
+
+export const getAcceptTypesForMode = (mode: AppMode): string => {
+  if (mode === AppMode.IMAGE) return 'image/*';
+  if (mode === AppMode.VIDEO) return 'video/*';
+  // Default allows both for multimodal contexts
+  return 'image/*,video/*';
+};
