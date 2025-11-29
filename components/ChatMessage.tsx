@@ -35,7 +35,7 @@ const MemoizedMarkdown = memo(({ content }: { content: string }) => (
 
 // Minimal WesAI Icon
 const WesAIIcon = () => (
-    <div className="flex items-center justify-center pt-1 animate-in fade-in duration-500">
+    <div className="flex items-center justify-center pt-1 animate-in fade-in duration-500 gpu-accelerated">
        <WesAILogo variant="icon" size="small" />
     </div>
 );
@@ -171,7 +171,7 @@ const ChatMessage: React.FC<ChatMessageProps> = ({
         )}
 
         {/* Content Area */}
-        <div className={`relative max-w-[88%] ${isUser ? 'order-1 w-full flex justify-end' : 'order-2 w-full'} group`}>
+        <div className={`relative max-w-[88%] ${isUser ? 'order-1 w-full flex justify-end' : 'order-2 w-full'} group layer-optimize`}>
            
            {/* Message Metadata (Timestamp) */}
            <div className={clsx(

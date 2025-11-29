@@ -14,7 +14,7 @@ const AttachmentGrid: React.FC<AttachmentGridProps> = ({ attachments, onPreview 
             {attachments.map((att, idx) => (
                 <div 
                     key={idx} 
-                    className="relative rounded-xl overflow-hidden border border-zinc-200 dark:border-white/10 shadow-sm group bg-black/5 dark:bg-white/5 cursor-pointer"
+                    className="relative rounded-xl overflow-hidden border border-zinc-200 dark:border-white/10 shadow-sm group bg-black/5 dark:bg-white/5 cursor-pointer gpu-accelerated"
                     onClick={() => !att.mimeType.startsWith('video/') && onPreview(`data:${att.mimeType};base64,${att.data}`)}
                 >
                     {att.mimeType.startsWith('video/') ? (

@@ -89,6 +89,7 @@ const AttachmentList = memo(({
                             src={`data:${att.mimeType};base64,${att.data}`} 
                             alt="preview" 
                             className="w-full h-full object-cover opacity-90 group-hover:opacity-100 transition-opacity"
+                            decoding="async"
                             />
                         </div>
                     )}

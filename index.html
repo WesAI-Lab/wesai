@@ -94,6 +94,7 @@
 
       html {
         scroll-behavior: smooth;
+        scrollbar-gutter: stable; /* Prevents layout shift when scrollbar appears */
       }
 
       body { 
@@ -112,6 +113,12 @@
       .gpu-accelerated {
         transform: translateZ(0);
         will-change: transform, opacity;
+        backface-visibility: hidden;
+      }
+      
+      /* Optimize Layer Rendering */
+      .layer-optimize {
+        will-change: transform;
       }
 
       /* Custom Text Selection Color - Brand Identity */
