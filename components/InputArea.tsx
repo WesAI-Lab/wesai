@@ -133,9 +133,12 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMod
   };
 
   const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault();
-      handleSend();
+    // Send on Enter (unless Shift is held) OR Explicit Ctrl+Enter
+    if (e.key === 'Enter') {
+        if (!e.shiftKey || (e.ctrlKey || e.metaKey)) {
+            e.preventDefault();
+            handleSend();
+        }
     }
   };
 
@@ -352,6 +355,7 @@ const InputArea: React.FC<InputAreaProps> = ({ onSend, isLoading, mode, onSetMod
               )}
 
               <textarea
+                id="wesai-message-input"
                 ref={textareaRef}
                 value={text}
                 onChange={(e) => setText(e.target.value)}

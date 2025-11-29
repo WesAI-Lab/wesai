@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { X, User, Shield, HardDrive, LogOut, Activity, Key, HelpCircle, FileText, Moon, Sun, Camera, Trash2, Loader2, Map } from 'lucide-react';
+import { X, User, Shield, HardDrive, LogOut, Activity, Key, HelpCircle, FileText, Moon, Sun, Camera, Trash2, Loader2, Map, Command } from 'lucide-react';
 import WesAILogo from './WesAILogo';
 import Tooltip from './Tooltip';
 import { UserProfile } from '../types';
@@ -30,6 +30,19 @@ const SettingsSection: React.FC<{
         </h3>
         {children}
     </section>
+);
+
+const ShortcutItem: React.FC<{ label: string, keys: string[] }> = ({ label, keys }) => (
+    <div className="flex items-center justify-between text-xs py-1.5 border-b border-zinc-100 dark:border-white/5 last:border-0">
+        <span className="text-zinc-600 dark:text-zinc-400">{label}</span>
+        <div className="flex gap-1">
+            {keys.map((k, i) => (
+                <kbd key={i} className="px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-white/10 text-zinc-500 dark:text-zinc-300 font-mono text-[10px] min-w-[20px] text-center border border-zinc-200 dark:border-white/5">
+                    {k}
+                </kbd>
+            ))}
+        </div>
+    </div>
 );
 
 const SettingsModal: React.FC<SettingsModalProps> = ({ 
@@ -293,54 +306,17 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                     </div>
                 </div>
             </SettingsSection>
-
-            {/* Help Center */}
-            <SettingsSection icon={HelpCircle} title="Help Center">
-                <div className="bg-secondary/30 rounded-xl p-4 border border-zinc-200 dark:border-white/5 space-y-4">
-                    <div className="space-y-3">
-                        <div className="flex gap-3">
-                            <div className="w-8 h-8 rounded-lg bg-blue-500/10 flex items-center justify-center shrink-0 border border-blue-500/20">
-                                <span className="text-blue-500 dark:text-blue-400 text-xs font-bold">AI</span>
-                            </div>
-                            <div>
-                                <h4 className="text-sm font-medium text-zinc-900 dark:text-white">The Codex Persona</h4>
-                                <p className="text-xs text-zinc-500 dark:text-gray-400 mt-1 leading-relaxed">
-                                    WesAI acts as a strategic partner, focusing on system building, operations management, and high-level decision support.
-                                </p>
-                            </div>
-                        </div>
-
-                        <div className="h-px bg-zinc-200 dark:bg-white/5 w-full" />
-
-                        <div className="grid grid-cols-1 gap-3">
-                            <div>
-                                <h4 className="text-xs font-semibold text-zinc-700 dark:text-gray-300 mb-2">Capabilities</h4>
-                                <ul className="text-xs text-zinc-600 dark:text-gray-400 space-y-2">
-                                    <li className="flex items-start gap-2">
-                                        <div className="w-1 h-1 rounded-full bg-primary mt-1.5 shrink-0" />
-                                        <span><strong className="text-zinc-800 dark:text-gray-300">Video Analysis:</strong> Upload MP4/MOV files (max 20MB) for summaries and technical extraction.</span>
-                                    </li>
-                                    <li className="flex items-start gap-2">
-                                        <div className="w-1 h-1 rounded-full bg-purple-500 dark:bg-purple-400 mt-1.5 shrink-0" />
-                                        <span><strong className="text-zinc-800 dark:text-gray-300">Image Generation:</strong> Switch to Image Mode to create high-fidelity visuals.</span>
-                                    </li>
-                                </ul>
-                            </div>
-                        </div>
-                        
-                        {onRestartTour && (
-                            <button 
-                                onClick={() => {
-                                    onRestartTour();
-                                    onClose();
-                                }}
-                                className="w-full flex items-center justify-center gap-2 mt-2 px-3 py-2 rounded-lg bg-zinc-100 dark:bg-white/5 hover:bg-zinc-200 dark:hover:bg-white/10 text-xs font-medium transition-colors text-zinc-700 dark:text-zinc-300"
-                            >
-                                <Map size={14} />
-                                Restart Welcome Tour
-                            </button>
-                        )}
-                    </div>
+            
+            {/* Keyboard Shortcuts */}
+            <SettingsSection icon={Command} title="Keyboard Shortcuts">
+                <div className="bg-secondary/30 rounded-xl p-4 border border-zinc-200 dark:border-white/5">
+                    <ShortcutItem label="Focus Input" keys={['Cmd', 'K']} />
+                    <ShortcutItem label="Send Message" keys={['Enter', '/', 'Cmd', 'Enter']} />
+                    <ShortcutItem label="New Session" keys={['Cmd', 'Shift', 'N']} />
+                    <ShortcutItem label="Toggle Sidebar" keys={['Cmd', '/']} />
+                    <ShortcutItem label="Open Settings" keys={['Cmd', 'Shift', 'S']} />
+                    <ShortcutItem label="Switch Modes" keys={['Alt', '1-6']} />
+                    <ShortcutItem label="History Nav" keys={['Alt', '↑', '↓']} />
                 </div>
             </SettingsSection>
 

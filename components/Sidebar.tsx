@@ -34,6 +34,8 @@ interface SidebarProps {
   onUpdateAvatar: (avatar: string | null) => void;
   toggleSidebar?: () => void;
   onRestartTour?: () => void;
+  // New props for external settings control
+  onOpenSettings?: () => void;
 }
 
 const Sidebar: React.FC<SidebarProps> = ({ 
@@ -47,16 +49,10 @@ const Sidebar: React.FC<SidebarProps> = ({
   isOpen,
   isDesktopOpen,
   onCloseMobile,
-  theme,
-  onToggleTheme,
-  onLogout,
-  onClearAllHistory,
   userAvatar,
-  onUpdateAvatar,
   toggleSidebar,
-  onRestartTour
+  onOpenSettings
 }) => {
-  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [editingSessionId, setEditingSessionId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
@@ -93,24 +89,6 @@ const Sidebar: React.FC<SidebarProps> = ({
 
   return (
     <>
-      {/* Lazy Loaded Settings Modal wrapped in Suspense */}
-      {isSettingsOpen && (
-        <Suspense fallback={null}>
-          <SettingsModal 
-            isOpen={isSettingsOpen}
-            onClose={() => setIsSettingsOpen(false)}
-            user={user}
-            onSignOut={onLogout}
-            onClearAllHistory={onClearAllHistory}
-            theme={theme}
-            onToggleTheme={onToggleTheme}
-            userAvatar={userAvatar}
-            onUpdateAvatar={onUpdateAvatar}
-            onRestartTour={onRestartTour}
-          />
-        </Suspense>
-      )}
-
       <div 
         id="tour-sidebar"
         className={clsx(
@@ -140,7 +118,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                              <PanelLeftClose size={18} />
                          </button>
                          
-                         <Tooltip content="Collapse Sidebar" side="right">
+                         <Tooltip content="Collapse Sidebar (Cmd/Ctrl + \)" side="right">
                             <button 
                                 onClick={toggleSidebar}
                                 className="hidden md:block p-1.5 text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200 transition-colors rounded-md hover:bg-zinc-200/50 dark:hover:bg-white/5"
@@ -151,7 +129,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                      </div>
                 </div>
 
-                <Tooltip content="Start Fresh Conversation" side="bottom" className="w-full">
+                <Tooltip content="Start Fresh Conversation (Cmd+Shift+N)" side="bottom" className="w-full">
                     <button
                         onClick={onNewSession}
                         className="w-full flex items-center justify-center gap-2 px-3 py-2.5 bg-zinc-900 dark:bg-white border border-transparent rounded-xl hover:bg-zinc-800 dark:hover:bg-zinc-200 text-white dark:text-black transition-all duration-200 shadow-sm hover:shadow group mb-3 font-medium text-sm"
@@ -224,10 +202,10 @@ const Sidebar: React.FC<SidebarProps> = ({
 
             {/* User Profile */}
             <div className="p-3 border-t border-zinc-200 dark:border-white/5 bg-white/50 dark:bg-black/20 backdrop-blur-sm">
-                <Tooltip content="Settings & Profile" side="top" className="w-full">
+                <Tooltip content="Settings (Cmd+Shift+S)" side="top" className="w-full">
                     <button 
                         id="tour-settings"
-                        onClick={() => setIsSettingsOpen(true)}
+                        onClick={onOpenSettings}
                         className="flex items-center gap-3 w-full p-2.5 hover:bg-white dark:hover:bg-zinc-800 rounded-xl transition-all duration-200 text-left group border border-transparent hover:border-zinc-200 dark:hover:border-white/5 hover:shadow-sm"
                         aria-label="Open settings"
                     >
@@ -265,9 +243,6 @@ const Sidebar: React.FC<SidebarProps> = ({
 };
 
 // Advanced Memoization:
-// Only re-render Sidebar if relevant props change.
-// CRITICAL: We intentionally ignore changes to 'messages' content within sessions
-// to prevent sidebar thrashing during streaming.
 function arePropsEqual(prev: SidebarProps, next: SidebarProps) {
     if (prev.currentSessionId !== next.currentSessionId) return false;
     if (prev.isOpen !== next.isOpen) return false;
@@ -278,7 +253,6 @@ function arePropsEqual(prev: SidebarProps, next: SidebarProps) {
     if (prev.sessions.length !== next.sessions.length) return false;
 
     // Deep check of session metadata (ID, Title, Mode, UpdateTime)
-    // This allows us to ignore message content updates
     for (let i = 0; i < prev.sessions.length; i++) {
         const s1 = prev.sessions[i];
         const s2 = next.sessions[i];

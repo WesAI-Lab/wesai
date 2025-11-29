@@ -11,6 +11,7 @@ import { STREAMING_UPDATE_INTERVAL_MS } from './constants';
 import { useMobileSwipe } from './hooks/useMobileSwipe';
 import { useAutoScroll } from './hooks/useAutoScroll';
 import { useSessionManager } from './hooks/useSessionManager';
+import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
 import { v4 as uuidv4 } from 'uuid';
 import clsx from 'clsx';
 
@@ -45,12 +46,12 @@ const App: React.FC = () => {
   const [userAvatar, setUserAvatar] = useState<string | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(true);
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false); // Hoisted state for shortcuts
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isTourOpen, setIsTourOpen] = useState(false);
   
   // --- Refs ---
-  // We still need a ref for currentMode to access it inside the Gemini Service callback safely
   const currentModeRef = useRef(currentMode);
   useEffect(() => { currentModeRef.current = currentMode; }, [currentMode]);
 
@@ -174,6 +175,38 @@ const App: React.FC = () => {
     if (window.innerWidth < 768) setSidebarOpen(prev => !prev);
     else setDesktopSidebarOpen(prev => !prev);
   }, []);
+
+  // --- Keyboard Shortcuts Handlers ---
+
+  const handleNavigateSession = useCallback((direction: 'next' | 'prev') => {
+      if (sessions.length === 0) return;
+      const currentIndex = sessions.findIndex(s => s.id === currentSessionId);
+      if (currentIndex === -1) return;
+      
+      let newIndex = direction === 'next' ? currentIndex + 1 : currentIndex - 1;
+      
+      // Stop at bounds (don't wrap) for better UX in history lists
+      if (newIndex < 0) newIndex = 0;
+      if (newIndex >= sessions.length) newIndex = sessions.length - 1;
+      
+      if (newIndex !== currentIndex) {
+          handleSelectSession(sessions[newIndex].id);
+      }
+  }, [sessions, currentSessionId, handleSelectSession]);
+
+  const handleFocusInput = useCallback(() => {
+      const input = document.getElementById('wesai-message-input');
+      input?.focus();
+  }, []);
+
+  useKeyboardShortcuts({
+      onNewSession: handleNewSession,
+      onToggleSettings: () => setIsSettingsOpen(prev => !prev),
+      onSetMode: handleModeChange,
+      onNavigateSession: handleNavigateSession,
+      onToggleSidebar: toggleSidebar,
+      onFocusInput: handleFocusInput
+  });
 
   // --- Core Chat Orchestration ---
 
@@ -341,6 +374,7 @@ const App: React.FC = () => {
                 if (window.innerWidth >= 768) setDesktopSidebarOpen(true);
                 setIsTourOpen(true);
             }}
+            onOpenSettings={() => setIsSettingsOpen(true)}
         />
         
         {/* Mobile Backdrop */}
@@ -464,6 +498,29 @@ const App: React.FC = () => {
                 localStorage.setItem('wesai_tour_completed', 'true');
             }} 
         />
+
+        {/* Settings Modal (Rendered from App to support Shortcut) */}
+        {isSettingsOpen && (
+            <Suspense fallback={null}>
+                 {React.createElement(React.lazy(() => import('./components/SettingsModal')), {
+                    isOpen: isSettingsOpen,
+                    onClose: () => setIsSettingsOpen(false),
+                    user: user,
+                    onSignOut: handleLogout,
+                    onClearAllHistory: () => sessionActions.clearAllSessions(userName),
+                    theme: theme,
+                    onToggleTheme: toggleTheme,
+                    userAvatar: userAvatar,
+                    onUpdateAvatar: handleUpdateAvatar,
+                    onRestartTour: () => {
+                        setIsSettingsOpen(false);
+                        if (window.innerWidth >= 768) setDesktopSidebarOpen(true);
+                        setIsTourOpen(true);
+                    }
+                 })}
+            </Suspense>
+        )}
+
       </Suspense>
       </ErrorBoundary>
     </div>
