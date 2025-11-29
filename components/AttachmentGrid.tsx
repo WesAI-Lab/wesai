@@ -18,12 +18,19 @@ const AttachmentGrid: React.FC<AttachmentGridProps> = ({ attachments, onPreview 
                     onClick={() => !att.mimeType.startsWith('video/') && onPreview(`data:${att.mimeType};base64,${att.data}`)}
                 >
                     {att.mimeType.startsWith('video/') ? (
-                        <video src={`data:${att.mimeType};base64,${att.data}`} controls className="max-w-xs max-h-[200px]" />
+                        <video 
+                            src={`data:${att.mimeType};base64,${att.data}`} 
+                            controls 
+                            className="max-w-xs max-h-[200px]" 
+                            preload="metadata"
+                        />
                     ) : (
                         <img 
                             src={`data:${att.mimeType};base64,${att.data}`} 
                             className="h-24 w-auto object-cover group-hover:scale-105 transition-transform duration-500" 
                             alt="attachment" 
+                            loading="lazy"
+                            decoding="async"
                         />
                     )}
                 </div>

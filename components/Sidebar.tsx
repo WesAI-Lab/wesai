@@ -1,13 +1,17 @@
-import React, { memo, useState, useMemo, useCallback } from 'react';
+import React, { memo, useState, useMemo, useCallback, Suspense } from 'react';
 import { Session, AppMode, UserProfile } from '../types';
-import { Plus, Settings, Search, PanelLeftClose, X } from 'lucide-react';
-import SettingsModal from './SettingsModal';
+import { Plus, Settings, Search, PanelLeftClose, X, Loader2 } from 'lucide-react';
+// import SettingsModal from './SettingsModal'; // Replaced with Lazy Import
 import Tooltip from './Tooltip';
 import clsx from 'clsx';
 import WesAILogo from './WesAILogo';
 import { groupSessionsByDate, GROUP_ORDER } from '../utils/sessionUtils';
 import { useResizable } from '../hooks/useResizable';
+import { useDebounce } from '../hooks/useDebounce'; // New Hook
 import SessionItem from './SessionItem';
+
+// Code Splitting: Lazy load the heavy Settings modal
+const SettingsModal = React.lazy(() => import('./SettingsModal'));
 
 interface SidebarProps {
   sessions: Session[];
@@ -57,6 +61,9 @@ const Sidebar: React.FC<SidebarProps> = ({
   const [editTitle, setEditTitle] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   
+  // Performance: Debounce search to prevent layout thrashing on every keypress
+  const debouncedSearchQuery = useDebounce(searchQuery, 300);
+  
   // Resizable Logic abstracted to hook
   const { width, isResizing, startResizing } = useResizable({
       initialWidth: 260,
@@ -66,8 +73,8 @@ const Sidebar: React.FC<SidebarProps> = ({
   });
   
   const groupedSessions = useMemo(() => {
-    return groupSessionsByDate(sessions, searchQuery);
-  }, [sessions, searchQuery]);
+    return groupSessionsByDate(sessions, debouncedSearchQuery);
+  }, [sessions, debouncedSearchQuery]); // Depend on debounced value
 
   const handleStartEdit = useCallback((e: React.MouseEvent, session: Session) => {
     e.stopPropagation();
@@ -86,18 +93,23 @@ const Sidebar: React.FC<SidebarProps> = ({
 
   return (
     <>
-      <SettingsModal 
-        isOpen={isSettingsOpen}
-        onClose={() => setIsSettingsOpen(false)}
-        user={user}
-        onSignOut={onLogout}
-        onClearAllHistory={onClearAllHistory}
-        theme={theme}
-        onToggleTheme={onToggleTheme}
-        userAvatar={userAvatar}
-        onUpdateAvatar={onUpdateAvatar}
-        onRestartTour={onRestartTour}
-      />
+      {/* Lazy Loaded Settings Modal wrapped in Suspense */}
+      {isSettingsOpen && (
+        <Suspense fallback={null}>
+          <SettingsModal 
+            isOpen={isSettingsOpen}
+            onClose={() => setIsSettingsOpen(false)}
+            user={user}
+            onSignOut={onLogout}
+            onClearAllHistory={onClearAllHistory}
+            theme={theme}
+            onToggleTheme={onToggleTheme}
+            userAvatar={userAvatar}
+            onUpdateAvatar={onUpdateAvatar}
+            onRestartTour={onRestartTour}
+          />
+        </Suspense>
+      )}
 
       <div 
         id="tour-sidebar"
@@ -202,6 +214,11 @@ const Sidebar: React.FC<SidebarProps> = ({
                             </div>
                         );
                     })}
+                    {sessions.length > 0 && Object.values(groupedSessions).every(g => g.length === 0) && (
+                        <div className="text-center py-8 text-zinc-400 text-sm">
+                            No conversations found matching "{searchQuery}"
+                        </div>
+                    )}
                  </div>
             </div>
 
