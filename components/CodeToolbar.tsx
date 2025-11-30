@@ -1,5 +1,6 @@
+
 import React, { memo } from 'react';
-import { Check, Copy, Download, WrapText, FileCode } from 'lucide-react';
+import { Check, Copy, Download, WrapText, FileCode, Eye, Code2 } from 'lucide-react';
 import Tooltip from './Tooltip';
 import clsx from 'clsx';
 
@@ -11,6 +12,9 @@ interface CodeToolbarProps {
     onToggleWrap: () => void;
     isWrapped: boolean;
     isCopied: boolean;
+    isPreviewable?: boolean;
+    viewMode?: 'code' | 'preview';
+    onViewChange?: (mode: 'code' | 'preview') => void;
 }
 
 const CodeToolbar: React.FC<CodeToolbarProps> = ({ 
@@ -20,9 +24,12 @@ const CodeToolbar: React.FC<CodeToolbarProps> = ({
     onDownload, 
     onToggleWrap, 
     isWrapped,
-    isCopied 
+    isCopied,
+    isPreviewable = false,
+    viewMode = 'code',
+    onViewChange
 }) => (
-    <div className="flex items-center justify-between px-4 py-2.5 bg-zinc-50/50 dark:bg-[#1a1a1a] border-b border-zinc-200 dark:border-white/5 select-none">
+    <div className="flex items-center justify-between px-4 py-2.5 bg-zinc-50/50 dark:bg-[#1a1a1a] border-b border-zinc-200 dark:border-white/5 select-none min-h-[42px]">
         <div className="flex items-center gap-3">
             <div className="flex gap-1.5 opacity-60 hover:opacity-100 transition-opacity">
                 <div className="w-2.5 h-2.5 rounded-full bg-red-500/80" />
@@ -47,20 +54,53 @@ const CodeToolbar: React.FC<CodeToolbarProps> = ({
                 </span>
             )}
         </div>
-        <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-            <Tooltip content={isWrapped ? "Disable Wrapping" : "Wrap Text"} side="left">
-                <button 
-                    onClick={onToggleWrap}
+
+        {/* View Toggle Tabs */}
+        {isPreviewable && onViewChange && (
+            <div className="absolute left-1/2 -translate-x-1/2 flex items-center bg-zinc-200/50 dark:bg-black/20 p-0.5 rounded-lg border border-zinc-200 dark:border-white/5">
+                 <button 
+                    onClick={() => onViewChange('code')}
                     className={clsx(
-                        "flex items-center gap-1.5 p-1.5 rounded-md transition-all",
-                        isWrapped 
-                            ? "bg-blue-500/10 text-blue-600 dark:text-blue-400" 
-                            : "hover:bg-zinc-200 dark:hover:bg-white/10 text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200"
+                        "flex items-center gap-1.5 px-3 py-1 rounded-md text-[10px] font-semibold uppercase tracking-wide transition-all",
+                        viewMode === 'code' 
+                            ? "bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-sm" 
+                            : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200"
                     )}
-                >
-                    <WrapText size={14} />
-                </button>
-            </Tooltip>
+                 >
+                    <Code2 size={12} />
+                    Code
+                 </button>
+                 <button 
+                    onClick={() => onViewChange('preview')}
+                    className={clsx(
+                        "flex items-center gap-1.5 px-3 py-1 rounded-md text-[10px] font-semibold uppercase tracking-wide transition-all",
+                        viewMode === 'preview' 
+                            ? "bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-sm" 
+                            : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200"
+                    )}
+                 >
+                    <Eye size={12} />
+                    Preview
+                 </button>
+            </div>
+        )}
+
+        <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+            {viewMode === 'code' && (
+                <Tooltip content={isWrapped ? "Disable Wrapping" : "Wrap Text"} side="left">
+                    <button 
+                        onClick={onToggleWrap}
+                        className={clsx(
+                            "flex items-center gap-1.5 p-1.5 rounded-md transition-all",
+                            isWrapped 
+                                ? "bg-blue-500/10 text-blue-600 dark:text-blue-400" 
+                                : "hover:bg-zinc-200 dark:hover:bg-white/10 text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200"
+                        )}
+                    >
+                        <WrapText size={14} />
+                    </button>
+                </Tooltip>
+            )}
 
             <Tooltip content="Download File" side="left">
                     <button 
