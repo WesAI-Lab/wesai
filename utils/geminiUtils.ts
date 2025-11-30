@@ -5,9 +5,9 @@ import {
     THINKING_MODEL, 
     SEARCH_MODEL, 
     FAST_MODEL, 
-    TEXT_MODEL,
-    getSystemInstruction
+    TEXT_MODEL
 } from '../constants';
+import { getSystemInstruction } from './promptUtils';
 
 /**
  * Converts internal message history into the specific Content format required by Gemini.

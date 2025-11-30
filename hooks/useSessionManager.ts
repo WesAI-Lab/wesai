@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { Session, AppMode, Message, UserProfile, Role, MessageType } from '../types';
 import { loadSessions, saveSession, createNewSession, deleteSession, deleteAllSessions, updateSessionTitle } from '../services/storageService';
 import { mapSessionModeToAppMode, mapAppModeToSessionMode, createMessage } from '../utils/appUtils';
-import { getInitialGreeting } from '../constants';
+import { getInitialGreeting } from '../utils/promptUtils';
 
 export const useSessionManager = (user: UserProfile | null) => {
     const [sessions, setSessions] = useState<Session[]>([]);
