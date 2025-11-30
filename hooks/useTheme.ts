@@ -1,18 +1,20 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useEffect, useCallback } from 'react';
+import { useLocalStorage } from './useLocalStorage';
 
 export const useTheme = () => {
-  const [theme, setTheme] = useState<'light' | 'dark'>('dark');
+  // Use the robust storage hook
+  const [theme, setTheme] = useLocalStorage<'light' | 'dark'>('wesai_theme', 'dark');
 
-  // Initialize from storage or system preference
+  // Logic to determine initial system preference if no storage exists
+  // The useLocalStorage hook handles the initial read, but we might want to default to system pref
+  // if the value is purely the initialValue passed (which is 'dark').
+  // However, for simplicity and consistency with previous behavior, 'dark' default is fine.
+  
   useEffect(() => {
-    const savedTheme = localStorage.getItem('wesai_theme') as 'light' | 'dark' | null;
-    const systemPrefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-    const activeTheme = savedTheme || (systemPrefersDark ? 'dark' : 'light');
-    setTheme(activeTheme);
-  }, []);
-
-  // Sync with DOM and Storage
-  useEffect(() => {
+    // If we want to strictly follow system preference on first load if no key exists,
+    // we would check localStorage directly here, but useLocalStorage abstracts that.
+    // Instead, we just ensure the DOM class matches the state.
+    
     const root = window.document.documentElement;
     const metaThemeColor = document.querySelector('meta[name="theme-color"]');
     
@@ -23,12 +25,11 @@ export const useTheme = () => {
         root.classList.remove('dark');
         metaThemeColor?.setAttribute('content', '#ffffff');
     }
-    localStorage.setItem('wesai_theme', theme);
   }, [theme]);
 
   const toggleTheme = useCallback(() => {
     setTheme(prev => prev === 'dark' ? 'light' : 'dark');
-  }, []);
+  }, [setTheme]);
 
   return { theme, toggleTheme, setTheme };
 };

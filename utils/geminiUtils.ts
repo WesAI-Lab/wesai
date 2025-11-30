@@ -1,5 +1,5 @@
 import { Message, Role, AppMode } from '../types';
-import { Content, Part, GoogleGenAI, FunctionDeclaration, Type } from "@google/genai";
+import { Content, Part, GoogleGenAI, FunctionDeclaration, Type, GenerateContentResponse } from "@google/genai";
 import { 
     VIDEO_MODEL, 
     THINKING_MODEL, 
@@ -212,6 +212,41 @@ export const establishChatStream = async (
 
     // Race the stream start against the timeout
     return Promise.race([streamPromise, timeoutPromise]);
+};
+
+export interface StreamChunkData {
+    text: string | undefined;
+    groundingChunks: any[];
+    toolCalls: any[];
+}
+
+/**
+ * Extracts relevant data from a raw Gemini stream chunk.
+ * Centralizes the logic for "what contains what" to keep the service layer clean.
+ */
+export const processStreamChunk = (chunk: GenerateContentResponse): StreamChunkData => {
+    const result: StreamChunkData = {
+        text: undefined,
+        groundingChunks: [],
+        toolCalls: []
+    };
+
+    // 1. Extract Text
+    if (chunk.text) {
+        result.text = chunk.text;
+    }
+
+    // 2. Extract Grounding Metadata
+    if (chunk.candidates?.[0]?.groundingMetadata?.groundingChunks) {
+        result.groundingChunks = chunk.candidates[0].groundingMetadata.groundingChunks;
+    }
+
+    // 3. Extract Function Calls
+    if (chunk.functionCalls) {
+        result.toolCalls = chunk.functionCalls;
+    }
+
+    return result;
 };
 
 /**

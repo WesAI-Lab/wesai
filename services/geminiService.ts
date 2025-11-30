@@ -6,7 +6,8 @@ import {
     constructChatConfig, 
     parseGeminiError, 
     processGroundingMetadata,
-    establishChatStream 
+    establishChatStream,
+    processStreamChunk
 } from '../utils/geminiUtils';
 import { retryOperation } from '../utils/asyncUtils';
 
@@ -105,11 +106,13 @@ export const streamChatResponse = async (
       for await (const chunk of responseStream) {
         if (signal?.aborted) break;
 
-        const c = chunk as GenerateContentResponse;
         try {
+            // Use the utility to extract clean data from the chunk
+            const { text, groundingChunks, toolCalls: calls } = processStreamChunk(chunk as GenerateContentResponse);
+
             // 1. Text Accumulation
-            if (c.text) {
-                fullText += c.text;
+            if (text) {
+                fullText += text;
                 
                 // Optimization: Throttle UI updates
                 const now = Date.now();
@@ -120,14 +123,13 @@ export const streamChatResponse = async (
             }
             
             // 2. Metadata Accumulation
-            if (c.candidates?.[0]?.groundingMetadata?.groundingChunks) {
-                accumulatedGroundingChunks.push(...c.candidates[0].groundingMetadata.groundingChunks);
+            if (groundingChunks.length > 0) {
+                accumulatedGroundingChunks.push(...groundingChunks);
                 processedMetadata = processGroundingMetadata(accumulatedGroundingChunks);
             }
 
             // 3. Tool Call Accumulation
-            const calls = c.functionCalls;
-            if (calls && calls.length > 0) {
+            if (calls.length > 0) {
                 toolCalls.push(...calls);
             }
             

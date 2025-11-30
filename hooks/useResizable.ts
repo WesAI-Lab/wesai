@@ -1,4 +1,5 @@
 import React, { useState, useCallback, useRef, useEffect } from 'react';
+import { useLocalStorage } from './useLocalStorage';
 
 interface UseResizableOptions {
   initialWidth: number;
@@ -8,13 +9,8 @@ interface UseResizableOptions {
 }
 
 export const useResizable = ({ initialWidth, minWidth, maxWidth, storageKey }: UseResizableOptions) => {
-  const [width, setWidth] = useState(() => {
-    if (typeof window !== 'undefined') {
-      const saved = localStorage.getItem(storageKey);
-      return saved ? parseInt(saved) : initialWidth;
-    }
-    return initialWidth;
-  });
+  // Use robust storage hook instead of manual handling
+  const [width, setWidth] = useLocalStorage<number>(storageKey, initialWidth);
 
   const [isResizing, setIsResizing] = useState(false);
   const animationFrame = useRef<number | null>(null);
@@ -27,8 +23,8 @@ export const useResizable = ({ initialWidth, minWidth, maxWidth, storageKey }: U
   const stopResizing = useCallback(() => {
     setIsResizing(false);
     if (animationFrame.current) cancelAnimationFrame(animationFrame.current);
-    localStorage.setItem(storageKey, width.toString());
-  }, [width, storageKey]);
+    // useLocalStorage updates automatically on setWidth, no need for manual setItem here
+  }, []);
 
   const resize = useCallback((e: MouseEvent) => {
     if (isResizing) {
@@ -41,7 +37,7 @@ export const useResizable = ({ initialWidth, minWidth, maxWidth, storageKey }: U
         setWidth(newWidth);
       });
     }
-  }, [isResizing, minWidth, maxWidth]);
+  }, [isResizing, minWidth, maxWidth, setWidth]);
 
   useEffect(() => {
     if (isResizing) {
