@@ -1,21 +1,14 @@
 import React, { memo } from 'react';
-import { X, Video, FileText, FileJson, FileCode, FileSpreadsheet } from 'lucide-react';
+import { X, Video } from 'lucide-react';
 import Tooltip from './Tooltip';
 import { Attachment } from '../types';
+import { getFileTypeStyling } from '../utils/uiConstants';
 
 interface AttachmentPreviewListProps {
     attachments: Attachment[];
     onRemove: (idx: number) => void;
     onPreview: (data: string) => void;
 }
-
-const getFileIcon = (mimeType: string, fileName?: string) => {
-    if (mimeType.includes('pdf')) return { icon: FileText, color: 'text-red-500' };
-    if (mimeType.includes('csv') || mimeType.includes('sheet')) return { icon: FileSpreadsheet, color: 'text-green-500' };
-    if (mimeType.includes('json')) return { icon: FileJson, color: 'text-amber-500' };
-    if (fileName && /\.(js|ts|tsx|jsx|py|html|css)$/.test(fileName)) return { icon: FileCode, color: 'text-blue-500' };
-    return { icon: FileText, color: 'text-zinc-500' };
-};
 
 const AttachmentPreviewList = memo(({ 
     attachments, 
@@ -31,7 +24,8 @@ const AttachmentPreviewList = memo(({
                 const isImage = att.mimeType.startsWith('image/');
                 const isDoc = !isVideo && !isImage;
                 
-                const { icon: DocIcon, color: docColor } = isDoc ? getFileIcon(att.mimeType, att.fileName) : { icon: FileText, color: '' };
+                // Use centralized styling logic
+                const { icon: DocIcon, color } = getFileTypeStyling(att.mimeType, att.fileName);
 
                 return (
                     <div key={idx} className="relative group flex-shrink-0 animate-in fade-in zoom-in-95 duration-200">
@@ -63,7 +57,7 @@ const AttachmentPreviewList = memo(({
                             {/* Document Preview */}
                             {isDoc && (
                                 <div className="flex flex-col items-center justify-center text-center gap-1.5 w-full">
-                                    <DocIcon size={20} className={docColor} />
+                                    <DocIcon size={20} className={color} />
                                     <span className="text-[9px] text-zinc-600 dark:text-zinc-300 font-medium truncate w-full px-1">
                                         {att.fileName || 'Document'}
                                     </span>

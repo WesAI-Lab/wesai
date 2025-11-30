@@ -1,4 +1,7 @@
-import { MessageSquare, Brain, Globe, Image as ImageIcon, Video, Zap, Mic } from 'lucide-react';
+import { 
+  MessageSquare, Brain, Globe, Image as ImageIcon, Video, Zap, Mic,
+  FileText, FileSpreadsheet, FileJson, FileCode
+} from 'lucide-react';
 import { AppMode } from '../types';
 
 export const MODE_ICONS = {
@@ -66,4 +69,50 @@ export const getAcceptTypesForMode = (mode: AppMode): string => {
   // For Chat, Thinking, Fast, and Search: Allow Docs + Media
   // PDF, Text, CSV, JSON, Common Code formats
   return 'image/*,video/*,application/pdf,text/*,application/json,.csv,.md,.py,.js,.ts,.tsx,.jsx,.html,.css';
+};
+
+/**
+ * Centralized logic for file attachment styling and icons.
+ * Returns the icon component and Tailwind color classes.
+ */
+export const getFileTypeStyling = (mimeType: string, fileName?: string) => {
+    if (mimeType.includes('pdf')) {
+        return { 
+            icon: FileText, 
+            color: 'text-red-500', 
+            bg: 'bg-red-500/10', 
+            border: 'border-red-500/20' 
+        };
+    }
+    if (mimeType.includes('csv') || mimeType.includes('sheet')) {
+        return { 
+            icon: FileSpreadsheet, 
+            color: 'text-green-500', 
+            bg: 'bg-green-500/10', 
+            border: 'border-green-500/20' 
+        };
+    }
+    if (mimeType.includes('json')) {
+        return { 
+            icon: FileJson, 
+            color: 'text-amber-500', 
+            bg: 'bg-amber-500/10', 
+            border: 'border-amber-500/20' 
+        };
+    }
+    if (fileName && /\.(js|ts|tsx|jsx|py|html|css|java|c|cpp|rs|go)$/i.test(fileName)) {
+        return { 
+            icon: FileCode, 
+            color: 'text-blue-500', 
+            bg: 'bg-blue-500/10', 
+            border: 'border-blue-500/20' 
+        };
+    }
+    // Default
+    return { 
+        icon: FileText, 
+        color: 'text-zinc-500', 
+        bg: 'bg-zinc-500/10', 
+        border: 'border-zinc-500/20' 
+    };
 };

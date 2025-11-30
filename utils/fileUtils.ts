@@ -54,3 +54,23 @@ export const processFileAttachments = async (
         return { attachments: [], error: "Failed to process files. Please try again." };
     }
 };
+
+/**
+ * Maps a programming language or content type to a file extension.
+ * Useful for downloading code snippets.
+ */
+export const getFileExtensionForLanguage = (language: string): string => {
+    const extMap: Record<string, string> = {
+        javascript: 'js', typescript: 'ts', python: 'py', 
+        html: 'html', css: 'css', json: 'json', 
+        sql: 'sql', bash: 'sh', shell: 'sh', 
+        markdown: 'md', rust: 'rs', go: 'go',
+        jsx: 'jsx', tsx: 'tsx', yaml: 'yaml', yml: 'yml',
+        svg: 'svg', csv: 'csv', xml: 'xml',
+        java: 'java', c: 'c', cpp: 'cpp', csharp: 'cs',
+        php: 'php', ruby: 'rb', swift: 'swift'
+    };
+    
+    // Normalize and fallback
+    return extMap[language.toLowerCase().trim()] || 'txt';
+};

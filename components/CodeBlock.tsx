@@ -1,9 +1,9 @@
-
 import React, { memo, useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import clsx from 'clsx';
 import { useClipboard } from '../hooks/useClipboard';
 import CodeToolbar from './CodeToolbar';
 import ArtifactPreview from './ArtifactPreview';
+import { getFileExtensionForLanguage } from '../utils/fileUtils';
 
 interface CodeBlockProps {
   className?: string;
@@ -47,17 +47,8 @@ const CodeBlock: React.FC<CodeBlockProps> = ({ className, children, ...props }) 
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
             
-            // Heuristic extension mapping
-            const extMap: Record<string, string> = {
-                javascript: 'js', typescript: 'ts', python: 'py', 
-                html: 'html', css: 'css', json: 'json', 
-                sql: 'sql', bash: 'sh', shell: 'sh', 
-                markdown: 'md', rust: 'rs', go: 'go',
-                jsx: 'jsx', tsx: 'tsx', yaml: 'yaml', yml: 'yml',
-                svg: 'svg'
-            };
-            
-            const fileExt = extMap[language.toLowerCase()] || 'txt';
+            // Use utility for extension mapping
+            const fileExt = getFileExtensionForLanguage(language);
             const downloadName = fileName || `wesai_snippet_${Date.now()}.${fileExt}`;
             
             a.href = url;

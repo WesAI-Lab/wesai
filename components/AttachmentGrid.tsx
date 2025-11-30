@@ -1,19 +1,11 @@
 import React, { memo } from 'react';
 import { Attachment } from '../types';
-import { FileText, FileSpreadsheet, FileJson, FileCode, PlayCircle } from 'lucide-react';
+import { getFileTypeStyling } from '../utils/uiConstants';
 
 interface AttachmentGridProps {
     attachments: Attachment[];
     onPreview: (src: string) => void;
 }
-
-const getFileIcon = (mimeType: string, fileName?: string) => {
-    if (mimeType.includes('pdf')) return { icon: FileText, color: 'text-red-500 bg-red-500/10 border-red-500/20' };
-    if (mimeType.includes('csv') || mimeType.includes('sheet')) return { icon: FileSpreadsheet, color: 'text-green-500 bg-green-500/10 border-green-500/20' };
-    if (mimeType.includes('json')) return { icon: FileJson, color: 'text-amber-500 bg-amber-500/10 border-amber-500/20' };
-    if (fileName && /\.(js|ts|tsx|jsx|py|html|css)$/.test(fileName)) return { icon: FileCode, color: 'text-blue-500 bg-blue-500/10 border-blue-500/20' };
-    return { icon: FileText, color: 'text-zinc-500 bg-zinc-500/10 border-zinc-500/20' };
-};
 
 const AttachmentGrid: React.FC<AttachmentGridProps> = ({ attachments, onPreview }) => {
     if (!attachments || attachments.length === 0) return null;
@@ -26,11 +18,11 @@ const AttachmentGrid: React.FC<AttachmentGridProps> = ({ attachments, onPreview 
                 const isDoc = !isVideo && !isImage;
 
                 if (isDoc) {
-                    const { icon: DocIcon, color: styleClass } = getFileIcon(att.mimeType, att.fileName);
+                    const { icon: DocIcon, color, bg, border } = getFileTypeStyling(att.mimeType, att.fileName);
                     return (
                         <div 
                             key={idx}
-                            className={`flex items-center gap-3 px-3 py-2.5 rounded-xl border ${styleClass} max-w-[200px]`}
+                            className={`flex items-center gap-3 px-3 py-2.5 rounded-xl border max-w-[200px] ${color} ${bg} ${border}`}
                         >
                             <DocIcon size={18} />
                             <div className="flex-1 min-w-0">
