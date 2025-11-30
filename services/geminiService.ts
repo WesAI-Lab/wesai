@@ -48,7 +48,7 @@ export const streamChatResponse = async (
   userName: string = "Partner",
   mode: AppMode = AppMode.CHAT,
   signal?: AbortSignal
-): Promise<{ text: string, metadata: GroundingSource[] }> => {
+): Promise<{ text: string, metadata: GroundingSource[], toolCalls: any[] }> => {
   const ai = getClient();
   
   // Convert internal history to Gemini format using optimized helper
@@ -82,6 +82,7 @@ export const streamChatResponse = async (
   let accumulatedGroundingChunks: any[] = [];
   let fullText = "";
   let processedMetadata: GroundingSource[] = [];
+  const toolCalls: any[] = [];
   
   try {
       const responseStream = await retryOperation(
@@ -121,17 +122,22 @@ export const streamChatResponse = async (
             // 2. Metadata Accumulation
             if (c.candidates?.[0]?.groundingMetadata?.groundingChunks) {
                 accumulatedGroundingChunks.push(...c.candidates[0].groundingMetadata.groundingChunks);
-                // We process metadata on the fly so UI can show it appearing if needed, 
-                // but usually it appears at the end.
                 processedMetadata = processGroundingMetadata(accumulatedGroundingChunks);
             }
+
+            // 3. Tool Call Accumulation
+            const calls = c.functionCalls;
+            if (calls && calls.length > 0) {
+                toolCalls.push(...calls);
+            }
+            
         } catch (e) {
             console.warn("Skipping malformed or blocked chunk", e);
         }
       }
   } catch (err: any) {
       if (signal?.aborted) {
-          return { text: fullText, metadata: processedMetadata };
+          return { text: fullText, metadata: processedMetadata, toolCalls };
       }
       console.error("Stream failed after retries:", err);
       throw err;
@@ -143,7 +149,7 @@ export const streamChatResponse = async (
   // Ensure the final state is always emitted after the stream finishes
   onChunk(fullText, processedMetadata);
 
-  return { text: fullText, metadata: processedMetadata };
+  return { text: fullText, metadata: processedMetadata, toolCalls };
 };
 
 export const generateImage = async (prompt: string): Promise<{ url: string, mimeType: string }> => {

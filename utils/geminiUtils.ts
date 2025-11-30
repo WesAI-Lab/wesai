@@ -1,5 +1,5 @@
 import { Message, Role, AppMode } from '../types';
-import { Content, Part, GoogleGenAI } from "@google/genai";
+import { Content, Part, GoogleGenAI, FunctionDeclaration, Type } from "@google/genai";
 import { 
     VIDEO_MODEL, 
     THINKING_MODEL, 
@@ -10,6 +10,23 @@ import {
 import { getSystemInstruction } from './promptUtils';
 
 const CONNECT_TIMEOUT_MS = 15000; // 15s timeout for initial handshake
+
+// --- Tool Definitions ---
+
+const generateImageTool: FunctionDeclaration = {
+    name: "generate_image",
+    description: "Generates an image based on a text prompt. Use this when the user asks to draw, create, or generate an image.",
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        prompt: {
+          type: Type.STRING,
+          description: "The detailed description of the image to generate."
+        }
+      },
+      required: ["prompt"]
+    }
+};
 
 /**
  * Converts internal message history into the specific Content format required by Gemini.
@@ -69,34 +86,29 @@ export const getModelConfiguration = (mode: AppMode, hasVideo: boolean) => {
             return {
                 model: THINKING_MODEL,
                 config: { 
-                    // Adjusted for Gemini 2.5 Flash limits (Max 24,576). 
-                    // Setting to 16,000 to be safe and leave room for output tokens.
+                    // Adjusted for Gemini 2.5 Flash limits.
                     thinkingConfig: { thinkingBudget: 16000 },
                     temperature: 0.7 
                 }
             };
-        case AppMode.FAST:
-            return {
-                model: FAST_MODEL,
-                config: { temperature: 0.7 }
-            };
-        case AppMode.SEARCH: 
-            // Legacy/Fallback: Even if UI removes it, we handle it just in case
-            return {
-                model: SEARCH_MODEL,
-                config: { 
-                    tools: [{ googleSearch: {} }],
-                    temperature: 0.7 
-                }
-            };
+        case AppMode.LIVE:
+             // Live is handled by a separate WebSocket hook, but config provided here for reference
+             return { model: TEXT_MODEL, config: {} };
         case AppMode.CHAT:
+        case AppMode.SEARCH: 
+        case AppMode.IMAGE:
+        case AppMode.FAST:
         default:
-            // Native Search Integration: We now enable search tools by default in standard chat.
-            // The model determines when to use it.
+            // Unified Generalist Config:
+            // - Supports Google Search Grounding
+            // - Supports Image Generation via Tool
             return {
                 model: TEXT_MODEL,
                 config: { 
-                    tools: [{ googleSearch: {} }],
+                    tools: [
+                        { googleSearch: {} },
+                        { functionDeclarations: [generateImageTool] }
+                    ],
                     temperature: 0.7 
                 }
             };

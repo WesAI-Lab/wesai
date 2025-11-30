@@ -1,15 +1,13 @@
 import React, { memo } from 'react';
-import { MessageSquare, Zap, Brain, Image as ImageIcon, Video, Upload, Sparkles, Mic } from 'lucide-react';
+import { MessageSquare, Brain, Mic, Upload, Sparkles } from 'lucide-react';
 import { AppMode } from '../types';
 import clsx from 'clsx';
 
+// Consolidated Options
 export const MODE_OPTIONS = [
-    { m: AppMode.CHAT, label: 'Chat', icon: MessageSquare, color: 'text-blue-500', desc: 'Standard Gemini 2.5' },
-    { m: AppMode.THINKING, label: 'Reasoning', icon: Brain, color: 'text-teal-500', desc: 'Complex problem solving' },
+    { m: AppMode.CHAT, label: 'Generalist Chat', icon: MessageSquare, color: 'text-blue-500', desc: 'Standard & Multimodal' },
+    { m: AppMode.THINKING, label: 'Deep Reasoning', icon: Brain, color: 'text-teal-500', desc: 'Complex problem solving' },
     { m: AppMode.LIVE, label: 'Live Voice', icon: Mic, color: 'text-red-500', desc: 'Real-time conversation' },
-    { m: AppMode.IMAGE, label: 'Imagine', icon: ImageIcon, color: 'text-purple-500', desc: 'Generate visuals' },
-    { m: AppMode.VIDEO, label: 'Video Analysis', icon: Video, color: 'text-pink-500', desc: 'Visual understanding' },
-    { m: AppMode.FAST, label: 'Fast', icon: Zap, color: 'text-yellow-500', desc: 'Quick responses' },
 ];
 
 interface ModeSelectorProps {
@@ -43,12 +41,12 @@ const ModeSelector = memo(({
                 </div>
                 <div>
                     <div className="font-medium">Upload Media</div>
-                    <div className="text-[10px] text-zinc-400">Images or Video</div>
+                    <div className="text-[10px] text-zinc-400">PDFs, Images, Video</div>
                 </div>
             </button>
 
             <div className="px-3 py-1.5 text-[10px] uppercase font-bold text-zinc-400 tracking-wider flex items-center gap-2">
-                <span className="text-[9px]">Select Capability</span>
+                <span className="text-[9px]">Select Protocol</span>
                 <div className="h-px bg-zinc-100 dark:bg-zinc-800 flex-1" />
             </div>
             

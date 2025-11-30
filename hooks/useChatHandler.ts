@@ -49,16 +49,21 @@ export const useChatHandler = ({
 
     const processImageRequest = async (
         text: string, 
-        sessionId: string, 
         updatedSessionId: string
     ) => {
         try {
+            // Add a temporary "Generating..." indicator could be done here if needed
+            // But we'll just show the result when done
             const result = await generateImage(text);
+            
             // Use Factory for Image Message
             const aiMsg = createMessage(Role.MODEL, result.url, MessageType.IMAGE);
             await sessionActions.addMessage(updatedSessionId, aiMsg);
         } catch (err: any) {
-            throw err; // Re-throw to be caught by main handler
+            // If image generation fails, we should let the user know, but maybe as a system error message
+            console.error("Image generation failed", err);
+             const errorMsg = createMessage(Role.SYSTEM, `**Image Generation Failed:** ${err.message}`, MessageType.ERROR);
+             await sessionActions.addMessage(updatedSessionId, errorMsg);
         }
     };
 
@@ -77,7 +82,7 @@ export const useChatHandler = ({
 
         let lastUpdate = 0;
 
-        const { text: fullResponseText, metadata } = await streamChatResponse(
+        const { text: fullResponseText, metadata, toolCalls } = await streamChatResponse(
             currentMessages, // Pass the messages *before* the placeholder (or inclusive, depending on utils)
             text,
             attachments,
@@ -96,6 +101,16 @@ export const useChatHandler = ({
 
         // Final save with complete text and metadata
         sessionActions.updateMessageContent(updatedSessionId, aiMsgId, fullResponseText, true, metadata);
+
+        // --- Handle Tool Calls (e.g., Image Generation) ---
+        if (toolCalls && toolCalls.length > 0) {
+            for (const call of toolCalls) {
+                if (call.name === 'generate_image' && call.args && call.args.prompt) {
+                    const prompt = call.args.prompt as string;
+                    await processImageRequest(prompt, updatedSessionId);
+                }
+            }
+        }
     };
 
     // --- Main Actions ---
@@ -119,14 +134,9 @@ export const useChatHandler = ({
         if (!updatedSession) return;
 
         try {
-            const mode = currentModeRef.current;
-
-            if (mode === AppMode.IMAGE) {
-                await processImageRequest(text, session.id, updatedSession.id);
-            } else {
-                // For chat streaming, we use the updated session state
-                await processChatStream(text, attachments, updatedSession.id, updatedSession.messages);
-            }
+            // For chat streaming, we use the updated session state
+            // Unified Chat mode now handles text, search, and image generation automatically
+            await processChatStream(text, attachments, updatedSession.id, updatedSession.messages);
 
         } catch (err: any) {
             // Ignore user-initiated aborts
