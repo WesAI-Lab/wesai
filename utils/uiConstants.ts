@@ -1,4 +1,4 @@
-import { MessageSquare, Brain, Globe, Image as ImageIcon, Video, Zap } from 'lucide-react';
+import { MessageSquare, Brain, Globe, Image as ImageIcon, Video, Zap, Mic } from 'lucide-react';
 import { AppMode } from '../types';
 
 export const MODE_ICONS = {
@@ -8,6 +8,7 @@ export const MODE_ICONS = {
   [AppMode.IMAGE]: ImageIcon,
   [AppMode.VIDEO]: Video,
   [AppMode.FAST]: Zap,
+  [AppMode.LIVE]: Mic,
   [AppMode.SETTINGS]: MessageSquare 
 };
 
@@ -18,6 +19,7 @@ export const MODE_COLORS = {
   [AppMode.IMAGE]: 'text-purple-500 border-purple-500/30 bg-purple-500/5',
   [AppMode.VIDEO]: 'text-pink-500 border-pink-500/30 bg-pink-500/5',
   [AppMode.FAST]: 'text-yellow-500 border-yellow-500/30 bg-yellow-500/5',
+  [AppMode.LIVE]: 'text-red-500 border-red-500/30 bg-red-500/5',
   [AppMode.SETTINGS]: 'text-zinc-500'
 };
 
@@ -28,6 +30,7 @@ export const FOCUS_RING_COLORS = {
   [AppMode.IMAGE]: "ring-purple-500/20 border-purple-500/40",
   [AppMode.VIDEO]: "ring-pink-500/20 border-pink-500/40",
   [AppMode.FAST]: "ring-yellow-500/20 border-yellow-500/40",
+  [AppMode.LIVE]: "ring-red-500/20 border-red-500/40",
   [AppMode.SETTINGS]: "ring-zinc-500/20"
 };
 
@@ -43,6 +46,8 @@ export const getPlaceholderForMode = (mode: AppMode): string => {
       return "Ask a question to search the web...";
     case AppMode.THINKING:
       return "Ask a complex question for deep reasoning...";
+    case AppMode.LIVE:
+      return "Listening...";
     default:
       return "Ask anything, paste code, or drop files (PDF, CSV, Text)...";
   }
@@ -55,6 +60,9 @@ export const getAcceptTypesForMode = (mode: AppMode): string => {
   // Video and Image
   if (mode === AppMode.VIDEO) return 'video/*,image/*';
   
+  // Live mode usually handles its own inputs
+  if (mode === AppMode.LIVE) return '';
+
   // For Chat, Thinking, Fast, and Search: Allow Docs + Media
   // PDF, Text, CSV, JSON, Common Code formats
   return 'image/*,video/*,application/pdf,text/*,application/json,.csv,.md,.py,.js,.ts,.tsx,.jsx,.html,.css';

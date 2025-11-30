@@ -18,6 +18,7 @@ import ScrollToBottomButton from './ScrollToBottomButton';
 const Sidebar = React.lazy(() => import('./Sidebar'));
 const InputArea = React.lazy(() => import('./InputArea'));
 const WelcomeTour = React.lazy(() => import('./WelcomeTour'));
+const LiveInterface = React.lazy(() => import('./LiveInterface'));
 
 interface WorkspaceProps {
     user: UserProfile;
@@ -77,7 +78,7 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
         scrollToBottom 
     } = useAutoScroll(
         [currentSessionId, sessions], 
-        !!currentSession
+        !!currentSession && currentMode !== AppMode.LIVE
     );
 
     // --- Chat Orchestration ---
@@ -97,10 +98,10 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
 
     // Scroll trigger
     useEffect(() => {
-        if (isUserMessage && bottomRef.current) {
+        if (isUserMessage && bottomRef.current && currentMode !== AppMode.LIVE) {
             scrollToBottom();
         }
-    }, [sessions, isUserMessage, scrollToBottom]);
+    }, [sessions, isUserMessage, scrollToBottom, currentMode]);
 
     // --- Initialization Effects ---
     useEffect(() => {
@@ -126,6 +127,12 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
         const input = document.getElementById('wesai-message-input');
         input?.focus();
     }, []);
+    
+    // Get API Key for Live Mode from stored settings or env
+    const getApiKey = () => {
+        const localKey = localStorage.getItem('wesai_custom_api_key');
+        return localKey || (import.meta as any).env?.VITE_API_KEY || process.env.VITE_API_KEY;
+    };
 
     useKeyboardShortcuts({
         onNewSession: controller.handleNewSession,
@@ -209,39 +216,51 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
                         </button>
                     </div>
 
-                    {/* Main Chat Stream */}
-                    <ChatStream 
-                        messages={currentSession?.messages || []}
-                        isLoading={isLoading}
-                        error={error}
-                        userName={userName}
-                        userAvatar={userAvatar}
-                        currentMode={currentMode}
-                        onRetry={retryMessage}
-                        onEdit={editMessage}
-                        onPreviewImage={setPreviewImage}
-                        onAction={(prompt) => sendMessage(prompt, [])}
-                        scrollRef={scrollContainerRef}
-                        bottomRef={bottomRef}
-                        onScroll={handleScroll}
-                    />
+                    {/* MAIN CONTENT AREA */}
+                    {currentMode === AppMode.LIVE ? (
+                        <Suspense fallback={<LoadingScreen status="Establishing Secure Link..." />}>
+                            <LiveInterface 
+                                apiKey={getApiKey()}
+                                onClose={() => controller.handleModeChange(AppMode.CHAT)}
+                            />
+                        </Suspense>
+                    ) : (
+                        <>
+                            {/* Main Chat Stream */}
+                            <ChatStream 
+                                messages={currentSession?.messages || []}
+                                isLoading={isLoading}
+                                error={error}
+                                userName={userName}
+                                userAvatar={userAvatar}
+                                currentMode={currentMode}
+                                onRetry={retryMessage}
+                                onEdit={editMessage}
+                                onPreviewImage={setPreviewImage}
+                                onAction={(prompt) => sendMessage(prompt, [])}
+                                scrollRef={scrollContainerRef}
+                                bottomRef={bottomRef}
+                                onScroll={handleScroll}
+                            />
 
-                    {/* Scroll to Bottom Button */}
-                    {showScrollButton && (
-                        <ScrollToBottomButton onClick={() => scrollToBottom()} />
+                            {/* Scroll to Bottom Button */}
+                            {showScrollButton && (
+                                <ScrollToBottomButton onClick={() => scrollToBottom()} />
+                            )}
+
+                            {/* Input Area */}
+                            <div className="w-full bg-gradient-to-t from-white dark:from-[#212121] via-white/80 dark:via-[#212121]/80 to-transparent pt-10">
+                                <InputArea 
+                                    onSend={sendMessage} 
+                                    onStop={stopGeneration}
+                                    isLoading={isLoading} 
+                                    mode={currentMode}
+                                    onSetMode={controller.handleModeChange}
+                                    onPreviewImage={setPreviewImage}
+                                />
+                            </div>
+                        </>
                     )}
-
-                    {/* Input Area */}
-                    <div className="w-full bg-gradient-to-t from-white dark:from-[#212121] via-white/80 dark:via-[#212121]/80 to-transparent pt-10">
-                        <InputArea 
-                            onSend={sendMessage} 
-                            onStop={stopGeneration}
-                            isLoading={isLoading} 
-                            mode={currentMode}
-                            onSetMode={controller.handleModeChange}
-                            onPreviewImage={setPreviewImage}
-                        />
-                    </div>
                 </div>
 
                 {/* Global Components */}

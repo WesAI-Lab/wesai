@@ -37,7 +37,7 @@ export interface Session {
   messages: Message[];
   createdAt: number;
   updatedAt: number;
-  mode: 'chat' | 'image' | 'video' | 'thinking' | 'search' | 'fast';
+  mode: 'chat' | 'image' | 'video' | 'thinking' | 'search' | 'fast' | 'live';
 }
 
 export interface UserSettings {
@@ -64,5 +64,6 @@ export enum AppMode {
   THINKING = 'thinking',
   SEARCH = 'search',
   FAST = 'fast',
+  LIVE = 'live',
   SETTINGS = 'settings'
 }

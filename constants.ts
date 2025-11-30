@@ -8,6 +8,7 @@ export const VIDEO_MODEL = 'gemini-3-pro-preview';
 export const THINKING_MODEL = 'gemini-3-pro-preview';
 export const SEARCH_MODEL = 'gemini-2.5-flash';
 export const FAST_MODEL = 'gemini-2.5-flash-lite';
+export const LIVE_MODEL = 'gemini-2.5-flash-native-audio-preview';
 
 // ---------------------------------------------
 // Configuration
