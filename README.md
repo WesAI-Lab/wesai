@@ -7,14 +7,7 @@
 ![Version](https://img.shields.io/badge/version-2.4-blueviolet?style=flat-square) ![Status](https://img.shields.io/badge/status-operational-success?style=flat-square) ![Model](https://img.shields.io/badge/model-Gemini%202.5%20Flash-4285F4?style=flat-square)
 
 <div align="center">
-  <!-- 
-    NOTE: These are placeholder images. 
-    To display actual screenshots:
-    1. Take screenshots of your app.
-    2. Save them as 'landing-login.png' and 'dashboard.png' in the root directory.
-    3. Update the src attributes below to src="landing-login.png" and src="dashboard.png".
-  -->
-  <img src="https://placehold.co/1200x800/121212/ececec?text=WesAI+v2.4+Interface" alt="Dashboard Interface" width="100%" />
+  <img src="https://placehold.co/1200x800/121212/ececec?text=WesAI+v2.4+Velocity+Interface" alt="Dashboard Interface" width="100%" />
 </div>
 
 ## 🚀 Core Capabilities
@@ -27,31 +20,44 @@
 
 ### 🎙️ Gemini Live Interface
 *   **Real-Time Voice**: Bidirectional, low-latency voice interaction powered by `gemini-2.5-flash-native-audio-preview`.
-*   **Visualizer**: Reactive audio visualization for immersive sessions.
-*   **Secure Handshake**: WebSockets-based connection for stable audio streaming.
+*   **Visualizer**: Reactive audio visualization (Canvas API) for immersive sessions.
+*   **Secure Handshake**: WebSockets-based connection for stable audio streaming (`useLiveSession` hook).
 
 ### 🎨 Creative & Visual Studio
 *   **Image Generation**: Integrated `gemini-2.5-flash-image` for generating assets on the fly.
 *   **Multimodal Vision**: Drag-and-drop support for Images and Videos.
-*   **Artifact Rendering**: Automatically renders HTML, SVG, and React components directly in the chat stream.
+*   **Artifact Rendering**: Automatically renders HTML, SVG, and React components directly in the chat stream via `ArtifactPreview`.
 *   **Data Preview**: Native parsing and rendering of CSV files and Markdown tables with export options.
 
 ### 🛡️ System Architecture
-*   **Persistent Memory**: Full conversation history synced via **Supabase**, ensuring context is never lost.
-*   **Neural Imprinting**: Configure custom system instructions ("The Neural Imprint") to permanently mold the AI's persona to your specific needs.
+*   **Persistent Memory**: Full conversation history synced via **Supabase** (PostgreSQL + Realtime).
+*   **Neural Imprinting**: Configure custom system instructions ("The Neural Imprint") to permanently mold the AI's persona.
 *   **Dual-Mode Persona**: Detects "Founder Mode" vs "Public Mode" based on auth context and phrasing.
-*   **Local API Key**: Option to bring your own API key (stored locally) for privacy and higher rate limits.
+*   **Local API Key**: Option to bring your own API key (stored locally) for privacy.
 
-## 🛠️ The Stack
+## 📂 Project Structure
 
-Built with a focus on performance, aesthetics, and code resilience.
+The codebase is structured for modularity and performance:
 
-*   **Frontend**: React 19, TypeScript, Tailwind CSS
-*   **AI Engine**: Google GenAI SDK (`@google/genai`) v1.30+
-*   **Database**: Supabase (PostgreSQL + Realtime)
-*   **Audio**: Web Audio API + PCM Encoding/Decoding
-*   **Icons**: Lucide React + Custom SVG Brand System
-*   **Performance**: RequestAnimationFrame scrolling, Memoized rendering, Batched state updates
+```
+/
+├── components/          # React UI components
+│   ├── ArtifactPreview  # Renders HTML/SVG artifacts
+│   ├── LiveInterface    # Real-time voice UI
+│   ├── Visualizer       # Audio visualization canvas
+│   └── ...
+├── hooks/               # Custom React hooks
+│   ├── useLiveSession   # Gemini Live API logic
+│   ├── useChatHandler   # Chat orchestration & streaming
+│   └── ...
+├── services/            # External API integrations
+│   ├── geminiService    # Google GenAI SDK wrapper
+│   └── supabaseService  # Database & Auth interactions
+├── utils/               # Helper functions
+│   ├── audioUtils       # PCM encoding/decoding & resampling
+│   └── geminiUtils      # Stream processing & error parsing
+└── types.ts             # TypeScript definitions
+```
 
 ## ⚡ Configuration & Setup
 
@@ -62,13 +68,21 @@ Built with a focus on performance, aesthetics, and code resilience.
     ```
 
 2.  **Supabase Connection**:
-    The app connects to a dedicated Supabase instance for session storage. Configuration is handled in `services/supabaseClient.ts` and `constants.ts`.
+    The app connects to a dedicated Supabase instance for session storage. Configuration is handled in `services/supabaseClient.ts`.
 
 3.  **Local Development**:
     ```bash
     npm install
     npm run dev
     ```
+
+## 🗺️ Roadmap & Trajectory
+
+**v3.0 (The Architect)**
+- [ ] **Long-term Memory**: Vector embeddings (Supabase pgvector) for semantic recall across sessions.
+- [ ] **Code Execution Sandbox**: Secure environment to run and test generated Python/JS code.
+- [ ] **Integration Hub**: Connectors for GitHub, Linear, and Notion.
+- [ ] **Voice Personalization**: Custom voice cloning and deeper interruption handling.
 
 ## 🧬 Persona Architecture
 
@@ -77,13 +91,6 @@ WesAI isn't just a chatbot; it is a configured **Persona**. The system instructi
 *   **Role**: Strategic Partner & Executive Assistant.
 *   **Tone**: Collaborative ("Brother"), Insightful, Pragmatic.
 *   **Directives**: "Build the System", "Think Like the Founder", "Fail Fast".
-
-## 📜 Principles
-
-This project adheres to the **Generalist's Code**:
-1.  **Optimization**: Incremental improvements over massive rewrites.
-2.  **Aesthetics**: Tools should look as good as they function.
-3.  **Sovereignty**: Own your data, own your platform.
 
 ---
 
