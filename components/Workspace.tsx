@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, Suspense, useCallback } from 'react';
+import React, { useMemo, Suspense, useCallback } from 'react';
 import { Menu, PanelLeft } from 'lucide-react';
 import LoadingScreen from './LoadingScreen';
 import ErrorBoundary from './ErrorBoundary';
@@ -9,6 +9,7 @@ import { useSessionManager } from '../hooks/useSessionManager';
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import { useChatHandler } from '../hooks/useChatHandler';
 import { useWorkspaceController } from '../hooks/useWorkspaceController';
+import { useWorkspaceUI } from '../hooks/useWorkspaceUI';
 import { useTheme } from '../hooks/useTheme';
 import ImagePreview from './ImagePreview';
 import ChatInterface from './ChatInterface';
@@ -17,6 +18,7 @@ import ChatInterface from './ChatInterface';
 const Sidebar = React.lazy(() => import('./Sidebar'));
 const WelcomeTour = React.lazy(() => import('./WelcomeTour'));
 const LiveInterface = React.lazy(() => import('./LiveInterface'));
+const SettingsModal = React.lazy(() => import('./SettingsModal'));
 
 interface WorkspaceProps {
     user: UserProfile;
@@ -24,7 +26,7 @@ interface WorkspaceProps {
 }
 
 const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
-    // --- Session State Manager (The Brain) ---
+    // --- Data & Session Layer ---
     const { 
         sessions, 
         currentSessionId, 
@@ -33,40 +35,35 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
         actions: sessionActions 
     } = useSessionManager(user);
 
-    // --- UI State ---
+    // --- UI State Layer ---
+    const ui = useWorkspaceUI({ user, isInitializing });
     const { theme, toggleTheme } = useTheme();
-    const [userAvatar, setUserAvatar] = useState<string | null>(null);
-    const [sidebarOpen, setSidebarOpen] = useState(false);
-    const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(true);
-    const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-    const [isTourOpen, setIsTourOpen] = useState(false);
-    const [previewImage, setPreviewImage] = useState<string | null>(null);
 
-    // --- Derived State ---
-    const currentSession = useMemo(() => sessions.find(s => s.id === currentSessionId), [sessions, currentSessionId]);
+    // --- Derived Data ---
+    const currentSession = useMemo(() => 
+        sessions.find(s => s.id === currentSessionId), 
+    [sessions, currentSessionId]);
 
-    const userName = useMemo(() => {
-        return user.user_metadata?.full_name || user.email?.split('@')[0] || 'Partner';
-    }, [user]);
+    const userName = useMemo(() => 
+        user.user_metadata?.full_name || user.email?.split('@')[0] || 'Partner',
+    [user]);
 
-    // --- Controllers & Logic Hooks ---
-    
-    // Extracts event handling logic for sidebar, navigation, session CRUD
+    const lastMsg = currentSession?.messages[currentSession.messages.length - 1];
+    const isUserMessage = lastMsg?.role === Role.USER;
+
+    // --- Logic & Controller Layer ---
     const controller = useWorkspaceController({
         sessions,
         currentSessionId,
         userName,
         sessionActions,
-        setSidebarOpen,
-        setDesktopSidebarOpen
+        toggleSidebar: ui.toggleSidebar,
+        closeMobileSidebar: ui.closeMobileSidebar
     });
 
-    const { handleTouchStart, handleTouchMove, handleTouchEnd } = useMobileSwipe(sidebarOpen, setSidebarOpen);
+    // --- Interaction Hooks ---
+    const { handleTouchStart, handleTouchMove, handleTouchEnd } = useMobileSwipe(ui.sidebarOpen, ui.setSidebarOpen);
 
-    const lastMsg = currentSession?.messages[currentSession.messages.length - 1];
-    const isUserMessage = lastMsg?.role === Role.USER;
-
-    // --- Auto Scroll ---
     const { 
         scrollContainerRef, 
         bottomRef, 
@@ -79,7 +76,6 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
         !!currentSession && currentMode !== AppMode.LIVE
     );
 
-    // --- Chat Orchestration ---
     const {
         isLoading,
         error,
@@ -94,52 +90,21 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
         onSendStart: () => { isAtBottomRef.current = true; }
     });
 
-    // Scroll trigger
-    useEffect(() => {
-        if (isUserMessage && bottomRef.current && currentMode !== AppMode.LIVE) {
-            scrollToBottom();
-        }
-    }, [sessions, isUserMessage, scrollToBottom, currentMode]);
-
-    // --- Initialization Effects ---
-    useEffect(() => {
-        const savedAvatar = localStorage.getItem('wesai_user_avatar');
-        if (savedAvatar) setUserAvatar(savedAvatar);
-    }, []);
-
-    useEffect(() => {
-        if (user && !isInitializing && !localStorage.getItem('wesai_tour_completed')) {
-            setTimeout(() => setIsTourOpen(true), 1000);
-        }
-    }, [user, isInitializing]);
-
-    // --- Handlers (Simple actions only) ---
-
-    const handleUpdateAvatar = useCallback((newAvatar: string | null) => {
-        setUserAvatar(newAvatar);
-        if (newAvatar) localStorage.setItem('wesai_user_avatar', newAvatar);
-        else localStorage.removeItem('wesai_user_avatar');
-    }, []);
-
-    const handleFocusInput = useCallback(() => {
-        const input = document.getElementById('wesai-message-input');
-        input?.focus();
-    }, []);
-    
-    // Get API Key for Live Mode from stored settings or env
-    const getApiKey = () => {
-        const localKey = localStorage.getItem('wesai_custom_api_key');
-        return localKey || (import.meta as any).env?.VITE_API_KEY || process.env.VITE_API_KEY;
-    };
-
+    // --- Keyboard Shortcuts ---
     useKeyboardShortcuts({
         onNewSession: controller.handleNewSession,
-        onToggleSettings: () => setIsSettingsOpen(prev => !prev),
+        onToggleSettings: () => ui.setIsSettingsOpen(prev => !prev),
         onSetMode: controller.handleModeChange,
         onNavigateSession: controller.handleNavigateSession,
-        onToggleSidebar: controller.toggleSidebar,
-        onFocusInput: handleFocusInput
+        onToggleSidebar: ui.toggleSidebar,
+        onFocusInput: () => document.getElementById('wesai-message-input')?.focus()
     });
+
+    // --- Render Helpers ---
+    const getApiKey = () => {
+        const localKey = typeof window !== 'undefined' ? localStorage.getItem('wesai_custom_api_key') : null;
+        return localKey || (import.meta as any).env?.VITE_API_KEY || process.env.VITE_API_KEY;
+    };
 
     if (isInitializing) return <LoadingScreen status="Decrypting Codex History..." />;
 
@@ -152,9 +117,17 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
         >
             <ErrorBoundary>
             <Suspense fallback={<LoadingScreen status="Loading Workspace Modules..." />}>
+                
+                {/* 1. Sidebar Module */}
                 <Sidebar 
                     sessions={sessions}
                     currentSessionId={currentSessionId}
+                    user={user}
+                    userAvatar={ui.userAvatar}
+                    currentMode={currentMode}
+                    theme={theme}
+                    isOpen={ui.sidebarOpen}
+                    isDesktopOpen={ui.desktopSidebarOpen}
                     onSelectSession={controller.handleSelectSession}
                     onDeleteSession={controller.handleDeleteSession}
                     onUpdateSessionTitle={controller.handleUpdateSessionTitle}
@@ -162,51 +135,41 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
                     onSetMode={controller.handleModeChange}
                     onLogout={onSignOut}
                     onClearAllHistory={() => sessionActions.clearAllSessions(userName)}
-                    user={user}
-                    currentMode={currentMode}
-                    isOpen={sidebarOpen}
-                    isDesktopOpen={desktopSidebarOpen}
-                    onCloseMobile={() => setSidebarOpen(false)}
-                    theme={theme}
+                    onCloseMobile={ui.closeMobileSidebar}
                     onToggleTheme={toggleTheme}
-                    userAvatar={userAvatar}
-                    onUpdateAvatar={handleUpdateAvatar}
-                    toggleSidebar={controller.toggleSidebar}
-                    onRestartTour={() => {
-                        if (window.innerWidth >= 768) setDesktopSidebarOpen(true);
-                        setIsTourOpen(true);
-                    }}
-                    onOpenSettings={() => setIsSettingsOpen(true)}
+                    onUpdateAvatar={ui.handleUpdateAvatar}
+                    toggleSidebar={ui.toggleSidebar}
+                    onRestartTour={ui.handleRestartTour}
+                    onOpenSettings={() => ui.setIsSettingsOpen(true)}
                 />
                 
                 {/* Mobile Backdrop */}
-                {sidebarOpen && (
+                {ui.sidebarOpen && (
                     <div 
                         className="fixed inset-0 bg-black/50 z-30 md:hidden backdrop-blur-sm animate-in fade-in duration-200"
-                        onClick={() => setSidebarOpen(false)}
+                        onClick={ui.closeMobileSidebar}
                         aria-hidden="true"
                     />
                 )}
 
+                {/* 2. Main Content Module */}
                 <div className="flex-1 flex flex-col h-full relative min-w-0 transition-all duration-300">
                     
-                    {/* Desktop Sidebar Toggle */}
-                    {!desktopSidebarOpen && (
-                    <div className="absolute top-3 left-3 z-30 hidden md:block">
-                        <button 
-                            onClick={controller.toggleSidebar}
-                            className="p-2 rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
-                            aria-label="Open Sidebar"
-                        >
-                            <PanelLeft size={24} />
-                        </button>
-                    </div>
+                    {/* Toggles */}
+                    {!ui.desktopSidebarOpen && (
+                        <div className="absolute top-3 left-3 z-30 hidden md:block">
+                            <button 
+                                onClick={ui.toggleSidebar}
+                                className="p-2 rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+                                aria-label="Open Sidebar"
+                            >
+                                <PanelLeft size={24} />
+                            </button>
+                        </div>
                     )}
-
-                    {/* Mobile Menu Trigger */}
                     <div className="absolute top-3 left-3 z-30 md:hidden">
                         <button 
-                            onClick={controller.toggleSidebar}
+                            onClick={ui.toggleSidebar}
                             className="p-2 rounded-lg text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
                             aria-label="Open Sidebar"
                         >
@@ -214,7 +177,7 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
                         </button>
                     </div>
 
-                    {/* MAIN CONTENT AREA */}
+                    {/* Mode Rendering */}
                     {currentMode === AppMode.LIVE ? (
                         <Suspense fallback={<LoadingScreen status="Establishing Secure Link..." />}>
                             <LiveInterface 
@@ -228,17 +191,17 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
                             isLoading={isLoading}
                             error={error}
                             userName={userName}
-                            userAvatar={userAvatar}
+                            userAvatar={ui.userAvatar}
                             currentMode={currentMode}
                             onRetry={retryMessage}
                             onEdit={editMessage}
-                            onPreviewImage={setPreviewImage}
+                            onPreviewImage={ui.setPreviewImage}
                             onAction={(prompt) => sendMessage(prompt, [])}
                             scrollRef={scrollContainerRef}
                             bottomRef={bottomRef}
                             onScroll={handleScroll}
                             showScrollButton={showScrollButton}
-                            onScrollToBottom={() => scrollToBottom()}
+                            onScrollToBottom={scrollToBottom}
                             onSend={sendMessage}
                             onStop={stopGeneration}
                             onSetMode={controller.handleModeChange}
@@ -246,40 +209,35 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
                     )}
                 </div>
 
-                {/* Global Components */}
+                {/* 3. Global Overlays */}
                 <ImagePreview 
-                    src={previewImage} 
-                    onClose={() => setPreviewImage(null)} 
+                    src={ui.previewImage} 
+                    onClose={() => ui.setPreviewImage(null)} 
                     alt="Content Preview" 
                 />
                 
                 <WelcomeTour 
-                    isOpen={isTourOpen} 
-                    onComplete={() => {
-                        setIsTourOpen(false);
-                        localStorage.setItem('wesai_tour_completed', 'true');
-                    }} 
+                    isOpen={ui.isTourOpen} 
+                    onComplete={ui.handleTourComplete} 
                 />
 
-                {/* Settings Modal */}
-                {isSettingsOpen && (
+                {ui.isSettingsOpen && (
                     <Suspense fallback={null}>
-                        {React.createElement(React.lazy(() => import('./SettingsModal')), {
-                            isOpen: isSettingsOpen,
-                            onClose: () => setIsSettingsOpen(false),
-                            user: user,
-                            onSignOut: onSignOut,
-                            onClearAllHistory: () => sessionActions.clearAllSessions(userName),
-                            theme: theme,
-                            onToggleTheme: toggleTheme,
-                            userAvatar: userAvatar,
-                            onUpdateAvatar: handleUpdateAvatar,
-                            onRestartTour: () => {
-                                setIsSettingsOpen(false);
-                                if (window.innerWidth >= 768) setDesktopSidebarOpen(true);
-                                setIsTourOpen(true);
-                            }
-                        })}
+                        <SettingsModal
+                            isOpen={ui.isSettingsOpen}
+                            onClose={() => ui.setIsSettingsOpen(false)}
+                            user={user}
+                            onSignOut={onSignOut}
+                            onClearAllHistory={() => sessionActions.clearAllSessions(userName)}
+                            theme={theme}
+                            onToggleTheme={toggleTheme}
+                            userAvatar={ui.userAvatar}
+                            onUpdateAvatar={ui.handleUpdateAvatar}
+                            onRestartTour={() => {
+                                ui.setIsSettingsOpen(false);
+                                ui.handleRestartTour();
+                            }}
+                        />
                     </Suspense>
                 )}
 

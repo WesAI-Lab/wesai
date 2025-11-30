@@ -1,33 +1,37 @@
-import { useCallback, Dispatch, SetStateAction, MouseEvent } from 'react';
+import { useCallback, MouseEvent } from 'react';
 import { AppMode, Session } from '../types';
 
 interface UseWorkspaceControllerProps {
     sessions: Session[];
     currentSessionId: string | null;
     userName: string;
-    sessionActions: any; // Using the return type of useSessionManager actions
-    setSidebarOpen: Dispatch<SetStateAction<boolean>>;
-    setDesktopSidebarOpen: Dispatch<SetStateAction<boolean>>;
+    sessionActions: any; 
+    toggleSidebar: () => void;
+    closeMobileSidebar: () => void;
 }
 
+/**
+ * Manages the "Business Logic" of the workspace.
+ * Handles how actions (New Session, Select Session) affect the data and the UI state.
+ */
 export const useWorkspaceController = ({
     sessions,
     currentSessionId,
     userName,
     sessionActions,
-    setSidebarOpen,
-    setDesktopSidebarOpen
+    toggleSidebar,
+    closeMobileSidebar
 }: UseWorkspaceControllerProps) => {
 
     const handleNewSession = useCallback(async () => {
         await sessionActions.createSession(userName);
-        if (window.innerWidth < 768) setSidebarOpen(false);
-    }, [userName, sessionActions, setSidebarOpen]);
+        closeMobileSidebar();
+    }, [userName, sessionActions, closeMobileSidebar]);
 
     const handleSelectSession = useCallback((id: string) => {
         sessionActions.switchSession(id);
-        if (window.innerWidth < 768) setSidebarOpen(false);
-    }, [sessionActions, setSidebarOpen]);
+        closeMobileSidebar();
+    }, [sessionActions, closeMobileSidebar]);
 
     const handleDeleteSession = useCallback(async (id: string, e: MouseEvent) => {
         e.stopPropagation();
@@ -41,14 +45,6 @@ export const useWorkspaceController = ({
     const handleModeChange = useCallback((mode: AppMode) => {
         sessionActions.updateMode(mode, userName);
     }, [sessionActions, userName]);
-
-    const toggleSidebar = useCallback(() => {
-        if (window.innerWidth < 768) {
-            setSidebarOpen(prev => !prev);
-        } else {
-            setDesktopSidebarOpen(prev => !prev);
-        }
-    }, [setSidebarOpen, setDesktopSidebarOpen]);
 
     const handleNavigateSession = useCallback((direction: 'next' | 'prev') => {
         if (sessions.length === 0) return;
@@ -71,7 +67,7 @@ export const useWorkspaceController = ({
         handleDeleteSession,
         handleUpdateSessionTitle,
         handleModeChange,
-        toggleSidebar,
-        handleNavigateSession
+        handleNavigateSession,
+        toggleSidebar // Pass through for shortcuts
     };
 };
