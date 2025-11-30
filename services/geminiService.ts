@@ -5,10 +5,9 @@ import { constructChatConfig } from '../utils/geminiConfig';
 import { 
     convertHistoryToGeminiParts, 
     parseGeminiError, 
-    processGroundingMetadata,
     establishChatStream,
-    processStreamChunk,
-    prepareContentParts
+    prepareContentParts,
+    StreamAggregator
 } from '../utils/geminiUtils';
 import { retryOperation } from '../utils/asyncUtils';
 
@@ -66,10 +65,8 @@ export const streamChatResponse = async (
   // Construct current message parts via Utility
   const parts = prepareContentParts(newMessage, attachments);
 
-  // OPTIMIZATION: Use Map for O(1) deduplication instead of filtering arrays repeatedly
-  const uniqueSourcesMap = new Map<string, GroundingSource>();
-  let fullText = "";
-  const toolCalls: any[] = [];
+  // OPTIMIZATION: Use StreamAggregator to handle state accumulation
+  const aggregator = new StreamAggregator();
   
   try {
       const responseStream = await retryOperation(
@@ -93,37 +90,13 @@ export const streamChatResponse = async (
         if (signal?.aborted) break;
 
         try {
-            // Use the utility to extract clean data from the chunk
-            const { text, groundingChunks, toolCalls: calls } = processStreamChunk(chunk as GenerateContentResponse);
-
-            // 1. Text Accumulation
-            if (text) {
-                fullText += text;
-            }
-            
-            // 2. Metadata Accumulation (Optimized)
-            if (groundingChunks.length > 0) {
-                // Extract sources from ONLY the new chunks
-                const newSources = processGroundingMetadata(groundingChunks);
-                
-                // Merge into Map (deduplication)
-                newSources.forEach(source => {
-                    if (!uniqueSourcesMap.has(source.uri)) {
-                        uniqueSourcesMap.set(source.uri, source);
-                    }
-                });
-            }
-
-            // 3. Tool Call Accumulation
-            if (calls.length > 0) {
-                toolCalls.push(...calls);
-            }
+            // Aggregate data from the new chunk
+            aggregator.append(chunk as GenerateContentResponse);
 
             // Optimization: Throttle UI updates
             const now = Date.now();
             if (now - lastChunkEmitTime > STREAMING_UPDATE_INTERVAL_MS) {
-                // Emit current text state and current unique metadata
-                onChunk(fullText, Array.from(uniqueSourcesMap.values()));
+                onChunk(aggregator.text, aggregator.metadata);
                 lastChunkEmitTime = now;
             }
             
@@ -133,18 +106,20 @@ export const streamChatResponse = async (
       }
   } catch (err: any) {
       if (signal?.aborted) {
-          return { text: fullText, metadata: Array.from(uniqueSourcesMap.values()), toolCalls };
+          return { text: aggregator.text, metadata: aggregator.metadata, toolCalls: aggregator.toolCalls };
       }
       console.error("Stream failed after retries:", err);
       throw err;
   }
   
-  const finalMetadata = Array.from(uniqueSourcesMap.values());
-
   // Ensure the final state is always emitted after the stream finishes
-  onChunk(fullText, finalMetadata);
+  onChunk(aggregator.text, aggregator.metadata);
 
-  return { text: fullText, metadata: finalMetadata, toolCalls };
+  return { 
+      text: aggregator.text, 
+      metadata: aggregator.metadata, 
+      toolCalls: aggregator.toolCalls 
+  };
 };
 
 export const generateImage = async (prompt: string): Promise<{ url: string, mimeType: string }> => {

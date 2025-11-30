@@ -60,10 +60,32 @@ export const useChatHandler = ({
             const aiMsg = createMessage(Role.MODEL, result.url, MessageType.IMAGE);
             await sessionActions.addMessage(updatedSessionId, aiMsg);
         } catch (err: any) {
-            // If image generation fails, we should let the user know, but maybe as a system error message
             console.error("Image generation failed", err);
              const errorMsg = createMessage(Role.SYSTEM, `**Image Generation Failed:** ${err.message}`, MessageType.ERROR);
              await sessionActions.addMessage(updatedSessionId, errorMsg);
+        }
+    };
+
+    /**
+     * Internal Tool Dispatcher
+     * Decouples the "Tool Finding" loop from the "Tool Execution" logic.
+     */
+    const executeToolCalls = async (toolCalls: any[], sessionId: string) => {
+        if (!toolCalls || toolCalls.length === 0) return;
+
+        for (const call of toolCalls) {
+            switch (call.name) {
+                case 'generate_image':
+                    if (call.args && call.args.prompt) {
+                        const prompt = call.args.prompt as string;
+                        await processImageRequest(prompt, sessionId);
+                    }
+                    break;
+                // Add future tools here (e.g. google_maps, code_interpreter)
+                default:
+                    console.warn(`Unknown tool call: ${call.name}`);
+                    break;
+            }
         }
     };
 
@@ -83,7 +105,7 @@ export const useChatHandler = ({
         let lastUpdate = 0;
 
         const { text: fullResponseText, metadata, toolCalls } = await streamChatResponse(
-            currentMessages, // Pass the messages *before* the placeholder (or inclusive, depending on utils)
+            currentMessages, // Pass the messages *before* the placeholder
             text,
             attachments,
             (chunkText, chunkMetadata) => {
@@ -102,15 +124,8 @@ export const useChatHandler = ({
         // Final save with complete text and metadata
         sessionActions.updateMessageContent(updatedSessionId, aiMsgId, fullResponseText, true, metadata);
 
-        // --- Handle Tool Calls (e.g., Image Generation) ---
-        if (toolCalls && toolCalls.length > 0) {
-            for (const call of toolCalls) {
-                if (call.name === 'generate_image' && call.args && call.args.prompt) {
-                    const prompt = call.args.prompt as string;
-                    await processImageRequest(prompt, updatedSessionId);
-                }
-            }
-        }
+        // --- Handle Tool Calls ---
+        await executeToolCalls(toolCalls, updatedSessionId);
     };
 
     // --- Main Actions ---
@@ -135,7 +150,6 @@ export const useChatHandler = ({
 
         try {
             // For chat streaming, we use the updated session state
-            // Unified Chat mode now handles text, search, and image generation automatically
             await processChatStream(text, attachments, updatedSession.id, updatedSession.messages);
 
         } catch (err: any) {

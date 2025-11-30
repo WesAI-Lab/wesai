@@ -1,4 +1,4 @@
-import { Message, Role, Attachment } from '../types';
+import { Message, Role, Attachment, GroundingSource } from '../types';
 import { Content, Part, GoogleGenAI, GenerateContentResponse } from "@google/genai";
 
 const CONNECT_TIMEOUT_MS = 15000; // 15s timeout for initial handshake
@@ -183,7 +183,7 @@ export const parseGeminiError = (e: any): string => {
  * Processes raw grounding chunks into a clean list of sources.
  * Used to populate the GroundingSources component.
  */
-export const processGroundingMetadata = (groundingChunks: any[]) => {
+export const processGroundingMetadata = (groundingChunks: any[]): GroundingSource[] => {
     if (!groundingChunks || groundingChunks.length === 0) return [];
 
     const sources = groundingChunks
@@ -195,3 +195,44 @@ export const processGroundingMetadata = (groundingChunks: any[]) => {
     
     return uniqueSources;
 };
+
+/**
+ * Encapsulates the logic for accumulating streaming data.
+ * Handles text concatenation, metadata deduplication, and tool call collection.
+ */
+export class StreamAggregator {
+  private _fullText: string = "";
+  private _uniqueSourcesMap = new Map<string, GroundingSource>();
+  private _toolCalls: any[] = [];
+
+  /**
+   * Ingests a raw chunk from the Gemini API and updates internal state.
+   */
+  append(chunk: GenerateContentResponse) {
+    const { text, groundingChunks, toolCalls } = processStreamChunk(chunk);
+    
+    // Accumulate Text
+    if (text) {
+        this._fullText += text;
+    }
+    
+    // Accumulate & Deduplicate Metadata
+    if (groundingChunks.length > 0) {
+       const newSources = processGroundingMetadata(groundingChunks);
+       newSources.forEach(s => {
+         if (!this._uniqueSourcesMap.has(s.uri)) {
+           this._uniqueSourcesMap.set(s.uri, s);
+         }
+       });
+    }
+
+    // Accumulate Tool Calls
+    if (toolCalls.length > 0) {
+      this._toolCalls.push(...toolCalls);
+    }
+  }
+
+  get text() { return this._fullText; }
+  get metadata() { return Array.from(this._uniqueSourcesMap.values()); }
+  get toolCalls() { return this._toolCalls; }
+}
