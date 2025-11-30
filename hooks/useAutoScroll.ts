@@ -1,4 +1,4 @@
-import { useRef, useEffect, useState } from 'react';
+import { useRef, useEffect, useState, useCallback } from 'react';
 
 /**
  * Custom hook to handle intelligent auto-scrolling.
@@ -13,12 +13,13 @@ export const useAutoScroll = (
   const bottomRef = useRef<HTMLDivElement>(null);
   const isAtBottomRef = useRef(true);
   const lastScrollTime = useRef(0);
+  const isAutoScrollingRef = useRef(false);
   
   // New state to drive UI indicators (like a "Scroll to Bottom" button)
   const [showScrollButton, setShowScrollButton] = useState(false);
 
   // Monitor scroll position
-  const handleScroll = () => {
+  const handleScroll = useCallback(() => {
       if (!scrollContainerRef.current) return;
       
       const now = Date.now();
@@ -29,18 +30,40 @@ export const useAutoScroll = (
       const { scrollTop, scrollHeight, clientHeight } = scrollContainerRef.current;
       const distanceToBottom = scrollHeight - scrollTop - clientHeight;
       
-      // Logic: If we are more than 200px from bottom, show the button
-      const isCloseToBottom = distanceToBottom < 200;
+      // Logic: If we are more than 100px from bottom, show the button
+      const isCloseToBottom = distanceToBottom < 100;
       isAtBottomRef.current = isCloseToBottom;
       
-      setShowScrollButton(!isCloseToBottom);
-  };
+      // If we are currently auto-scrolling, don't show the button until we finish/arrive
+      if (isAutoScrollingRef.current) {
+          if (isCloseToBottom) {
+              isAutoScrollingRef.current = false;
+          }
+      } else {
+          setShowScrollButton(!isCloseToBottom);
+      }
+  }, []);
 
-  const scrollToBottom = (behavior: ScrollBehavior = 'smooth') => {
-      bottomRef.current?.scrollIntoView({ behavior });
-      isAtBottomRef.current = true;
+  const scrollToBottom = useCallback((behavior: ScrollBehavior = 'smooth') => {
+      isAutoScrollingRef.current = true;
       setShowScrollButton(false);
-  };
+      isAtBottomRef.current = true;
+
+      // Prefer scrolling the container directly as it's more robust than scrollIntoView
+      if (scrollContainerRef.current) {
+          const { scrollHeight, clientHeight } = scrollContainerRef.current;
+          // Ensure we scroll to the absolute maximum
+          const maxScrollTop = scrollHeight - clientHeight;
+          
+          scrollContainerRef.current.scrollTo({
+              top: maxScrollTop,
+              behavior
+          });
+      } else {
+          // Fallback to element ref
+          bottomRef.current?.scrollIntoView({ behavior, block: 'end' });
+      }
+  }, []);
 
   // Trigger scroll when dependencies change (e.g., new messages)
   useEffect(() => {
@@ -53,7 +76,7 @@ export const useAutoScroll = (
         });
         return () => cancelAnimationFrame(id);
     }
-  }, dependencies);
+  }, dependencies); // eslint-disable-line react-hooks/exhaustive-deps
 
   return { 
       scrollContainerRef, 
