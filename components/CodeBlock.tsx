@@ -1,9 +1,8 @@
-import React, { memo, useState, useCallback, useMemo, useRef, useEffect } from 'react';
+import React, { memo, useMemo, useRef, useEffect } from 'react';
 import clsx from 'clsx';
-import { useClipboard } from '../hooks/useClipboard';
 import CodeToolbar from './CodeToolbar';
 import ArtifactPreview from './ArtifactPreview';
-import { getFileExtensionForLanguage } from '../utils/fileUtils';
+import { useCodeBlock } from '../hooks/useCodeBlock';
 
 interface CodeBlockProps {
   className?: string;
@@ -11,9 +10,6 @@ interface CodeBlockProps {
 }
 
 const CodeBlock: React.FC<CodeBlockProps> = ({ className, children, ...props }) => {
-    const { isCopied, copyToClipboard } = useClipboard();
-    const [isWrapped, setIsWrapped] = useState(false);
-    const [viewMode, setViewMode] = useState<'code' | 'preview'>('code');
     const codeRef = useRef<HTMLElement>(null);
     
     // Memoize text content to avoid re-calculation on render
@@ -37,30 +33,16 @@ const CodeBlock: React.FC<CodeBlockProps> = ({ className, children, ...props }) 
         return ['html', 'svg'].includes(language.toLowerCase());
     }, [language]);
 
-    const handleCopy = useCallback(() => {
-        copyToClipboard(textContent);
-    }, [copyToClipboard, textContent]);
-
-    const handleDownload = useCallback(() => {
-        try {
-            const blob = new Blob([textContent], { type: 'text/plain' });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            
-            // Use utility for extension mapping
-            const fileExt = getFileExtensionForLanguage(language);
-            const downloadName = fileName || `wesai_snippet_${Date.now()}.${fileExt}`;
-            
-            a.href = url;
-            a.download = downloadName;
-            document.body.appendChild(a);
-            a.click();
-            document.body.removeChild(a);
-            URL.revokeObjectURL(url);
-        } catch (err) {
-            console.error('Failed to download!', err);
-        }
-    }, [textContent, language, fileName]);
+    // Lifted logic to hook
+    const {
+        isWrapped,
+        viewMode,
+        isCopied,
+        setViewMode,
+        toggleWrap,
+        handleCopy,
+        handleDownload
+    } = useCodeBlock({ code: textContent, language, fileName });
 
     // Apply Prism highlighting
     useEffect(() => {
@@ -76,7 +58,7 @@ const CodeBlock: React.FC<CodeBlockProps> = ({ className, children, ...props }) 
                 fileName={fileName}
                 onCopy={handleCopy}
                 onDownload={handleDownload}
-                onToggleWrap={() => setIsWrapped(prev => !prev)}
+                onToggleWrap={toggleWrap}
                 isWrapped={isWrapped}
                 isCopied={isCopied}
                 isPreviewable={isPreviewable}

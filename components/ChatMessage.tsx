@@ -1,4 +1,4 @@
-import React, { memo, useState, useMemo } from 'react';
+import React, { memo, useMemo } from 'react';
 import { Message, Role, MessageType } from '../types';
 import clsx from 'clsx';
 import AttachmentGrid from './AttachmentGrid';
@@ -8,6 +8,7 @@ import GenerationErrorCard from './GenerationErrorCard';
 import MessageActions from './MessageActions';
 import WesAIIcon from './WesAIIcon';
 import MessageContent from './MessageContent';
+import { useMessageItem } from '../hooks/useMessageItem';
 
 interface ChatMessageProps {
   message: Message;
@@ -32,7 +33,17 @@ const ChatMessage: React.FC<ChatMessageProps> = ({
   const isError = message.type === MessageType.ERROR;
   const isImage = message.type === MessageType.IMAGE;
   
-  const [isEditing, setIsEditing] = useState(false);
+  // Lifted editing logic to hook
+  const { 
+      isEditing, 
+      handleStartEdit, 
+      handleCancelEdit, 
+      handleSaveEdit 
+  } = useMessageItem({ 
+      id: message.id, 
+      initialContent: message.content, 
+      onEdit 
+  });
 
   // Format Timestamp
   const formattedTime = useMemo(() => {
@@ -41,13 +52,6 @@ const ChatMessage: React.FC<ChatMessageProps> = ({
 
   // --- Smooth Streaming Logic (Typewriter Effect) ---
   const displayedContent = useTypewriter(message.content, isStreaming);
-
-  const handleSaveEdit = (newText: string) => {
-      if (newText.trim() !== message.content) {
-          onEdit?.(message.id, newText);
-      }
-      setIsEditing(false);
-  };
 
   if (isError) {
       return <GenerationErrorCard message={message} onRetry={onRetry} />;
@@ -80,7 +84,7 @@ const ChatMessage: React.FC<ChatMessageProps> = ({
                     <EditMessageForm 
                         initialContent={message.content} 
                         onSave={handleSaveEdit}
-                        onCancel={() => setIsEditing(false)}
+                        onCancel={handleCancelEdit}
                     />
                </div>
            ) : (
@@ -116,7 +120,7 @@ const ChatMessage: React.FC<ChatMessageProps> = ({
                         isStreaming={isStreaming}
                         messageId={message.id}
                         onRetry={onRetry}
-                        onEdit={() => setIsEditing(true)}
+                        onEdit={handleStartEdit}
                     />
                </>
            )}
