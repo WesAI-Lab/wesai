@@ -69,7 +69,9 @@ export const getModelConfiguration = (mode: AppMode, hasVideo: boolean) => {
             return {
                 model: THINKING_MODEL,
                 config: { 
-                    thinkingConfig: { thinkingBudget: 32768 },
+                    // Adjusted for Gemini 2.5 Flash limits (Max 24,576). 
+                    // Setting to 16,000 to be safe and leave room for output tokens.
+                    thinkingConfig: { thinkingBudget: 16000 },
                     temperature: 0.7 
                 }
             };
