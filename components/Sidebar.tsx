@@ -1,4 +1,4 @@
-import React, { memo, useState, useCallback, Suspense } from 'react';
+import React, { memo, Suspense } from 'react';
 import { Session, AppMode, UserProfile } from '../types';
 import { Plus, Settings, Search, PanelLeftClose, X } from 'lucide-react';
 import Tooltip from './Tooltip';
@@ -6,7 +6,7 @@ import clsx from 'clsx';
 import WesAILogo from './WesAILogo';
 import UserAvatar from './UserAvatar';
 import { useResizable } from '../hooks/useResizable';
-import { useDebounce } from '../hooks/useDebounce';
+import { useSidebarLogic } from '../hooks/useSidebarLogic';
 import ConfirmationModal from './ConfirmationModal';
 import SessionList from './SessionList';
 import { haveSessionsChanged } from '../utils/sessionUtils';
@@ -50,50 +50,30 @@ const Sidebar: React.FC<SidebarProps> = ({
   toggleSidebar,
   onOpenSettings
 }) => {
-  const [editingSessionId, setEditingSessionId] = useState<string | null>(null);
-  const [editTitle, setEditTitle] = useState('');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [sessionToDelete, setSessionToDelete] = useState<string | null>(null);
+  // Logic extracted to hook
+  const {
+      searchQuery,
+      setSearchQuery,
+      debouncedSearchQuery,
+      clearSearch,
+      editingSessionId,
+      editTitle,
+      setEditTitle,
+      handleStartEdit,
+      handleSaveEdit,
+      sessionToDelete,
+      setSessionToDelete,
+      handleDeleteClick,
+      handleConfirmDelete
+  } = useSidebarLogic({ onUpdateSessionTitle, onDeleteSession });
   
-  // Performance: Debounce search to prevent layout thrashing on every keypress
-  const debouncedSearchQuery = useDebounce(searchQuery, 300);
-  
-  // Resizable Logic abstracted to hook
+  // Resizable Logic (View concern)
   const { width, isResizing, startResizing } = useResizable({
       initialWidth: 260,
       minWidth: 220,
       maxWidth: 450,
       storageKey: 'wesai_sidebar_width'
   });
-
-  const handleStartEdit = useCallback((e: React.MouseEvent, session: Session) => {
-    e.stopPropagation();
-    setEditingSessionId(session.id);
-    setEditTitle(session.title);
-  }, []);
-
-  const handleSaveEdit = useCallback((id: string) => {
-    if (editingSessionId === id && editTitle.trim()) {
-        onUpdateSessionTitle(id, editTitle);
-    }
-    setEditingSessionId(null);
-  }, [editingSessionId, editTitle, onUpdateSessionTitle]);
-  
-  const handleDeleteClick = useCallback((id: string, e: React.MouseEvent) => {
-      e.stopPropagation();
-      setSessionToDelete(id);
-  }, []);
-
-  const handleConfirmDelete = useCallback(() => {
-      if (sessionToDelete) {
-          // Create a synthetic event or cast as needed since App.tsx expects an event for stopPropagation
-          const dummyEvent = { stopPropagation: () => {} } as React.MouseEvent;
-          onDeleteSession(sessionToDelete, dummyEvent);
-          setSessionToDelete(null);
-      }
-  }, [sessionToDelete, onDeleteSession]);
-
-  const clearSearch = () => setSearchQuery('');
 
   return (
     <>
