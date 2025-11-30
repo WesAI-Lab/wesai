@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { GoogleGenAI, LiveServerMessage, Modality } from '@google/genai';
 import { LIVE_MODEL } from '../constants';
-import { createAudioBlob, decodeBase64, decodeAudioData, PCM_16K_RATE, PCM_24K_RATE } from '../utils/audioUtils';
+import { createAudioBlob, decodeBase64, decodeAudioData, PCM_24K_RATE, initializeAudioContexts } from '../utils/audioUtils';
 
 interface UseLiveSessionProps {
     apiKey: string | undefined;
@@ -40,9 +40,10 @@ export const useLiveSession = ({ apiKey, onClose }: UseLiveSessionProps) => {
             setStatus('connecting');
             setErrorMsg(null);
 
-            // 1. Initialize Audio Contexts
-            inputContextRef.current = new (window.AudioContext || (window as any).webkitAudioContext)({ sampleRate: PCM_16K_RATE });
-            outputContextRef.current = new (window.AudioContext || (window as any).webkitAudioContext)({ sampleRate: PCM_24K_RATE });
+            // 1. Initialize Audio Contexts using Utility Factory
+            const { input, output } = initializeAudioContexts();
+            inputContextRef.current = input;
+            outputContextRef.current = output;
 
             // 2. Setup Output Chain (Audio -> Analyser -> Speakers)
             outputNodeRef.current = outputContextRef.current.createGain();
@@ -164,12 +165,6 @@ export const useLiveSession = ({ apiKey, onClose }: UseLiveSessionProps) => {
     }, [apiKey]);
 
     const disconnect = useCallback(() => {
-        // Cleanup Gemini Session
-        // sessionRef.current?.close() is not strictly exposed on the interface sometimes, 
-        // but we assume the SDK handles cleanup if we stop sending.
-        // Actually, the interface often has a close method, or we just let it timeout/disconnect.
-        // We mainly need to stop the audio processing.
-        
         // Cleanup Audio
         if (inputSourceRef.current) {
             inputSourceRef.current.disconnect();

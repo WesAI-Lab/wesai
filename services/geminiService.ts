@@ -1,9 +1,9 @@
 import { GoogleGenAI, GenerateContentResponse, Part } from "@google/genai";
 import { Message, Attachment, AppMode, GroundingSource } from '../types';
 import { IMAGE_MODEL, STREAMING_UPDATE_INTERVAL_MS } from '../constants';
+import { constructChatConfig } from '../utils/geminiConfig';
 import { 
     convertHistoryToGeminiParts, 
-    constructChatConfig, 
     parseGeminiError, 
     processGroundingMetadata,
     establishChatStream,
@@ -60,7 +60,7 @@ export const streamChatResponse = async (
   const hasVideo = attachments.some(att => att.mimeType.startsWith('video/')) || 
                    history.some(m => m.attachments?.some(a => a.mimeType.startsWith('video/')));
   
-  // Use Helper to build Model & Chat Config
+  // Use Helper to build Model & Chat Config (Imported from Config Utils)
   const { model, chatConfig } = constructChatConfig(mode, hasVideo, userName, newMessage);
 
   // Construct current message parts via Utility

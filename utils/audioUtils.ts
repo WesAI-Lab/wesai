@@ -99,3 +99,18 @@ export const getAudioLevel = (analyser: AnalyserNode, dataArray: Uint8Array): nu
     }
     return sum / binCount / 255; // Normalized 0-1
 };
+
+/**
+ * Factory to create safe AudioContexts for browser environments.
+ */
+export const initializeAudioContexts = () => {
+    const AudioCtor = window.AudioContext || (window as any).webkitAudioContext;
+    if (!AudioCtor) {
+        throw new Error("Web Audio API not supported in this browser");
+    }
+    
+    const input = new AudioCtor({ sampleRate: PCM_16K_RATE });
+    const output = new AudioCtor({ sampleRate: PCM_24K_RATE });
+    
+    return { input, output };
+};
