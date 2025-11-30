@@ -80,9 +80,9 @@ export const streamChatResponse = async (
     parts.push({ text: newMessage });
   }
 
-  let accumulatedGroundingChunks: any[] = [];
+  // OPTIMIZATION: Use Map for O(1) deduplication instead of filtering arrays repeatedly
+  const uniqueSourcesMap = new Map<string, GroundingSource>();
   let fullText = "";
-  let processedMetadata: GroundingSource[] = [];
   const toolCalls: any[] = [];
   
   try {
@@ -113,24 +113,32 @@ export const streamChatResponse = async (
             // 1. Text Accumulation
             if (text) {
                 fullText += text;
-                
-                // Optimization: Throttle UI updates
-                const now = Date.now();
-                if (now - lastChunkEmitTime > STREAMING_UPDATE_INTERVAL_MS) {
-                    onChunk(fullText, processedMetadata); // Emit current text state
-                    lastChunkEmitTime = now;
-                }
             }
             
-            // 2. Metadata Accumulation
+            // 2. Metadata Accumulation (Optimized)
             if (groundingChunks.length > 0) {
-                accumulatedGroundingChunks.push(...groundingChunks);
-                processedMetadata = processGroundingMetadata(accumulatedGroundingChunks);
+                // Extract sources from ONLY the new chunks
+                const newSources = processGroundingMetadata(groundingChunks);
+                
+                // Merge into Map (deduplication)
+                newSources.forEach(source => {
+                    if (!uniqueSourcesMap.has(source.uri)) {
+                        uniqueSourcesMap.set(source.uri, source);
+                    }
+                });
             }
 
             // 3. Tool Call Accumulation
             if (calls.length > 0) {
                 toolCalls.push(...calls);
+            }
+
+            // Optimization: Throttle UI updates
+            const now = Date.now();
+            if (now - lastChunkEmitTime > STREAMING_UPDATE_INTERVAL_MS) {
+                // Emit current text state and current unique metadata
+                onChunk(fullText, Array.from(uniqueSourcesMap.values()));
+                lastChunkEmitTime = now;
             }
             
         } catch (e) {
@@ -139,19 +147,18 @@ export const streamChatResponse = async (
       }
   } catch (err: any) {
       if (signal?.aborted) {
-          return { text: fullText, metadata: processedMetadata, toolCalls };
+          return { text: fullText, metadata: Array.from(uniqueSourcesMap.values()), toolCalls };
       }
       console.error("Stream failed after retries:", err);
       throw err;
   }
   
-  // Final Process of Metadata to ensure everything is captured
-  processedMetadata = processGroundingMetadata(accumulatedGroundingChunks);
+  const finalMetadata = Array.from(uniqueSourcesMap.values());
 
   // Ensure the final state is always emitted after the stream finishes
-  onChunk(fullText, processedMetadata);
+  onChunk(fullText, finalMetadata);
 
-  return { text: fullText, metadata: processedMetadata, toolCalls };
+  return { text: fullText, metadata: finalMetadata, toolCalls };
 };
 
 export const generateImage = async (prompt: string): Promise<{ url: string, mimeType: string }> => {

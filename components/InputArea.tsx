@@ -1,15 +1,13 @@
-import React, { useState, useRef, KeyboardEvent, memo, useCallback } from 'react';
+import React, { memo } from 'react';
 import { Send, X, Square, Plus } from 'lucide-react';
 import { Attachment, AppMode } from '../types';
 import Tooltip from './Tooltip';
 import clsx from 'clsx';
-import { useTextareaAutoHeight } from '../hooks/useTextareaAutoHeight';
-import { useFileHandler } from '../hooks/useFileHandler';
-import { useDragDrop } from '../hooks/useDragDrop';
 import ModeSelector from './ModeSelector';
 import AttachmentPreviewList from './AttachmentPreviewList';
 import DragOverlay from './DragOverlay';
 import { MODE_ICONS, MODE_COLORS, FOCUS_RING_COLORS, getPlaceholderForMode, getAcceptTypesForMode } from '../utils/uiConstants';
+import { useInputController } from '../hooks/useInputController';
 
 interface InputAreaProps {
   onSend: (text: string, attachments: Attachment[]) => void;
@@ -30,66 +28,28 @@ const InputArea: React.FC<InputAreaProps> = ({
     onSetMode,
     onPreviewImage 
 }) => {
-  const [text, setText] = useState('');
-  const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const [isFocused, setIsFocused] = useState(false);
-  
-  // Custom Hooks
-  const { 
-      attachments, 
-      errorMsg, 
-      setErrorMsg,
-      fileInputRef, 
-      handleFiles, 
-      handleFileChange, 
-      handleRemoveAttachment, 
-      clearAttachments,
-      triggerFileUpload 
-  } = useFileHandler();
-
-  // Abstract Drag & Drop Logic
-  const { isDragging, dragHandlers } = useDragDrop({
-      onFilesDropped: handleFiles
-  });
-  
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
-  useTextareaAutoHeight(textareaRef, text);
-
-  const handleSend = () => {
-    if ((!text.trim() && attachments.length === 0) || isLoading) return;
-    onSend(text, attachments);
-    setText('');
-    clearAttachments();
-  };
-
-  const handleStop = () => {
-    if (onStop) onStop();
-  };
-
-  const handleClearText = () => {
-    setText('');
-    textareaRef.current?.focus();
-  };
-
-  const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Enter') {
-        if (!e.shiftKey || (e.ctrlKey || e.metaKey)) {
-            e.preventDefault();
-            handleSend();
-        }
-    }
-  };
-  
-  // Handlers for Sub-Components
-  const handleUploadClick = useCallback(() => {
-      triggerFileUpload();
-  }, [triggerFileUpload]);
-  
-  const handleCloseMenu = useCallback(() => setIsMenuOpen(false), []);
+  // Logic extracted to controller hook
+  const {
+      text, setText,
+      isMenuOpen, setIsMenuOpen,
+      isFocused, setIsFocused,
+      attachments,
+      errorMsg, setErrorMsg,
+      fileInputRef,
+      handleFileChange,
+      handleRemoveAttachment,
+      isDragging, dragHandlers,
+      textareaRef,
+      handleSend,
+      handleStop,
+      handleClearText,
+      handleKeyDown,
+      handleUploadClick,
+      handleCloseMenu
+  } = useInputController({ onSend, onStop, isLoading, mode, onSetMode });
 
   const acceptTypes = getAcceptTypesForMode(mode);
   const placeholder = getPlaceholderForMode(mode);
-
   const canSend = (text.trim().length > 0 || attachments.length > 0) && !isLoading;
 
   const ModeIcon = MODE_ICONS[mode];
