@@ -44,25 +44,31 @@ export const useAutoScroll = (
       }
   }, []);
 
-  const scrollToBottom = useCallback((behavior: ScrollBehavior = 'smooth') => {
+  // Modified to accept no arguments to be safe for onClick handlers (which pass Event objects)
+  const scrollToBottom = useCallback(() => {
       isAutoScrollingRef.current = true;
       setShowScrollButton(false);
       isAtBottomRef.current = true;
 
-      // Prefer scrolling the container directly as it's more robust than scrollIntoView
-      if (scrollContainerRef.current) {
+      // Prefer element scrollIntoView for manual user actions as it's more precise
+      // than calculated offsets when content might be shifting.
+      if (bottomRef.current) {
+          bottomRef.current.scrollIntoView({ behavior: 'smooth', block: 'end' });
+      } else if (scrollContainerRef.current) {
           const { scrollHeight, clientHeight } = scrollContainerRef.current;
-          // Ensure we scroll to the absolute maximum
           const maxScrollTop = scrollHeight - clientHeight;
           
           scrollContainerRef.current.scrollTo({
               top: maxScrollTop,
-              behavior
+              behavior: 'smooth'
           });
-      } else {
-          // Fallback to element ref
-          bottomRef.current?.scrollIntoView({ behavior, block: 'end' });
       }
+
+      // Safety release: Ensure we unlock auto-scroll state even if the browser
+      // logic doesn't trigger the 'scroll' event perfectly at the bottom.
+      setTimeout(() => {
+          isAutoScrollingRef.current = false;
+      }, 1000);
   }, []);
 
   // Trigger scroll when dependencies change (e.g., new messages)

@@ -4,6 +4,7 @@ import { supabase } from './supabaseClient';
 
 // Table name in Supabase
 const TABLE_NAME = 'wesai_sessions';
+const LS_CACHE_KEY = 'wesai_sessions_cache';
 
 // --- Caching Layer Configuration ---
 // We use an in-memory cache to prevent redundant network requests during the session.
@@ -16,25 +17,54 @@ let lastFetchTime = 0;
  * Helper to update the cache ensuring proper sorting (Newest first)
  */
 const updateCache = (sessions: Session[]) => {
-  memoryCache = sessions.sort((a, b) => b.updatedAt - a.updatedAt);
+  const sorted = sessions.sort((a, b) => b.updatedAt - a.updatedAt);
+  memoryCache = sorted;
   lastFetchTime = Date.now();
+  
+  // Persist to LocalStorage for offline/reload support (Top 50 sessions)
+  if (typeof window !== 'undefined') {
+      try {
+          localStorage.setItem(LS_CACHE_KEY, JSON.stringify(sorted.slice(0, 50)));
+      } catch (e) {
+          console.warn("Failed to save sessions to LocalStorage", e);
+      }
+  }
 };
 
 /**
  * Loads sessions from Supabase with Caching Strategy.
- * 1. Checks memory cache for freshness.
- * 2. If stale or empty, fetches from Supabase.
- * RLS Policies will ensure the user only receives their own sessions.
+ * 1. Checks memory cache.
+ * 2. Checks LocalStorage (Offline/Reload speed).
+ * 3. Fetches from Supabase (Network).
  */
 export const loadSessions = async (forceRefresh = false): Promise<Session[]> => {
   try {
-    // 1. Return Cache if valid
+    // 1. Return Memory Cache if valid
     const isCacheValid = memoryCache && (Date.now() - lastFetchTime < CACHE_TTL_MS);
     if (!forceRefresh && isCacheValid) {
         return memoryCache!;
     }
 
-    // 2. Fetch from Network
+    // 2. Hydrate from LocalStorage if Memory is empty (Instant Load)
+    if (!memoryCache && typeof window !== 'undefined') {
+        const local = localStorage.getItem(LS_CACHE_KEY);
+        if (local) {
+            try {
+                const parsed = JSON.parse(local);
+                if (Array.isArray(parsed) && parsed.length > 0) {
+                    memoryCache = parsed;
+                    // We return immediately to unblock UI.
+                    // Ideally we would trigger a background re-fetch, but for this architecture,
+                    // we accept the local cache until a user action or forced refresh occurs.
+                    return parsed;
+                }
+            } catch (e) {
+                console.warn("Invalid LocalStorage cache", e);
+            }
+        }
+    }
+
+    // 3. Fetch from Network
     const { data, error } = await supabase
       .from(TABLE_NAME)
       .select('body')
@@ -47,7 +77,7 @@ export const loadSessions = async (forceRefresh = false): Promise<Session[]> => 
 
     const sessions = data ? data.map((row: any) => row.body) : [];
     
-    // 3. Hydrate Cache
+    // 4. Update Caches
     updateCache(sessions);
     
     return sessions;
@@ -76,6 +106,9 @@ export const saveSession = async (session: Session, userId?: string): Promise<vo
             updatedCache.unshift(session);
         }
         updateCache(updatedCache);
+    } else {
+        // Initialize cache if empty
+        updateCache([session]);
     }
 
     // 2. Database Sync
@@ -146,6 +179,9 @@ export const deleteAllSessions = async (): Promise<void> => {
     // 1. Cache Clear
     memoryCache = [];
     lastFetchTime = Date.now();
+    if (typeof window !== 'undefined') {
+        localStorage.removeItem(LS_CACHE_KEY);
+    }
 
     // 2. Database Sync
     const { data: { user } } = await supabase.auth.getUser();
