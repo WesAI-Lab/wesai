@@ -44,13 +44,18 @@ export const getPlaceholderForMode = (mode: AppMode): string => {
     case AppMode.THINKING:
       return "Ask a complex question for deep reasoning...";
     default:
-      return "Ask anything, paste code, or drop files...";
+      return "Ask anything, paste code, or drop files (PDF, CSV, Text)...";
   }
 };
 
 export const getAcceptTypesForMode = (mode: AppMode): string => {
+  // Image only
   if (mode === AppMode.IMAGE) return 'image/*';
-  if (mode === AppMode.VIDEO) return 'video/*';
-  // Default allows both for multimodal contexts
-  return 'image/*,video/*';
+  
+  // Video and Image
+  if (mode === AppMode.VIDEO) return 'video/*,image/*';
+  
+  // For Chat, Thinking, Fast, and Search: Allow Docs + Media
+  // PDF, Text, CSV, JSON, Common Code formats
+  return 'image/*,video/*,application/pdf,text/*,application/json,.csv,.md,.py,.js,.ts,.tsx,.jsx,.html,.css';
 };

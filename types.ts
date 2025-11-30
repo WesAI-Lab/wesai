@@ -13,6 +13,7 @@ export enum MessageType {
 export interface Attachment {
   mimeType: string;
   data: string; // base64
+  fileName?: string; // Optional for images, required for docs UI
 }
 
 export interface GroundingSource {

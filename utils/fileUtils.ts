@@ -23,15 +23,16 @@ export const fileToBase64 = (file: File): Promise<string> => {
  */
 export const processFileAttachments = async (
     files: File[], 
-    maxVideoSizeBytes: number
+    maxSizeLimitBytes: number
 ): Promise<{ attachments: Attachment[], error: string | null }> => {
     
     // 1. Validation
-    const invalidFile = files.find(f => f.type.startsWith('video/') && f.size > maxVideoSizeBytes);
+    // We treat PDFs and Videos similarly regarding size safety for the demo
+    const invalidFile = files.find(f => f.size > maxSizeLimitBytes);
     if (invalidFile) {
         return { 
             attachments: [], 
-            error: `Video "${invalidFile.name}" exceeds the limit (${Math.round(maxVideoSizeBytes / 1024 / 1024)}MB).` 
+            error: `File "${invalidFile.name}" exceeds the limit (${Math.round(maxSizeLimitBytes / 1024 / 1024)}MB).` 
         };
     }
 
@@ -40,8 +41,9 @@ export const processFileAttachments = async (
         const attachmentPromises = files.map(async (file) => {
             const base64Data = await fileToBase64(file);
             return {
-                mimeType: file.type,
-                data: base64Data
+                mimeType: file.type || 'text/plain', // Fallback for code files sometimes missing mime
+                data: base64Data,
+                fileName: file.name
             };
         });
 
