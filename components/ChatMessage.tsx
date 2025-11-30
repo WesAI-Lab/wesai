@@ -1,5 +1,5 @@
 import React, { memo, useState, useMemo } from 'react';
-import { Message, Role, MessageType } from '../types';
+import { Message, Role, MessageType, GroundingSource } from '../types';
 import clsx from 'clsx';
 import AttachmentGrid from './AttachmentGrid';
 import MemoizedMarkdown from './MemoizedMarkdown';
@@ -9,6 +9,7 @@ import EditMessageForm from './EditMessageForm';
 import GenerationErrorCard from './GenerationErrorCard';
 import MessageActions from './MessageActions';
 import WesAIIcon from './WesAIIcon';
+import GroundingSources from './GroundingSources';
 
 interface ChatMessageProps {
   message: Message;
@@ -26,8 +27,9 @@ const MessageContent: React.FC<{
     content: string;
     displayedContent: string;
     isStreaming: boolean;
+    groundingMetadata?: GroundingSource[];
     onPreviewImage: (url: string) => void;
-}> = ({ isImage, content, displayedContent, isStreaming, onPreviewImage }) => {
+}> = ({ isImage, content, displayedContent, isStreaming, groundingMetadata, onPreviewImage }) => {
     
     if (isImage) {
         return (
@@ -44,16 +46,23 @@ const MessageContent: React.FC<{
     }
 
     return (
-        <div className={clsx(
-            "prose prose-zinc dark:prose-invert max-w-none prose-p:leading-7 prose-pre:my-0 min-h-[1.5em]",
-            // We use the blinking cursor only if we have content and are streaming
-            isStreaming && displayedContent.length > 0 && "blinking-cursor"
-        )}>
-            {/* Show Thinking Indicator if streaming but no content yet */}
-            {isStreaming && (!displayedContent || displayedContent.length === 0) ? (
-                <ThinkingIndicator />
-            ) : (
-                <MemoizedMarkdown content={displayedContent} />
+        <div className="flex flex-col">
+            <div className={clsx(
+                "prose prose-zinc dark:prose-invert max-w-none prose-p:leading-7 prose-pre:my-0 min-h-[1.5em]",
+                // We use the blinking cursor only if we have content and are streaming
+                isStreaming && displayedContent.length > 0 && "blinking-cursor"
+            )}>
+                {/* Show Thinking Indicator if streaming but no content yet */}
+                {isStreaming && (!displayedContent || displayedContent.length === 0) ? (
+                    <ThinkingIndicator />
+                ) : (
+                    <MemoizedMarkdown content={displayedContent} />
+                )}
+            </div>
+
+            {/* Native Search Grounding UI */}
+            {groundingMetadata && groundingMetadata.length > 0 && (
+                <GroundingSources sources={groundingMetadata} />
             )}
         </div>
     );
@@ -137,6 +146,7 @@ const ChatMessage: React.FC<ChatMessageProps> = ({
                                 content={message.content}
                                 displayedContent={displayedContent}
                                 isStreaming={isStreaming}
+                                groundingMetadata={message.groundingMetadata}
                                 onPreviewImage={onPreviewImage}
                             />
 
@@ -175,6 +185,7 @@ function arePropsEqual(prev: ChatMessageProps, next: ChatMessageProps) {
         prev.userName === next.userName &&
         prev.userAvatar === next.userAvatar &&
         prev.message.attachments?.length === next.message.attachments?.length &&
+        prev.message.groundingMetadata?.length === next.message.groundingMetadata?.length &&
         prev.onPreviewImage === next.onPreviewImage
     );
 }

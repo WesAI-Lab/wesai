@@ -15,6 +15,11 @@ export interface Attachment {
   data: string; // base64
 }
 
+export interface GroundingSource {
+    title: string;
+    uri: string;
+}
+
 export interface Message {
   id: string;
   role: Role;
@@ -22,6 +27,7 @@ export interface Message {
   type: MessageType;
   timestamp: number;
   attachments?: Attachment[];
+  groundingMetadata?: GroundingSource[];
 }
 
 export interface Session {

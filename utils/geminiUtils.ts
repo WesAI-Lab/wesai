@@ -73,7 +73,13 @@ export const getModelConfiguration = (mode: AppMode, hasVideo: boolean) => {
                     temperature: 0.7 
                 }
             };
-        case AppMode.SEARCH:
+        case AppMode.FAST:
+            return {
+                model: FAST_MODEL,
+                config: { temperature: 0.7 }
+            };
+        case AppMode.SEARCH: 
+            // Legacy/Fallback: Even if UI removes it, we handle it just in case
             return {
                 model: SEARCH_MODEL,
                 config: { 
@@ -81,16 +87,16 @@ export const getModelConfiguration = (mode: AppMode, hasVideo: boolean) => {
                     temperature: 0.7 
                 }
             };
-        case AppMode.FAST:
-            return {
-                model: FAST_MODEL,
-                config: { temperature: 0.7 }
-            };
         case AppMode.CHAT:
         default:
+            // Native Search Integration: We now enable search tools by default in standard chat.
+            // The model determines when to use it.
             return {
                 model: TEXT_MODEL,
-                config: { temperature: 0.7 }
+                config: { 
+                    tools: [{ googleSearch: {} }],
+                    temperature: 0.7 
+                }
             };
     }
 };
@@ -199,19 +205,18 @@ export const parseGeminiError = (e: any): string => {
 };
 
 /**
- * Formats grounding chunks from Gemini into a Markdown source list.
+ * Processes raw grounding chunks into a clean list of sources.
+ * Used to populate the GroundingSources component.
  */
-export const formatGroundingMetadata = (groundingChunks: any[]): string => {
-    if (!groundingChunks || groundingChunks.length === 0) return '';
+export const processGroundingMetadata = (groundingChunks: any[]) => {
+    if (!groundingChunks || groundingChunks.length === 0) return [];
 
     const sources = groundingChunks
         .filter((chunk: any) => chunk.web?.uri && chunk.web?.title)
         .map((chunk: any) => ({ uri: chunk.web.uri, title: chunk.web.title }));
       
-    // Deduplicate sources based on URI using a Map
+    // Deduplicate sources based on URI
     const uniqueSources = Array.from(new Map(sources.map((s:any) => [s.uri, s])).values());
     
-    if (uniqueSources.length === 0) return '';
-
-    return `\n\n---\n**Sources:**\n${uniqueSources.map((s: any) => `* [${s.title}](${s.uri})`).join('\n')}`;
+    return uniqueSources;
 };

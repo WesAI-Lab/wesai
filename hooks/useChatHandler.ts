@@ -1,6 +1,6 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { v4 as uuidv4 } from 'uuid';
-import { AppMode, Message, Role, MessageType, Attachment } from '../types';
+import { AppMode, Message, Role, MessageType, Attachment, GroundingSource } from '../types';
 import { streamChatResponse, generateImage } from '../services/geminiService';
 import { STREAMING_UPDATE_INTERVAL_MS } from '../constants';
 import { createMessage } from '../utils/appUtils';
@@ -8,7 +8,7 @@ import { createMessage } from '../utils/appUtils';
 interface SessionActions {
     getCurrentSession: () => any;
     addMessage: (sessionId: string, message: Message, updateTitle?: boolean) => Promise<any>;
-    updateMessageContent: (sessionId: string, messageId: string, content: string, isFinal: boolean) => void;
+    updateMessageContent: (sessionId: string, messageId: string, content: string, isFinal: boolean, metadata?: GroundingSource[]) => void;
     setSessionMessages: (sessionId: string, messages: Message[]) => Promise<void>;
 }
 
@@ -77,16 +77,16 @@ export const useChatHandler = ({
 
         let lastUpdate = 0;
 
-        const fullResponseText = await streamChatResponse(
+        const { text: fullResponseText, metadata } = await streamChatResponse(
             currentMessages, // Pass the messages *before* the placeholder (or inclusive, depending on utils)
             text,
             attachments,
-            (chunkText) => {
+            (chunkText, chunkMetadata) => {
                 const now = Date.now();
                 // Throttle UI updates
                 if (now - lastUpdate > STREAMING_UPDATE_INTERVAL_MS) {
                     lastUpdate = now;
-                    sessionActions.updateMessageContent(updatedSessionId, aiMsgId, chunkText, false);
+                    sessionActions.updateMessageContent(updatedSessionId, aiMsgId, chunkText, false, chunkMetadata);
                 }
             },
             userName,
@@ -94,8 +94,8 @@ export const useChatHandler = ({
             abortControllerRef.current?.signal
         );
 
-        // Final save
-        sessionActions.updateMessageContent(updatedSessionId, aiMsgId, fullResponseText, true);
+        // Final save with complete text and metadata
+        sessionActions.updateMessageContent(updatedSessionId, aiMsgId, fullResponseText, true, metadata);
     };
 
     // --- Main Actions ---

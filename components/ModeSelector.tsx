@@ -1,12 +1,12 @@
 import React, { memo } from 'react';
-import { MessageSquare, Zap, Brain, Globe, Image as ImageIcon, Video, Upload, Sparkles } from 'lucide-react';
+import { MessageSquare, Zap, Brain, Image as ImageIcon, Video, Upload, Sparkles } from 'lucide-react';
 import { AppMode } from '../types';
 import clsx from 'clsx';
 
 export const MODE_OPTIONS = [
     { m: AppMode.CHAT, label: 'Chat', icon: MessageSquare, color: 'text-blue-500', desc: 'Standard Gemini 2.5' },
     { m: AppMode.THINKING, label: 'Reasoning', icon: Brain, color: 'text-teal-500', desc: 'Complex problem solving' },
-    { m: AppMode.SEARCH, label: 'Web Search', icon: Globe, color: 'text-orange-500', desc: 'Real-time grounding' },
+    // Search is now native to Chat mode
     { m: AppMode.IMAGE, label: 'Imagine', icon: ImageIcon, color: 'text-purple-500', desc: 'Generate visuals' },
     { m: AppMode.VIDEO, label: 'Video Analysis', icon: Video, color: 'text-pink-500', desc: 'Visual understanding' },
     { m: AppMode.FAST, label: 'Fast', icon: Zap, color: 'text-yellow-500', desc: 'Quick responses' },

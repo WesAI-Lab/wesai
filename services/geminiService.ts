@@ -1,11 +1,11 @@
 import { GoogleGenAI, GenerateContentResponse, Part } from "@google/genai";
-import { Message, Attachment, AppMode } from '../types';
+import { Message, Attachment, AppMode, GroundingSource } from '../types';
 import { IMAGE_MODEL, STREAMING_UPDATE_INTERVAL_MS } from '../constants';
 import { 
     convertHistoryToGeminiParts, 
     constructChatConfig, 
     parseGeminiError, 
-    formatGroundingMetadata,
+    processGroundingMetadata,
     establishChatStream 
 } from '../utils/geminiUtils';
 import { retryOperation } from '../utils/asyncUtils';
@@ -44,11 +44,11 @@ export const streamChatResponse = async (
   history: Message[],
   newMessage: string,
   attachments: Attachment[],
-  onChunk: (text: string) => void,
+  onChunk: (text: string, metadata?: GroundingSource[]) => void,
   userName: string = "Partner",
   mode: AppMode = AppMode.CHAT,
   signal?: AbortSignal
-): Promise<string> => {
+): Promise<{ text: string, metadata: GroundingSource[] }> => {
   const ai = getClient();
   
   // Convert internal history to Gemini format using optimized helper
@@ -58,8 +58,7 @@ export const streamChatResponse = async (
   const hasVideo = attachments.some(att => att.mimeType.startsWith('video/')) || 
                    history.some(m => m.attachments?.some(a => a.mimeType.startsWith('video/')));
   
-  // Use Helper to build Model & Chat Config (System Instructions + Neural Imprint)
-  // CRITICAL: Pass newMessage so the system instruction can detect the Founder Password
+  // Use Helper to build Model & Chat Config
   const { model, chatConfig } = constructChatConfig(mode, hasVideo, userName, newMessage);
 
   // Construct current message parts (Optional Images/Videos + Text)
@@ -82,9 +81,9 @@ export const streamChatResponse = async (
 
   let accumulatedGroundingChunks: any[] = [];
   let fullText = "";
+  let processedMetadata: GroundingSource[] = [];
   
   try {
-      // Execute stream with retry logic, using the extracted connection helper
       const responseStream = await retryOperation(
           () => establishChatStream(ai, model, historyParts, chatConfig, parts),
           {
@@ -103,59 +102,54 @@ export const streamChatResponse = async (
       let lastChunkEmitTime = 0;
 
       for await (const chunk of responseStream) {
-        if (signal?.aborted) {
-            break; // Stop processing stream
-        }
+        if (signal?.aborted) break;
 
         const c = chunk as GenerateContentResponse;
         try {
+            // 1. Text Accumulation
             if (c.text) {
                 fullText += c.text;
                 
-                // Optimization: Throttle UI updates based on constants
+                // Optimization: Throttle UI updates
                 const now = Date.now();
                 if (now - lastChunkEmitTime > STREAMING_UPDATE_INTERVAL_MS) {
-                    onChunk(fullText);
+                    onChunk(fullText, processedMetadata); // Emit current text state
                     lastChunkEmitTime = now;
                 }
             }
-            // Collect grounding metadata
+            
+            // 2. Metadata Accumulation
             if (c.candidates?.[0]?.groundingMetadata?.groundingChunks) {
                 accumulatedGroundingChunks.push(...c.candidates[0].groundingMetadata.groundingChunks);
+                // We process metadata on the fly so UI can show it appearing if needed, 
+                // but usually it appears at the end.
+                processedMetadata = processGroundingMetadata(accumulatedGroundingChunks);
             }
         } catch (e) {
             console.warn("Skipping malformed or blocked chunk", e);
         }
       }
   } catch (err: any) {
-      // If user aborted, we just return what we have so far
       if (signal?.aborted) {
-          return fullText;
+          return { text: fullText, metadata: processedMetadata };
       }
       console.error("Stream failed after retries:", err);
       throw err;
   }
   
+  // Final Process of Metadata to ensure everything is captured
+  processedMetadata = processGroundingMetadata(accumulatedGroundingChunks);
+
   // Ensure the final state is always emitted after the stream finishes
-  onChunk(fullText);
+  onChunk(fullText, processedMetadata);
 
-  // Post-processing: Append Grounding Sources if available using utility
-  if (accumulatedGroundingChunks.length > 0 && !signal?.aborted) {
-      const sourcesMarkdown = formatGroundingMetadata(accumulatedGroundingChunks);
-      if (sourcesMarkdown) {
-          fullText += sourcesMarkdown;
-          onChunk(fullText);
-      }
-  }
-
-  return fullText;
+  return { text: fullText, metadata: processedMetadata };
 };
 
 export const generateImage = async (prompt: string): Promise<{ url: string, mimeType: string }> => {
   const ai = getClient();
 
   try {
-      // Using gemini-2.5-flash-image for generation
       const response = await ai.models.generateContent({
         model: IMAGE_MODEL,
         contents: {
@@ -170,7 +164,6 @@ export const generateImage = async (prompt: string): Promise<{ url: string, mime
 
       const candidate = response.candidates?.[0];
 
-      // 1. Check for valid image data
       if (candidate?.content?.parts) {
           for (const part of candidate.content.parts) {
             if (part.inlineData) {
@@ -184,14 +177,11 @@ export const generateImage = async (prompt: string): Promise<{ url: string, mime
           }
       }
       
-      // 2. Check for Safety Blocks / Refusals
       const textPart = candidate?.content?.parts?.find(p => p.text);
       if (textPart && textPart.text) {
-          // Model returned text instead of image (usually a refusal)
           throw new Error(`Model Refusal: ${textPart.text}`);
       }
       
-      // Check finish reason if no content
       if (candidate?.finishReason) {
          if (candidate.finishReason === 'SAFETY') {
              throw new Error("Image generation blocked by safety filters. Please try a different prompt.");
@@ -205,7 +195,6 @@ export const generateImage = async (prompt: string): Promise<{ url: string, mime
 
   } catch (e: any) {
       console.error("Gemini Image Gen Error:", e);
-      // Use shared error parser
       const cleanError = parseGeminiError(e);
       throw new Error(cleanError);
   }
