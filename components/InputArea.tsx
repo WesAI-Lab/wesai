@@ -256,7 +256,7 @@ const InputArea: React.FC<InputAreaProps> = ({
           
           <div className="text-center mt-3">
               <span className="text-[10px] text-zinc-400 dark:text-zinc-600 font-medium uppercase tracking-wide opacity-70">
-                 WesAI Codex v2.3 Velocity
+                 WesAI Codex v2.4 Velocity
               </span>
           </div>
         </div>

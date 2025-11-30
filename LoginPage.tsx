@@ -101,7 +101,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
         
         <div className="relative z-10 mt-auto hidden md:flex items-center gap-2 text-xs text-zinc-400 dark:text-zinc-600">
              <ShieldCheck size={14} />
-             <span>Secure Enterprise Protocol v2.2</span>
+             <span>Secure Enterprise Protocol v2.4</span>
         </div>
       </div>
 

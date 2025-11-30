@@ -243,7 +243,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                 <div className="bg-secondary/30 rounded-lg p-3 border border-zinc-200 dark:border-white/5">
                     <div className="flex justify-between text-xs py-1">
                         <span className="text-zinc-500">Version</span>
-                        <span className="text-zinc-900 dark:text-gray-300 font-mono">v2.2 Codex</span>
+                        <span className="text-zinc-900 dark:text-gray-300 font-mono">v2.4 Codex</span>
                     </div>
                     <div className="flex justify-between text-xs py-1">
                         <span className="text-zinc-500">Model</span>
