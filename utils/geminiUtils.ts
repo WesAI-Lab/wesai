@@ -97,12 +97,12 @@ export const getModelConfiguration = (mode: AppMode, hasVideo: boolean) => {
  * Builds the complete chat configuration object, including system instructions
  * and user-defined "Neural Imprint" overrides.
  */
-export const constructChatConfig = (mode: AppMode, hasVideo: boolean, userName: string) => {
+export const constructChatConfig = (mode: AppMode, hasVideo: boolean, userName: string, currentMessage: string = "") => {
     // 1. Get Base Model & Config
     const { model, config: baseChatConfig } = getModelConfiguration(mode, hasVideo);
 
-    // 2. Generate Base System Instruction
-    const systemInstruction = getSystemInstruction(userName);
+    // 2. Generate Base System Instruction (passing currentMessage for Founder Password check)
+    const systemInstruction = getSystemInstruction(userName, currentMessage);
 
     // 3. Retrieve Custom "Neural Imprint" from Storage
     const customInstruction = typeof window !== 'undefined' ? localStorage.getItem('wesai_custom_instruction') : null;

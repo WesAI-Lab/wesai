@@ -82,7 +82,8 @@ export const streamChatResponse = async (
                    history.some(m => m.attachments?.some(a => a.mimeType.startsWith('video/')));
   
   // Use Helper to build Model & Chat Config (System Instructions + Neural Imprint)
-  const { model, chatConfig } = constructChatConfig(mode, hasVideo, userName);
+  // CRITICAL: Pass newMessage so the system instruction can detect the Founder Password
+  const { model, chatConfig } = constructChatConfig(mode, hasVideo, userName, newMessage);
 
   // Construct current message parts (Optional Images/Videos + Text)
   const parts: Part[] = [];
