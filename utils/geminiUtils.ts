@@ -1,4 +1,4 @@
-import { Message, Role, AppMode } from '../types';
+import { Message, Role, AppMode, Attachment } from '../types';
 import { Content, Part, GoogleGenAI, FunctionDeclaration, Type, GenerateContentResponse } from "@google/genai";
 import { 
     VIDEO_MODEL, 
@@ -82,6 +82,32 @@ export const convertHistoryToGeminiParts = (history: Message[]): Content[] => {
 
         return acc;
     }, []);
+};
+
+/**
+ * Prepares the content parts for the *current* message to be sent.
+ * Handles mixing text with attachments (images, PDFs, video).
+ */
+export const prepareContentParts = (text: string, attachments: Attachment[]): Part[] => {
+    const parts: Part[] = [];
+  
+    // Gemini prefers media/attachments to appear before text prompts
+    if (attachments && attachments.length > 0) {
+        attachments.forEach(att => {
+            parts.push({
+                inlineData: {
+                    mimeType: att.mimeType,
+                    data: att.data
+                }
+            });
+        });
+    }
+  
+    if (text) {
+        parts.push({ text: text });
+    }
+
+    return parts;
 };
 
 /**

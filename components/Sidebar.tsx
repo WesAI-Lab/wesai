@@ -1,12 +1,11 @@
 import React, { memo } from 'react';
 import { Session, AppMode, UserProfile } from '../types';
-import { Settings } from 'lucide-react';
-import UserAvatar from './UserAvatar';
 import { useResizable } from '../hooks/useResizable';
 import { useSidebarLogic } from '../hooks/useSidebarLogic';
 import ConfirmationModal from './ConfirmationModal';
 import SessionList from './SessionList';
 import SidebarHeader from './SidebarHeader';
+import SidebarFooter from './SidebarFooter';
 import { haveSessionsChanged } from '../utils/sessionUtils';
 import clsx from 'clsx';
 
@@ -117,31 +116,11 @@ const Sidebar: React.FC<SidebarProps> = ({
             </div>
 
             {/* Footer / User Profile */}
-            <div className="p-3 border-t border-zinc-200 dark:border-white/5 shrink-0 bg-[#fcfcfc] dark:bg-[#121212]">
-                <button
-                    id="tour-settings"
-                    onClick={onOpenSettings}
-                    className="w-full flex items-center gap-3 p-2 rounded-xl hover:bg-zinc-100 dark:hover:bg-white/5 transition-colors group text-left"
-                >
-                    <div className="relative shrink-0">
-                         <UserAvatar 
-                            src={userAvatar}
-                            name={user?.user_metadata?.full_name || user?.email}
-                            size="md"
-                         />
-                         <div className="absolute -bottom-0.5 -right-0.5 bg-green-500 w-2.5 h-2.5 rounded-full border-2 border-white dark:border-[#121212]" />
-                    </div>
-                    <div className="flex-1 overflow-hidden">
-                        <div className="text-sm font-medium text-zinc-900 dark:text-zinc-100 truncate">
-                            {user?.user_metadata?.full_name || 'Partner'}
-                        </div>
-                        <div className="text-xs text-zinc-500 truncate flex items-center gap-1">
-                             <Settings size={10} />
-                             <span>Configure Codex</span>
-                        </div>
-                    </div>
-                </button>
-            </div>
+            <SidebarFooter 
+                user={user}
+                userAvatar={userAvatar}
+                onOpenSettings={onOpenSettings}
+            />
         </div>
 
         {/* Drag Handle */}

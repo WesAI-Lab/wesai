@@ -7,7 +7,8 @@ import {
     parseGeminiError, 
     processGroundingMetadata,
     establishChatStream,
-    processStreamChunk
+    processStreamChunk,
+    prepareContentParts
 } from '../utils/geminiUtils';
 import { retryOperation } from '../utils/asyncUtils';
 
@@ -62,23 +63,8 @@ export const streamChatResponse = async (
   // Use Helper to build Model & Chat Config
   const { model, chatConfig } = constructChatConfig(mode, hasVideo, userName, newMessage);
 
-  // Construct current message parts (Optional Images/Videos + Text)
-  const parts: Part[] = [];
-  
-  if (attachments && attachments.length > 0) {
-    attachments.forEach(att => {
-      parts.push({
-        inlineData: {
-          mimeType: att.mimeType,
-          data: att.data
-        }
-      });
-    });
-  }
-  
-  if (newMessage) {
-    parts.push({ text: newMessage });
-  }
+  // Construct current message parts via Utility
+  const parts = prepareContentParts(newMessage, attachments);
 
   // OPTIMIZATION: Use Map for O(1) deduplication instead of filtering arrays repeatedly
   const uniqueSourcesMap = new Map<string, GroundingSource>();
