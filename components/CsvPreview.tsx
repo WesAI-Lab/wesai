@@ -7,7 +7,9 @@ import { useClipboard } from '../hooks/useClipboard';
 const CsvPreview = memo(({ content }: { content: string }) => {
     const { isCopied, copyToClipboard } = useClipboard();
     
+    // Memoize data parsing to prevent expensive re-calculation on every render
     const data = useMemo(() => parseCSV(content), [content]);
+    
     const headers = data.length > 0 ? data[0] : [];
     const body = data.length > 1 ? data.slice(1) : [];
 
