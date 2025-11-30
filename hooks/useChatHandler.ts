@@ -1,9 +1,10 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 import { AppMode, Message, Role, MessageType, Attachment, GroundingSource } from '../types';
-import { streamChatResponse, generateImage } from '../services/geminiService';
+import { streamChatResponse } from '../services/geminiService';
 import { STREAMING_UPDATE_INTERVAL_MS } from '../constants';
 import { createMessage } from '../utils/appUtils';
+import { useToolHandler } from './useToolHandler';
 
 interface SessionActions {
     getCurrentSession: () => any;
@@ -21,7 +22,9 @@ interface UseChatHandlerProps {
 
 /**
  * Orchestrates the chat interaction logic, including sending messages,
- * handling streaming responses, image generation, retries, and editing.
+ * handling streaming responses, retries, and editing.
+ * 
+ * Tool execution (Image Gen, etc.) is delegated to useToolHandler.
  */
 export const useChatHandler = ({
     sessionActions,
@@ -32,6 +35,9 @@ export const useChatHandler = ({
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const abortControllerRef = useRef<AbortController | null>(null);
+    
+    // Delegate Tool Logic (The Hands)
+    const { executeToolCalls } = useToolHandler(sessionActions);
     
     // Use a ref for currentMode to access the latest value inside async callbacks
     const currentModeRef = useRef(currentMode);
@@ -44,50 +50,6 @@ export const useChatHandler = ({
             setIsLoading(false);
         }
     }, []);
-
-    // --- Internal Logic Handlers ---
-
-    const processImageRequest = async (
-        text: string, 
-        updatedSessionId: string
-    ) => {
-        try {
-            // Add a temporary "Generating..." indicator could be done here if needed
-            // But we'll just show the result when done
-            const result = await generateImage(text);
-            
-            // Use Factory for Image Message
-            const aiMsg = createMessage(Role.MODEL, result.url, MessageType.IMAGE);
-            await sessionActions.addMessage(updatedSessionId, aiMsg);
-        } catch (err: any) {
-            console.error("Image generation failed", err);
-             const errorMsg = createMessage(Role.SYSTEM, `**Image Generation Failed:** ${err.message}`, MessageType.ERROR);
-             await sessionActions.addMessage(updatedSessionId, errorMsg);
-        }
-    };
-
-    /**
-     * Internal Tool Dispatcher
-     * Decouples the "Tool Finding" loop from the "Tool Execution" logic.
-     */
-    const executeToolCalls = async (toolCalls: any[], sessionId: string) => {
-        if (!toolCalls || toolCalls.length === 0) return;
-
-        for (const call of toolCalls) {
-            switch (call.name) {
-                case 'generate_image':
-                    if (call.args && call.args.prompt) {
-                        const prompt = call.args.prompt as string;
-                        await processImageRequest(prompt, sessionId);
-                    }
-                    break;
-                // Add future tools here (e.g. google_maps, code_interpreter)
-                default:
-                    console.warn(`Unknown tool call: ${call.name}`);
-                    break;
-            }
-        }
-    };
 
     const processChatStream = async (
         text: string, 
@@ -124,7 +86,7 @@ export const useChatHandler = ({
         // Final save with complete text and metadata
         sessionActions.updateMessageContent(updatedSessionId, aiMsgId, fullResponseText, true, metadata);
 
-        // --- Handle Tool Calls ---
+        // --- Handle Tool Calls via Delegate ---
         await executeToolCalls(toolCalls, updatedSessionId);
     };
 
@@ -172,7 +134,7 @@ export const useChatHandler = ({
             abortControllerRef.current = null;
         }
 
-    }, [sessionActions, userName, onSendStart]);
+    }, [sessionActions, userName, onSendStart, executeToolCalls]);
 
     const retryMessage = useCallback(async (msgId: string) => {
         const session = sessionActions.getCurrentSession();
