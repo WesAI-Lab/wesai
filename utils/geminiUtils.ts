@@ -29,6 +29,22 @@ const generateImageTool: FunctionDeclaration = {
 };
 
 /**
+ * Helper to detect image generation intent from the prompt.
+ * Used to exclusively enable the Image Tool and disable Search to prevent API conflicts.
+ */
+const isImageIntent = (text: string): boolean => {
+    const t = text.toLowerCase();
+    // Check for strong creation verbs + nouns
+    return (
+        /generate (an? )?(image|picture|photo|art|visual)/i.test(t) ||
+        /create (an? )?(image|picture|photo|art|visual)/i.test(t) ||
+        /draw (an? )?(picture|image|sketch)/i.test(t) ||
+        // Handle specific requests like "image of a cat"
+        /^image of/i.test(t)
+    );
+};
+
+/**
  * Converts internal message history into the specific Content format required by Gemini.
  * OPTIMIZATION: Uses a single-pass reduce instead of map/filter chains for efficiency.
  */
@@ -72,7 +88,7 @@ export const convertHistoryToGeminiParts = (history: Message[]): Content[] => {
  * Configuration map for Model Selection Logic
  * Centralizes the logic for which model and config to use based on the active AppMode
  */
-export const getModelConfiguration = (mode: AppMode, hasVideo: boolean) => {
+export const getModelConfiguration = (mode: AppMode, hasVideo: boolean, currentMessage: string = "") => {
     // If video content is present, force Video Model regardless of mode (unless specialized logic overrides)
     if (hasVideo || mode === AppMode.VIDEO) {
         return {
@@ -94,21 +110,47 @@ export const getModelConfiguration = (mode: AppMode, hasVideo: boolean) => {
         case AppMode.LIVE:
              // Live is handled by a separate WebSocket hook, but config provided here for reference
              return { model: TEXT_MODEL, config: {} };
-        case AppMode.CHAT:
-        case AppMode.SEARCH: 
+        
+        // Explicit Modes: Force specific tools
         case AppMode.IMAGE:
+             return {
+                model: TEXT_MODEL,
+                config: { 
+                    tools: [{ functionDeclarations: [generateImageTool] }],
+                    temperature: 0.7 
+                }
+            };
+        case AppMode.SEARCH:
+             return {
+                model: TEXT_MODEL,
+                config: { 
+                    tools: [{ googleSearch: {} }],
+                    temperature: 0.7 
+                }
+            };
+
+        // Generalist Modes: Dynamic Intent Detection
+        case AppMode.CHAT:
         case AppMode.FAST:
         default:
-            // Unified Generalist Config:
-            // - Supports Google Search Grounding
-            // - Supports Image Generation via Tool
+            // CRITICAL: We must mutually exclude Google Search and Function Declarations
+            // to avoid "INVALID_ARGUMENT: Tool use with function calling is unsupported".
+            
+            if (isImageIntent(currentMessage)) {
+                return {
+                    model: TEXT_MODEL,
+                    config: { 
+                        tools: [{ functionDeclarations: [generateImageTool] }],
+                        temperature: 0.7 
+                    }
+                };
+            }
+
+            // Default to Search enabled for general queries
             return {
                 model: TEXT_MODEL,
                 config: { 
-                    tools: [
-                        { googleSearch: {} },
-                        { functionDeclarations: [generateImageTool] }
-                    ],
+                    tools: [{ googleSearch: {} }],
                     temperature: 0.7 
                 }
             };
@@ -120,8 +162,8 @@ export const getModelConfiguration = (mode: AppMode, hasVideo: boolean) => {
  * and user-defined "Neural Imprint" overrides.
  */
 export const constructChatConfig = (mode: AppMode, hasVideo: boolean, userName: string, currentMessage: string = "") => {
-    // 1. Get Base Model & Config
-    const { model, config: baseChatConfig } = getModelConfiguration(mode, hasVideo);
+    // 1. Get Base Model & Config (Passing currentMessage for Tool Selection)
+    const { model, config: baseChatConfig } = getModelConfiguration(mode, hasVideo, currentMessage);
 
     // 2. Generate Base System Instruction (passing currentMessage for Founder Password check)
     const systemInstruction = getSystemInstruction(userName, currentMessage);
