@@ -1,5 +1,5 @@
 import { Message, Role, AppMode } from '../types';
-import { Content, Part } from "@google/genai";
+import { Content, Part, GoogleGenAI } from "@google/genai";
 import { 
     VIDEO_MODEL, 
     THINKING_MODEL, 
@@ -8,6 +8,8 @@ import {
     TEXT_MODEL
 } from '../constants';
 import { getSystemInstruction } from './promptUtils';
+
+const CONNECT_TIMEOUT_MS = 15000; // 15s timeout for initial handshake
 
 /**
  * Converts internal message history into the specific Content format required by Gemini.
@@ -119,6 +121,35 @@ export const constructChatConfig = (mode: AppMode, hasVideo: boolean, userName: 
     };
 
     return { model, chatConfig };
+};
+
+/**
+ * Helper to establish the chat stream with timeout logic.
+ * Encapsulates the handshake process to keep the main service clean.
+ */
+export const establishChatStream = async (
+    ai: GoogleGenAI, 
+    model: string, 
+    historyParts: any[], 
+    chatConfig: any, 
+    messageParts: Part[]
+) => {
+    // Re-create chat session on every attempt to ensure clean state
+    const chat = ai.chats.create({
+      model: model,
+      history: historyParts,
+      config: chatConfig
+    });
+
+    // Use sendMessageStream with a Timeout Race
+    const streamPromise = chat.sendMessageStream({ message: messageParts });
+    
+    const timeoutPromise = new Promise<never>((_, reject) => {
+        setTimeout(() => reject(new Error("Network Timeout: The model took too long to begin responding.")), CONNECT_TIMEOUT_MS);
+    });
+
+    // Race the stream start against the timeout
+    return Promise.race([streamPromise, timeoutPromise]);
 };
 
 /**

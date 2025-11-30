@@ -1,6 +1,5 @@
 import React, { memo, useState, useMemo } from 'react';
 import { Message, Role, MessageType } from '../types';
-import WesAILogo from './WesAILogo';
 import clsx from 'clsx';
 import AttachmentGrid from './AttachmentGrid';
 import MemoizedMarkdown from './MemoizedMarkdown';
@@ -9,6 +8,7 @@ import { useTypewriter } from '../hooks/useTypewriter';
 import EditMessageForm from './EditMessageForm';
 import GenerationErrorCard from './GenerationErrorCard';
 import MessageActions from './MessageActions';
+import WesAIIcon from './WesAIIcon';
 
 interface ChatMessageProps {
   message: Message;
@@ -19,13 +19,6 @@ interface ChatMessageProps {
   isStreaming?: boolean;
   onPreviewImage: (url: string) => void;
 }
-
-// Minimal WesAI Icon
-const WesAIIcon = () => (
-    <div className="flex items-center justify-center pt-1 animate-in fade-in duration-500 gpu-accelerated">
-       <WesAILogo variant="icon" size="small" />
-    </div>
-);
 
 const ChatMessage: React.FC<ChatMessageProps> = ({ 
     message, 

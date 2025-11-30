@@ -36,3 +36,29 @@ export const groupSessionsByDate = (sessions: Session[], searchQuery: string): R
     
     return groups;
 };
+
+/**
+ * Efficiently checks if the session list metadata has changed.
+ * This is crucial for performance: it ignores message content updates (streaming)
+ * and only returns true if Titles, IDs, Modes, or Timestamps change.
+ */
+export const haveSessionsChanged = (prev: Session[], next: Session[]): boolean => {
+    if (prev.length !== next.length) return true;
+
+    // Check first 10 for speed (heuristic optimization)
+    // Most changes happen at the top of the list (recent conversations)
+    const limit = Math.min(prev.length, 10);
+    
+    for (let i = 0; i < limit; i++) {
+        if (
+            prev[i].id !== next[i].id ||
+            prev[i].updatedAt !== next[i].updatedAt ||
+            prev[i].title !== next[i].title ||
+            prev[i].mode !== next[i].mode
+        ) {
+            return true;
+        }
+    }
+    
+    return false;
+};

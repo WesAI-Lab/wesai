@@ -9,6 +9,7 @@ import { useResizable } from '../hooks/useResizable';
 import { useDebounce } from '../hooks/useDebounce';
 import ConfirmationModal from './ConfirmationModal';
 import SessionList from './SessionList';
+import { haveSessionsChanged } from '../utils/sessionUtils';
 
 interface SidebarProps {
   sessions: Session[];
@@ -235,7 +236,7 @@ const Sidebar: React.FC<SidebarProps> = ({
   );
 };
 
-// Strict optimization: Only re-render if metadata, selection, or visibility changes.
+// Optimization: Use robust comparator to ignore streaming updates
 function areSidebarPropsEqual(prev: SidebarProps, next: SidebarProps) {
   if (
       prev.isOpen !== next.isOpen ||
@@ -249,22 +250,9 @@ function areSidebarPropsEqual(prev: SidebarProps, next: SidebarProps) {
       return false;
   }
 
-  // Check length of sessions to trigger update on add/remove
-  if (prev.sessions.length !== next.sessions.length) return false;
-
-  // Shallow check of first 5 sessions for updates
-  for (let i = 0; i < Math.min(prev.sessions.length, 5); i++) {
-      if (
-          prev.sessions[i].id !== next.sessions[i].id ||
-          prev.sessions[i].updatedAt !== next.sessions[i].updatedAt ||
-          prev.sessions[i].title !== next.sessions[i].title ||
-          prev.sessions[i].mode !== next.sessions[i].mode
-      ) {
-          return false;
-      }
-  }
-
-  return true;
+  // Use the extracted utility for deep but efficient comparison
+  // Returns TRUE if equal (no re-render needed)
+  return !haveSessionsChanged(prev.sessions, next.sessions);
 }
 
 export default memo(Sidebar, areSidebarPropsEqual);

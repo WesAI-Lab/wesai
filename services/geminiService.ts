@@ -1,10 +1,15 @@
 import { GoogleGenAI, GenerateContentResponse, Part } from "@google/genai";
 import { Message, Attachment, AppMode } from '../types';
 import { IMAGE_MODEL, STREAMING_UPDATE_INTERVAL_MS } from '../constants';
-import { convertHistoryToGeminiParts, constructChatConfig, parseGeminiError, formatGroundingMetadata } from '../utils/geminiUtils';
+import { 
+    convertHistoryToGeminiParts, 
+    constructChatConfig, 
+    parseGeminiError, 
+    formatGroundingMetadata,
+    establishChatStream 
+} from '../utils/geminiUtils';
 import { retryOperation } from '../utils/asyncUtils';
 
-const CONNECT_TIMEOUT_MS = 15000; // 15s timeout for initial handshake
 const MAX_RETRIES = 3;
 const BASE_RETRY_DELAY_MS = 1000;
 
@@ -33,34 +38,6 @@ const getClient = () => {
   lastUsedKey = apiKey;
   
   return clientInstance;
-};
-
-/**
- * Helper to establish the chat stream with timeout logic.
- */
-const establishChatStream = async (
-    ai: GoogleGenAI, 
-    model: string, 
-    historyParts: any[], 
-    chatConfig: any, 
-    messageParts: Part[]
-) => {
-    // Re-create chat session on every attempt to ensure clean state
-    const chat = ai.chats.create({
-      model: model,
-      history: historyParts,
-      config: chatConfig
-    });
-
-    // Use sendMessageStream with a Timeout Race
-    const streamPromise = chat.sendMessageStream({ message: messageParts });
-    
-    const timeoutPromise = new Promise<never>((_, reject) => {
-        setTimeout(() => reject(new Error("Network Timeout: The model took too long to begin responding.")), CONNECT_TIMEOUT_MS);
-    });
-
-    // Race the stream start against the timeout
-    return Promise.race([streamPromise, timeoutPromise]);
 };
 
 export const streamChatResponse = async (
@@ -107,7 +84,7 @@ export const streamChatResponse = async (
   let fullText = "";
   
   try {
-      // Execute stream with retry logic
+      // Execute stream with retry logic, using the extracted connection helper
       const responseStream = await retryOperation(
           () => establishChatStream(ai, model, historyParts, chatConfig, parts),
           {
