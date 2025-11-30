@@ -1,15 +1,14 @@
-import React, { memo, Suspense } from 'react';
+import React, { memo } from 'react';
 import { Session, AppMode, UserProfile } from '../types';
-import { Plus, Settings, Search, PanelLeftClose, X } from 'lucide-react';
-import Tooltip from './Tooltip';
-import clsx from 'clsx';
-import WesAILogo from './WesAILogo';
+import { Settings } from 'lucide-react';
 import UserAvatar from './UserAvatar';
 import { useResizable } from '../hooks/useResizable';
 import { useSidebarLogic } from '../hooks/useSidebarLogic';
 import ConfirmationModal from './ConfirmationModal';
 import SessionList from './SessionList';
+import SidebarHeader from './SidebarHeader';
 import { haveSessionsChanged } from '../utils/sessionUtils';
+import clsx from 'clsx';
 
 interface SidebarProps {
   sessions: Session[];
@@ -90,64 +89,16 @@ const Sidebar: React.FC<SidebarProps> = ({
         style={{ '--sidebar-width': `${width}px` } as React.CSSProperties}
       >
         <div className="flex flex-col h-full min-w-[200px]">
-            {/* Header */}
-            <div className="px-3 pt-4 pb-2 shrink-0">
-                <div className="flex items-center justify-between px-1 mb-4">
-                     <div className="pl-1">
-                        <WesAILogo variant="full" size="small" />
-                     </div>
-
-                     <div className="flex items-center gap-1">
-                         <button 
-                             onClick={onCloseMobile}
-                             className="md:hidden p-1.5 text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200 transition-colors rounded-md hover:bg-zinc-200/50 dark:hover:bg-white/5"
-                             aria-label="Close sidebar"
-                         >
-                             <PanelLeftClose size={18} />
-                         </button>
-                         
-                         <Tooltip content="Collapse Sidebar (Cmd/Ctrl + \)" side="right">
-                            <button 
-                                onClick={toggleSidebar}
-                                className="hidden md:block p-1.5 text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200 transition-colors rounded-md hover:bg-zinc-200/50 dark:hover:bg-white/5"
-                            >
-                                <PanelLeftClose size={18} />
-                            </button>
-                         </Tooltip>
-                     </div>
-                </div>
-
-                <Tooltip content="Start Fresh Conversation (Cmd+Shift+N)" side="bottom" className="w-full">
-                    <button
-                        onClick={onNewSession}
-                        className="w-full flex items-center justify-center gap-2 px-3 py-2.5 bg-zinc-900 dark:bg-white border border-transparent rounded-xl hover:bg-zinc-800 dark:hover:bg-zinc-200 text-white dark:text-black transition-all duration-200 shadow-sm hover:shadow group mb-3 font-medium text-sm"
-                    >
-                        <Plus size={16} />
-                        <span>New Thread</span>
-                    </button>
-                </Tooltip>
-
-                 {sessions.length > 0 && (
-                     <div className="relative mb-2 group">
-                         <Search size={14} className="absolute left-3 top-2.5 text-zinc-400 group-focus-within:text-primary transition-colors" />
-                         <input 
-                             type="text" 
-                             value={searchQuery}
-                             onChange={(e) => setSearchQuery(e.target.value)}
-                             placeholder="Search history..."
-                             className="w-full bg-zinc-100 dark:bg-zinc-900/50 border border-transparent focus:bg-white dark:focus:bg-black focus:border-zinc-300 dark:focus:border-zinc-700 rounded-lg pl-9 pr-8 py-2 text-sm text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none transition-all"
-                         />
-                         {searchQuery && (
-                             <button 
-                                 onClick={clearSearch}
-                                 className="absolute right-2 top-2 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300"
-                             >
-                                 <X size={14} />
-                             </button>
-                         )}
-                     </div>
-                 )}
-            </div>
+            {/* Header Component */}
+            <SidebarHeader 
+                onCloseMobile={onCloseMobile}
+                toggleSidebar={() => toggleSidebar && toggleSidebar()}
+                onNewSession={onNewSession}
+                searchQuery={searchQuery}
+                setSearchQuery={setSearchQuery}
+                clearSearch={clearSearch}
+                hasSessions={sessions.length > 0}
+            />
 
             {/* Session List */}
             <div className="flex-1 overflow-y-auto px-2 pb-2 custom-scrollbar">
@@ -231,7 +182,6 @@ function areSidebarPropsEqual(prev: SidebarProps, next: SidebarProps) {
   }
 
   // Use the extracted utility for deep but efficient comparison
-  // Returns TRUE if equal (no re-render needed)
   return !haveSessionsChanged(prev.sessions, next.sessions);
 }
 

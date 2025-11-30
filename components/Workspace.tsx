@@ -11,12 +11,10 @@ import { useChatHandler } from '../hooks/useChatHandler';
 import { useWorkspaceController } from '../hooks/useWorkspaceController';
 import { useTheme } from '../hooks/useTheme';
 import ImagePreview from './ImagePreview';
-import ChatStream from './ChatStream';
-import ScrollToBottomButton from './ScrollToBottomButton';
+import ChatInterface from './ChatInterface';
 
 // Lazy Load heavy components
 const Sidebar = React.lazy(() => import('./Sidebar'));
-const InputArea = React.lazy(() => import('./InputArea'));
 const WelcomeTour = React.lazy(() => import('./WelcomeTour'));
 const LiveInterface = React.lazy(() => import('./LiveInterface'));
 
@@ -225,41 +223,26 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
                             />
                         </Suspense>
                     ) : (
-                        <>
-                            {/* Main Chat Stream */}
-                            <ChatStream 
-                                messages={currentSession?.messages || []}
-                                isLoading={isLoading}
-                                error={error}
-                                userName={userName}
-                                userAvatar={userAvatar}
-                                currentMode={currentMode}
-                                onRetry={retryMessage}
-                                onEdit={editMessage}
-                                onPreviewImage={setPreviewImage}
-                                onAction={(prompt) => sendMessage(prompt, [])}
-                                scrollRef={scrollContainerRef}
-                                bottomRef={bottomRef}
-                                onScroll={handleScroll}
-                            />
-
-                            {/* Scroll to Bottom Button */}
-                            {showScrollButton && (
-                                <ScrollToBottomButton onClick={() => scrollToBottom()} />
-                            )}
-
-                            {/* Input Area */}
-                            <div className="w-full bg-gradient-to-t from-white dark:from-[#212121] via-white/80 dark:via-[#212121]/80 to-transparent pt-10">
-                                <InputArea 
-                                    onSend={sendMessage} 
-                                    onStop={stopGeneration}
-                                    isLoading={isLoading} 
-                                    mode={currentMode}
-                                    onSetMode={controller.handleModeChange}
-                                    onPreviewImage={setPreviewImage}
-                                />
-                            </div>
-                        </>
+                        <ChatInterface 
+                            messages={currentSession?.messages || []}
+                            isLoading={isLoading}
+                            error={error}
+                            userName={userName}
+                            userAvatar={userAvatar}
+                            currentMode={currentMode}
+                            onRetry={retryMessage}
+                            onEdit={editMessage}
+                            onPreviewImage={setPreviewImage}
+                            onAction={(prompt) => sendMessage(prompt, [])}
+                            scrollRef={scrollContainerRef}
+                            bottomRef={bottomRef}
+                            onScroll={handleScroll}
+                            showScrollButton={showScrollButton}
+                            onScrollToBottom={() => scrollToBottom()}
+                            onSend={sendMessage}
+                            onStop={stopGeneration}
+                            onSetMode={controller.handleModeChange}
+                        />
                     )}
                 </div>
 
