@@ -1,8 +1,7 @@
-
 import { GoogleGenAI, GenerateContentResponse, Part } from "@google/genai";
 import { Message, Attachment, AppMode } from '../types';
-import { getSystemInstruction, IMAGE_MODEL, STREAMING_UPDATE_INTERVAL_MS } from '../constants';
-import { convertHistoryToGeminiParts, getModelConfiguration, parseGeminiError, formatGroundingMetadata } from '../utils/geminiUtils';
+import { IMAGE_MODEL, STREAMING_UPDATE_INTERVAL_MS } from '../constants';
+import { convertHistoryToGeminiParts, constructChatConfig, parseGeminiError, formatGroundingMetadata } from '../utils/geminiUtils';
 import { retryOperation } from '../utils/asyncUtils';
 
 const CONNECT_TIMEOUT_MS = 15000; // 15s timeout for initial handshake
@@ -82,22 +81,8 @@ export const streamChatResponse = async (
   const hasVideo = attachments.some(att => att.mimeType.startsWith('video/')) || 
                    history.some(m => m.attachments?.some(a => a.mimeType.startsWith('video/')));
   
-  // Determine Model & Base Config using helper
-  const { model, config: baseChatConfig } = getModelConfiguration(mode, hasVideo);
-
-  // Initialize Chat Config with Base settings + System Instruction
-  const chatConfig: any = {
-      ...baseChatConfig,
-      systemInstruction: getSystemInstruction(userName), 
-  };
-  
-  // Handle Custom User Instructions (Neural Imprint)
-  const customInstruction = typeof window !== 'undefined' ? localStorage.getItem('wesai_custom_instruction') : null;
-  const finalSystemInstruction = customInstruction 
-    ? `${chatConfig.systemInstruction}\n\n**User Custom Protocol:**\n${customInstruction}` 
-    : chatConfig.systemInstruction;
-    
-  chatConfig.systemInstruction = finalSystemInstruction;
+  // Use Helper to build Model & Chat Config (System Instructions + Neural Imprint)
+  const { model, chatConfig } = constructChatConfig(mode, hasVideo, userName);
 
   // Construct current message parts (Optional Images/Videos + Text)
   const parts: Part[] = [];

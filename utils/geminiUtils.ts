@@ -5,7 +5,8 @@ import {
     THINKING_MODEL, 
     SEARCH_MODEL, 
     FAST_MODEL, 
-    TEXT_MODEL 
+    TEXT_MODEL,
+    getSystemInstruction
 } from '../constants';
 
 /**
@@ -90,6 +91,34 @@ export const getModelConfiguration = (mode: AppMode, hasVideo: boolean) => {
                 config: { temperature: 0.7 }
             };
     }
+};
+
+/**
+ * Builds the complete chat configuration object, including system instructions
+ * and user-defined "Neural Imprint" overrides.
+ */
+export const constructChatConfig = (mode: AppMode, hasVideo: boolean, userName: string) => {
+    // 1. Get Base Model & Config
+    const { model, config: baseChatConfig } = getModelConfiguration(mode, hasVideo);
+
+    // 2. Generate Base System Instruction
+    const systemInstruction = getSystemInstruction(userName);
+
+    // 3. Retrieve Custom "Neural Imprint" from Storage
+    const customInstruction = typeof window !== 'undefined' ? localStorage.getItem('wesai_custom_instruction') : null;
+
+    // 4. Combine Instructions
+    const finalSystemInstruction = customInstruction 
+        ? `${systemInstruction}\n\n**User Custom Protocol:**\n${customInstruction}` 
+        : systemInstruction;
+
+    // 5. Construct Final Config
+    const chatConfig = {
+        ...baseChatConfig,
+        systemInstruction: finalSystemInstruction,
+    };
+
+    return { model, chatConfig };
 };
 
 /**

@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import React, { useState, useCallback } from 'react';
 
 interface UseDragDropOptions {
   onFilesDropped: (files: File[]) => void;
@@ -27,7 +27,7 @@ export const useDragDrop = ({ onFilesDropped }: UseDragDropOptions) => {
     setIsDragging(false);
 
     if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-      const files = Array.from(e.dataTransfer.files);
+      const files = Array.from(e.dataTransfer.files) as File[];
       onFilesDropped(files);
       // Clear data transfer to prevent browser defaults
       e.dataTransfer.clearData();
