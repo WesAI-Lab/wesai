@@ -7,21 +7,41 @@ interface VisualizerProps {
 
 const Visualizer: React.FC<VisualizerProps> = ({ isActive, volume }) => {
     const canvasRef = useRef<HTMLCanvasElement>(null);
+    const containerRef = useRef<HTMLDivElement>(null);
     const frameRef = useRef<number>(0);
     const phaseRef = useRef<number>(0);
+    
+    // Store dimensions in refs to access them in the loop without triggering re-renders
+    const dimensions = useRef({ width: 0, height: 0 });
 
     useEffect(() => {
         const canvas = canvasRef.current;
-        if (!canvas) return;
-        const ctx = canvas.getContext('2d');
+        const container = containerRef.current;
+        if (!canvas || !container) return;
+
+        const ctx = canvas.getContext('2d', { alpha: true });
         if (!ctx) return;
 
-        const animate = () => {
-            // Resize logic
-            const { width, height } = canvas.getBoundingClientRect();
-            if (canvas.width !== width || canvas.height !== height) {
+        // Performance: Use ResizeObserver to handle sizing outside the animation loop
+        const resizeObserver = new ResizeObserver((entries) => {
+            for (const entry of entries) {
+                const { width, height } = entry.contentRect;
+                dimensions.current = { width, height };
+                // Update canvas DOM attributes to match display size
                 canvas.width = width;
                 canvas.height = height;
+            }
+        });
+
+        resizeObserver.observe(container);
+
+        const animate = () => {
+            const { width, height } = dimensions.current;
+            
+            // Skip drawing if dimensions are invalid
+            if (width === 0 || height === 0) {
+                frameRef.current = requestAnimationFrame(animate);
+                return;
             }
 
             const centerX = width / 2;
@@ -94,14 +114,14 @@ const Visualizer: React.FC<VisualizerProps> = ({ isActive, volume }) => {
 
         return () => {
             cancelAnimationFrame(frameRef.current);
+            resizeObserver.disconnect();
         };
     }, [isActive, volume]);
 
     return (
-        <canvas 
-            ref={canvasRef} 
-            className="w-full h-full absolute inset-0 pointer-events-none" 
-        />
+        <div ref={containerRef} className="w-full h-full absolute inset-0 pointer-events-none">
+            <canvas ref={canvasRef} />
+        </div>
     );
 };
 
