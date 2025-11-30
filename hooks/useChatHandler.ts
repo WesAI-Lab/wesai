@@ -34,7 +34,6 @@ export const useChatHandler = ({
     const abortControllerRef = useRef<AbortController | null>(null);
     
     // Use a ref for currentMode to access the latest value inside async callbacks
-    // without triggering unnecessary re-creations of the sendMessage function.
     const currentModeRef = useRef(currentMode);
     useEffect(() => { currentModeRef.current = currentMode; }, [currentMode]);
 
@@ -45,6 +44,61 @@ export const useChatHandler = ({
             setIsLoading(false);
         }
     }, []);
+
+    // --- Internal Logic Handlers ---
+
+    const processImageRequest = async (
+        text: string, 
+        sessionId: string, 
+        updatedSessionId: string
+    ) => {
+        try {
+            const result = await generateImage(text);
+            // Use Factory for Image Message
+            const aiMsg = createMessage(Role.MODEL, result.url, MessageType.IMAGE);
+            await sessionActions.addMessage(updatedSessionId, aiMsg);
+        } catch (err: any) {
+            throw err; // Re-throw to be caught by main handler
+        }
+    };
+
+    const processChatStream = async (
+        text: string, 
+        attachments: Attachment[], 
+        updatedSessionId: string,
+        currentMessages: Message[]
+    ) => {
+        const aiMsgId = uuidv4();
+        // Use Factory for Placeholder
+        const placeholderMsg = createMessage(Role.MODEL, '', MessageType.TEXT, undefined, aiMsgId);
+
+        // Add placeholder for streaming
+        await sessionActions.addMessage(updatedSessionId, placeholderMsg);
+
+        let lastUpdate = 0;
+
+        const fullResponseText = await streamChatResponse(
+            currentMessages, // Pass the messages *before* the placeholder (or inclusive, depending on utils)
+            text,
+            attachments,
+            (chunkText) => {
+                const now = Date.now();
+                // Throttle UI updates
+                if (now - lastUpdate > STREAMING_UPDATE_INTERVAL_MS) {
+                    lastUpdate = now;
+                    sessionActions.updateMessageContent(updatedSessionId, aiMsgId, chunkText, false);
+                }
+            },
+            userName,
+            currentModeRef.current,
+            abortControllerRef.current?.signal
+        );
+
+        // Final save
+        sessionActions.updateMessageContent(updatedSessionId, aiMsgId, fullResponseText, true);
+    };
+
+    // --- Main Actions ---
 
     const sendMessage = useCallback(async (text: string, attachments: Attachment[]) => {
         const session = sessionActions.getCurrentSession();
@@ -60,49 +114,18 @@ export const useChatHandler = ({
         // 1. Add User Message via Factory
         const userMsg = createMessage(Role.USER, text, MessageType.TEXT, attachments);
 
+        // We optimistically add the message to the UI
         const updatedSession = await sessionActions.addMessage(session.id, userMsg, true);
         if (!updatedSession) return;
 
         try {
             const mode = currentModeRef.current;
 
-            // 2A. Image Generation Mode
             if (mode === AppMode.IMAGE) {
-                 const result = await generateImage(text);
-                 // Use Factory for Image Message
-                 const aiMsg = createMessage(Role.MODEL, result.url, MessageType.IMAGE);
-                 await sessionActions.addMessage(updatedSession.id, aiMsg);
-            } 
-            // 2B. Standard Chat / Reasoning / Video Analysis
-            else {
-                const aiMsgId = uuidv4();
-                // Use Factory for Placeholder
-                const placeholderMsg = createMessage(Role.MODEL, '', MessageType.TEXT, undefined, aiMsgId);
-
-                // Add placeholder for streaming
-                await sessionActions.addMessage(updatedSession.id, placeholderMsg);
-
-                let lastUpdate = 0;
-
-                const fullResponseText = await streamChatResponse(
-                    updatedSession.messages,
-                    text,
-                    attachments,
-                    (chunkText) => {
-                        const now = Date.now();
-                        // Throttle UI updates
-                        if (now - lastUpdate > STREAMING_UPDATE_INTERVAL_MS) {
-                            lastUpdate = now;
-                            sessionActions.updateMessageContent(updatedSession.id, aiMsgId, chunkText, false);
-                        }
-                    },
-                    userName,
-                    mode,
-                    abortControllerRef.current?.signal
-                );
-
-                // Final save
-                sessionActions.updateMessageContent(updatedSession.id, aiMsgId, fullResponseText, true);
+                await processImageRequest(text, session.id, updatedSession.id);
+            } else {
+                // For chat streaming, we use the updated session state
+                await processChatStream(text, attachments, updatedSession.id, updatedSession.messages);
             }
 
         } catch (err: any) {

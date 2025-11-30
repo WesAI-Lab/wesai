@@ -20,6 +20,45 @@ interface ChatMessageProps {
   onPreviewImage: (url: string) => void;
 }
 
+// --- Sub-Component for Content Rendering ---
+const MessageContent: React.FC<{
+    isImage: boolean;
+    content: string;
+    displayedContent: string;
+    isStreaming: boolean;
+    onPreviewImage: (url: string) => void;
+}> = ({ isImage, content, displayedContent, isStreaming, onPreviewImage }) => {
+    
+    if (isImage) {
+        return (
+            <div className="mt-2 group relative inline-block cursor-zoom-in" onClick={() => onPreviewImage(content)}>
+                <img 
+                    src={content} 
+                    alt="Generated content" 
+                    className="rounded-xl border border-zinc-200 dark:border-zinc-700 shadow-lg max-w-sm transition-transform group-hover:scale-[1.01]"
+                    loading="lazy"
+                    decoding="async"
+                />
+            </div>
+        );
+    }
+
+    return (
+        <div className={clsx(
+            "prose prose-zinc dark:prose-invert max-w-none prose-p:leading-7 prose-pre:my-0 min-h-[1.5em]",
+            // We use the blinking cursor only if we have content and are streaming
+            isStreaming && displayedContent.length > 0 && "blinking-cursor"
+        )}>
+            {/* Show Thinking Indicator if streaming but no content yet */}
+            {isStreaming && (!displayedContent || displayedContent.length === 0) ? (
+                <ThinkingIndicator />
+            ) : (
+                <MemoizedMarkdown content={displayedContent} />
+            )}
+        </div>
+    );
+};
+
 const ChatMessage: React.FC<ChatMessageProps> = ({ 
     message, 
     userName = 'User', 
@@ -93,32 +132,13 @@ const ChatMessage: React.FC<ChatMessageProps> = ({
                         ? "bg-gradient-to-br from-zinc-100 to-zinc-50 dark:from-[#2a2a2a] dark:to-[#1a1a1a] px-5 py-3.5 rounded-2xl rounded-tr-sm text-zinc-800 dark:text-zinc-100 shadow-sm border border-zinc-200/50 dark:border-white/5 ring-1 ring-inset ring-white/50 dark:ring-white/5 text-left min-w-0" 
                         : "w-full text-zinc-800 dark:text-zinc-100 pl-1 py-1"
                     )}>
-                            
-                            {/* The Content */}
-                            {isImage ? (
-                                <div className="mt-2 group relative inline-block cursor-zoom-in" onClick={() => onPreviewImage(message.content)}>
-                                    <img 
-                                        src={message.content} 
-                                        alt="Generated content" 
-                                        className="rounded-xl border border-zinc-200 dark:border-zinc-700 shadow-lg max-w-sm transition-transform group-hover:scale-[1.01]"
-                                        loading="lazy"
-                                        decoding="async"
-                                    />
-                                </div>
-                            ) : (
-                                <div className={clsx(
-                                    "prose prose-zinc dark:prose-invert max-w-none prose-p:leading-7 prose-pre:my-0 min-h-[1.5em]",
-                                    // We use the blinking cursor only if we have content and are streaming
-                                    isStreaming && displayedContent.length > 0 && "blinking-cursor"
-                                )}>
-                                    {/* Show Thinking Indicator if streaming but no content yet */}
-                                    {isStreaming && (!displayedContent || displayedContent.length === 0) ? (
-                                        <ThinkingIndicator />
-                                    ) : (
-                                        <MemoizedMarkdown content={displayedContent} />
-                                    )}
-                                </div>
-                            )}
+                            <MessageContent 
+                                isImage={isImage}
+                                content={message.content}
+                                displayedContent={displayedContent}
+                                isStreaming={isStreaming}
+                                onPreviewImage={onPreviewImage}
+                            />
 
                             {/* Attachments */}
                             <AttachmentGrid 

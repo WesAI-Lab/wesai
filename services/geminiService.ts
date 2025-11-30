@@ -168,24 +168,40 @@ export const generateImage = async (prompt: string): Promise<{ url: string, mime
         }
       });
 
-      // Iterate to find the image part
-      for (const part of response.candidates?.[0]?.content?.parts || []) {
-        if (part.inlineData) {
-          const base64Str = part.inlineData.data;
-          const mime = part.inlineData.mimeType || 'image/png';
-          return {
-            url: `data:${mime};base64,${base64Str}`,
-            mimeType: mime
-          };
-        }
+      const candidate = response.candidates?.[0];
+
+      // 1. Check for valid image data
+      if (candidate?.content?.parts) {
+          for (const part of candidate.content.parts) {
+            if (part.inlineData) {
+              const base64Str = part.inlineData.data;
+              const mime = part.inlineData.mimeType || 'image/png';
+              return {
+                url: `data:${mime};base64,${base64Str}`,
+                mimeType: mime
+              };
+            }
+          }
       }
       
-      const textPart = response.candidates?.[0]?.content?.parts?.find(p => p.text);
+      // 2. Check for Safety Blocks / Refusals
+      const textPart = candidate?.content?.parts?.find(p => p.text);
       if (textPart && textPart.text) {
+          // Model returned text instead of image (usually a refusal)
           throw new Error(`Model Refusal: ${textPart.text}`);
       }
       
-      throw new Error("No image generated. The prompt might have violated safety guidelines.");
+      // Check finish reason if no content
+      if (candidate?.finishReason) {
+         if (candidate.finishReason === 'SAFETY') {
+             throw new Error("Image generation blocked by safety filters. Please try a different prompt.");
+         }
+         if (candidate.finishReason === 'RECITATION') {
+             throw new Error("Image generation blocked due to copyright concerns.");
+         }
+      }
+      
+      throw new Error("No image generated. The prompt might be too complex or violated safety guidelines.");
 
   } catch (e: any) {
       console.error("Gemini Image Gen Error:", e);
