@@ -1,3 +1,4 @@
+
 import { Session } from '../types';
 import { v4 as uuidv4 } from 'uuid';
 import { supabase } from './supabaseClient';
@@ -7,11 +8,23 @@ const TABLE_NAME = 'wesai_sessions';
 const LS_CACHE_KEY = 'wesai_sessions_cache';
 
 // --- Caching Layer Configuration ---
-// We use an in-memory cache to prevent redundant network requests during the session.
-// This acts as a "Write-Through" cache: we update it whenever we write to the DB.
 const CACHE_TTL_MS = 5 * 60 * 1000; // 5 Minutes
-let memoryCache: Session[] | null = null;
 let lastFetchTime = 0;
+
+/**
+ * [WesAI Optimization]
+ * Pre-hydrate memoryCache from LocalStorage immediately to avoid UI flicker on load.
+ */
+let memoryCache: Session[] | null = (typeof window !== 'undefined') 
+    ? (() => {
+        try {
+            const local = localStorage.getItem(LS_CACHE_KEY);
+            return local ? JSON.parse(local) : null;
+        } catch (e) {
+            return null;
+        }
+    })() 
+    : null;
 
 /**
  * Helper to update the cache ensuring proper sorting (Newest first)
@@ -34,12 +47,12 @@ const updateCache = (sessions: Session[]) => {
 /**
  * Loads sessions from Supabase with Caching Strategy.
  * 1. Checks memory cache.
- * 2. Checks LocalStorage (Offline/Reload speed).
- * 3. Fetches from Supabase (Network).
+ * 2. Checks LocalStorage (Instant Load).
+ * 3. Fetches from Supabase (Background Revalidation).
  */
 export const loadSessions = async (forceRefresh = false): Promise<Session[]> => {
   try {
-    // 1. Return Memory Cache if valid
+    // 1. If we have memory cache and it's fresh, return immediately.
     const isCacheValid = memoryCache && (Date.now() - lastFetchTime < CACHE_TTL_MS);
     if (!forceRefresh && isCacheValid) {
         return memoryCache!;
@@ -53,9 +66,8 @@ export const loadSessions = async (forceRefresh = false): Promise<Session[]> => 
                 const parsed = JSON.parse(local);
                 if (Array.isArray(parsed) && parsed.length > 0) {
                     memoryCache = parsed;
-                    // We return immediately to unblock UI.
-                    // Ideally we would trigger a background re-fetch, but for this architecture,
-                    // we accept the local cache until a user action or forced refresh occurs.
+                    // Trigger a background refresh without blocking the return
+                    backgroundSync(); 
                     return parsed;
                 }
             } catch (e) {
@@ -72,15 +84,13 @@ export const loadSessions = async (forceRefresh = false): Promise<Session[]> => 
 
     if (error) {
       console.error('Error loading sessions from Supabase:', error.message);
-      return memoryCache || []; // Fallback to cache if network fails
+      return memoryCache || [];
     }
 
     const sessions = data ? data.map((row: any) => row.body) : [];
-    
-    // 4. Update Caches
     updateCache(sessions);
-    
     return sessions;
+
   } catch (e) {
     console.error('Unexpected error loading sessions:', e);
     return memoryCache || [];
@@ -88,11 +98,27 @@ export const loadSessions = async (forceRefresh = false): Promise<Session[]> => 
 };
 
 /**
+ * Silent background sync to keep cache warm and valid.
+ */
+async function backgroundSync() {
+    try {
+        const { data } = await supabase
+          .from(TABLE_NAME)
+          .select('body')
+          .order('updated_at', { ascending: false });
+        
+        if (data) {
+            const sessions = data.map((row: any) => row.body);
+            updateCache(sessions);
+        }
+    } catch (e) {
+        // Fail silently in background
+    }
+}
+
+/**
  * Saves (Upserts) a session to Supabase.
- * Updates the local cache immediately (Optimistic UI) before confirming with DB.
- * 
- * OPTIMIZATION: Accepts optional userId to bypass redundant auth.getUser() calls
- * during high-frequency streaming updates.
+ * Updates the local cache immediately (Optimistic UI).
  */
 export const saveSession = async (session: Session, userId?: string): Promise<void> => {
   try {
@@ -107,20 +133,14 @@ export const saveSession = async (session: Session, userId?: string): Promise<vo
         }
         updateCache(updatedCache);
     } else {
-        // Initialize cache if empty
         updateCache([session]);
     }
 
     // 2. Database Sync
     let targetUserId = userId;
-
-    // Fallback: If no userId injected, fetch from Auth (Slower, legacy support)
     if (!targetUserId) {
         const { data: { user } } = await supabase.auth.getUser();
-        if (!user) {
-            console.warn("Save aborted: User not authenticated.");
-            return;
-        }
+        if (!user) return;
         targetUserId = user.id;
     }
 
@@ -128,81 +148,43 @@ export const saveSession = async (session: Session, userId?: string): Promise<vo
       .from(TABLE_NAME)
       .upsert({
         id: session.id,
-        user_id: targetUserId, // Explicitly bind ownership
-        title: session.title, // Sync title for DB visibility
-        mode: session.mode,   // Sync mode for DB visibility
+        user_id: targetUserId,
+        title: session.title,
+        mode: session.mode,
         body: session,
         updated_at: new Date().toISOString()
       });
 
-    if (error) {
-      console.error('Error saving session to Supabase:', error.message);
-      // Note: We deliberately do not rollback cache here to prevent UI flicker.
-      // The next loadSessions() will correct any discrepancies.
-    }
+    if (error) console.error('Supabase Save Error:', error.message);
   } catch (e) {
-    console.error('Unexpected error saving session:', e);
+    console.error('Unexpected Save Error:', e);
   }
 };
 
-/**
- * Deletes a session from Supabase.
- * Updates local cache immediately.
- */
 export const deleteSession = async (id: string): Promise<void> => {
   try {
-    // 1. Cache Update
     if (memoryCache) {
         updateCache(memoryCache.filter(s => s.id !== id));
     }
-
-    // 2. Database Sync
-    const { error } = await supabase
-      .from(TABLE_NAME)
-      .delete()
-      .eq('id', id);
-
-    if (error) {
-      console.error('Error deleting session from Supabase:', error.message);
-    }
+    await supabase.from(TABLE_NAME).delete().eq('id', id);
   } catch (e) {
-    console.error('Unexpected error deleting session:', e);
+    console.error('Unexpected Delete Error:', e);
   }
 };
 
-/**
- * Deletes ALL sessions for the current user.
- * Clears local cache immediately.
- */
 export const deleteAllSessions = async (): Promise<void> => {
   try {
-    // 1. Cache Clear
     memoryCache = [];
     lastFetchTime = Date.now();
-    if (typeof window !== 'undefined') {
-        localStorage.removeItem(LS_CACHE_KEY);
-    }
-
-    // 2. Database Sync
+    if (typeof window !== 'undefined') localStorage.removeItem(LS_CACHE_KEY);
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return;
-
-    const { error } = await supabase
-        .from(TABLE_NAME)
-        .delete()
-        .eq('user_id', user.id);
-
-    if (error) {
-      console.error('Error deleting all sessions:', error.message);
-    }
+    await supabase.from(TABLE_NAME).delete().eq('user_id', user.id);
   } catch (e) {
-    console.error('Unexpected error deleting all sessions:', e);
+    console.error('Unexpected Mass Delete Error:', e);
   }
 };
 
-/**
- * Factory for new session objects.
- */
 export const createNewSession = (mode: 'chat' | 'image' | 'video' | 'thinking' | 'search' | 'fast' = 'chat'): Session => {
   return {
     id: uuidv4(),
@@ -214,9 +196,6 @@ export const createNewSession = (mode: 'chat' | 'image' | 'video' | 'thinking' |
   };
 };
 
-/**
- * Updates session title in Supabase.
- */
 export const updateSessionTitle = async (id: string, newTitle: string, currentSession: Session, userId?: string) => {
     const updatedSession = { ...currentSession, title: newTitle };
     await saveSession(updatedSession, userId);

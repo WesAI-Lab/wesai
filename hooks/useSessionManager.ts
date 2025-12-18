@@ -1,3 +1,4 @@
+
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { Session, AppMode, Message, UserProfile, Role, MessageType, GroundingSource } from '../types';
 import { loadSessions, saveSession, createNewSession, deleteSession, deleteAllSessions, updateSessionTitle } from '../services/storageService';
@@ -24,28 +25,30 @@ export const useSessionManager = (user: UserProfile | null) => {
         userRef.current = user;
     }, [sessions, currentSessionId, currentMode, user]);
 
-    // Initial Data Load
+    // Initial Data Hydration
     useEffect(() => {
         if (!user) return;
 
         const initData = async () => {
-            setIsInitializing(true);
+            // [WesAI Optimization]
+            // We only show the full loading screen if we have absolutely no local cache.
+            const localCacheExists = sessions.length > 0;
+            if (!localCacheExists) setIsInitializing(true);
+
             const loaded = await loadSessions();
             
             if (loaded.length > 0) {
                 setSessions(loaded);
-                setCurrentSessionId(loaded[0].id);
-                setCurrentMode(mapSessionModeToAppMode(loaded[0].mode));
-            } else {
-                // Create default session if none exist
+                // Maintain active session if possible, otherwise default to latest
+                const targetId = currentSessionIdRef.current || loaded[0].id;
+                setCurrentSessionId(targetId);
+                const activeSession = loaded.find(s => s.id === targetId) || loaded[0];
+                setCurrentMode(mapSessionModeToAppMode(activeSession.mode));
+            } else if (!localCacheExists) {
+                // Only create new if we didn't just find some in a background refresh
                 const userName = user.user_metadata?.full_name || 'Partner';
                 const newSession = createNewSession('chat');
-                
-                // Use Factory
-                newSession.messages.push(createMessage(
-                    Role.MODEL, 
-                    getInitialGreeting(userName)
-                ));
+                newSession.messages.push(createMessage(Role.MODEL, getInitialGreeting(userName)));
 
                 setSessions([newSession]);
                 setCurrentSessionId(newSession.id);
@@ -71,17 +74,10 @@ export const useSessionManager = (user: UserProfile | null) => {
         const modeStr = mapAppModeToSessionMode(targetMode);
         
         const newSession = createNewSession(modeStr as any);
-        
-        // Use Factory
-        newSession.messages.push(createMessage(
-            Role.MODEL, 
-            getInitialGreeting(userName)
-        ));
+        newSession.messages.push(createMessage(Role.MODEL, getInitialGreeting(userName)));
         
         setSessions(prev => [newSession, ...prev]);
         setCurrentSessionId(newSession.id);
-        
-        // If specific mode requested, switch to it
         if (mode) setCurrentMode(mode);
 
         await saveSession(newSession, userRef.current?.id);
@@ -89,11 +85,9 @@ export const useSessionManager = (user: UserProfile | null) => {
     }, []);
 
     const removeSession = useCallback(async (id: string, userName: string) => {
-        setSessions(prev => prev.filter(s => s.id !== id));
-        
         const remaining = sessionsRef.current.filter(s => s.id !== id);
+        setSessions(remaining);
         
-        // If we deleted the active session, switch to another or create new
         if (currentSessionIdRef.current === id) {
             if (remaining.length > 0) {
                 setCurrentSessionId(remaining[0].id);
@@ -113,9 +107,9 @@ export const useSessionManager = (user: UserProfile | null) => {
     }, [createSession]);
 
     const switchSession = useCallback((id: string) => {
-        setCurrentSessionId(id);
         const session = sessionsRef.current.find(s => s.id === id);
         if (session) {
+            setCurrentSessionId(id);
             setCurrentMode(mapSessionModeToAppMode(session.mode));
         }
     }, []);
@@ -126,7 +120,6 @@ export const useSessionManager = (user: UserProfile | null) => {
         const isEmpty = session && session.messages.length <= 1;
         const sessionModeStr = mapAppModeToSessionMode(mode);
 
-        // If current session is empty or different mode, start fresh
         if (!isEmpty || session?.mode !== sessionModeStr) {
             createSession(userName, mode);
         }
@@ -141,8 +134,6 @@ export const useSessionManager = (user: UserProfile | null) => {
         await updateSessionTitle(id, newTitle.trim(), updatedSession, userRef.current?.id);
     }, [getSession]);
 
-    // --- Message Management ---
-
     const addMessage = useCallback(async (sessionId: string, message: Message, updateTitle: boolean = false) => {
         const session = getSession(sessionId);
         if (!session) return;
@@ -154,7 +145,6 @@ export const useSessionManager = (user: UserProfile | null) => {
         };
 
         if (updateTitle && session.messages.length <= 1) {
-             // Generate simple title from first user message
              const text = message.content;
              const title = text.length > 30 ? text.substring(0, 30) + '...' : text || 'New Chat';
              updatedSession.title = title;
@@ -165,7 +155,6 @@ export const useSessionManager = (user: UserProfile | null) => {
         return updatedSession;
     }, [getSession]);
 
-    // Optimized for streaming updates - avoids full DB saves on every chunk
     const updateMessageContent = useCallback((sessionId: string, messageId: string, content: string, isFinal: boolean = false, metadata?: GroundingSource[]) => {
         setSessions(currentSessions => {
             return currentSessions.map(s => {
@@ -176,11 +165,9 @@ export const useSessionManager = (user: UserProfile | null) => {
                         msgs[targetIndex] = { 
                             ...msgs[targetIndex], 
                             content,
-                            // Only update metadata if provided (preserves existing if undefined)
                             ...(metadata ? { groundingMetadata: metadata } : {})
                         };
                         const updated = { ...s, messages: msgs };
-                        // Only save to DB on final chunk to save writes
                         if (isFinal) {
                             saveSession(updated, userRef.current?.id);
                         }
