@@ -1,7 +1,10 @@
+
 import React, { memo } from 'react';
 import ChatStream from './ChatStream';
 import InputArea from './InputArea';
 import ScrollToBottomButton from './ScrollToBottomButton';
+import Tooltip from './Tooltip';
+import { RotateCcw } from 'lucide-react';
 import { Message, AppMode, Attachment } from '../types';
 
 interface ChatInterfaceProps {
@@ -28,6 +31,9 @@ interface ChatInterfaceProps {
     onSend: (text: string, attachments: Attachment[]) => void;
     onStop: () => void;
     onSetMode: (mode: AppMode) => void;
+    
+    // Management
+    onClearThread?: () => void;
 }
 
 const ChatInterface: React.FC<ChatInterfaceProps> = ({
@@ -48,10 +54,25 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
     onScrollToBottom,
     onSend,
     onStop,
-    onSetMode
+    onSetMode,
+    onClearThread
 }) => {
     return (
         <>
+            {/* Header / Thread Actions */}
+            <div className="absolute top-4 right-4 z-20 flex items-center gap-2">
+                {messages.length > 1 && !isLoading && onClearThread && (
+                    <Tooltip content="Reset Thread Context" side="left">
+                        <button 
+                            onClick={onClearThread}
+                            className="p-2 rounded-lg bg-white/50 dark:bg-zinc-800/50 backdrop-blur-md border border-zinc-200 dark:border-white/5 text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 transition-all shadow-sm"
+                        >
+                            <RotateCcw size={16} />
+                        </button>
+                    </Tooltip>
+                )}
+            </div>
+
             {/* Main Chat Stream */}
             <ChatStream 
                 messages={messages}

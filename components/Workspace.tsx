@@ -1,3 +1,4 @@
+
 import React, { useMemo, Suspense, useCallback } from 'react';
 import { Menu, PanelLeft } from 'lucide-react';
 import LoadingScreen from './LoadingScreen';
@@ -13,6 +14,8 @@ import { useWorkspaceUI } from '../hooks/useWorkspaceUI';
 import { useTheme } from '../hooks/useTheme';
 import ImagePreview from './ImagePreview';
 import ChatInterface from './ChatInterface';
+import { getInitialGreeting } from '../utils/promptUtils';
+import { createMessage } from '../utils/appUtils';
 
 // Lazy Load heavy components
 const Sidebar = React.lazy(() => import('./Sidebar'));
@@ -47,9 +50,6 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
     const userName = useMemo(() => 
         user.user_metadata?.full_name || user.email?.split('@')[0] || 'Partner',
     [user]);
-
-    const lastMsg = currentSession?.messages[currentSession.messages.length - 1];
-    const isUserMessage = lastMsg?.role === Role.USER;
 
     // --- Logic & Controller Layer ---
     const controller = useWorkspaceController({
@@ -90,6 +90,14 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
         onSendStart: () => { isAtBottomRef.current = true; }
     });
 
+    const handleClearThread = useCallback(async () => {
+        if (!currentSessionId) return;
+        if (window.confirm("Are you sure you want to reset this thread's context?")) {
+            const initialMsg = createMessage(Role.MODEL, getInitialGreeting(userName));
+            await sessionActions.setSessionMessages(currentSessionId, [initialMsg]);
+        }
+    }, [currentSessionId, userName, sessionActions]);
+
     // --- Keyboard Shortcuts ---
     useKeyboardShortcuts({
         onNewSession: controller.handleNewSession,
@@ -118,7 +126,6 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
             <ErrorBoundary>
             <Suspense fallback={<LoadingScreen status="Loading Workspace Modules..." />}>
                 
-                {/* 1. Sidebar Module */}
                 <Sidebar 
                     sessions={sessions}
                     currentSessionId={currentSessionId}
@@ -143,7 +150,6 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
                     onOpenSettings={() => ui.setIsSettingsOpen(true)}
                 />
                 
-                {/* Mobile Backdrop */}
                 {ui.sidebarOpen && (
                     <div 
                         className="fixed inset-0 bg-black/50 z-30 md:hidden backdrop-blur-sm animate-in fade-in duration-200"
@@ -152,10 +158,7 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
                     />
                 )}
 
-                {/* 2. Main Content Module */}
                 <div className="flex-1 flex flex-col h-full relative min-w-0 transition-all duration-300">
-                    
-                    {/* Toggles */}
                     {!ui.desktopSidebarOpen && (
                         <div className="absolute top-3 left-3 z-30 hidden md:block">
                             <button 
@@ -177,7 +180,6 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
                         </button>
                     </div>
 
-                    {/* Mode Rendering */}
                     {currentMode === AppMode.LIVE ? (
                         <Suspense fallback={<LoadingScreen status="Establishing Secure Link..." />}>
                             <LiveInterface 
@@ -191,6 +193,7 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
                             isLoading={isLoading}
                             error={error}
                             userName={userName}
+                            /* Fixed: Access userAvatar from ui state */
                             userAvatar={ui.userAvatar}
                             currentMode={currentMode}
                             onRetry={retryMessage}
@@ -205,11 +208,11 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
                             onSend={sendMessage}
                             onStop={stopGeneration}
                             onSetMode={controller.handleModeChange}
+                            onClearThread={handleClearThread}
                         />
                     )}
                 </div>
 
-                {/* 3. Global Overlays */}
                 <ImagePreview 
                     src={ui.previewImage} 
                     onClose={() => ui.setPreviewImage(null)} 
