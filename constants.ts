@@ -2,19 +2,23 @@
 // ---------------------------------------------
 // Models
 // ---------------------------------------------
+// Gemini 3 Flash is the best balance of speed, vision capability, and high free-tier limits.
 export const TEXT_MODEL = 'gemini-3-flash-preview';
+export const FAST_MODEL = 'gemini-3-flash-preview';
+export const SEARCH_MODEL = 'gemini-3-flash-preview';
+
+// Keep Pro for the specialized Thinking mode, but we use Flash for everything else.
+export const THINKING_MODEL = 'gemini-3-pro-preview';
 export const REASONING_MODEL = 'gemini-3-pro-preview';
+
 export const IMAGE_MODEL = 'gemini-2.5-flash-image';
 export const VIDEO_MODEL = 'veo-3.1-fast-generate-preview';
-export const THINKING_MODEL = 'gemini-3-pro-preview';
-export const SEARCH_MODEL = 'gemini-3-flash-preview';
-export const FAST_MODEL = 'gemini-3-flash-preview';
 export const LIVE_MODEL = 'gemini-2.5-flash-native-audio-preview-09-2025';
 
 // ---------------------------------------------
 // Configuration
 // ---------------------------------------------
-export const STREAMING_UPDATE_INTERVAL_MS = 30; 
+export const STREAMING_UPDATE_INTERVAL_MS = 25; // Faster UI updates for Flash speed
 export const MAX_VIDEO_SIZE_BYTES = 20 * 1024 * 1024; 
 
 // ---------------------------------------------

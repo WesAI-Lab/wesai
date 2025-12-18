@@ -1,6 +1,7 @@
-import { GoogleGenAI, GenerateContentResponse, Part } from "@google/genai";
+
+import { GoogleGenAI, GenerateContentResponse } from "@google/genai";
 import { Message, Attachment, AppMode, GroundingSource } from '../types';
-import { IMAGE_MODEL, STREAMING_UPDATE_INTERVAL_MS } from '../constants';
+import { IMAGE_MODEL, STREAMING_UPDATE_INTERVAL_MS, TEXT_MODEL } from '../constants';
 import { constructChatConfig } from '../utils/geminiConfig';
 import { 
     convertHistoryToGeminiParts, 
@@ -11,30 +12,24 @@ import {
 } from '../utils/geminiUtils';
 import { retryOperation } from '../utils/asyncUtils';
 
-const MAX_RETRIES = 3;
-const BASE_RETRY_DELAY_MS = 1000;
+const MAX_RETRIES = 4; // One extra retry for Free Tier 429s
+const BASE_RETRY_DELAY_MS = 1500; // Slightly longer delay for rate limits
 
-// Singleton Client Cache
 let clientInstance: GoogleGenAI | null = null;
 let lastUsedKey: string | null = null;
 
 const getClient = () => {
-  // Check local storage for user override first
   const localKey = typeof window !== 'undefined' ? localStorage.getItem('wesai_custom_api_key') : null;
-
-  // We check localKey, then import.meta.env.VITE_API_KEY, then fallbacks.
   const apiKey = localKey || (import.meta as any).env?.VITE_API_KEY || process.env.VITE_API_KEY || process.env.API_KEY;
   
   if (!apiKey) {
     throw new Error("API Key not found. Please set VITE_API_KEY in your environment or configure a custom key in settings.");
   }
 
-  // Return cached instance if key hasn't changed
   if (clientInstance && lastUsedKey === apiKey) {
     return clientInstance;
   }
 
-  // Create new instance and cache it
   clientInstance = new GoogleGenAI({ apiKey });
   lastUsedKey = apiKey;
   
@@ -52,35 +47,35 @@ export const streamChatResponse = async (
 ): Promise<{ text: string, metadata: GroundingSource[], toolCalls: any[] }> => {
   const ai = getClient();
   
-  // Convert internal history to Gemini format using optimized helper
   const historyParts = convertHistoryToGeminiParts(history);
-
-  // Check for video in current or history
   const hasVideo = attachments.some(att => att.mimeType.startsWith('video/')) || 
                    history.some(m => m.attachments?.some(a => a.mimeType.startsWith('video/')));
   
-  // Use Helper to build Model & Chat Config (Imported from Config Utils)
   const { model, chatConfig } = constructChatConfig(mode, hasVideo, userName, newMessage);
-
-  // Construct current message parts via Utility
   const parts = prepareContentParts(newMessage, attachments);
-
-  // OPTIMIZATION: Use StreamAggregator to handle state accumulation
   const aggregator = new StreamAggregator();
   
   try {
+      // Specialized retry logic for Free Tier (Resource Exhausted / 429)
       const responseStream = await retryOperation(
           () => establishChatStream(ai, model, historyParts, chatConfig, parts),
           {
               maxRetries: MAX_RETRIES,
               baseDelay: BASE_RETRY_DELAY_MS,
               signal: signal,
-              isRetryable: (e: any) => 
-                  e.message?.includes('network') || 
-                  e.message?.includes('fetch failed') ||
-                  e.message?.includes('Timeout') ||
-                  e.status === 503 || 
-                  e.status === 429
+              isRetryable: (e: any) => {
+                  const msg = e.message?.toLowerCase() || "";
+                  return (
+                      msg.includes('network') || 
+                      msg.includes('fetch failed') ||
+                      msg.includes('timeout') ||
+                      msg.includes('429') ||
+                      msg.includes('quota') ||
+                      msg.includes('resource_exhausted') ||
+                      e.status === 503 || 
+                      e.status === 429
+                  );
+              }
           }
       );
 
@@ -90,36 +85,25 @@ export const streamChatResponse = async (
         if (signal?.aborted) break;
 
         try {
-            // Aggregate data from the new chunk
             aggregator.append(chunk as GenerateContentResponse);
-
-            // Optimization: Throttle UI updates
             const now = Date.now();
             if (now - lastChunkEmitTime > STREAMING_UPDATE_INTERVAL_MS) {
                 onChunk(aggregator.text, aggregator.metadata);
                 lastChunkEmitTime = now;
             }
-            
         } catch (e) {
-            console.warn("Skipping malformed or blocked chunk", e);
+            console.warn("Skipping chunk", e);
         }
       }
   } catch (err: any) {
       if (signal?.aborted) {
           return { text: aggregator.text, metadata: aggregator.metadata, toolCalls: aggregator.toolCalls };
       }
-      console.error("Stream failed after retries:", err);
       throw err;
   }
   
-  // Ensure the final state is always emitted after the stream finishes
   onChunk(aggregator.text, aggregator.metadata);
-
-  return { 
-      text: aggregator.text, 
-      metadata: aggregator.metadata, 
-      toolCalls: aggregator.toolCalls 
-  };
+  return { text: aggregator.text, metadata: aggregator.metadata, toolCalls: aggregator.toolCalls };
 };
 
 export const generateImage = async (prompt: string): Promise<{ url: string, mimeType: string }> => {
@@ -128,49 +112,28 @@ export const generateImage = async (prompt: string): Promise<{ url: string, mime
   try {
       const response = await ai.models.generateContent({
         model: IMAGE_MODEL,
-        contents: {
-          parts: [{ text: prompt }]
-        },
-        config: {
-            imageConfig: {
-                aspectRatio: "1:1",
-            }
-        }
+        contents: { parts: [{ text: prompt }] },
+        config: { imageConfig: { aspectRatio: "1:1" } }
       });
 
       const candidate = response.candidates?.[0];
-
       if (candidate?.content?.parts) {
           for (const part of candidate.content.parts) {
             if (part.inlineData) {
               const base64Str = part.inlineData.data;
               const mime = part.inlineData.mimeType || 'image/png';
-              return {
-                url: `data:${mime};base64,${base64Str}`,
-                mimeType: mime
-              };
+              return { url: `data:${mime};base64,${base64Str}`, mimeType: mime };
             }
           }
       }
       
       const textPart = candidate?.content?.parts?.find(p => p.text);
-      if (textPart && textPart.text) {
-          throw new Error(`Model Refusal: ${textPart.text}`);
-      }
+      if (textPart && textPart.text) throw new Error(`Model Refusal: ${textPart.text}`);
       
-      if (candidate?.finishReason) {
-         if (candidate.finishReason === 'SAFETY') {
-             throw new Error("Image generation blocked by safety filters. Please try a different prompt.");
-         }
-         if (candidate.finishReason === 'RECITATION') {
-             throw new Error("Image generation blocked due to copyright concerns.");
-         }
-      }
-      
-      throw new Error("No image generated. The prompt might be too complex or violated safety guidelines.");
+      if (candidate?.finishReason === 'SAFETY') throw new Error("Blocked by safety filters.");
+      throw new Error("No image generated.");
 
   } catch (e: any) {
-      console.error("Gemini Image Gen Error:", e);
       const cleanError = parseGeminiError(e);
       throw new Error(cleanError);
   }
