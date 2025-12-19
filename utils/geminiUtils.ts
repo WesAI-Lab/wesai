@@ -5,74 +5,46 @@ const CONNECT_TIMEOUT_MS = 15000; // 15s timeout for initial handshake
 
 /**
  * Converts internal message history into the specific Content format required by Gemini.
- * OPTIMIZATION: Uses a single-pass reduce instead of map/filter chains for efficiency.
  */
 export const convertHistoryToGeminiParts = (history: Message[]): Content[] => {
     return history.reduce<Content[]>((acc, m) => {
-        // Skip error messages or system alerts
         if (m.type === 'error') return acc;
-
         const parts: Part[] = [];
-
-        // 1. Add attachments (Images/Videos) - Gemini prefers media first
         if (m.attachments?.length) {
             m.attachments.forEach(att => {
                 parts.push({
-                    inlineData: {
-                        mimeType: att.mimeType,
-                        data: att.data
-                    }
+                    inlineData: { mimeType: att.mimeType, data: att.data }
                 });
             });
         }
-
-        // 2. Add text content
         if (m.content) {
             parts.push({ text: m.content });
         }
-
-        // 3. Validation: Only add if there is actual content (Gemini rejects empty parts lists)
         if (parts.length > 0) {
             acc.push({
                 role: m.role === Role.USER ? 'user' : 'model',
                 parts: parts
             });
         }
-
         return acc;
     }, []);
 };
 
-/**
- * Prepares the content parts for the *current* message to be sent.
- * Handles mixing text with attachments (images, PDFs, video).
- */
 export const prepareContentParts = (text: string, attachments: Attachment[]): Part[] => {
     const parts: Part[] = [];
-  
-    // Gemini prefers media/attachments to appear before text prompts
     if (attachments && attachments.length > 0) {
         attachments.forEach(att => {
             parts.push({
-                inlineData: {
-                    mimeType: att.mimeType,
-                    data: att.data
-                }
+                inlineData: { mimeType: att.mimeType, data: att.data }
             });
         });
     }
-  
     if (text) {
         parts.push({ text: text });
     }
-
     return parts;
 };
 
-/**
- * Helper to establish the chat stream with timeout logic.
- * Encapsulates the handshake process to keep the main service clean.
- */
 export const establishChatStream = async (
     ai: GoogleGenAI, 
     model: string, 
@@ -80,21 +52,17 @@ export const establishChatStream = async (
     chatConfig: any, 
     messageParts: Part[]
 ) => {
-    // Re-create chat session on every attempt to ensure clean state
     const chat = ai.chats.create({
       model: model,
       history: historyParts,
       config: chatConfig
     });
 
-    // Use sendMessageStream with a Timeout Race
     const streamPromise = chat.sendMessageStream({ message: messageParts });
-    
     const timeoutPromise = new Promise<never>((_, reject) => {
-        setTimeout(() => reject(new Error("Network Timeout: The model took too long to begin responding.")), CONNECT_TIMEOUT_MS);
+        setTimeout(() => reject(new Error("NETWORK_TIMEOUT: The model took too long to begin responding.")), CONNECT_TIMEOUT_MS);
     });
 
-    // Race the stream start against the timeout
     return Promise.race([streamPromise, timeoutPromise]);
 };
 
@@ -104,132 +72,93 @@ export interface StreamChunkData {
     toolCalls: any[];
 }
 
-/**
- * Extracts relevant data from a raw Gemini stream chunk.
- * Centralizes the logic for "what contains what" to keep the service layer clean.
- */
 export const processStreamChunk = (chunk: GenerateContentResponse): StreamChunkData => {
     const result: StreamChunkData = {
         text: undefined,
         groundingChunks: [],
         toolCalls: []
     };
-
-    // 1. Extract Text
     if (chunk.text) {
         result.text = chunk.text;
     }
-
-    // 2. Extract Grounding Metadata
     if (chunk.candidates?.[0]?.groundingMetadata?.groundingChunks) {
         result.groundingChunks = chunk.candidates[0].groundingMetadata.groundingChunks;
     }
-
-    // 3. Extract Function Calls
     if (chunk.functionCalls) {
         result.toolCalls = chunk.functionCalls;
     }
-
     return result;
 };
 
 /**
  * Robust error parsing for Gemini API responses.
- * Handles nested JSON errors, quota limits, and generic network issues.
+ * Now detects identity and protocol errors specifically.
  */
 export const parseGeminiError = (e: any): string => {
     let msg = e.message || "Unknown error";
-      
-    // Attempt to parse nested JSON error structures often returned by the SDK/API
+    const lowerMsg = msg.toLowerCase();
+
+    // 1. Check for specific identity/protocol errors
+    if (lowerMsg.includes("api key not found") || lowerMsg.includes("invalid api key")) {
+        return "PROTOCOL_ERROR: Your API key is invalid or has been revoked. Please re-authenticate in Settings.";
+    }
+    if (lowerMsg.includes("requested entity was not found")) {
+        return "PROJECT_ERROR: The Google Cloud project associated with your key was not found. Please ensure your project is active and has billing enabled.";
+    }
+    if (lowerMsg.includes("billing") || lowerMsg.includes("not enabled")) {
+        return "BILLING_ERROR: This feature requires a paid Google Cloud project. Please check your billing settings at ai.google.dev.";
+    }
+
+    // 2. Parse nested JSON error structures
     const jsonMatch = msg.match(/\{.*"error":.*\}/s);
-    
     if (jsonMatch) {
         try {
             const parsed = JSON.parse(jsonMatch[0]);
             const errDetails = parsed.error;
-            
             if (errDetails) {
                  if (errDetails.code === 429 || errDetails.status === 'RESOURCE_EXHAUSTED') {
-                     const stringified = JSON.stringify(errDetails);
-                     if (stringified.includes("limit: 0")) {
-                         return "Service Unavailable: The Free Tier limit for this model is 0. Please check your billing.";
-                     }
-                     
-                     const retryInfo = errDetails.details?.find((d: any) => d.retryDelay);
-                     if (retryInfo) {
-                         return `System Busy: Please retry in ${retryInfo.retryDelay}.`;
-                     }
-                     
-                     return "Quota Exceeded: You have hit the rate limit. Please try again later.";
+                     return "QUOTA_ERROR: You have hit the rate limit for this model. Please wait a moment and try again.";
                  }
-                 
-                 if (errDetails.message) {
-                     return errDetails.message;
-                 }
+                 if (errDetails.message) return errDetails.message;
             }
-        } catch (parseErr) {
-            // Fallback to original message if parsing fails
-        }
+        } catch (parseErr) {}
     }
 
-    if (msg.includes("429") || msg.toLowerCase().includes("quota")) {
-         return "High traffic or quota exceeded. Please try again later.";
+    // 3. Status Code specific messages
+    if (e.status === 503 || lowerMsg.includes("overloaded")) {
+        return "SERVER_BUSY: The model is currently overloaded. WesAI will attempt to retry automatically.";
+    }
+    if (lowerMsg.includes("network_timeout") || lowerMsg.includes("fetch failed")) {
+        return "NETWORK_ERROR: Connection timed out. Please check your internet connection.";
     }
     
     return msg;
 };
 
-/**
- * Processes raw grounding chunks into a clean list of sources.
- * Used to populate the GroundingSources component.
- */
 export const processGroundingMetadata = (groundingChunks: any[]): GroundingSource[] => {
     if (!groundingChunks || groundingChunks.length === 0) return [];
-
     const sources = groundingChunks
         .filter((chunk: any) => chunk.web?.uri && chunk.web?.title)
         .map((chunk: any) => ({ uri: chunk.web.uri, title: chunk.web.title }));
-      
-    // Deduplicate sources based on URI
     const uniqueSources = Array.from(new Map(sources.map((s:any) => [s.uri, s])).values());
-    
     return uniqueSources;
 };
 
-/**
- * Encapsulates the logic for accumulating streaming data.
- * Handles text concatenation, metadata deduplication, and tool call collection.
- */
 export class StreamAggregator {
   private _fullText: string = "";
   private _uniqueSourcesMap = new Map<string, GroundingSource>();
   private _toolCalls: any[] = [];
 
-  /**
-   * Ingests a raw chunk from the Gemini API and updates internal state.
-   */
   append(chunk: GenerateContentResponse) {
     const { text, groundingChunks, toolCalls } = processStreamChunk(chunk);
-    
-    // Accumulate Text
-    if (text) {
-        this._fullText += text;
-    }
-    
-    // Accumulate & Deduplicate Metadata
+    if (text) this._fullText += text;
     if (groundingChunks.length > 0) {
        const newSources = processGroundingMetadata(groundingChunks);
        newSources.forEach(s => {
-         if (!this._uniqueSourcesMap.has(s.uri)) {
-           this._uniqueSourcesMap.set(s.uri, s);
-         }
+         if (!this._uniqueSourcesMap.has(s.uri)) this._uniqueSourcesMap.set(s.uri, s);
        });
     }
-
-    // Accumulate Tool Calls
-    if (toolCalls.length > 0) {
-      this._toolCalls.push(...toolCalls);
-    }
+    if (toolCalls.length > 0) this._toolCalls.push(...toolCalls);
   }
 
   get text() { return this._fullText; }

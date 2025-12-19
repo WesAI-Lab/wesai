@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { X, User, Shield, HardDrive, LogOut, Activity, Key, Command, FileText, Moon, Sun, Camera, Trash2, Loader2 } from 'lucide-react';
+import { X, User, Shield, HardDrive, LogOut, Activity, Key, Command, FileText, Moon, Sun, Camera, Trash2, Loader2, ExternalLink, ShieldCheck } from 'lucide-react';
 import WesAILogo from './WesAILogo';
 import Tooltip from './Tooltip';
 import UserAvatar from './UserAvatar';
@@ -36,12 +36,9 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
 
   // Use custom hook for logic
   const {
-    apiKeyInput,
-    setApiKeyInput,
-    isKeySaved,
-    setIsKeySaved,
-    handleSaveKey,
-    handleClearKey,
+    isProtocolActive,
+    isCheckingProtocol,
+    handleConnectProtocol,
     customInstruction,
     setCustomInstruction,
     isInstructionSaved,
@@ -199,25 +196,47 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                 />
             </SettingsSection>
 
-            {/* API Configuration */}
-            <SettingsSection icon={Key} title="API Configuration">
-                <InputSetting
-                    description="Override the default API connection with your own Gemini API key. Stored locally."
-                    value={apiKeyInput}
-                    onChange={(val) => {
-                        setApiKeyInput(val);
-                        if (isKeySaved && val !== localStorage.getItem('wesai_custom_api_key')) {
-                            setIsKeySaved(false);
-                        }
-                    }}
-                    onSave={handleSaveKey}
-                    onClear={handleClearKey}
-                    isSaved={isKeySaved && apiKeyInput === localStorage.getItem('wesai_custom_api_key')}
-                    placeholder="Paste your Gemini API Key..."
-                    secure={true}
-                    saveLabel="Save Key"
-                    activeLabel="Custom Protocol Active"
-                />
+            {/* API Configuration - ENHANCED FOR SECURITY & COMPLIANCE */}
+            <SettingsSection icon={Key} title="Protocol Configuration">
+                <div className="bg-secondary/30 rounded-xl p-4 border border-zinc-200 dark:border-white/5 space-y-4">
+                    <div className="flex items-center justify-between">
+                        <div className="flex flex-col">
+                            <span className="text-sm font-medium text-zinc-900 dark:text-white">API Protocol Status</span>
+                            <span className="text-xs text-zinc-500 dark:text-gray-400 mt-0.5">
+                                {isCheckingProtocol ? 'Verifying Link...' : isProtocolActive ? 'Connected & Authenticated' : 'Disconnected'}
+                            </span>
+                        </div>
+                        {isProtocolActive && !isCheckingProtocol && (
+                            <div className="p-1.5 bg-green-500/10 text-green-500 rounded-full">
+                                <ShieldCheck size={18} />
+                            </div>
+                        )}
+                    </div>
+
+                    <p className="text-xs text-zinc-500 dark:text-gray-400 leading-relaxed">
+                        To enable high-quality generation (Veo Video, 4K Images), you must select a paid API key from a Google Cloud project.
+                    </p>
+
+                    <div className="flex flex-col gap-2">
+                        <button 
+                            onClick={handleConnectProtocol}
+                            className="w-full flex items-center justify-center gap-2 py-2.5 rounded-lg bg-zinc-900 dark:bg-white text-white dark:text-black font-semibold text-sm hover:scale-[1.02] active:scale-[0.98] transition-all shadow-sm"
+                        >
+                            <Key size={14} />
+                            {isProtocolActive ? 'Switch Protocol Key' : 'Connect Paid Protocol'}
+                        </button>
+                        
+                        <a 
+                            href="https://ai.google.dev/gemini-api/docs/billing" 
+                            target="_blank" 
+                            rel="noopener noreferrer"
+                            className="flex items-center justify-center gap-1 text-[11px] text-zinc-400 hover:text-primary transition-colors py-1"
+                        >
+                            <ExternalLink size={10} />
+                            View Billing & Setup Documentation
+                        </a>
+                    </div>
+                </div>
             </SettingsSection>
 
             {/* Data Management */}
@@ -243,11 +262,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                 <div className="bg-secondary/30 rounded-lg p-3 border border-zinc-200 dark:border-white/5">
                     <div className="flex justify-between text-xs py-1">
                         <span className="text-zinc-500">Version</span>
-                        <span className="text-zinc-900 dark:text-gray-300 font-mono">v2.4 Codex</span>
-                    </div>
-                    <div className="flex justify-between text-xs py-1">
-                        <span className="text-zinc-500">Model</span>
-                        <span className="text-zinc-900 dark:text-gray-300 font-mono">Gemini 2.5 Flash</span>
+                        <span className="text-zinc-900 dark:text-gray-300 font-mono">v2.6 Stable</span>
                     </div>
                     <div className="flex justify-between text-xs py-1">
                         <span className="text-zinc-500">Status</span>

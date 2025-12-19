@@ -6,10 +6,13 @@ interface UseUserSettingsProps {
   isOpen: boolean;
 }
 
+// Removed redundant Window interface declaration to prevent conflicts with environment-provided types 
+// and resolve "identical modifiers" errors in the TypeScript compiler.
+
 export const useUserSettings = ({ onUpdateAvatar, isOpen }: UseUserSettingsProps) => {
-  // API Key State
-  const [apiKeyInput, setApiKeyInput] = useState('');
-  const [isKeySaved, setIsKeySaved] = useState(false);
+  // Protocol State
+  const [isProtocolActive, setIsProtocolActive] = useState(false);
+  const [isCheckingProtocol, setIsCheckingProtocol] = useState(false);
 
   // Custom Instruction State
   const [customInstruction, setCustomInstruction] = useState('');
@@ -19,17 +22,24 @@ export const useUserSettings = ({ onUpdateAvatar, isOpen }: UseUserSettingsProps
   const [isAvatarUploading, setIsAvatarUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  const checkProtocolStatus = useCallback(async () => {
+    // Use type casting on the window object to access the environment-provided aistudio protocol safely
+    const aistudio = (window as any).aistudio;
+    if (aistudio) {
+      setIsCheckingProtocol(true);
+      try {
+        const hasKey = await aistudio.hasSelectedApiKey();
+        setIsProtocolActive(hasKey);
+      } catch (err) {
+        console.error("Protocol check failed:", err);
+      }
+      setIsCheckingProtocol(false);
+    }
+  }, []);
+
   useEffect(() => {
     if (isOpen) {
-        // Load API Key
-        const savedKey = localStorage.getItem('wesai_custom_api_key');
-        if (savedKey) {
-            setApiKeyInput(savedKey);
-            setIsKeySaved(true);
-        } else {
-            setApiKeyInput('');
-            setIsKeySaved(false);
-        }
+        checkProtocolStatus();
 
         // Load Custom Instructions
         const savedInstruction = localStorage.getItem('wesai_custom_instruction');
@@ -41,19 +51,21 @@ export const useUserSettings = ({ onUpdateAvatar, isOpen }: UseUserSettingsProps
             setIsInstructionSaved(false);
         }
     }
-  }, [isOpen]);
+  }, [isOpen, checkProtocolStatus]);
 
-  // API Key Handlers
-  const handleSaveKey = useCallback(() => {
-    if (!apiKeyInput.trim()) return;
-    localStorage.setItem('wesai_custom_api_key', apiKeyInput.trim());
-    setIsKeySaved(true);
-  }, [apiKeyInput]);
-
-  const handleClearKey = useCallback(() => {
-    localStorage.removeItem('wesai_custom_api_key');
-    setApiKeyInput('');
-    setIsKeySaved(false);
+  // Protocol Handlers
+  const handleConnectProtocol = useCallback(async () => {
+    // Use type casting on the window object to access the environment-provided aistudio protocol safely
+    const aistudio = (window as any).aistudio;
+    if (aistudio) {
+      try {
+        await aistudio.openSelectKey();
+        // Assume success as per instructions to avoid race conditions
+        setIsProtocolActive(true);
+      } catch (err) {
+        console.error("Protocol connection failed:", err);
+      }
+    }
   }, []);
 
   // Custom Instruction Handlers
@@ -93,12 +105,9 @@ export const useUserSettings = ({ onUpdateAvatar, isOpen }: UseUserSettingsProps
   }, [isAvatarUploading]);
 
   return {
-    apiKeyInput,
-    setApiKeyInput,
-    isKeySaved,
-    setIsKeySaved,
-    handleSaveKey,
-    handleClearKey,
+    isProtocolActive,
+    isCheckingProtocol,
+    handleConnectProtocol,
     customInstruction,
     setCustomInstruction,
     isInstructionSaved,
