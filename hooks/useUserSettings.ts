@@ -7,11 +7,6 @@ interface UseUserSettingsProps {
 }
 
 export const useUserSettings = ({ onUpdateAvatar, isOpen }: UseUserSettingsProps) => {
-  // Protocol State
-  const [isProtocolActive, setIsProtocolActive] = useState(false);
-  const [isCheckingProtocol, setIsCheckingProtocol] = useState(false);
-  const [isAIStudioAvailable, setIsAIStudioAvailable] = useState(false);
-
   // Custom Instruction State
   const [customInstruction, setCustomInstruction] = useState('');
   const [isInstructionSaved, setIsInstructionSaved] = useState(false);
@@ -21,28 +16,7 @@ export const useUserSettings = ({ onUpdateAvatar, isOpen }: UseUserSettingsProps
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    setIsAIStudioAvailable(!!(window as any).aistudio);
-  }, []);
-
-  const checkProtocolStatus = useCallback(async () => {
-    // Use type casting on the window object to access the environment-provided aistudio protocol safely
-    const aistudio = (window as any).aistudio;
-    if (aistudio) {
-      setIsCheckingProtocol(true);
-      try {
-        const hasKey = await aistudio.hasSelectedApiKey();
-        setIsProtocolActive(hasKey);
-      } catch (err) {
-        console.error("Protocol check failed:", err);
-      }
-      setIsCheckingProtocol(false);
-    }
-  }, []);
-
-  useEffect(() => {
     if (isOpen) {
-        checkProtocolStatus();
-
         // Load Custom Instructions
         const savedInstruction = localStorage.getItem('wesai_custom_instruction');
         if (savedInstruction) {
@@ -53,22 +27,7 @@ export const useUserSettings = ({ onUpdateAvatar, isOpen }: UseUserSettingsProps
             setIsInstructionSaved(false);
         }
     }
-  }, [isOpen, checkProtocolStatus]);
-
-  // Protocol Handlers
-  const handleConnectProtocol = useCallback(async () => {
-    // Use type casting on the window object to access the environment-provided aistudio protocol safely
-    const aistudio = (window as any).aistudio;
-    if (aistudio) {
-      try {
-        await aistudio.openSelectKey();
-        // Assume success as per instructions to avoid race conditions
-        setIsProtocolActive(true);
-      } catch (err) {
-        console.error("Protocol connection failed:", err);
-      }
-    }
-  }, []);
+  }, [isOpen]);
 
   // Custom Instruction Handlers
   const handleSaveInstruction = useCallback(() => {
@@ -107,10 +66,6 @@ export const useUserSettings = ({ onUpdateAvatar, isOpen }: UseUserSettingsProps
   }, [isAvatarUploading]);
 
   return {
-    isProtocolActive,
-    isCheckingProtocol,
-    isAIStudioAvailable,
-    handleConnectProtocol,
     customInstruction,
     setCustomInstruction,
     isInstructionSaved,

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { X, User, Shield, HardDrive, LogOut, Activity, Key, Command, FileText, Moon, Sun, Camera, Trash2, Loader2, ExternalLink, ShieldCheck } from 'lucide-react';
+import { X, User, Shield, HardDrive, LogOut, Activity, Command, FileText, Moon, Sun, Camera, Trash2, Loader2 } from 'lucide-react';
 import WesAILogo from './WesAILogo';
 import Tooltip from './Tooltip';
 import UserAvatar from './UserAvatar';
@@ -36,10 +36,6 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
 
   // Use custom hook for logic
   const {
-    isProtocolActive,
-    isCheckingProtocol,
-    isAIStudioAvailable,
-    handleConnectProtocol,
     customInstruction,
     setCustomInstruction,
     isInstructionSaved,
@@ -195,60 +191,6 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                     saveLabel="Save Imprint"
                     activeLabel="Imprint Active"
                 />
-            </SettingsSection>
-
-            {/* API Configuration - ENHANCED FOR SECURITY & COMPLIANCE */}
-            <SettingsSection icon={Key} title="Protocol Configuration">
-                <div className="bg-secondary/30 rounded-xl p-4 border border-zinc-200 dark:border-white/5 space-y-4">
-                    <div className="flex items-center justify-between">
-                        <div className="flex flex-col">
-                            <span className="text-sm font-medium text-zinc-900 dark:text-white">API Protocol Status</span>
-                            <span className="text-xs text-zinc-500 dark:text-gray-400 mt-0.5">
-                                {isCheckingProtocol ? 'Verifying Link...' : isProtocolActive ? 'Connected & Authenticated' : 'Disconnected'}
-                            </span>
-                        </div>
-                        {isProtocolActive && !isCheckingProtocol && (
-                            <div className="p-1.5 bg-green-500/10 text-green-500 rounded-full">
-                                <ShieldCheck size={18} />
-                            </div>
-                        )}
-                    </div>
-
-                    {isAIStudioAvailable ? (
-                        <>
-                            <p className="text-xs text-zinc-500 dark:text-gray-400 leading-relaxed">
-                                Connecting your own API key is recommended for higher rate limits and optimal performance.
-                            </p>
-
-                            <div className="flex flex-col gap-2">
-                                <button 
-                                    onClick={handleConnectProtocol}
-                                    className="w-full flex items-center justify-center gap-2 py-2.5 rounded-lg bg-zinc-900 dark:bg-white text-white dark:text-black font-semibold text-sm hover:scale-[1.02] active:scale-[0.98] transition-all shadow-sm"
-                                >
-                                    <Key size={14} />
-                                    {isProtocolActive ? 'Switch Protocol Key' : 'Connect Protocol Key'}
-                                </button>
-                                
-                                <a 
-                                    href="https://ai.google.dev/gemini-api/docs/billing" 
-                                    target="_blank" 
-                                    rel="noopener noreferrer"
-                                    className="flex items-center justify-center gap-1 text-[11px] text-zinc-400 hover:text-primary transition-colors py-1"
-                                >
-                                    <ExternalLink size={10} />
-                                    View API Key Documentation
-                                </a>
-                            </div>
-                        </>
-                    ) : (
-                        <div className="p-3 rounded-lg bg-yellow-500/10 border border-yellow-500/20 text-yellow-600 dark:text-yellow-400 text-xs leading-relaxed">
-                            <strong className="block mb-1 font-semibold">Environment Config Required</strong>
-                            This application is running in an environment where strict API key injection is unavailable. 
-                            <br/><br/>
-                            Please set <code>VITE_API_KEY</code> in your environment variables (e.g., .env, Vercel Settings) to establish a connection.
-                        </div>
-                    )}
-                </div>
             </SettingsSection>
 
             {/* Data Management */}
