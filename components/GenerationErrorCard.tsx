@@ -18,6 +18,9 @@ const GenerationErrorCard: React.FC<GenerationErrorCardProps> = ({ message, onRe
             await aistudio.openSelectKey();
             // Refresh page to re-initialize client with new key
             window.location.reload();
+        } else {
+             // Fallback for non-AI Studio environments
+            alert("This environment requires an API key configuration via environment variables (VITE_API_KEY). Please check your deployment settings.");
         }
     };
 

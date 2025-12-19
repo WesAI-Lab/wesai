@@ -15,7 +15,14 @@ const MAX_RETRIES = 4;
 const BASE_RETRY_DELAY_MS = 1500;
 
 const getClient = () => {
-  const apiKey = (process.env as any).API_KEY;
+  // 1. Check strict process.env (AI Studio Injection)
+  let apiKey = (process.env as any).API_KEY;
+
+  // 2. Fallback check for Vite/Vercel standard env vars
+  if (!apiKey && (import.meta as any).env) {
+    apiKey = (import.meta as any).env.VITE_API_KEY;
+  }
+
   if (!apiKey) {
     throw new Error("PROTOCOL_ERROR: Secure Protocol Not Established. Please configure your API key in Settings.");
   }

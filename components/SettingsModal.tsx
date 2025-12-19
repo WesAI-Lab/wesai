@@ -38,6 +38,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   const {
     isProtocolActive,
     isCheckingProtocol,
+    isAIStudioAvailable,
     handleConnectProtocol,
     customInstruction,
     setCustomInstruction,
@@ -213,29 +214,40 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                         )}
                     </div>
 
-                    <p className="text-xs text-zinc-500 dark:text-gray-400 leading-relaxed">
-                        Connecting your own API key is recommended for higher rate limits and optimal performance.
-                    </p>
+                    {isAIStudioAvailable ? (
+                        <>
+                            <p className="text-xs text-zinc-500 dark:text-gray-400 leading-relaxed">
+                                Connecting your own API key is recommended for higher rate limits and optimal performance.
+                            </p>
 
-                    <div className="flex flex-col gap-2">
-                        <button 
-                            onClick={handleConnectProtocol}
-                            className="w-full flex items-center justify-center gap-2 py-2.5 rounded-lg bg-zinc-900 dark:bg-white text-white dark:text-black font-semibold text-sm hover:scale-[1.02] active:scale-[0.98] transition-all shadow-sm"
-                        >
-                            <Key size={14} />
-                            {isProtocolActive ? 'Switch Protocol Key' : 'Connect Protocol Key'}
-                        </button>
-                        
-                        <a 
-                            href="https://ai.google.dev/gemini-api/docs/billing" 
-                            target="_blank" 
-                            rel="noopener noreferrer"
-                            className="flex items-center justify-center gap-1 text-[11px] text-zinc-400 hover:text-primary transition-colors py-1"
-                        >
-                            <ExternalLink size={10} />
-                            View API Key Documentation
-                        </a>
-                    </div>
+                            <div className="flex flex-col gap-2">
+                                <button 
+                                    onClick={handleConnectProtocol}
+                                    className="w-full flex items-center justify-center gap-2 py-2.5 rounded-lg bg-zinc-900 dark:bg-white text-white dark:text-black font-semibold text-sm hover:scale-[1.02] active:scale-[0.98] transition-all shadow-sm"
+                                >
+                                    <Key size={14} />
+                                    {isProtocolActive ? 'Switch Protocol Key' : 'Connect Protocol Key'}
+                                </button>
+                                
+                                <a 
+                                    href="https://ai.google.dev/gemini-api/docs/billing" 
+                                    target="_blank" 
+                                    rel="noopener noreferrer"
+                                    className="flex items-center justify-center gap-1 text-[11px] text-zinc-400 hover:text-primary transition-colors py-1"
+                                >
+                                    <ExternalLink size={10} />
+                                    View API Key Documentation
+                                </a>
+                            </div>
+                        </>
+                    ) : (
+                        <div className="p-3 rounded-lg bg-yellow-500/10 border border-yellow-500/20 text-yellow-600 dark:text-yellow-400 text-xs leading-relaxed">
+                            <strong className="block mb-1 font-semibold">Environment Config Required</strong>
+                            This application is running in an environment where strict API key injection is unavailable. 
+                            <br/><br/>
+                            Please set <code>VITE_API_KEY</code> in your environment variables (e.g., .env, Vercel Settings) to establish a connection.
+                        </div>
+                    )}
                 </div>
             </SettingsSection>
 

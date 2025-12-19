@@ -6,13 +6,11 @@ interface UseUserSettingsProps {
   isOpen: boolean;
 }
 
-// Removed redundant Window interface declaration to prevent conflicts with environment-provided types 
-// and resolve "identical modifiers" errors in the TypeScript compiler.
-
 export const useUserSettings = ({ onUpdateAvatar, isOpen }: UseUserSettingsProps) => {
   // Protocol State
   const [isProtocolActive, setIsProtocolActive] = useState(false);
   const [isCheckingProtocol, setIsCheckingProtocol] = useState(false);
+  const [isAIStudioAvailable, setIsAIStudioAvailable] = useState(false);
 
   // Custom Instruction State
   const [customInstruction, setCustomInstruction] = useState('');
@@ -21,6 +19,10 @@ export const useUserSettings = ({ onUpdateAvatar, isOpen }: UseUserSettingsProps
   // Avatar Upload State
   const [isAvatarUploading, setIsAvatarUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    setIsAIStudioAvailable(!!(window as any).aistudio);
+  }, []);
 
   const checkProtocolStatus = useCallback(async () => {
     // Use type casting on the window object to access the environment-provided aistudio protocol safely
@@ -107,6 +109,7 @@ export const useUserSettings = ({ onUpdateAvatar, isOpen }: UseUserSettingsProps
   return {
     isProtocolActive,
     isCheckingProtocol,
+    isAIStudioAvailable,
     handleConnectProtocol,
     customInstruction,
     setCustomInstruction,
