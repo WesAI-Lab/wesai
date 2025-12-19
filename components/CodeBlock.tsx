@@ -30,17 +30,19 @@ const CodeBlock: React.FC<CodeBlockProps> = ({ className, children, ...props }) 
     }, [className]);
 
     // Determine if the content is renderable (Artifact)
-    // STRICT MODE: Only allow preview if a filename is provided. 
-    // This prevents random code snippets from attempting to render as full artifacts.
+    // Relaxed Logic: Allow HTML/SVG to render even without explicit filenames
     const isPreviewable = useMemo(() => {
         const lang = language.toLowerCase();
-        if (!fileName) return false;
         
-        // Support HTML and SVG
+        // Direct language match
         if (lang === 'html' || lang === 'svg') return true;
         
-        // Support XML if the file extension is SVG
-        if (lang === 'xml' && fileName.toLowerCase().endsWith('.svg')) return true;
+        // File extension match (if filename exists)
+        if (fileName) {
+            const lowerName = fileName.toLowerCase();
+            if (lowerName.endsWith('.html') || lowerName.endsWith('.svg')) return true;
+            if (lang === 'xml' && lowerName.endsWith('.svg')) return true;
+        }
 
         return false;
     }, [language, fileName]);
