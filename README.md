@@ -24,9 +24,19 @@
 *   **Visualizer**: Reactive audio visualization.
 
 ### 🎨 Creative & Visual Studio
-*   **Image Generation**: Integrated image generation for generating assets on the fly.
+*   **Image Generation**: Integrated image generation (`gemini-2.5-flash-image`) for generating assets on the fly.
 *   **Multimodal Vision**: Native support for analyzing Images and Videos.
 *   **Artifact Rendering**: Automatically renders HTML/SVG artifacts.
+
+## 🤖 Model Map
+
+| Feature | Model ID | Note |
+| :--- | :--- | :--- |
+| **Chat / Text** | `gemini-2.5-flash` | Optimized for latency & stability |
+| **Image Generation** | `gemini-2.5-flash-image` | Standard generation model |
+| **Vision Analysis** | `gemini-2.5-flash` | Multimodal input support |
+| **Reasoning** | `gemini-2.5-flash` | With specific system instructions |
+| **Live Voice** | `gemini-2.5-flash-native-audio-preview` | Real-time WebSocket API |
 
 ## 🛡️ System Architecture
 *   **Persistent Memory**: Full conversation history synced via **Supabase**.
