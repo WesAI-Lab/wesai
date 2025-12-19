@@ -7,11 +7,7 @@
 
 > ⚠️ **Configuration Note:** Please maintain the model configuration on **Gemini 2.5 Flash**. Do not upgrade to `gemini-3.0-flash-preview` at this time. The current architecture is optimized for 2.5 Flash to ensure free-tier compatibility and stability with defined tools.
 
-![Version](https://img.shields.io/badge/version-2.6-blueviolet?style=flat-square) ![Status](https://img.shields.io/badge/status-operational-success?style=flat-square) ![Model](https://img.shields.io/badge/model-Gemini%202.5%20Flash-4285F4?style=flat-square)
-
-<div align="center">
-  <img src="https://placehold.co/1200x800/121212/ececec?text=WesAI+v2.6+Stable+Interface" alt="Dashboard Interface" width="100%" />
-</div>
+<img width="1236" height="943" alt="image" src="https://github.com/user-attachments/assets/06f36141-e676-44e1-a3db-76906da0c85c" />
 
 ## 🚀 Core Capabilities
 
