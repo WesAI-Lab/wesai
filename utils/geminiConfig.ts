@@ -56,8 +56,8 @@ export const getModelConfiguration = (mode: AppMode, hasVideo: boolean, currentM
             return {
                 model: THINKING_MODEL,
                 config: { 
-                    thinkingConfig: { thinkingBudget: 32768 }, // Max budget for gemini-3-pro-preview
-                    temperature: 1.0 // Higher temp for more creative reasoning paths
+                    thinkingConfig: { thinkingBudget: 32768 }, 
+                    temperature: 1.0 
                 }
             };
         case AppMode.LIVE:
@@ -73,7 +73,7 @@ export const getModelConfiguration = (mode: AppMode, hasVideo: boolean, currentM
             };
         case AppMode.SEARCH:
              return {
-                model: TEXT_MODEL,
+                model: SEARCH_MODEL,
                 config: { 
                     tools: [{ googleSearch: {} }],
                     temperature: 0.7 
@@ -83,6 +83,8 @@ export const getModelConfiguration = (mode: AppMode, hasVideo: boolean, currentM
         case AppMode.CHAT:
         case AppMode.FAST:
         default:
+            // Dynamic tool selection:
+            // If user explicitly asks for search or image generation
             if (isImageIntent(currentMessage)) {
                 return {
                     model: TEXT_MODEL,
@@ -93,10 +95,11 @@ export const getModelConfiguration = (mode: AppMode, hasVideo: boolean, currentM
                 };
             }
 
+            // In general chat, we don't force googleSearch unless it's the SEARCH mode
+            // to maximize reliability and speed for multimodal inputs.
             return {
                 model: TEXT_MODEL,
                 config: { 
-                    tools: [{ googleSearch: {} }],
                     temperature: 0.7 
                 }
             };
