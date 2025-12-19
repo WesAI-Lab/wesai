@@ -1,5 +1,7 @@
+
 import { useCallback, MouseEvent } from 'react';
 import { AppMode, Session } from '../types';
+import { useToast } from '../contexts/ToastContext';
 
 interface UseWorkspaceControllerProps {
     sessions: Session[];
@@ -22,11 +24,13 @@ export const useWorkspaceController = ({
     toggleSidebar,
     closeMobileSidebar
 }: UseWorkspaceControllerProps) => {
+    const { addToast } = useToast();
 
     const handleNewSession = useCallback(async () => {
         await sessionActions.createSession(userName);
         closeMobileSidebar();
-    }, [userName, sessionActions, closeMobileSidebar]);
+        addToast('New thread initialized', 'info');
+    }, [userName, sessionActions, closeMobileSidebar, addToast]);
 
     const handleSelectSession = useCallback((id: string) => {
         sessionActions.switchSession(id);
@@ -36,10 +40,12 @@ export const useWorkspaceController = ({
     const handleDeleteSession = useCallback(async (id: string, e: MouseEvent) => {
         e.stopPropagation();
         await sessionActions.removeSession(id, userName);
-    }, [sessionActions, userName]);
+        addToast('Conversation deleted', 'success');
+    }, [sessionActions, userName, addToast]);
 
     const handleUpdateSessionTitle = useCallback(async (id: string, newTitle: string) => {
         await sessionActions.renameSession(id, newTitle);
+        // Toast is optional here, maybe too noisy for simple renames
     }, [sessionActions]);
 
     const handleModeChange = useCallback((mode: AppMode) => {

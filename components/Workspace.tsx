@@ -12,6 +12,7 @@ import { useChatHandler } from '../hooks/useChatHandler';
 import { useWorkspaceController } from '../hooks/useWorkspaceController';
 import { useWorkspaceUI } from '../hooks/useWorkspaceUI';
 import { useTheme } from '../hooks/useTheme';
+import { useToast } from '../contexts/ToastContext';
 import ImagePreview from './ImagePreview';
 import ChatInterface from './ChatInterface';
 import { getInitialGreeting } from '../utils/promptUtils';
@@ -41,6 +42,7 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
     // --- UI State Layer ---
     const ui = useWorkspaceUI({ user, isInitializing });
     const { theme, toggleTheme } = useTheme();
+    const { addToast } = useToast();
 
     // --- Derived Data ---
     const currentSession = useMemo(() => 
@@ -95,8 +97,9 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
         if (window.confirm("Are you sure you want to reset this thread's context?")) {
             const initialMsg = createMessage(Role.MODEL, getInitialGreeting(userName));
             await sessionActions.setSessionMessages(currentSessionId, [initialMsg]);
+            addToast('Thread context reset', 'success');
         }
-    }, [currentSessionId, userName, sessionActions]);
+    }, [currentSessionId, userName, sessionActions, addToast]);
 
     // --- Keyboard Shortcuts ---
     useKeyboardShortcuts({
