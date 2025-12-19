@@ -214,7 +214,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                     </div>
 
                     <p className="text-xs text-zinc-500 dark:text-gray-400 leading-relaxed">
-                        To enable high-quality generation (Veo Video, 4K Images), you must select a paid API key from a Google Cloud project.
+                        Connecting your own API key is recommended for higher rate limits and optimal performance.
                     </p>
 
                     <div className="flex flex-col gap-2">
@@ -223,7 +223,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                             className="w-full flex items-center justify-center gap-2 py-2.5 rounded-lg bg-zinc-900 dark:bg-white text-white dark:text-black font-semibold text-sm hover:scale-[1.02] active:scale-[0.98] transition-all shadow-sm"
                         >
                             <Key size={14} />
-                            {isProtocolActive ? 'Switch Protocol Key' : 'Connect Paid Protocol'}
+                            {isProtocolActive ? 'Switch Protocol Key' : 'Connect Protocol Key'}
                         </button>
                         
                         <a 
@@ -233,7 +233,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                             className="flex items-center justify-center gap-1 text-[11px] text-zinc-400 hover:text-primary transition-colors py-1"
                         >
                             <ExternalLink size={10} />
-                            View Billing & Setup Documentation
+                            View API Key Documentation
                         </a>
                     </div>
                 </div>
@@ -262,7 +262,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                 <div className="bg-secondary/30 rounded-lg p-3 border border-zinc-200 dark:border-white/5">
                     <div className="flex justify-between text-xs py-1">
                         <span className="text-zinc-500">Version</span>
-                        <span className="text-zinc-900 dark:text-gray-300 font-mono">v2.6 Stable</span>
+                        <span className="text-zinc-900 dark:text-gray-300 font-mono">v2.6 Stable (Flash)</span>
                     </div>
                     <div className="flex justify-between text-xs py-1">
                         <span className="text-zinc-500">Status</span>

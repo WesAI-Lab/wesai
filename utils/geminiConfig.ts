@@ -44,6 +44,7 @@ export const isImageIntent = (text: string): boolean => {
  * Configuration map for Model Selection Logic
  */
 export const getModelConfiguration = (mode: AppMode, hasVideo: boolean, currentMessage: string = "") => {
+    // If video content is present, use the designated video model (now Flash for analysis)
     if (hasVideo || mode === AppMode.VIDEO) {
         return {
             model: VIDEO_MODEL,
@@ -56,7 +57,8 @@ export const getModelConfiguration = (mode: AppMode, hasVideo: boolean, currentM
             return {
                 model: THINKING_MODEL,
                 config: { 
-                    thinkingConfig: { thinkingBudget: 32768 }, 
+                    // Adjusted budget for Gemini 2.5 Flash (Max 24576)
+                    thinkingConfig: { thinkingBudget: 16000 }, 
                     temperature: 1.0 
                 }
             };

@@ -7,12 +7,14 @@ export const TEXT_MODEL = 'gemini-2.5-flash';
 export const FAST_MODEL = 'gemini-2.5-flash';
 export const SEARCH_MODEL = 'gemini-2.5-flash';
 
-// Keep Pro for the specialized Thinking mode, but we use Flash for everything else.
-export const THINKING_MODEL = 'gemini-2.5-pro';
-export const REASONING_MODEL = 'gemini-2.5-pro';
+// Downgrade Thinking/Reasoning to Flash (supported with lower budget)
+export const THINKING_MODEL = 'gemini-2.5-flash';
+export const REASONING_MODEL = 'gemini-2.5-flash';
 
 export const IMAGE_MODEL = 'gemini-2.5-flash-image';
-export const VIDEO_MODEL = 'veo-3.1-fast-generate-preview';
+
+// Downgrade Video to Flash for analysis only (Veo generation removed)
+export const VIDEO_MODEL = 'gemini-2.5-flash';
 export const LIVE_MODEL = 'gemini-2.5-flash-native-audio-preview-09-2025';
 
 // ---------------------------------------------
