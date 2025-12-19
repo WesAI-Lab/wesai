@@ -8,8 +8,8 @@ interface ArtifactPreviewProps {
 
 const ArtifactPreview: React.FC<ArtifactPreviewProps> = ({ code, language }) => {
   const srcDoc = useMemo(() => {
-    if (language === 'svg') {
-      // SVG Handling: Center it and ensure it scales nicely
+    // 1. SVG Handling: Center it and ensure it scales nicely
+    if (language === 'svg' || (language === 'xml' && code.trim().startsWith('<svg'))) {
       return `
         <!DOCTYPE html>
         <html>
@@ -38,8 +38,38 @@ const ArtifactPreview: React.FC<ArtifactPreviewProps> = ({ code, language }) => 
       `;
     }
     
-    // HTML Handling: Default behavior
-    return code;
+    // 2. HTML Handling: Smart Wrapping
+    const trimmedCode = code.trim();
+    const isFullDocument = trimmedCode.toLowerCase().startsWith('<!doctype') || trimmedCode.toLowerCase().startsWith('<html');
+
+    if (isFullDocument) {
+        // Use as-is if it's a complete document
+        return code;
+    }
+
+    // Otherwise, wrap in a minimal standard boilerplate
+    return `
+      <!DOCTYPE html>
+      <html>
+        <head>
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1">
+          <style>
+            body { 
+              font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+              padding: 20px; 
+              color: #121212;
+            }
+            @media (prefers-color-scheme: dark) {
+               body { color: #f4f4f5; background-color: #121212; }
+            }
+          </style>
+        </head>
+        <body>
+          ${code}
+        </body>
+      </html>
+    `;
   }, [code, language]);
 
   return (
@@ -55,7 +85,7 @@ const ArtifactPreview: React.FC<ArtifactPreviewProps> = ({ code, language }) => 
        <iframe
         srcDoc={srcDoc}
         className="w-full h-full border-0 relative z-10"
-        sandbox="allow-scripts"
+        sandbox="allow-scripts allow-forms allow-popups allow-modals"
         title="Artifact Preview"
       />
     </div>
