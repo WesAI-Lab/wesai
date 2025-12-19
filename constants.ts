@@ -33,12 +33,12 @@ export const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiO
 // UI Data
 // ---------------------------------------------
 export const QUICK_ACTION_DATA = [
-  { id: 'research', label: "Deep Research", prompt: "Research the current market landscape for...", color: "text-orange-500", bg: "bg-orange-500/10" },
-  { id: 'architecture', label: "System Design", prompt: "Architect a scalable tech stack for...", color: "text-blue-500", bg: "bg-blue-500/10" },
-  { id: 'prototype', label: "UI Prototype", prompt: "Create a modern landing page for...", color: "text-pink-500", bg: "bg-pink-500/10" },
-  { id: 'refactor', label: "Refactor Code", prompt: "Analyze this code for performance...", color: "text-emerald-500", bg: "bg-emerald-500/10" },
-  { id: 'strategy', label: "Strategic Plan", prompt: "Draft a quarterly execution plan for...", color: "text-amber-500", bg: "bg-amber-500/10" },
-  { id: 'image_gen', label: "Visual Studio", prompt: "Generate a cinematic image of...", color: "text-purple-500", bg: "bg-purple-500/10" }
+  { id: 'research', label: "Deep Research", prompt: "Research the current market landscape for generative AI agents and identify key opportunities.", color: "text-orange-500", bg: "bg-orange-500/10" },
+  { id: 'architecture', label: "System Design", prompt: "Architect a scalable, cloud-native tech stack for a real-time collaborative platform.", color: "text-blue-500", bg: "bg-blue-500/10" },
+  { id: 'prototype', label: "UI Prototype", prompt: "Create a modern, responsive landing page design for a developer tool using Tailwind CSS.", color: "text-pink-500", bg: "bg-pink-500/10" },
+  { id: 'refactor', label: "Refactor Code", prompt: "Outline a strategy to refactor a legacy monolithic application into scalable microservices.", color: "text-emerald-500", bg: "bg-emerald-500/10" },
+  { id: 'strategy', label: "Strategic Plan", prompt: "Draft a comprehensive quarterly execution plan for a startup focusing on enterprise adoption.", color: "text-amber-500", bg: "bg-amber-500/10" },
+  { id: 'image_gen', label: "Visual Studio", prompt: "Generate a cinematic 8k image of a futuristic research laboratory with golden hour lighting.", color: "text-purple-500", bg: "bg-purple-500/10" }
 ];
 
 // ---------------------------------------------
