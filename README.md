@@ -5,6 +5,8 @@
 
 **WesAI** (v2.6 Stable) is a bespoke AI interface built to act as a direct intellectual extension of the founder. It leverages **Google's Gemini 2.5 Flash** stable ecosystem for reliable multimodal analysis, high-speed reasoning, and real-time voice interaction.
 
+> ⚠️ **Configuration Note:** Please maintain the model configuration on **Gemini 2.5 Flash**. Do not upgrade to `gemini-3.0-flash-preview` at this time. The current architecture is optimized for 2.5 Flash to ensure free-tier compatibility and stability with defined tools.
+
 ![Version](https://img.shields.io/badge/version-2.6-blueviolet?style=flat-square) ![Status](https://img.shields.io/badge/status-operational-success?style=flat-square) ![Model](https://img.shields.io/badge/model-Gemini%202.5%20Flash-4285F4?style=flat-square)
 
 <div align="center">
