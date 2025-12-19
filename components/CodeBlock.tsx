@@ -1,3 +1,4 @@
+
 import React, { memo, useMemo, useRef, useEffect } from 'react';
 import clsx from 'clsx';
 import CodeToolbar from './CodeToolbar';
@@ -52,7 +53,7 @@ const CodeBlock: React.FC<CodeBlockProps> = ({ className, children, ...props }) 
     }, [textContent, language, viewMode]);
 
     return (
-        <div className="relative max-w-full font-mono text-sm bg-white dark:bg-[#1e1e1e] rounded-xl overflow-hidden border border-zinc-200 dark:border-white/10 my-6 shadow-sm group ring-1 ring-zinc-200 dark:ring-white/5">
+        <div className="relative w-full font-mono text-sm bg-[#f8f8f8] dark:bg-[#0d0d0d] rounded-lg overflow-hidden border border-zinc-200 dark:border-white/10 my-5 shadow-sm group">
             <CodeToolbar 
                 language={language}
                 fileName={fileName}
@@ -69,13 +70,17 @@ const CodeBlock: React.FC<CodeBlockProps> = ({ className, children, ...props }) 
             {viewMode === 'preview' && isPreviewable ? (
                 <ArtifactPreview code={textContent} language={language} />
             ) : (
-                <div className="p-5 overflow-x-auto custom-scrollbar">
-                    <pre className={clsx(!isWrapped && "overflow-x-auto")}>
+                <div className="overflow-x-auto custom-scrollbar bg-transparent">
+                    {/* 
+                      Note: We use !bg-transparent on the pre tag to let the parent div's background show through.
+                      This ensures the toolbar and code area share the exact same background theme.
+                    */}
+                    <pre className={clsx("!bg-transparent !m-0 !p-4", !isWrapped && "overflow-x-auto")}>
                         <code 
                             ref={codeRef}
                             className={clsx(
                                 `language-${language || 'text'}`,
-                                "bg-transparent p-0 block leading-relaxed text-[13px] font-mono",
+                                "!bg-transparent !text-sm leading-relaxed font-mono",
                                 isWrapped ? "whitespace-pre-wrap break-words" : "whitespace-pre"
                             )} 
                             {...props}

@@ -1,3 +1,4 @@
+
 import React, { memo } from 'react';
 import clsx from 'clsx';
 import { GroundingSource } from '../types';
@@ -38,10 +39,18 @@ const MessageContent: React.FC<MessageContentProps> = ({
     }
 
     return (
-        <div className="flex flex-col">
+        <div className="flex flex-col w-full min-w-0">
             <div className={clsx(
-                "prose prose-zinc dark:prose-invert max-w-none prose-p:leading-7 prose-pre:my-0 min-h-[1.5em]",
-                // We use the blinking cursor only if we have content and are streaming
+                "prose prose-zinc dark:prose-invert max-w-none w-full",
+                // Typography Tweaks for Cleaner Output
+                "prose-p:leading-7 prose-p:mb-4", 
+                "prose-pre:my-0 prose-pre:bg-transparent prose-pre:p-0", // Remove default pre styling so CodeBlock controls it
+                "prose-code:before:content-none prose-code:after:content-none", // Remove backticks from inline code
+                "prose-headings:font-semibold prose-headings:tracking-tight",
+                "prose-ul:my-4 prose-ol:my-4",
+                "prose-li:my-0.5",
+                "prose-img:rounded-lg prose-img:shadow-sm",
+                // Blinking cursor for streaming
                 isStreaming && displayedContent.length > 0 && "blinking-cursor"
             )}>
                 {/* Show Thinking Indicator if streaming but no content yet */}
