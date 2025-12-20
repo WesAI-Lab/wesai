@@ -1,6 +1,7 @@
+
 import { GoogleGenAI, GenerateContentResponse } from "@google/genai";
 import { Message, Attachment, AppMode, GroundingSource } from '../types';
-import { IMAGE_MODEL, STREAMING_UPDATE_INTERVAL_MS } from '../constants';
+import { IMAGE_MODEL, STREAMING_UPDATE_INTERVAL_MS, FALLBACK_MODELS } from '../constants';
 import { constructChatConfig } from '../utils/geminiConfig';
 import { 
     convertHistoryToGeminiParts, 
@@ -11,8 +12,8 @@ import {
 } from '../utils/geminiUtils';
 import { retryOperation } from '../utils/asyncUtils';
 
-const MAX_RETRIES = 4;
-const BASE_RETRY_DELAY_MS = 1500;
+const MAX_RETRIES = 2; // Reduced per model since we have fallbacks
+const BASE_RETRY_DELAY_MS = 1000;
 
 const getClient = () => {
   // 1. Check strict process.env (AI Studio Injection)
@@ -43,61 +44,101 @@ export const streamChatResponse = async (
   const hasVideo = attachments.some(att => att.mimeType.startsWith('video/')) || 
                    history.some(m => m.attachments?.some(a => a.mimeType.startsWith('video/')));
   
-  const { model, chatConfig } = constructChatConfig(mode, hasVideo, userName, newMessage);
+  // 1. Determine Primary Model configuration
+  const { model: primaryModel, chatConfig: baseConfig } = constructChatConfig(mode, hasVideo, userName, newMessage);
   const parts = prepareContentParts(newMessage, attachments);
-  const aggregator = new StreamAggregator();
   
-  try {
-      const responseStream = await retryOperation(
-          () => establishChatStream(ai, model, historyParts, chatConfig, parts),
-          {
-              maxRetries: MAX_RETRIES,
-              baseDelay: BASE_RETRY_DELAY_MS,
-              signal: signal,
-              isRetryable: (e: any) => {
-                  const msg = e.message?.toLowerCase() || "";
-                  // Only retry on transient environmental errors, never on protocol/billing/key errors
-                  if (msg.includes('protocol_error') || msg.includes('project_error') || msg.includes('billing_error')) {
-                      return false;
-                  }
-                  return (
-                      msg.includes('network') || 
-                      msg.includes('fetch failed') ||
-                      msg.includes('timeout') ||
-                      msg.includes('429') ||
-                      msg.includes('quota') ||
-                      msg.includes('overloaded') ||
-                      e.status === 503 || 
-                      e.status === 429
-                  );
-              }
-          }
-      );
+  // 2. Build Model Priority List
+  // Only use fallbacks for text-based modes to ensure tool/multimodal compatibility
+  const supportsFallback = [AppMode.CHAT, AppMode.FAST, AppMode.THINKING, AppMode.SEARCH].includes(mode);
+  const modelsToTry = supportsFallback 
+      ? [primaryModel, ...FALLBACK_MODELS] 
+      : [primaryModel];
 
-      let lastChunkEmitTime = 0;
-      for await (const chunk of responseStream) {
-        if (signal?.aborted) break;
-        try {
-            aggregator.append(chunk as GenerateContentResponse);
-            const now = Date.now();
-            if (now - lastChunkEmitTime > STREAMING_UPDATE_INTERVAL_MS) {
-                onChunk(aggregator.text, aggregator.metadata);
-                lastChunkEmitTime = now;
+  // Remove duplicates
+  const uniqueModels = Array.from(new Set(modelsToTry));
+
+  const aggregator = new StreamAggregator();
+  let lastError: any = null;
+
+  // 3. Iterative Model Execution Strategy
+  for (const currentModel of uniqueModels) {
+      try {
+          // If we are falling back, log it for debugging
+          if (currentModel !== primaryModel) {
+              console.warn(`Primary model failed. Switching to fallback: ${currentModel}`);
+          }
+
+          const responseStream = await retryOperation(
+              () => establishChatStream(ai, currentModel, historyParts, baseConfig, parts),
+              {
+                  maxRetries: MAX_RETRIES,
+                  baseDelay: BASE_RETRY_DELAY_MS,
+                  signal: signal,
+                  isRetryable: (e: any) => {
+                      const msg = e.message?.toLowerCase() || "";
+                      // Do not retry protocol/auth errors on the same model
+                      if (msg.includes('protocol_error') || msg.includes('project_error') || msg.includes('billing_error')) {
+                          return false;
+                      }
+                      // Retry network/server errors
+                      return (
+                          msg.includes('network') || 
+                          msg.includes('fetch failed') ||
+                          msg.includes('timeout') ||
+                          msg.includes('429') ||
+                          msg.includes('quota') ||
+                          msg.includes('overloaded') ||
+                          e.status === 503 || 
+                          e.status === 429
+                      );
+                  }
+              }
+          );
+
+          let lastChunkEmitTime = 0;
+          for await (const chunk of responseStream) {
+            if (signal?.aborted) break;
+            try {
+                aggregator.append(chunk as GenerateContentResponse);
+                const now = Date.now();
+                if (now - lastChunkEmitTime > STREAMING_UPDATE_INTERVAL_MS) {
+                    onChunk(aggregator.text, aggregator.metadata);
+                    lastChunkEmitTime = now;
+                }
+            } catch (e) {
+                console.warn("Skipping chunk", e);
             }
-        } catch (e) {
-            console.warn("Skipping chunk", e);
-        }
-      }
-  } catch (err: any) {
-      if (signal?.aborted) {
+          }
+
+          // If we successfully finished the stream, exit the model loop
+          onChunk(aggregator.text, aggregator.metadata);
           return { text: aggregator.text, metadata: aggregator.metadata, toolCalls: aggregator.toolCalls };
+
+      } catch (err: any) {
+          lastError = err;
+          
+          if (signal?.aborted) {
+              return { text: aggregator.text, metadata: aggregator.metadata, toolCalls: aggregator.toolCalls };
+          }
+
+          // Check if error is fatal (Auth/Billing) - if so, stop trying fallbacks
+          const msg = err.message?.toLowerCase() || "";
+          if (msg.includes('protocol_error') || msg.includes('project_error') || msg.includes('billing_error')) {
+              break; 
+          }
+
+          // If it's the last model in the list, we let the error throw below
+          const isLastModel = currentModel === uniqueModels[uniqueModels.length - 1];
+          if (!isLastModel) {
+             continue; // Try next model
+          }
       }
-      const cleanError = parseGeminiError(err);
-      throw new Error(cleanError);
   }
-  
-  onChunk(aggregator.text, aggregator.metadata);
-  return { text: aggregator.text, metadata: aggregator.metadata, toolCalls: aggregator.toolCalls };
+
+  // If we exhaust all models
+  const cleanError = parseGeminiError(lastError);
+  throw new Error(cleanError);
 };
 
 export const generateImage = async (prompt: string): Promise<{ url: string, mimeType: string }> => {

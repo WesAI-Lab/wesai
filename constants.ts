@@ -18,6 +18,12 @@ export const IMAGE_MODEL = 'gemini-2.5-flash-image';
 export const VIDEO_MODEL = 'gemini-2.5-flash';
 export const LIVE_MODEL = 'gemini-2.5-flash-native-audio-preview-09-2025';
 
+// Fallback models for high availability (Free Tier Friendly)
+export const FALLBACK_MODELS = [
+  'gemini-flash-lite-latest', // Very fast, low latency
+  'gemini-2.0-flash-exp'      // Experimental Flash
+];
+
 // ---------------------------------------------
 // Configuration
 // ---------------------------------------------
