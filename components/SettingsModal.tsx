@@ -556,6 +556,18 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                   />
                 </div>
               )}
+
+              <footer className="mt-8 border-t border-zinc-200/80 pt-5 text-xs text-zinc-500 dark:border-white/10 dark:text-zinc-500">
+                <p className="mb-2 font-medium text-zinc-700 dark:text-zinc-300">Legal</p>
+                <nav aria-label="Legal information" className="flex flex-wrap gap-x-3 gap-y-1">
+                  <a href="/privacy" target="_blank" rel="noreferrer" className="underline-offset-4 hover:text-zinc-950 hover:underline dark:hover:text-white">
+                    Privacy Policy
+                  </a>
+                  <a href="/terms" target="_blank" rel="noreferrer" className="underline-offset-4 hover:text-zinc-950 hover:underline dark:hover:text-white">
+                    Terms of Service
+                  </a>
+                </nav>
+              </footer>
             </div>
           </div>
         </div>
