@@ -54,7 +54,7 @@ const TONE_CLASSES: Record<HoverIconTone, string> = {
   danger: HOVER_TOKENS.iconDanger,
 };
 
-export const HoverIconButton: React.FC<HoverIconButtonProps> = ({
+export const HoverIconButton = React.forwardRef<HTMLButtonElement, HoverIconButtonProps>(({
   tone = 'neutral',
   size = 'sm',
   active = false,
@@ -65,10 +65,11 @@ export const HoverIconButton: React.FC<HoverIconButtonProps> = ({
   type = 'button',
   children,
   ...rest
-}) => {
+}, ref) => {
   const button = (
     <button
       type={type}
+      ref={ref}
       className={clsx(
         'inline-flex items-center justify-center shrink-0 transition-colors',
         HOVER_TOKENS.focusRing,
@@ -91,7 +92,9 @@ export const HoverIconButton: React.FC<HoverIconButtonProps> = ({
       {button}
     </Tooltip>
   );
-};
+});
+
+HoverIconButton.displayName = 'HoverIconButton';
 
 interface HoverActionGroupProps {
   children: React.ReactNode;

@@ -2,14 +2,12 @@ import React, { memo, useMemo, useState } from 'react';
 import {
     ChevronDown,
     ChevronRight,
-    ArrowUpDown,
     ChevronsDownUp,
     ChevronsUpDown,
-    RotateCcw,
+    Settings2,
 } from 'lucide-react';
 import clsx from 'clsx';
 import SessionItem from './SessionItem';
-import Tooltip from './Tooltip';
 import { HOVER_TOKENS, HoverIconButton } from './HoverActions';
 import { Session } from '../types';
 import { groupSessions, type SessionSortMode } from '../utils/sessionUtils';
@@ -33,26 +31,12 @@ interface SessionListProps {
     showChats: boolean;
     onShowChats: () => void;
     sortMode: SessionSortMode;
-    onChangeSortMode: (mode: SessionSortMode) => void;
     autoCollapseLargeLists: boolean;
     collapsedGroups: Record<string, boolean>;
     onToggleGroupCollapsed: (groupName: string, currentlyCollapsed: boolean) => void;
     onSetAllGroupsCollapsed: (groupNames: string[], collapsed: boolean) => void;
-    isCustomized: boolean;
-    onResetDefault: () => void;
+    onOpenCustomize: () => void;
 }
-
-const SORT_LABELS: Record<SessionSortMode, string> = {
-    date: 'By Date',
-    mode: 'By Mode',
-    alpha: 'A–Z',
-};
-
-const NEXT_SORT_MODE: Record<SessionSortMode, SessionSortMode> = {
-    date: 'mode',
-    mode: 'alpha',
-    alpha: 'date',
-};
 
 const SessionList: React.FC<SessionListProps> = ({
     sessions,
@@ -71,13 +55,11 @@ const SessionList: React.FC<SessionListProps> = ({
     showChats,
     onShowChats,
     sortMode,
-    onChangeSortMode,
     autoCollapseLargeLists,
     collapsedGroups,
     onToggleGroupCollapsed,
     onSetAllGroupsCollapsed,
-    isCustomized,
-    onResetDefault,
+    onOpenCustomize,
 }) => {
     const [expandedLongGroups, setExpandedLongGroups] = useState<Record<string, boolean>>({});
 
@@ -123,16 +105,9 @@ const SessionList: React.FC<SessionListProps> = ({
                     >
                         Show chats
                     </button>
-                    {isCustomized && (
-                        <button
-                            type="button"
-                            onClick={onResetDefault}
-                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors"
-                        >
-                            <RotateCcw size={11} />
-                            <span>Default</span>
-                        </button>
-                    )}
+                    <button type="button" onClick={onOpenCustomize} className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-900 dark:hover:bg-white/[0.06] dark:hover:text-zinc-100">
+                        Customize
+                    </button>
                 </div>
             </div>
         );
@@ -160,26 +135,15 @@ const SessionList: React.FC<SessionListProps> = ({
     return (
         <div className="mt-1 pb-2">
             {/* Compact Chats Sort & Collapse Toolbar */}
-            <div className="px-2 pb-1.5 flex items-center justify-between gap-2 min-w-0">
+            <div className="group flex min-w-0 items-center justify-between gap-2 px-2 pb-1.5">
                 <span className="text-[11px] font-medium text-zinc-400 dark:text-zinc-500 tabular-nums truncate">
                     Chats · {sessions.length}
                 </span>
 
                 <div className="flex items-center gap-0.5 shrink-0">
-                    <Tooltip content="Cycle chat grouping (By Date / By Mode / A–Z)" side="bottom">
-                        <button
-                            type="button"
-                            onClick={() => onChangeSortMode(NEXT_SORT_MODE[sortMode])}
-                            className={clsx(
-                                "inline-flex items-center gap-1 px-1.5 py-1 rounded-md text-[11px] font-medium whitespace-nowrap",
-                                HOVER_TOKENS.focusRing,
-                                HOVER_TOKENS.iconNeutral
-                            )}
-                        >
-                            <ArrowUpDown size={11} />
-                            <span>{SORT_LABELS[sortMode]}</span>
-                        </button>
-                    </Tooltip>
+                    <HoverIconButton size="xs" tone="neutral" tooltip="Customize chat history" tooltipSide="bottom" onClick={onOpenCustomize} aria-label="Customize chat history" className="opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100">
+                        <Settings2 size={13} />
+                    </HoverIconButton>
 
                     {!isSearching && groups.length > 1 && (
                         <HoverIconButton

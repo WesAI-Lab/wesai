@@ -1,4 +1,4 @@
-import React, { memo } from 'react';
+import React, { memo, useState } from 'react';
 import { Image as ImageIcon, Pencil, Globe, Wrench, LayoutTemplate, Scale } from 'lucide-react';
 import InputArea from './InputArea';
 import { AppMode, Attachment } from '../types';
@@ -16,6 +16,22 @@ interface EmptyStateProps {
   onOpenDecisions?: () => void;
 }
 
+type CapabilityCategory = 'discover' | 'ask' | 'task' | 'create';
+
+const CATEGORY_LABELS: Record<CapabilityCategory, string> = {
+  discover: 'Discover',
+  ask: 'Ask',
+  task: 'Task',
+  create: 'Create',
+};
+
+interface CapabilityAction {
+  id: string;
+  label: string;
+  icon: React.ElementType;
+  onClick: () => void;
+}
+
 const EmptyState: React.FC<EmptyStateProps> = ({
   mode,
   isLoading,
@@ -28,74 +44,72 @@ const EmptyState: React.FC<EmptyStateProps> = ({
   onOpenTemplates,
   onOpenDecisions,
 }) => {
+  const [activeCategory, setActiveCategory] = useState<CapabilityCategory | null>(null);
+
   const focusInput = () => {
     requestAnimationFrame(() => document.getElementById('wesai-message-input')?.focus());
   };
 
-  const suggestions = [
-    ...(onOpenTemplates
-      ? [
-          {
-            id: 'templates',
-            label: 'Browse dashboard & tool templates',
-            icon: LayoutTemplate,
-            onClick: onOpenTemplates,
-          },
-        ]
-      : []),
-    ...(onOpenDecisions
-      ? [
-          {
-            id: 'decisions',
-            label: 'Sort, score & decide on text or docs',
-            icon: Scale,
-            onClick: onOpenDecisions,
-          },
-        ]
-      : []),
-    {
-      id: 'html-tool',
-      label: 'Build an interactive HTML tool',
-      icon: Wrench,
-      onClick: () => {
-        if (mode !== AppMode.CHAT) onSetMode(AppMode.CHAT);
-        onPrefill('Build a self-contained single-file HTML tool for: ');
+  const capabilities: Record<CapabilityCategory, CapabilityAction[]> = {
+    discover: [
+      ...(onOpenTemplates
+        ? [{ id: 'templates', label: 'Browse dashboard & tool templates', icon: LayoutTemplate, onClick: onOpenTemplates }]
+        : []),
+      {
+        id: 'search',
+        label: 'Search the web',
+        icon: Globe,
+        onClick: () => {
+          onSetMode(AppMode.SEARCH);
+          focusInput();
+        },
       },
-    },
-    {
-      id: 'image',
-      label: 'Create an image or visual',
-      icon: ImageIcon,
-      onClick: () => {
-        onSetMode(AppMode.IMAGE);
-        focusInput();
+    ],
+    ask: [
+      {
+        id: 'write',
+        label: 'Write or edit',
+        icon: Pencil,
+        onClick: () => {
+          if (mode !== AppMode.CHAT) onSetMode(AppMode.CHAT);
+          onPrefill('Help me write or edit: ');
+        },
       },
-    },
-    {
-      id: 'write',
-      label: 'Write or edit',
-      icon: Pencil,
-      onClick: () => {
-        if (mode !== AppMode.CHAT) onSetMode(AppMode.CHAT);
-        onPrefill('Help me write or edit: ');
+    ],
+    task: [
+      ...(onOpenDecisions
+        ? [{ id: 'decisions', label: 'Sort, score & decide on text or docs', icon: Scale, onClick: onOpenDecisions }]
+        : []),
+      {
+        id: 'html-tool',
+        label: 'Build an interactive HTML tool',
+        icon: Wrench,
+        onClick: () => {
+          if (mode !== AppMode.CHAT) onSetMode(AppMode.CHAT);
+          onPrefill('Build a self-contained single-file HTML tool for: ');
+        },
       },
-    },
-    {
-      id: 'search',
-      label: 'Search the web',
-      icon: Globe,
-      onClick: () => {
-        onSetMode(AppMode.SEARCH);
-        focusInput();
+    ],
+    create: [
+      {
+        id: 'image',
+        label: 'Create an image or visual',
+        icon: ImageIcon,
+        onClick: () => {
+          onSetMode(AppMode.IMAGE);
+          focusInput();
+        },
       },
-    },
-  ];
+    ],
+  };
+
+  const activeCapabilities = activeCategory ? capabilities[activeCategory] : [];
 
   return (
     <div className="flex-1 flex flex-col items-center justify-center px-4 pb-16 animate-in fade-in duration-300">
       <div className="w-full max-w-[680px] flex flex-col items-center">
         <h2 className="text-[28px] sm:text-[32px] font-medium tracking-tight text-zinc-900 dark:text-[#f3f4f7] text-center mb-7">
-          Ready when you are.
+          What can I do for you?
         </h2>
 
         <div className="w-full">
@@ -113,21 +127,49 @@ const EmptyState: React.FC<EmptyStateProps> = ({
           />
         </div>
 
-        <div className="w-full mt-5 pl-2 space-y-1">
-          {suggestions.map((item) => {
+        <div className="w-full mt-5">
+          <div className="flex flex-wrap items-center justify-center gap-2" aria-label="Capability categories">
+            {(Object.keys(CATEGORY_LABELS) as CapabilityCategory[]).map((category) => {
+              const isActive = activeCategory === category;
+              return (
+                <button
+                  key={category}
+                  type="button"
+                  aria-expanded={isActive}
+                  aria-controls="empty-state-capabilities"
+                  onClick={() => setActiveCategory(isActive ? null : category)}
+                  className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#34d399] sm:text-sm ${
+                    isActive
+                      ? 'border-zinc-900 bg-zinc-900 text-white dark:border-[#34d399] dark:bg-[#34d399] dark:text-[#020202]'
+                      : 'border-zinc-200 bg-white/70 text-zinc-600 hover:border-zinc-300 hover:bg-white hover:text-zinc-950 dark:border-white/10 dark:bg-white/[0.03] dark:text-zinc-400 dark:hover:bg-white/10 dark:hover:text-white'
+                  }`}
+                >
+                  {category === 'ask' ? 'Ask anything' : category === 'task' ? 'Take action' : category === 'create' ? 'Create images' : CATEGORY_LABELS[category]}
+                </button>
+              );
+            })}
+          </div>
+
+          {activeCategory && (
+          <div id="empty-state-capabilities" className="mt-5 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3" aria-label={`${CATEGORY_LABELS[activeCategory]} capabilities`}>
+          {activeCapabilities.map((item) => {
             const Icon = item.icon;
             return (
               <button
                 key={item.id}
                 type="button"
                 onClick={item.onClick}
-                className="w-full sm:w-auto flex items-center gap-3.5 px-3 py-2.5 rounded-xl text-left text-[15px] text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-[#f3f4f7] hover:bg-zinc-200/50 dark:hover:bg-white/5 transition-colors"
+                className="flex min-h-16 items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-zinc-950 dark:text-zinc-400 dark:hover:bg-white/5 dark:hover:text-[#f3f4f7]"
               >
-                <Icon size={17} strokeWidth={1.75} className="shrink-0 opacity-80" />
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-zinc-100 text-zinc-600 dark:bg-white/10 dark:text-zinc-300">
+                  <Icon size={17} strokeWidth={1.75} />
+                </span>
                 <span>{item.label}</span>
               </button>
             );
           })}
+          </div>
+          )}
         </div>
       </div>
     </div>

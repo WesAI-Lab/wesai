@@ -67,10 +67,29 @@ const LoadingScreen: React.FC<LoadingScreenProps> = ({ status = "Initializing Pr
       </div>
 
       {/* Footer Branding */}
-      <div className="absolute bottom-8 text-center animate-in fade-in duration-1000 delay-200">
-        <div className="flex items-center gap-2 justify-center text-[10px] text-zinc-300 dark:text-zinc-800 font-semibold uppercase tracking-widest opacity-60">
+      <div className="absolute bottom-7 text-center animate-in fade-in duration-1000 delay-200">
+        <div className="flex items-center gap-2 justify-center text-[10px] text-zinc-400 dark:text-zinc-600 font-semibold tracking-widest opacity-70">
             <div className="w-1.5 h-1.5 bg-green-500 rounded-full animate-ping" />
-            WesAI Generalist Codex
+            WesAI · GEN-X
+        </div>
+        <div
+          className="mt-2 flex items-center justify-center gap-2.5 text-[9px] font-medium text-zinc-400 dark:text-zinc-600"
+          aria-label="Inspired by Meta AI, ChatGPT, and Gemini"
+        >
+          <span className="inline-flex items-center gap-1" title="Meta AI">
+            <span className="text-[11px] leading-none text-[#1877f2]" aria-hidden="true">∞</span>
+            Meta AI
+          </span>
+          <span aria-hidden="true" className="text-zinc-300 dark:text-zinc-700">·</span>
+          <span className="inline-flex items-center gap-1" title="ChatGPT">
+            <span className="text-[10px] leading-none text-emerald-500" aria-hidden="true">✳</span>
+            ChatGPT
+          </span>
+          <span aria-hidden="true" className="text-zinc-300 dark:text-zinc-700">·</span>
+          <span className="inline-flex items-center gap-1" title="Gemini">
+            <span className="text-[11px] leading-none text-indigo-400" aria-hidden="true">✦</span>
+            Gemini
+          </span>
         </div>
       </div>
     </div>

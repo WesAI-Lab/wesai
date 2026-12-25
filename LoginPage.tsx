@@ -69,11 +69,10 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
           
           <div className="mt-8 md:mt-16 space-y-6">
             <h1 className="text-4xl md:text-5xl lg:text-6xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50 leading-[1.1]">
-              The Generalist <br />
-              <span className="text-zinc-400 dark:text-zinc-600">Codex.</span>
+              GEN-X.
             </h1>
             <p className="text-lg text-zinc-600 dark:text-zinc-400 leading-relaxed max-w-md">
-               Your intellectual extension. A bespoke interface designed for high-velocity reasoning and strategic execution.
+               Your generalist AI workspace for reasoning, research, creation, and execution.
             </p>
           </div>
 
@@ -83,8 +82,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
                     <Brain size={20} />
                 </div>
                 <div>
-                    <h3 className="font-semibold text-zinc-900 dark:text-zinc-100">Neural Reasoning</h3>
-                    <p className="text-sm text-zinc-500 dark:text-zinc-500 mt-1">Powered by Gemini 2.5 Flash for instant context.</p>
+                    <h3 className="font-semibold text-zinc-900 dark:text-zinc-100">Cross-domain reasoning</h3>
+                    <p className="text-sm text-zinc-500 dark:text-zinc-500 mt-1">Connect context, questions, and ideas without switching tools.</p>
                 </div>
              </div>
              <div className="flex items-start gap-4">
@@ -92,8 +91,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
                     <LayoutTemplate size={20} />
                 </div>
                 <div>
-                    <h3 className="font-semibold text-zinc-900 dark:text-zinc-100">Adaptive Studio</h3>
-                    <p className="text-sm text-zinc-500 dark:text-zinc-500 mt-1">Image, Video, and Code generation in one workspace.</p>
+                    <h3 className="font-semibold text-zinc-900 dark:text-zinc-100">One adaptive workspace</h3>
+                    <p className="text-sm text-zinc-500 dark:text-zinc-500 mt-1">Research, write, build, and create from one focused workspace.</p>
                 </div>
              </div>
           </div>

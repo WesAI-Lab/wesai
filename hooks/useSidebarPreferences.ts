@@ -25,10 +25,10 @@ export type SidebarVisibilityKey =
 
 export const DEFAULT_SIDEBAR_PREFERENCES: SidebarPreferences = {
   showLibrary: true,
-  showTemplates: true,
-  showDecisions: true,
-  showMemory: true,
-  showAdmin: true,
+  showTemplates: false,
+  showDecisions: false,
+  showMemory: false,
+  showAdmin: false,
   showSearch: true,
   showChats: true,
   sortMode: 'date',
@@ -62,10 +62,10 @@ function loadPreferences(userId?: string | null): SidebarPreferences {
 
     return {
       showLibrary: typeof parsed.showLibrary === 'boolean' ? parsed.showLibrary : true,
-      showTemplates: typeof parsed.showTemplates === 'boolean' ? parsed.showTemplates : true,
-      showDecisions: typeof parsed.showDecisions === 'boolean' ? parsed.showDecisions : true,
-      showMemory: typeof parsed.showMemory === 'boolean' ? parsed.showMemory : true,
-      showAdmin: typeof parsed.showAdmin === 'boolean' ? parsed.showAdmin : true,
+      showTemplates: typeof parsed.showTemplates === 'boolean' ? parsed.showTemplates : false,
+      showDecisions: typeof parsed.showDecisions === 'boolean' ? parsed.showDecisions : false,
+      showMemory: typeof parsed.showMemory === 'boolean' ? parsed.showMemory : false,
+      showAdmin: typeof parsed.showAdmin === 'boolean' ? parsed.showAdmin : false,
       showSearch: typeof parsed.showSearch === 'boolean' ? parsed.showSearch : true,
       showChats: typeof parsed.showChats === 'boolean' ? parsed.showChats : true,
       sortMode,
@@ -147,13 +147,13 @@ export function useSidebarPreferences(userId?: string | null) {
 
   const isCustomized = useMemo(() => {
     return (
-      !prefs.showLibrary ||
-      !prefs.showTemplates ||
-      !prefs.showDecisions ||
-      !prefs.showMemory ||
-      !prefs.showAdmin ||
-      !prefs.showSearch ||
-      !prefs.showChats ||
+      prefs.showLibrary !== DEFAULT_SIDEBAR_PREFERENCES.showLibrary ||
+      prefs.showTemplates !== DEFAULT_SIDEBAR_PREFERENCES.showTemplates ||
+      prefs.showDecisions !== DEFAULT_SIDEBAR_PREFERENCES.showDecisions ||
+      prefs.showMemory !== DEFAULT_SIDEBAR_PREFERENCES.showMemory ||
+      prefs.showAdmin !== DEFAULT_SIDEBAR_PREFERENCES.showAdmin ||
+      prefs.showSearch !== DEFAULT_SIDEBAR_PREFERENCES.showSearch ||
+      prefs.showChats !== DEFAULT_SIDEBAR_PREFERENCES.showChats ||
       prefs.sortMode !== DEFAULT_SIDEBAR_PREFERENCES.sortMode ||
       prefs.autoCollapseLargeLists !== DEFAULT_SIDEBAR_PREFERENCES.autoCollapseLargeLists ||
       Object.keys(prefs.collapsedGroups).length > 0

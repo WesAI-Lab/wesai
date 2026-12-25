@@ -1588,8 +1588,8 @@ const DecisionEvaluatorView: React.FC<DecisionEvaluatorViewProps> = ({
               <Loader2 size={22} className="animate-spin text-emerald-500" />
               <p className="text-xs">
                 {evaluationMode === 'batch'
-                  ? `Evaluating and ranking ${batchItems.filter((i) => i.input.trim()).length} items on gemini-decision-2…`
-                  : 'Running calibrated evaluation on gemini-decision-2…'}
+                  ? `Evaluating and ranking ${batchItems.filter((i) => i.input.trim()).length} items…`
+                  : 'Running calibrated evaluation…'}
               </p>
             </div>
           ) : evaluationMode === 'single' ? (

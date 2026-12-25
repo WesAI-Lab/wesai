@@ -7,6 +7,7 @@ import ConfirmationModal from './ConfirmationModal';
 import SessionList from './SessionList';
 import SidebarHeader from './SidebarHeader';
 import SidebarFooter from './SidebarFooter';
+import SidebarCustomizeModal from './SidebarCustomizeModal';
 import { haveSessionsChanged } from '../utils/sessionUtils';
 import clsx from 'clsx';
 
@@ -75,6 +76,8 @@ const Sidebar: React.FC<SidebarProps> = ({
   onOpenAdmin,
   isAdminOpen
 }) => {
+  const [isCustomizeOpen, setIsCustomizeOpen] = React.useState(false);
+  const sidebarRef = React.useRef<HTMLDivElement>(null);
   // Logic extracted to hook
   const {
       searchQuery,
@@ -116,6 +119,7 @@ const Sidebar: React.FC<SidebarProps> = ({
     <>
       <div 
         id="tour-sidebar"
+        ref={sidebarRef}
         className={clsx(
             "relative h-full bg-[#fcfcfc] dark:bg-[#121212] flex flex-col transition-[width,opacity] ease-in-out shrink-0 z-40 border-r border-zinc-200 dark:border-white/5 overflow-hidden",
             isOpen ? "w-[260px] opacity-100" : "w-0 opacity-0",
@@ -135,7 +139,6 @@ const Sidebar: React.FC<SidebarProps> = ({
                 searchQuery={searchQuery}
                 setSearchQuery={setSearchQuery}
                 clearSearch={clearSearch}
-                hasSessions={sessions.length > 0}
                 onOpenLibrary={onOpenLibrary}
                 isLibraryOpen={isLibraryOpen}
                 artifactCount={artifactCount}
@@ -148,11 +151,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                 onOpenAdmin={onOpenAdmin}
                 isAdminOpen={isAdminOpen}
                 prefs={prefs}
-                isCustomized={isCustomized}
-                onToggleVisibility={toggleVisibility}
-                onChangeSortMode={setSortMode}
-                onToggleAutoCollapse={toggleAutoCollapse}
-                onResetDefault={resetToDefault}
+                onOpenCustomize={() => setIsCustomizeOpen(true)}
             />
 
             {/* Session List */}
@@ -174,13 +173,11 @@ const Sidebar: React.FC<SidebarProps> = ({
                     showChats={prefs.showChats}
                     onShowChats={() => toggleVisibility('showChats')}
                     sortMode={prefs.sortMode}
-                    onChangeSortMode={setSortMode}
                     autoCollapseLargeLists={prefs.autoCollapseLargeLists}
                     collapsedGroups={prefs.collapsedGroups}
                     onToggleGroupCollapsed={toggleGroupCollapsed}
                     onSetAllGroupsCollapsed={setAllGroupsCollapsed}
-                    isCustomized={isCustomized}
-                    onResetDefault={resetToDefault}
+                    onOpenCustomize={() => setIsCustomizeOpen(true)}
                 />
             </div>
 
@@ -201,6 +198,26 @@ const Sidebar: React.FC<SidebarProps> = ({
             onMouseDown={startResizing}
         />
       </div>
+
+      <SidebarCustomizeModal
+        isOpen={isCustomizeOpen}
+        onClose={() => setIsCustomizeOpen(false)}
+        anchorRef={sidebarRef}
+        prefs={prefs}
+        isCustomized={isCustomized}
+        available={{
+          showLibrary: Boolean(onOpenLibrary),
+          showTemplates: Boolean(onOpenTemplates),
+          showDecisions: Boolean(onOpenDecisions),
+          showMemory: Boolean(onOpenMemory),
+          showAdmin: Boolean(onOpenAdmin),
+          showChats: true,
+        }}
+        onToggleVisibility={toggleVisibility}
+        onChangeSortMode={setSortMode}
+        onToggleAutoCollapse={toggleAutoCollapse}
+        onResetDefault={resetToDefault}
+      />
 
       {/* Confirmation Modal */}
       <ConfirmationModal 

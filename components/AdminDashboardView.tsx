@@ -31,6 +31,12 @@ import {
   type AdminOverviewResponse,
   type AdminQuotaProbeSnapshot,
 } from '../services/adminService';
+import {
+  checkLocalLlamaStatus,
+  getLocalLlamaPreference,
+  setLocalLlamaPreference,
+  type LocalLlamaStatus,
+} from '../services/localLlamaService';
 import { useToast } from '../contexts/ToastContext';
 import WorkspaceViewShell from './WorkspaceViewShell';
 
@@ -73,6 +79,9 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   const [isLoading, setIsLoading] = useState(true);
   const [isProbing, setIsProbing] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [localStatus, setLocalStatus] = useState<LocalLlamaStatus | null>(null);
+  const [isCheckingLocal, setIsCheckingLocal] = useState(false);
+  const [preferLocal, setPreferLocal] = useState(() => getLocalLlamaPreference());
 
   // Allowlist management state
   const [allowlistEmails, setAllowlistEmails] = useState<string[]>([PRIMARY_OWNER_EMAIL]);
@@ -107,6 +116,26 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   useEffect(() => {
     loadDashboard();
   }, [loadDashboard]);
+
+  const checkLocalAi = useCallback(async () => {
+    setIsCheckingLocal(true);
+    try {
+      setLocalStatus(await checkLocalLlamaStatus());
+    } finally {
+      setIsCheckingLocal(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    checkLocalAi();
+  }, [checkLocalAi]);
+
+  const handleToggleLocalPreference = () => {
+    const next = !preferLocal;
+    setPreferLocal(next);
+    setLocalLlamaPreference(next);
+    addToast(next ? 'Local AI preferred when available' : 'Automatic fallback restored', 'success');
+  };
 
   const handleRunLiveProbe = async () => {
     setIsProbing(true);
@@ -267,6 +296,7 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
       overview,
       workspaceInsights,
       probeSnapshot,
+        localAi: { status: localStatus, preferLocal },
     };
     const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -474,6 +504,100 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   </div>
                 </div>
               </div>
+
+              {/* Local AI Status & Routing Preference */}
+              <section
+                className="rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] overflow-hidden"
+                aria-labelledby="local-ai-heading"
+              >
+                <div className="px-5 py-4 border-b border-zinc-200 dark:border-white/10 flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 id="local-ai-heading" className="text-sm font-semibold text-zinc-950 dark:text-white flex items-center gap-2">
+                      <Cpu size={15} className="text-emerald-600 dark:text-[#34d399]" aria-hidden="true" />
+                      <span>Local AI</span>
+                    </h2>
+                    <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                      llama.cpp status and local routing preference for this browser.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={checkLocalAi}
+                    disabled={isCheckingLocal}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.06] disabled:opacity-50 transition-colors"
+                    aria-label="Refresh local AI status"
+                  >
+                    <RefreshCw size={13} className={clsx(isCheckingLocal && 'animate-spin')} aria-hidden="true" />
+                    <span>Check local server</span>
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 px-5 py-4">
+                  <div className="md:col-span-2 space-y-3">
+                    <div className="flex items-center gap-2 text-sm font-medium text-zinc-900 dark:text-zinc-100" role="status" aria-live="polite">
+                      {localStatus?.available ? (
+                        <CheckCircle2 size={16} className="text-emerald-600 dark:text-[#34d399]" aria-hidden="true" />
+                      ) : (
+                        <AlertTriangle size={16} className="text-amber-600 dark:text-amber-400" aria-hidden="true" />
+                      )}
+                      <span>{localStatus?.available ? 'Connected' : isCheckingLocal ? 'Checking…' : 'Unavailable'}</span>
+                      {localStatus && (
+                        <span className="text-xs font-normal text-zinc-500 dark:text-zinc-400 tabular-nums">
+                          {localStatus.latencyMs}ms
+                        </span>
+                      )}
+                    </div>
+                    <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-2 text-xs">
+                      <div>
+                        <dt className="text-zinc-500 dark:text-zinc-400">Endpoint</dt>
+                        <dd className="font-mono text-zinc-800 dark:text-zinc-200 truncate">{localStatus?.endpoint || 'http://localhost:9931'}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-zinc-500 dark:text-zinc-400">Active model</dt>
+                        <dd className="font-mono text-zinc-800 dark:text-zinc-200 truncate">{localStatus?.activeModel || '—'}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-zinc-500 dark:text-zinc-400">Available models</dt>
+                        <dd className="font-mono tabular-nums text-zinc-800 dark:text-zinc-200">{localStatus?.models.length ?? 0}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-zinc-500 dark:text-zinc-400">Last checked</dt>
+                        <dd className="text-zinc-800 dark:text-zinc-200">{localStatus ? new Date(localStatus.checkedAt).toLocaleTimeString() : '—'}</dd>
+                      </div>
+                    </dl>
+                    <p className="text-xs text-zinc-500 dark:text-zinc-400" role="status" aria-live="polite">
+                      {localStatus?.detail || 'Checking the local llama.cpp router…'}
+                    </p>
+                  </div>
+
+                  <div className="rounded-lg border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-white/[0.03] p-3.5 flex flex-col justify-between gap-3">
+                    <div>
+                      <p className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">Prefer local AI</p>
+                      <p id="local-ai-preference-help" className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 leading-relaxed">
+                        Try llama.cpp first for Chat, Fast, and Think. Gemini remains the fallback.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={preferLocal}
+                      aria-describedby="local-ai-preference-help"
+                      onClick={handleToggleLocalPreference}
+                      className={clsx(
+                        'w-full inline-flex items-center justify-between gap-3 rounded-lg px-3 py-2 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500',
+                        preferLocal
+                          ? 'bg-emerald-500/10 text-emerald-700 dark:text-[#34d399]'
+                          : 'bg-zinc-200/70 text-zinc-600 dark:bg-white/10 dark:text-zinc-300'
+                      )}
+                    >
+                      <span>{preferLocal ? 'Enabled' : 'Automatic only'}</span>
+                      <span aria-hidden="true" className={clsx('w-8 h-4 rounded-full p-0.5 transition-colors', preferLocal ? 'bg-emerald-500' : 'bg-zinc-400 dark:bg-zinc-600')}>
+                        <span className={clsx('block w-3 h-3 rounded-full bg-white shadow-sm transition-transform', preferLocal && 'translate-x-4')} />
+                      </span>
+                    </button>
+                  </div>
+                </div>
+              </section>
 
               {/* Live Quota Probe Section */}
               <section className="rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] overflow-hidden">
