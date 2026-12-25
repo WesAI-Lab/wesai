@@ -20,6 +20,7 @@ import ChatInterface from './ChatInterface';
 import { getInitialGreeting } from '../utils/promptUtils';
 import { createMessage } from '../utils/appUtils';
 import { extractArtifactsFromSessions } from '../utils/artifactExtractor';
+import { loadMemoryState } from '../services/memoryService';
 
 const ArtifactSessionSync: React.FC<{ sessionId: string | null }> = ({ sessionId }) => {
     const { closeArtifact } = useArtifact();
@@ -58,6 +59,12 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
     const { theme, toggleTheme } = useTheme();
     const { addToast } = useToast();
     const [activeView, setActiveView] = useState<'chat' | 'library' | 'memory'>('chat');
+
+    // Silently hydrate Personal Intelligence memory on sign-in so new chats have context immediately
+    useEffect(() => {
+        if (!user?.id) return;
+        loadMemoryState().catch(() => {});
+    }, [user?.id]);
 
     // --- Derived Data ---
     const currentSession = useMemo(() => 
