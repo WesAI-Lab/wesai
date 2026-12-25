@@ -1,6 +1,5 @@
 import React, { memo } from 'react';
 import ChatMessage from './ChatMessage';
-import EmptyState from './EmptyState';
 import ThinkingIndicator from './ThinkingIndicator';
 import { Message, Role, AppMode } from '../types';
 
@@ -59,11 +58,6 @@ const ChatStream: React.FC<ChatStreamProps> = ({
                         />
                     );
                 })}
-
-                {/* Empty State */}
-                {!isLoading && messages.length === 1 && currentMode === AppMode.CHAT && (
-                    <EmptyState userName={userName} onAction={onAction} />
-                )}
 
                 {/* Loader / Thinking Indicator */}
                 {isLoading && messages[messages.length-1]?.role === Role.USER && (

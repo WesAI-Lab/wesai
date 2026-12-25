@@ -1,0 +1,24 @@
+# WesAI Firestore Security Specification
+
+## 1. Data Invariants
+1. **Strict Ownership**: Every document under `/users/{userId}` belongs exclusively to `userId == request.auth.uid`. No user can read, list, create, update, or delete another user's profile, sessions, or messages.
+2. **Verified Email Writes**: All writes require `request.auth != null && request.auth.token.email_verified == true`.
+3. **No Orphaned Messages**: A message under `/users/{userId}/sessions/{sessionId}/messages/{messageId}` can only be created or updated if its parent session exists and has `userId == request.auth.uid`.
+4. **Immutable Identity & Creation Time**: `userId`, `id`, `sessionId`, and `createdAt` can never change after creation.
+5. **Temporal Integrity**: `createdAt` must equal `request.time` on create; `updatedAt` must equal `request.time` on create and update.
+6. **Strict Schema & Bounds**: Unknown/ghost fields are blocked on both create (`hasOnly`) and update (`diff().affectedKeys().hasOnly(...)`). All strings, IDs, and arrays have strict size limits.
+7. **PII Isolation**: User email is stored only in `/users/{userId}`, readable solely by the owner (`request.auth.uid == userId`).
+
+## 2. The "Dirty Dozen" Adversarial Payloads
+1. **Identity Spoofing (User Create)**: Alice creates `/users/bob` with `{ userId: 'alice', ... }` → `PERMISSION_DENIED`.
+2. **Email Spoofing (Unverified Write)**: Unverified token (`email_verified: false`) writes `/users/alice/sessions/s1` → `PERMISSION_DENIED`.
+3. **Shadow / Ghost Field (Session Create)**: Alice adds `{ isAdmin: true }` to `/users/alice/sessions/s1` → `PERMISSION_DENIED`.
+4. **Shadow Update (Session Update)**: Alice updates `/users/alice/sessions/s1` with `{ title: 'ok', role: 'admin', updatedAt: serverTimestamp() }` → `PERMISSION_DENIED`.
+5. **Cross-User Read (PII Leak)**: Alice reads `/users/bob` → `PERMISSION_DENIED`.
+6. **Cross-User List (Scraping)**: Alice lists `/users/bob/sessions` → `PERMISSION_DENIED`.
+7. **Orphaned Message Create**: Alice writes message under non-existent `/users/alice/sessions/missing/messages/m1` → `PERMISSION_DENIED`.
+8. **ID Poisoning**: Alice creates session with 200-char ID or invalid characters (`../bad$id`) → `PERMISSION_DENIED`.
+9. **Value Poisoning (Type/Size)**: Alice updates session `title` to a number or 500-char string → `PERMISSION_DENIED`.
+10. **Immutable Field Tampering**: Alice updates `createdAt` or `userId` on an existing session or message → `PERMISSION_DENIED`.
+11. **Client Timestamp Forgery**: Alice creates session with `createdAt: new Date(0)` instead of `request.time` → `PERMISSION_DENIED`.
+12. **Unbounded Array Abuse**: Alice creates message with `groundingMetadata` containing 50 items (max 20) → `PERMISSION_DENIED`.

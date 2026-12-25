@@ -1,0 +1,186 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function sessionExistsForUser(userId, sessionId) {
+      return exists(/databases/$(database)/documents/users/$(userId)/sessions/$(sessionId))
+        && get(/databases/$(database)/documents/users/$(userId)/sessions/$(sessionId)).data.userId == userId;
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidUser(data, userId) {
+      return data.keys().hasAll(['userId', 'email', 'displayName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'email', 'displayName', 'photoURL', 'customInstruction', 'createdAt', 'updatedAt'])
+        && data.userId is string && data.userId == userId && data.userId == request.auth.uid && isValidId(data.userId)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 320
+        && data.displayName is string && data.displayName.size() <= 120
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 2048))
+        && (!('customInstruction' in data) || (data.customInstruction is string && data.customInstruction.size() <= 8000))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSessionMode(mode) {
+      return mode is string && mode in ['chat', 'image', 'video', 'thinking', 'search', 'fast', 'live'];
+    }
+
+    function isValidSession(data, userId, sessionId) {
+      return data.keys().hasAll(['id', 'userId', 'title', 'mode', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'title', 'mode', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id == sessionId && isValidId(data.id)
+        && data.userId is string && data.userId == userId && data.userId == request.auth.uid && isValidId(data.userId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && isValidSessionMode(data.mode)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMessageRole(role) {
+      return role is string && role in ['user', 'model', 'system'];
+    }
+
+    function isValidMessageType(msgType) {
+      return msgType is string && msgType in ['text', 'image', 'error'];
+    }
+
+    function isValidMessage(data, userId, sessionId, messageId) {
+      return data.keys().hasAll(['id', 'userId', 'sessionId', 'role', 'type', 'content', 'timestamp', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'sessionId', 'role', 'type', 'content', 'timestamp', 'groundingMetadata', 'attachments', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id == messageId && isValidId(data.id)
+        && data.userId is string && data.userId == userId && data.userId == request.auth.uid && isValidId(data.userId)
+        && data.sessionId is string && data.sessionId == sessionId && isValidId(data.sessionId)
+        && isValidMessageRole(data.role)
+        && isValidMessageType(data.type)
+        && data.content is string && data.content.size() <= 100000
+        && data.timestamp is number && data.timestamp >= 0
+        && (!('groundingMetadata' in data) || (
+          data.groundingMetadata is list
+          && data.groundingMetadata.size() <= 20
+          && (data.groundingMetadata.size() == 0 || data.groundingMetadata[0] is map)
+        ))
+        && (!('attachments' in data) || (
+          data.attachments is list
+          && data.attachments.size() <= 10
+          && (data.attachments.size() == 0 || data.attachments[0] is map)
+        ))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    // Private user profile & Neural Imprinting settings (PII strictly owner-only)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isValidId(userId)
+        && isVerifiedOwner(userId)
+        && isValidUser(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(userId)
+        && isVerifiedOwner(userId)
+        && isValidUser(incoming(), userId)
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'customInstruction', 'updatedAt']);
+
+      allow delete: if isValidId(userId) && isVerifiedOwner(userId);
+
+      // User-owned conversation sessions
+      match /sessions/{sessionId} {
+        allow get: if isValidId(userId) && isValidId(sessionId) && isOwner(userId) && existing().userId == request.auth.uid;
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+
+        allow create: if isValidId(userId) && isValidId(sessionId)
+          && isVerifiedOwner(userId)
+          && isValidSession(incoming(), userId, sessionId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isValidId(userId) && isValidId(sessionId)
+          && isVerifiedOwner(userId)
+          && isValidSession(incoming(), userId, sessionId)
+          && incoming().id == existing().id
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['mode', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['updatedAt'])
+          );
+
+        allow delete: if isValidId(userId) && isValidId(sessionId)
+          && isVerifiedOwner(userId)
+          && existing().userId == request.auth.uid;
+
+        // Messages subcollection (Master Gate checks parent session ownership)
+        match /messages/{messageId} {
+          allow get: if isValidId(userId) && isValidId(sessionId) && isValidId(messageId)
+            && isOwner(userId)
+            && existing().userId == request.auth.uid;
+          allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+
+          allow create: if isValidId(userId) && isValidId(sessionId) && isValidId(messageId)
+            && isVerifiedOwner(userId)
+            && isValidMessage(incoming(), userId, sessionId, messageId)
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time
+            && sessionExistsForUser(userId, sessionId);
+
+          allow update: if isValidId(userId) && isValidId(sessionId) && isValidId(messageId)
+            && isVerifiedOwner(userId)
+            && isValidMessage(incoming(), userId, sessionId, messageId)
+            && incoming().id == existing().id
+            && incoming().userId == existing().userId
+            && incoming().sessionId == existing().sessionId
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['content', 'groundingMetadata', 'updatedAt'])
+            && sessionExistsForUser(userId, sessionId);
+
+          allow delete: if isValidId(userId) && isValidId(sessionId) && isValidId(messageId)
+            && isVerifiedOwner(userId)
+            && existing().userId == request.auth.uid;
+        }
+      }
+    }
+  }
+}

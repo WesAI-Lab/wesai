@@ -5,12 +5,11 @@ import { useLiveSession } from '../hooks/useLiveSession';
 import Tooltip from './Tooltip';
 
 interface LiveInterfaceProps {
-    apiKey?: string;
     onClose: () => void;
 }
 
-const LiveInterface: React.FC<LiveInterfaceProps> = ({ apiKey, onClose }) => {
-    const { status, volume, errorMsg, disconnect } = useLiveSession({ apiKey, onClose });
+const LiveInterface: React.FC<LiveInterfaceProps> = ({ onClose }) => {
+    const { status, volume, errorMsg, disconnect } = useLiveSession({ onClose });
 
     const isConnected = status === 'connected';
 

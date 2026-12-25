@@ -42,17 +42,17 @@ export const FOCUS_RING_COLORS = {
 export const getPlaceholderForMode = (mode: AppMode): string => {
   switch (mode) {
     case AppMode.IMAGE:
-      return "Describe the image you want to generate...";
+      return "Describe an image to create...";
     case AppMode.VIDEO:
       return "Upload a video or image to analyze...";
     case AppMode.SEARCH:
-      return "Ask a question to search the web...";
+      return "Search the web...";
     case AppMode.THINKING:
-      return "Ask a complex question for deep reasoning...";
+      return "Ask anything — deep reasoning on";
     case AppMode.LIVE:
       return "Listening...";
     default:
-      return "Ask anything, paste code, or drop files (PDF, CSV, Text)...";
+      return "Ask WesAI";
   }
 };
 

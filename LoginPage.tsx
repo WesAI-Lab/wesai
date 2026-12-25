@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { signInWithGoogle, getSession, getSupabaseClient } from './services/supabaseService';
+import { signInWithGoogle, getSession, onAuthStateChange } from './services/authService';
 import WesAILogo from './components/WesAILogo';
 import LoadingScreen from './components/LoadingScreen';
 import { ArrowRight, CheckCircle2, Loader2, ShieldCheck, Zap, Brain, LayoutTemplate } from 'lucide-react';
@@ -30,14 +30,14 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
 
     checkSession();
 
-    const { data: authListener } = getSupabaseClient().auth.onAuthStateChange((event, session) => {
+    const unsubscribe = onAuthStateChange((event, session) => {
       if (event === 'SIGNED_IN' && session) {
         onLoginSuccess();
       }
     });
 
     return () => {
-      authListener.subscription?.unsubscribe();
+      unsubscribe();
     };
   }, [onLoginSuccess]);
 

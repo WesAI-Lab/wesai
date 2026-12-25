@@ -3,7 +3,10 @@
  * Handles PCM encoding/decoding and 16kHz <-> 24kHz resampling constraints.
  */
 
-import { Blob } from '@google/genai';
+export interface AudioPcmBlob {
+  data: string;
+  mimeType: string;
+}
 
 export const PCM_16K_RATE = 16000;
 export const PCM_24K_RATE = 24000;
@@ -51,7 +54,7 @@ export function float32ToInt16PCM(float32Data: Float32Array): Int16Array {
  * Resamples implicitly if the source context matches target rate, 
  * otherwise assumes caller handled resampling (simplification for ScriptProcessor).
  */
-export function createAudioBlob(data: Float32Array): Blob {
+export function createAudioBlob(data: Float32Array): AudioPcmBlob {
   const int16Data = float32ToInt16PCM(data);
   const bytes = new Uint8Array(int16Data.buffer);
   

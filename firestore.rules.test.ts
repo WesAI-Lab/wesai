@@ -1,0 +1,20 @@
+/**
+ * Security rules verification checklist for WesAI Firestore rules.
+ * Mirrors the "Dirty Dozen" adversarial payloads defined in security_spec.md.
+ * Run against the Firebase Local Emulator Suite when @firebase/rules-unit-testing is installed.
+ */
+
+export const DIRTY_DOZEN_SCENARIOS = [
+  { name: '1. Identity Spoofing on User Create', expected: 'PERMISSION_DENIED', path: 'users/bob', op: 'create' },
+  { name: '2. Unverified Email Write', expected: 'PERMISSION_DENIED', path: 'users/alice/sessions/s1', op: 'create' },
+  { name: '3. Shadow Field on Session Create', expected: 'PERMISSION_DENIED', path: 'users/alice/sessions/s1', op: 'create' },
+  { name: '4. Shadow Update on Session', expected: 'PERMISSION_DENIED', path: 'users/alice/sessions/s1', op: 'update' },
+  { name: '5. Cross-User PII Read', expected: 'PERMISSION_DENIED', path: 'users/bob', op: 'get' },
+  { name: '6. Cross-User Session List', expected: 'PERMISSION_DENIED', path: 'users/bob/sessions', op: 'list' },
+  { name: '7. Orphaned Message Create', expected: 'PERMISSION_DENIED', path: 'users/alice/sessions/missing/messages/m1', op: 'create' },
+  { name: '8. ID Poisoning on Session Create', expected: 'PERMISSION_DENIED', path: 'users/alice/sessions/bad$id', op: 'create' },
+  { name: '9. Value Poisoning on Session Title', expected: 'PERMISSION_DENIED', path: 'users/alice/sessions/s1', op: 'update' },
+  { name: '10. Immutable Field Tampering', expected: 'PERMISSION_DENIED', path: 'users/alice/sessions/s1', op: 'update' },
+  { name: '11. Client Timestamp Forgery', expected: 'PERMISSION_DENIED', path: 'users/alice/sessions/s1', op: 'create' },
+  { name: '12. Unbounded Array on Message', expected: 'PERMISSION_DENIED', path: 'users/alice/sessions/s1/messages/m1', op: 'create' },
+] as const;

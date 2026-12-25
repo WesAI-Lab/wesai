@@ -111,12 +111,6 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
         onFocusInput: () => document.getElementById('wesai-message-input')?.focus()
     });
 
-    // --- Render Helpers ---
-    const getApiKey = () => {
-        const localKey = typeof window !== 'undefined' ? localStorage.getItem('wesai_custom_api_key') : null;
-        return localKey || (import.meta as any).env?.VITE_API_KEY || process.env.VITE_API_KEY;
-    };
-
     if (isInitializing) return <LoadingScreen status="Decrypting Codex History..." />;
 
     return (
@@ -186,7 +180,6 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
                     {currentMode === AppMode.LIVE ? (
                         <Suspense fallback={<LoadingScreen status="Establishing Secure Link..." />}>
                             <LiveInterface 
-                                apiKey={getApiKey()}
                                 onClose={() => controller.handleModeChange(AppMode.CHAT)}
                             />
                         </Suspense>

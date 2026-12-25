@@ -20,8 +20,7 @@ export const LIVE_MODEL = 'gemini-2.5-flash-native-audio-preview-09-2025';
 
 // Fallback models for high availability (Free Tier Friendly)
 export const FALLBACK_MODELS = [
-  'gemini-flash-lite-latest', // Very fast, low latency
-  'gemini-2.0-flash-exp'      // Experimental Flash
+  'gemini-3.5-flash-lite' // Fast, low latency fallback
 ];
 
 // ---------------------------------------------
@@ -29,12 +28,6 @@ export const FALLBACK_MODELS = [
 // ---------------------------------------------
 export const STREAMING_UPDATE_INTERVAL_MS = 25; 
 export const MAX_VIDEO_SIZE_BYTES = 20 * 1024 * 1024; 
-
-// ---------------------------------------------
-// Supabase Configuration
-// ---------------------------------------------
-export const SUPABASE_URL = 'https://dbjqscweltfqippnolqt.supabase.co';
-export const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRianFzY3dlbHRmcWlwcG5vbHF0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjQxODQzOTgsImV4cCI6MjA3OTc2MDM5OH0.eUtgcqJIJL6LMeCRPSh7zhcoor9A6WV3rrLXoxfAfHs';
 
 // ---------------------------------------------
 // UI Data

@@ -1,0 +1,184 @@
+import {
+  User,
+  onAuthStateChanged,
+  signInWithPopup,
+  signOut as firebaseSignOut,
+} from 'firebase/auth';
+import { doc, runTransaction, updateDoc, serverTimestamp } from 'firebase/firestore';
+import { auth, db, googleProvider, OperationType, handleFirestoreError } from './firebase';
+import { UserProfile } from '../types';
+
+const LS_CUSTOM_INSTRUCTION_KEY = 'wesai_custom_instruction';
+const LS_CACHE_KEY = 'wesai_sessions_cache';
+
+const ID_REGEX = /^[a-zA-Z0-9_\-]+$/;
+const MAX_DISPLAY_NAME = 120;
+const MAX_EMAIL = 320;
+const MAX_PHOTO_URL = 2048;
+
+// Deduplicate concurrent profile sync calls (e.g. onAuthStateChanged + signInWithPopup)
+const inFlightProfileSync = new Map<string, Promise<void>>();
+const syncedProfileUids = new Set<string>();
+
+export type AuthSession = {
+  user: UserProfile;
+};
+
+export type AuthEvent = 'SIGNED_IN' | 'SIGNED_OUT' | 'INITIAL_SESSION';
+export type AuthListener = (event: AuthEvent, session: AuthSession | null) => void;
+
+function mapFirebaseUser(fbUser: User): UserProfile {
+  return {
+    id: fbUser.uid,
+    email: fbUser.email ?? undefined,
+    user_metadata: {
+      full_name: fbUser.displayName ?? undefined,
+      avatar_url: fbUser.photoURL ?? undefined,
+    },
+    aud: 'authenticated',
+    created_at: fbUser.metadata.creationTime ?? new Date().toISOString(),
+  };
+}
+
+function sanitizeDisplayName(raw: string | null | undefined, email: string): string {
+  const fallback = email.split('@')[0] || 'Partner';
+  const cleaned = (raw || fallback).trim().slice(0, MAX_DISPLAY_NAME);
+  return cleaned || 'Partner';
+}
+
+export async function ensureUserProfileDoc(fbUser: User): Promise<void> {
+  if (!ID_REGEX.test(fbUser.uid) || !fbUser.email || !fbUser.emailVerified) {
+    return;
+  }
+
+  // Already synced during this session — avoid redundant reads/writes
+  if (syncedProfileUids.has(fbUser.uid)) {
+    return;
+  }
+
+  const existingPromise = inFlightProfileSync.get(fbUser.uid);
+  if (existingPromise) {
+    return existingPromise;
+  }
+
+  const userPath = `users/${fbUser.uid}`;
+  const userRef = doc(db, 'users', fbUser.uid);
+  const email = fbUser.email.slice(0, MAX_EMAIL);
+  const displayName = sanitizeDisplayName(fbUser.displayName, email);
+  const photoURL =
+    fbUser.photoURL && fbUser.photoURL.length <= MAX_PHOTO_URL ? fbUser.photoURL : undefined;
+
+  const syncTask = (async () => {
+    let opType: OperationType = OperationType.GET;
+    try {
+      let cachedInstruction: string | null = null;
+      await runTransaction(db, async (transaction) => {
+        opType = OperationType.GET;
+        const snap = await transaction.get(userRef);
+
+        if (!snap.exists()) {
+          opType = OperationType.CREATE;
+          transaction.set(userRef, {
+            userId: fbUser.uid,
+            email,
+            displayName,
+            ...(photoURL ? { photoURL } : {}),
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          const data = snap.data();
+          if (typeof data.customInstruction === 'string' && data.customInstruction.trim()) {
+            cachedInstruction = data.customInstruction.trim();
+          }
+          const needsUpdate =
+            data.displayName !== displayName ||
+            (photoURL !== undefined && data.photoURL !== photoURL);
+          if (needsUpdate) {
+            opType = OperationType.UPDATE;
+            transaction.update(userRef, {
+              displayName,
+              ...(photoURL ? { photoURL } : {}),
+              updatedAt: serverTimestamp(),
+            });
+          }
+        }
+      });
+
+      if (cachedInstruction && typeof window !== 'undefined') {
+        localStorage.setItem(LS_CUSTOM_INSTRUCTION_KEY, cachedInstruction);
+      }
+      syncedProfileUids.add(fbUser.uid);
+    } catch (error) {
+      handleFirestoreError(error, opType, userPath);
+    } finally {
+      inFlightProfileSync.delete(fbUser.uid);
+    }
+  })();
+
+  inFlightProfileSync.set(fbUser.uid, syncTask);
+  return syncTask;
+}
+
+export async function saveCustomInstructionToCloud(instruction: string | null): Promise<void> {
+  const fbUser = auth.currentUser;
+  if (!fbUser || !fbUser.emailVerified) return;
+
+  await ensureUserProfileDoc(fbUser);
+
+  const userPath = `users/${fbUser.uid}`;
+  const userRef = doc(db, 'users', fbUser.uid);
+  const trimmed = (instruction || '').trim().slice(0, 8000);
+
+  try {
+    await updateDoc(userRef, {
+      customInstruction: trimmed,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, userPath);
+  }
+}
+
+export async function getSession(): Promise<AuthSession | null> {
+  await auth.authStateReady();
+  const fbUser = auth.currentUser;
+  return fbUser ? { user: mapFirebaseUser(fbUser) } : null;
+}
+
+export async function signInWithGoogle(): Promise<AuthSession> {
+  const result = await signInWithPopup(auth, googleProvider);
+  await ensureUserProfileDoc(result.user).catch((err) => {
+    console.warn('Could not sync user profile document on sign-in:', err);
+  });
+  return { user: mapFirebaseUser(result.user) };
+}
+
+export async function signOut(): Promise<void> {
+  const uid = auth.currentUser?.uid;
+  await firebaseSignOut(auth);
+  if (uid) {
+    syncedProfileUids.delete(uid);
+    inFlightProfileSync.delete(uid);
+  } else {
+    syncedProfileUids.clear();
+    inFlightProfileSync.clear();
+  }
+  if (typeof window !== 'undefined') {
+    localStorage.removeItem(LS_CACHE_KEY);
+    localStorage.removeItem(LS_CUSTOM_INSTRUCTION_KEY);
+  }
+}
+
+export function onAuthStateChange(callback: AuthListener): () => void {
+  return onAuthStateChanged(auth, (fbUser) => {
+    if (fbUser) {
+      ensureUserProfileDoc(fbUser).catch((err) => {
+        console.warn('Could not sync user profile document:', err);
+      });
+      callback('SIGNED_IN', { user: mapFirebaseUser(fbUser) });
+    } else {
+      callback('SIGNED_OUT', null);
+    }
+  });
+}

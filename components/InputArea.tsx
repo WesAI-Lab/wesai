@@ -1,12 +1,12 @@
-import React, { memo } from 'react';
-import { Send, X, Square, Plus } from 'lucide-react';
+import React, { memo, useEffect } from 'react';
+import { ArrowUp, X, Square, Plus, Brain, Mic } from 'lucide-react';
 import { Attachment, AppMode } from '../types';
 import Tooltip from './Tooltip';
 import clsx from 'clsx';
 import ModeSelector from './ModeSelector';
 import AttachmentPreviewList from './AttachmentPreviewList';
 import DragOverlay from './DragOverlay';
-import { MODE_ICONS, MODE_COLORS, FOCUS_RING_COLORS, getPlaceholderForMode, getAcceptTypesForMode } from '../utils/uiConstants';
+import { MODE_ICONS, MODE_COLORS, getPlaceholderForMode, getAcceptTypesForMode } from '../utils/uiConstants';
 import { useInputController } from '../hooks/useInputController';
 
 interface InputAreaProps {
@@ -16,50 +16,73 @@ interface InputAreaProps {
   mode: AppMode;
   onSetMode: (mode: AppMode) => void;
   onPreviewImage: (url: string) => void;
+  variant?: 'default' | 'hero';
+  prefill?: { text: string; seq: number } | null;
 }
 
-// --- Main Component ---
-
-const InputArea: React.FC<InputAreaProps> = ({ 
-    onSend, 
-    onStop, 
-    isLoading, 
-    mode, 
-    onSetMode,
-    onPreviewImage 
+const InputArea: React.FC<InputAreaProps> = ({
+  onSend,
+  onStop,
+  isLoading,
+  mode,
+  onSetMode,
+  onPreviewImage,
+  variant = 'default',
+  prefill = null,
 }) => {
-  // Logic extracted to controller hook
   const {
-      text, setText,
-      isMenuOpen, setIsMenuOpen,
-      isFocused, setIsFocused,
-      attachments,
-      errorMsg, setErrorMsg,
-      fileInputRef,
-      handleFileChange,
-      handleRemoveAttachment,
-      isDragging, dragHandlers,
-      textareaRef,
-      handleSend,
-      handleStop,
-      handleClearText,
-      handleKeyDown,
-      handleUploadClick,
-      handleCloseMenu
+    text,
+    setText,
+    isMenuOpen,
+    setIsMenuOpen,
+    isFocused,
+    setIsFocused,
+    attachments,
+    errorMsg,
+    setErrorMsg,
+    fileInputRef,
+    handleFileChange,
+    handleRemoveAttachment,
+    isDragging,
+    dragHandlers,
+    textareaRef,
+    handleSend,
+    handleStop,
+    handleKeyDown,
+    handleUploadClick,
+    handleCloseMenu,
   } = useInputController({ onSend, onStop, isLoading, mode, onSetMode });
+
+  useEffect(() => {
+    if (!prefill) return;
+    setText(prefill.text);
+    requestAnimationFrame(() => {
+      const el = textareaRef.current;
+      if (el) {
+        el.focus();
+        el.setSelectionRange(el.value.length, el.value.length);
+      }
+    });
+  }, [prefill, setText, textareaRef]);
 
   const acceptTypes = getAcceptTypesForMode(mode);
   const placeholder = getPlaceholderForMode(mode);
   const canSend = (text.trim().length > 0 || attachments.length > 0) && !isLoading;
+  const isHero = variant === 'hero';
+  const isThinking = mode === AppMode.THINKING;
 
   const ModeIcon = MODE_ICONS[mode];
   const activeModeColor = MODE_COLORS[mode];
-  const activeFocusRing = FOCUS_RING_COLORS[mode];
+
+  const handleToggleThink = () => {
+    onSetMode(isThinking ? AppMode.CHAT : AppMode.THINKING);
+    requestAnimationFrame(() => textareaRef.current?.focus());
+  };
 
   return (
     <>
-      <input 
-        type="file" 
+      <input
+        type="file"
         ref={fileInputRef}
         onChange={handleFileChange}
         className="hidden"
@@ -67,157 +90,188 @@ const InputArea: React.FC<InputAreaProps> = ({
         multiple
       />
 
-      <div className="w-full px-4 pt-2 pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
-        <div className="max-w-3xl mx-auto w-full relative">
-          
+      <div
+        className={clsx(
+          'w-full',
+          isHero ? 'px-0' : 'px-4 pt-2 pb-[calc(1.25rem+env(safe-area-inset-bottom))]'
+        )}
+      >
+        <div className={clsx('mx-auto w-full relative', isHero ? 'max-w-[680px]' : 'max-w-3xl')}>
           {errorMsg && (
-              <div className="absolute -top-14 left-0 right-0 mx-auto w-fit mb-3 p-2.5 rounded-lg bg-red-100 dark:bg-red-900/50 text-red-600 dark:text-red-200 text-xs border border-red-500/20 flex items-center gap-2 animate-in fade-in slide-in-from-bottom-2 shadow-sm z-10">
-                  <div className="w-1.5 h-1.5 rounded-full bg-red-500" />
-                  {errorMsg}
-                  <button onClick={() => setErrorMsg(null)} className="ml-1 text-red-500/70 hover:text-red-500">
-                      <X size={10} />
-                  </button>
-              </div>
+            <div className="absolute -top-14 left-0 right-0 mx-auto w-fit mb-3 p-2.5 rounded-lg bg-red-100 dark:bg-red-900/50 text-red-600 dark:text-red-200 text-xs border border-red-500/20 flex items-center gap-2 animate-in fade-in slide-in-from-bottom-2 shadow-sm z-10">
+              <div className="w-1.5 h-1.5 rounded-full bg-red-500" />
+              {errorMsg}
+              <button
+                onClick={() => setErrorMsg(null)}
+                className="ml-1 text-red-500/70 hover:text-red-500"
+              >
+                <X size={10} />
+              </button>
+            </div>
           )}
 
-          <AttachmentPreviewList 
+          <AttachmentPreviewList
             attachments={attachments}
             onPreview={onPreviewImage}
             onRemove={handleRemoveAttachment}
           />
 
-          <div 
+          <div
             id="tour-input-container"
             {...dragHandlers}
             className={clsx(
-                "relative flex items-end gap-2 p-1.5 pl-3 rounded-[26px] transition-all duration-300",
-                "bg-white dark:bg-zinc-900/90 backdrop-blur-xl",
-                "border border-zinc-200 dark:border-white/10",
-                isFocused 
-                    ? clsx("ring-2 shadow-[0_4px_20px_-4px_rgba(0,0,0,0.1)] dark:shadow-[0_4px_25px_-5px_rgba(0,0,0,0.3)]", activeFocusRing)
-                    : "shadow-sm hover:shadow-md hover:border-zinc-300 dark:hover:border-zinc-700"
+              'relative flex gap-1.5 px-2.5 transition-all duration-200',
+              'bg-white dark:bg-[#111113]',
+              'border',
+              isFocused
+                ? 'border-zinc-300 dark:border-white/20 shadow-[0_6px_28px_-6px_rgba(0,0,0,0.12)] dark:shadow-[0_8px_30px_-8px_rgba(0,0,0,0.6)]'
+                : 'border-zinc-200/90 dark:border-white/10 shadow-[0_2px_16px_-4px_rgba(0,0,0,0.08)] dark:shadow-[0_4px_24px_-6px_rgba(0,0,0,0.5)] hover:border-zinc-300 dark:hover:border-white/15',
+              text.includes('\n') || text.length > 72
+                ? 'rounded-3xl items-end py-2.5'
+                : 'rounded-full items-center h-14'
             )}
           >
-              
-              <DragOverlay isDragging={isDragging} />
+            <DragOverlay isDragging={isDragging} />
 
-              <div className="relative shrink-0 pb-1">
-                  <Tooltip content="Attachments & Modes" side="top">
-                    <button 
-                        id="tour-mode-selector"
-                        onClick={() => setIsMenuOpen(!isMenuOpen)}
-                        className={clsx(
-                            "w-8 h-8 flex items-center justify-center rounded-full transition-all duration-200",
-                            isMenuOpen 
-                                ? "bg-zinc-100 dark:bg-white/10 text-zinc-900 dark:text-white rotate-45" 
-                                : "bg-zinc-50 dark:bg-white/5 hover:bg-zinc-100 dark:hover:bg-white/10 text-zinc-500 dark:text-zinc-400"
-                        )}
-                        aria-label="Open menu"
-                        aria-expanded={isMenuOpen}
-                    >
-                        <Plus size={18} />
-                    </button>
-                  </Tooltip>
+            {/* Left: Attach & Modes (+) */}
+            <div className="relative shrink-0">
+              <Tooltip content="Attachments & Modes" side="top">
+                <button
+                  id="tour-mode-selector"
+                  onClick={() => setIsMenuOpen(!isMenuOpen)}
+                  className={clsx(
+                    'w-9 h-9 flex items-center justify-center rounded-full transition-all duration-200',
+                    isMenuOpen
+                      ? 'bg-zinc-100 dark:bg-white/10 text-zinc-900 dark:text-white rotate-45'
+                      : 'text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/10 hover:text-zinc-900 dark:hover:text-white'
+                  )}
+                  aria-label="Open menu"
+                  aria-expanded={isMenuOpen}
+                >
+                  <Plus size={19} strokeWidth={1.75} />
+                </button>
+              </Tooltip>
 
-                  <ModeSelector 
-                    isOpen={isMenuOpen}
-                    currentMode={mode}
-                    onClose={handleCloseMenu}
-                    onSetMode={onSetMode}
-                    onUploadClick={handleUploadClick}
-                  />
-              </div>
-
-              {mode !== AppMode.CHAT && (
-                  <div className="pb-1.5 animate-in fade-in slide-in-from-left-2 duration-300">
-                      <Tooltip content="Reset to Chat Mode" side="top">
-                        <div className={clsx(
-                            "flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border select-none whitespace-nowrap cursor-default",
-                            activeModeColor
-                        )}>
-                            <ModeIcon size={12} />
-                            <span>
-                                {mode === AppMode.THINKING ? 'Reasoning' : 
-                                mode === AppMode.SEARCH ? 'Search' :
-                                mode === AppMode.IMAGE ? 'Image' :
-                                mode === AppMode.VIDEO ? 'Video' :
-                                mode === AppMode.FAST ? 'Fast' : 'Chat'}
-                            </span>
-                            <button 
-                                onClick={() => onSetMode(AppMode.CHAT)}
-                                className="ml-1 hover:bg-black/5 dark:hover:bg-white/10 rounded-full p-0.5 transition-colors opacity-60 hover:opacity-100 cursor-pointer"
-                            >
-                                <X size={10} />
-                            </button>
-                        </div>
-                      </Tooltip>
-                  </div>
-              )}
-
-              <textarea
-                id="wesai-message-input"
-                ref={textareaRef}
-                value={text}
-                onChange={(e) => setText(e.target.value)}
-                onKeyDown={handleKeyDown}
-                onFocus={() => setIsFocused(true)}
-                onBlur={() => setIsFocused(false)}
-                placeholder={placeholder}
-                className="w-full bg-transparent border-0 focus:ring-0 text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 dark:placeholder-zinc-500 resize-none py-2 min-h-[24px] max-h-[200px] leading-relaxed text-[15px]"
-                rows={1}
-                disabled={isLoading}
-                autoFocus
-                aria-label="Message input"
+              <ModeSelector
+                isOpen={isMenuOpen}
+                currentMode={mode}
+                onClose={handleCloseMenu}
+                onSetMode={onSetMode}
+                onUploadClick={handleUploadClick}
               />
+            </div>
 
-              <div className="shrink-0 pb-1 pr-1 flex items-center gap-2">
-                {/* Clear Button - Only visible when text exists and not loading */}
-                {text.length > 0 && !isLoading && (
-                    <Tooltip content="Clear" side="top">
-                        <button
-                            onClick={handleClearText}
-                            className="w-6 h-6 flex items-center justify-center rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors animate-in fade-in zoom-in-90 duration-200"
-                            aria-label="Clear input"
-                        >
-                            <X size={14} />
-                        </button>
-                    </Tooltip>
-                )}
-
-                {isLoading ? (
-                    <Tooltip content="Stop Generation" side="top">
-                        <button
-                            onClick={handleStop}
-                            className="w-8 h-8 flex items-center justify-center rounded-full bg-red-500/10 hover:bg-red-500/20 text-red-500 border border-red-500/30 transition-all duration-300 hover:scale-105 active:scale-95 animate-in fade-in zoom-in-90"
-                            aria-label="Stop generation"
-                        >
-                            <Square size={12} fill="currentColor" />
-                        </button>
-                    </Tooltip>
-                ) : (
-                    <Tooltip content={canSend ? "Send Message" : "Type to Send"} side="top">
-                        <button
-                        onClick={handleSend}
-                        disabled={!canSend}
-                        aria-label="Send message"
-                        className={clsx(
-                            "w-8 h-8 flex items-center justify-center rounded-full transition-all duration-300",
-                            !canSend 
-                                ? "bg-zinc-100 dark:bg-zinc-800 text-zinc-300 dark:text-zinc-600 cursor-not-allowed" 
-                                : "bg-gradient-to-br from-zinc-900 to-black dark:from-white dark:to-zinc-200 text-white dark:text-black hover:scale-105 active:scale-95 shadow-md hover:shadow-lg"
-                        )}
-                        >
-                        <Send size={16} className={canSend ? "ml-0.5" : ""} />
-                        </button>
-                    </Tooltip>
-                )}
+            {/* Active Non-Chat Mode Badge (except THINKING which is toggled inline on the right) */}
+            {mode !== AppMode.CHAT && mode !== AppMode.THINKING && (
+              <div className="shrink-0 animate-in fade-in slide-in-from-left-2 duration-200">
+                <Tooltip content="Reset to Chat Mode" side="top">
+                  <div
+                    className={clsx(
+                      'flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium border select-none whitespace-nowrap',
+                      activeModeColor
+                    )}
+                  >
+                    <ModeIcon size={12} />
+                    <span>
+                      {mode === AppMode.SEARCH
+                        ? 'Search'
+                        : mode === AppMode.IMAGE
+                        ? 'Image'
+                        : mode === AppMode.VIDEO
+                        ? 'Video'
+                        : mode === AppMode.FAST
+                        ? 'Fast'
+                        : 'Chat'}
+                    </span>
+                    <button
+                      onClick={() => onSetMode(AppMode.CHAT)}
+                      className="ml-0.5 hover:bg-black/5 dark:hover:bg-white/10 rounded-full p-0.5 transition-colors opacity-60 hover:opacity-100 cursor-pointer"
+                      aria-label="Reset mode"
+                    >
+                      <X size={10} />
+                    </button>
+                  </div>
+                </Tooltip>
               </div>
-          </div>
-          
-          <div className="text-center mt-3">
-              <span className="text-[10px] text-zinc-400 dark:text-zinc-600 font-medium uppercase tracking-wide opacity-70">
-                 WesAI Codex v2.4 Velocity
-              </span>
+            )}
+
+            {/* Center: Textarea */}
+            <textarea
+              id="wesai-message-input"
+              ref={textareaRef}
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              onKeyDown={handleKeyDown}
+              onFocus={() => setIsFocused(true)}
+              onBlur={() => setIsFocused(false)}
+              placeholder={placeholder}
+              className={clsx(
+                'flex-1 min-w-0 bg-transparent border-0 outline-none focus:ring-0 text-zinc-900 dark:text-[#f3f4f7] placeholder-zinc-400 dark:placeholder-zinc-500 resize-none py-0 px-1 h-6 leading-6 text-[15px] overflow-hidden',
+                (text.includes('\n') || text.length > 72) && 'mb-1.5'
+              )}
+              rows={1}
+              disabled={isLoading}
+              autoFocus
+              aria-label="Message input"
+            />
+
+            {/* Right Controls: Think toggle, Mic (Live), Send / Stop */}
+            <div className="shrink-0 flex items-center gap-1">
+              <button
+                type="button"
+                onClick={handleToggleThink}
+                className={clsx(
+                  'flex items-center gap-1.5 px-2.5 h-8 rounded-full text-[13px] font-medium transition-colors whitespace-nowrap',
+                  isThinking
+                    ? 'bg-[#34d399]/15 text-emerald-700 dark:text-[#34d399]'
+                    : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-white/10 hover:text-zinc-800 dark:hover:text-zinc-200'
+                )}
+                aria-pressed={isThinking}
+                aria-label="Toggle thinking mode"
+              >
+                <Brain size={15} strokeWidth={1.75} />
+                <span className="hidden sm:inline">Think</span>
+              </button>
+
+              <Tooltip content="Voice Mode" side="top">
+                <button
+                  type="button"
+                  onClick={() => onSetMode(AppMode.LIVE)}
+                  className="w-8 h-8 flex items-center justify-center rounded-full text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-white/10 hover:text-zinc-900 dark:hover:text-white transition-colors"
+                  aria-label="Start voice mode"
+                >
+                  <Mic size={17} strokeWidth={1.75} />
+                </button>
+              </Tooltip>
+
+              {isLoading ? (
+                <Tooltip content="Stop Generation" side="top">
+                  <button
+                    onClick={handleStop}
+                    className="w-9 h-9 flex items-center justify-center rounded-full bg-zinc-900 dark:bg-[#f3f4f7] text-white dark:text-[#020202] transition-all duration-200 hover:scale-105 active:scale-95"
+                    aria-label="Stop generation"
+                  >
+                    <Square size={12} fill="currentColor" />
+                  </button>
+                </Tooltip>
+              ) : (
+                <Tooltip content={canSend ? 'Send Message' : 'Type to Send'} side="top">
+                  <button
+                    onClick={handleSend}
+                    disabled={!canSend}
+                    aria-label="Send message"
+                    className={clsx(
+                      'w-9 h-9 flex items-center justify-center rounded-full transition-all duration-200',
+                      canSend
+                        ? 'bg-gradient-to-br from-[#34d399] to-[#22d3ee] text-[#020202] hover:opacity-90 hover:scale-105 active:scale-95 shadow-sm'
+                        : 'bg-[#34d399]/35 dark:bg-[#22d3ee]/25 text-white dark:text-[#020202]/70 cursor-not-allowed'
+                    )}
+                  >
+                    <ArrowUp size={18} strokeWidth={2.25} />
+                  </button>
+                </Tooltip>
+              )}
+            </div>
           </div>
         </div>
       </div>

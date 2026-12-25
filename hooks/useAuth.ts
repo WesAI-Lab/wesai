@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { UserProfile } from '../types';
-import { getSession, getSupabaseClient, signOut as supabaseSignOut } from '../services/supabaseService';
+import { getSession, onAuthStateChange, signOut as firebaseSignOut } from '../services/authService';
 
 export const useAuth = () => {
   const [user, setUser] = useState<UserProfile | null>(null);
@@ -26,7 +26,7 @@ export const useAuth = () => {
 
     initAuth();
 
-    const { data: { subscription } } = getSupabaseClient().auth.onAuthStateChange((_event, session) => {
+    const unsubscribe = onAuthStateChange((_event, session) => {
       if (mounted) {
         setUser((session?.user as UserProfile) ?? null);
         setAuthLoading(false); // Ensure loading is false if auth state changes
@@ -35,12 +35,12 @@ export const useAuth = () => {
 
     return () => {
       mounted = false;
-      subscription.unsubscribe();
+      unsubscribe();
     };
   }, []);
 
   const handleSignOut = useCallback(async () => {
-    await supabaseSignOut();
+    await firebaseSignOut();
     setUser(null);
   }, []);
 

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { resizeImage } from '../utils/imageUtils';
+import { saveCustomInstructionToCloud } from '../services/authService';
 
 interface UseUserSettingsProps {
   onUpdateAvatar: (avatar: string | null) => void;
@@ -32,14 +33,21 @@ export const useUserSettings = ({ onUpdateAvatar, isOpen }: UseUserSettingsProps
   // Custom Instruction Handlers
   const handleSaveInstruction = useCallback(() => {
     if (!customInstruction.trim()) return;
-    localStorage.setItem('wesai_custom_instruction', customInstruction.trim());
+    const trimmed = customInstruction.trim();
+    localStorage.setItem('wesai_custom_instruction', trimmed);
     setIsInstructionSaved(true);
+    saveCustomInstructionToCloud(trimmed).catch((err) =>
+      console.warn('Failed to sync custom instruction to Firestore:', err)
+    );
   }, [customInstruction]);
 
   const handleClearInstruction = useCallback(() => {
     localStorage.removeItem('wesai_custom_instruction');
     setCustomInstruction('');
     setIsInstructionSaved(false);
+    saveCustomInstructionToCloud('').catch((err) =>
+      console.warn('Failed to clear custom instruction in Firestore:', err)
+    );
   }, []);
 
   // Avatar Handlers

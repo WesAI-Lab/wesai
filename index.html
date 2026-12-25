@@ -8,18 +8,19 @@
     <!-- Performance Optimization: Preconnect -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="preconnect" href="https://dbjqscweltfqippnolqt.supabase.co">
 
     <!-- PWA / Mobile Capable Config -->
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="WesAI">
     <meta name="mobile-web-app-capable" content="yes">
-    <meta name="theme-color" content="#121212">
+    <meta name="theme-color" content="#020202">
 
     <title>WesAI - The Generalist Codex</title>
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" media="(prefers-color-scheme: light)">
-    <link rel="icon" type="image/svg+xml" href="/favicon-dark.svg" media="(prefers-color-scheme: dark)">
+    <meta name="description" content="Your AI-powered personal assistant and creative partner. Features persistent chat, intelligent assistance, and image generation powered by Gemini." />
+    <meta property="og:title" content="WesAI - The Generalist Codex" />
+    <meta property="og:description" content="Your AI-powered personal assistant and creative partner. Features persistent chat, intelligent assistance, and image generation powered by Gemini." />
+    <link rel="icon" type="image/svg+xml" href="/logo.svg">
     
     <!-- PrismJS Syntax Highlighting (Tomorrow Night Theme) -->
     <link href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" rel="stylesheet" />
@@ -47,8 +48,9 @@
             colors: {
               background: 'rgb(var(--background) / <alpha-value>)',
               surface: 'rgb(var(--surface) / <alpha-value>)',
-              primary: '#3b82f6', // Blue 500
-              'primary-hover': '#2563eb',
+              primary: '#34d399', // Turquoise
+              'primary-hover': '#22d3ee', // Vivid Azure
+              accent: '#22d3ee', // Vivid Azure
               secondary: 'rgb(var(--secondary) / <alpha-value>)',
             },
             fontFamily: {
@@ -77,19 +79,19 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
     <style>
       :root {
-        /* Light Mode */
-        --background: 255 255 255;
-        --surface: 250 250 250;    /* Gray 50 */
-        --secondary: 244 244 245;  /* Gray 100 */
-        --text-main: 24 24 27;     /* Gray 900 */
+        /* Light Mode - Cool Off-White */
+        --background: 243 244 247; /* #f3f4f7 */
+        --surface: 255 255 255;
+        --secondary: 234 236 241;
+        --text-main: 2 2 2;        /* Obsidian Black #020202 */
       }
       
       .dark {
-        /* Dark Mode - Deep Space (Enhanced Contrast) */
-        --background: 18 18 18;    /* True Black/Grey mix */
-        --surface: 28 28 28;       /* Sidebar/Card */
-        --secondary: 39 39 42;     /* Elements */
-        --text-main: 236 236 236;  
+        /* Dark Mode - Obsidian Black */
+        --background: 2 2 2;       /* #020202 */
+        --surface: 14 14 16;       /* Sidebar/Card */
+        --secondary: 24 24 27;     /* Elements */
+        --text-main: 243 244 247;  /* Cool Off-White #f3f4f7 */
       }
 
       html {
@@ -123,11 +125,11 @@
 
       /* Custom Text Selection Color - Brand Identity */
       ::selection {
-        background-color: rgba(59, 130, 246, 0.3); /* Blue */
+        background-color: rgba(52, 211, 153, 0.3); /* Turquoise */
         color: inherit;
       }
       .dark ::selection {
-        background-color: rgba(147, 51, 234, 0.4); /* Purple 600 tint for dark mode */
+        background-color: rgba(34, 211, 238, 0.35); /* Vivid Azure */
         color: white;
       }
       
@@ -192,10 +194,10 @@
         animation: blink 1s step-end infinite;
         vertical-align: baseline;
         margin-left: 2px;
-        color: #3b82f6; /* Primary Blue */
+        color: #34d399; /* Turquoise */
       }
       .dark .blinking-cursor::after {
-        color: #8b5cf6; /* Primary Purple in Dark Mode */
+        color: #22d3ee; /* Vivid Azure */
       }
 
       @keyframes blink {
@@ -203,24 +205,6 @@
         50% { opacity: 0; }
       }
     </style>
-  <script type="importmap">
-{
-  "imports": {
-    "react": "https://aistudiocdn.com/react@^19.2.0",
-    "react-dom/client": "https://aistudiocdn.com/react-dom@^19.2.0/client",
-    "react-dom": "https://aistudiocdn.com/react-dom@^19.2.0",
-    "react/": "https://aistudiocdn.com/react@^19.2.0/",
-    "@google/genai": "https://aistudiocdn.com/@google/genai@^1.30.0",
-    "uuid": "https://aistudiocdn.com/uuid@^13.0.0",
-    "react-markdown": "https://aistudiocdn.com/react-markdown@^10.1.0",
-    "remark-gfm": "https://aistudiocdn.com/remark-gfm@^4.0.1",
-    "clsx": "https://aistudiocdn.com/clsx@^2.1.1",
-    "lucide-react": "https://aistudiocdn.com/lucide-react@^0.555.0",
-    "@supabase/supabase-js": "https://aistudiocdn.com/@supabase/supabase-js@^2.45.0",
-    "react-dom/": "https://aistudiocdn.com/react-dom@^19.2.0/"
-  }
-}
-</script>
 </head>
   <body>
     <div id="root"></div>

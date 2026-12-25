@@ -34,11 +34,11 @@ const LoadingScreen: React.FC<LoadingScreenProps> = ({ status = "Initializing Pr
   }, [status]);
 
   return (
-    <div className="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-white dark:bg-[#171717] transition-colors duration-300">
+    <div className="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-[#f3f4f7] dark:bg-[#020202] transition-colors duration-300">
       
       {/* Centered Logo with Pulse */}
       <div className="relative mb-12">
-        <div className="absolute inset-0 bg-blue-500/20 dark:bg-purple-500/20 rounded-full blur-3xl animate-pulse" />
+        <div className="absolute inset-0 bg-[#34d399]/20 dark:bg-[#22d3ee]/20 rounded-full blur-3xl animate-pulse" />
         <div className="relative animate-in fade-in zoom-in-95 duration-700">
             <WesAILogo variant="icon" size="large" />
         </div>
@@ -60,7 +60,7 @@ const LoadingScreen: React.FC<LoadingScreenProps> = ({ status = "Initializing Pr
         {/* Progress Bar */}
         <div className="h-0.5 w-full bg-zinc-100 dark:bg-zinc-800 rounded-full overflow-hidden">
             <div 
-                className="h-full bg-gradient-to-r from-blue-500 via-purple-500 to-pink-500 transition-all duration-75 ease-linear shadow-[0_0_10px_rgba(168,85,247,0.5)]"
+                className="h-full bg-gradient-to-r from-[#34d399] to-[#22d3ee] transition-all duration-75 ease-linear shadow-[0_0_10px_rgba(34,211,238,0.45)]"
                 style={{ width: `${progress}%` }}
             />
         </div>

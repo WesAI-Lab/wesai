@@ -2,23 +2,29 @@ import React, { useLayoutEffect } from 'react';
 
 /**
  * Automatically adjusts the height of a textarea based on its content.
- * Uses useLayoutEffect to prevent visual jitter (painting before resize).
+ * When empty, clears inline height so CSS controls a compact single-line height
+ * regardless of stylesheet load timing or initial container width.
  */
 export const useTextareaAutoHeight = (
   ref: React.RefObject<HTMLTextAreaElement | null>,
   value: string,
   minHeight: number = 24,
-  maxHeight: number = 200
+  maxHeight: number = 180
 ) => {
   useLayoutEffect(() => {
-    if (ref.current) {
-      // Reset height to auto to correctly calculate scrollHeight for shrinking content
-      ref.current.style.height = 'auto';
-      
-      const scrollHeight = ref.current.scrollHeight;
-      const newHeight = Math.min(scrollHeight, maxHeight);
-      
-      ref.current.style.height = `${Math.max(minHeight, newHeight)}px`;
+    const el = ref.current;
+    if (!el) return;
+
+    if (!value) {
+      el.style.height = '';
+      el.style.overflowY = 'hidden';
+      return;
     }
+
+    el.style.height = '0px';
+    const scrollHeight = el.scrollHeight;
+    const clamped = Math.min(Math.max(scrollHeight, minHeight), maxHeight);
+    el.style.height = `${clamped}px`;
+    el.style.overflowY = scrollHeight > maxHeight ? 'auto' : 'hidden';
   }, [value, minHeight, maxHeight, ref]);
 };
