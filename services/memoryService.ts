@@ -15,7 +15,7 @@ import {
   Timestamp,
 } from 'firebase/firestore';
 import { v4 as uuidv4 } from 'uuid';
-import { auth, db, OperationType, handleFirestoreError } from './firebase';
+import { auth, db, OperationType, handleFirestoreError, trackFirestoreOps } from './firebase';
 import { ensureUserProfileDoc } from './authService';
 
 export type MemorySource = 'manual' | 'import' | 'chat';
@@ -30,6 +30,7 @@ export interface MemoryEntry {
 
 const LS_MEMORIES_KEY = 'wesai_memories_cache';
 const LS_MEMORY_ENABLED_KEY = 'wesai_memory_enabled';
+const LS_MEMORY_AUTO_EXTRACT_KEY = 'wesai_memory_auto_extract';
 const LS_MEMORY_SUMMARY_KEY = 'wesai_memory_summary';
 const MAX_MEMORIES = 100;
 const MAX_MEMORY_LEN = 2000;
@@ -64,6 +65,21 @@ export function getCachedMemoryEnabled(uid?: string | null): boolean {
     localStorage.getItem(getCacheKey(LS_MEMORY_ENABLED_KEY, uid)) ??
     localStorage.getItem(LS_MEMORY_ENABLED_KEY);
   return raw === null ? true : raw === 'true';
+}
+
+export function getCachedAutoExtractEnabled(uid?: string | null): boolean {
+  if (typeof window === 'undefined') return true;
+  const raw =
+    localStorage.getItem(getCacheKey(LS_MEMORY_AUTO_EXTRACT_KEY, uid)) ??
+    localStorage.getItem(LS_MEMORY_AUTO_EXTRACT_KEY);
+  return raw === null ? true : raw === 'true';
+}
+
+export function setAutoExtractEnabled(enabled: boolean): void {
+  if (typeof window === 'undefined') return;
+  const uid = auth.currentUser?.uid;
+  localStorage.setItem(getCacheKey(LS_MEMORY_AUTO_EXTRACT_KEY, uid), String(enabled));
+  localStorage.setItem(LS_MEMORY_AUTO_EXTRACT_KEY, String(enabled));
 }
 
 export function getCachedMemorySummary(uid?: string | null): string {
@@ -192,6 +208,7 @@ export async function loadMemoryState(): Promise<{
   // Fetch user preferences (memoryEnabled, memorySummary)
   const userPath = `users/${uid}`;
   try {
+    trackFirestoreOps('read', 1);
     const userSnap = await getDoc(doc(db, 'users', uid));
     if (userSnap.exists()) {
       const data = userSnap.data();
@@ -205,6 +222,7 @@ export async function loadMemoryState(): Promise<{
       }
     }
   } catch (err) {
+    trackFirestoreOps('error', 1);
     handleFirestoreError(err, OperationType.GET, userPath);
   }
 
@@ -218,6 +236,7 @@ export async function loadMemoryState(): Promise<{
       limit(MAX_MEMORIES)
     );
     const snap = await getDocs(q);
+    trackFirestoreOps('read', Math.max(1, snap.size));
     const memories: MemoryEntry[] = snap.docs.map((mDoc) => {
       const d = mDoc.data();
       return {
@@ -231,6 +250,7 @@ export async function loadMemoryState(): Promise<{
     persistMemoryCache(memories, uid);
     return { memories, enabled, summary };
   } catch (err) {
+    trackFirestoreOps('error', 1);
     handleFirestoreError(err, OperationType.LIST, memoriesPath);
   }
 }
@@ -243,11 +263,13 @@ export async function setMemoryEnabled(enabled: boolean): Promise<void> {
   await ensureUserProfileDoc(fbUser);
   const userPath = `users/${fbUser.uid}`;
   try {
+    trackFirestoreOps('write', 1);
     await updateDoc(doc(db, 'users', fbUser.uid), {
       memoryEnabled: enabled,
       updatedAt: serverTimestamp(),
     });
   } catch (err) {
+    trackFirestoreOps('error', 1);
     handleFirestoreError(err, OperationType.UPDATE, userPath);
   }
 }
@@ -261,11 +283,13 @@ export async function saveMemorySummary(summary: string): Promise<string> {
   await ensureUserProfileDoc(fbUser);
   const userPath = `users/${fbUser.uid}`;
   try {
+    trackFirestoreOps('write', 1);
     await updateDoc(doc(db, 'users', fbUser.uid), {
       memorySummary: trimmed,
       updatedAt: serverTimestamp(),
     });
   } catch (err) {
+    trackFirestoreOps('error', 1);
     handleFirestoreError(err, OperationType.UPDATE, userPath);
   }
   return trimmed;
@@ -297,6 +321,7 @@ export async function addMemory(
 
   const memPath = `users/${fbUser.uid}/memories/${entry.id}`;
   try {
+    trackFirestoreOps('write', 1);
     await setDoc(doc(db, 'users', fbUser.uid, 'memories', entry.id), {
       id: entry.id,
       userId: fbUser.uid,
@@ -306,6 +331,7 @@ export async function addMemory(
       updatedAt: serverTimestamp(),
     });
   } catch (err) {
+    trackFirestoreOps('error', 1);
     handleFirestoreError(err, OperationType.CREATE, memPath);
   }
   return entry;
@@ -350,8 +376,10 @@ export async function addMemoriesBulk(
         updatedAt: serverTimestamp(),
       });
     }
+    trackFirestoreOps('write', entries.length);
     await batch.commit();
   } catch (err) {
+    trackFirestoreOps('error', 1);
     handleFirestoreError(err, OperationType.WRITE, memPath);
   }
   return entries;
@@ -371,11 +399,13 @@ export async function updateMemory(id: string, content: string): Promise<void> {
 
   const memPath = `users/${fbUser.uid}/memories/${id}`;
   try {
+    trackFirestoreOps('write', 1);
     await updateDoc(doc(db, 'users', fbUser.uid, 'memories', id), {
       content: cleaned,
       updatedAt: serverTimestamp(),
     });
   } catch (err) {
+    trackFirestoreOps('error', 1);
     handleFirestoreError(err, OperationType.UPDATE, memPath);
   }
 }
@@ -389,8 +419,10 @@ export async function deleteMemory(id: string): Promise<void> {
 
   const memPath = `users/${fbUser.uid}/memories/${id}`;
   try {
+    trackFirestoreOps('delete', 1);
     await deleteDoc(doc(db, 'users', fbUser.uid, 'memories', id));
   } catch (err) {
+    trackFirestoreOps('error', 1);
     handleFirestoreError(err, OperationType.DELETE, memPath);
   }
 }
@@ -411,17 +443,21 @@ export async function clearAllMemories(): Promise<void> {
         limit(MAX_MEMORIES)
       )
     );
+    trackFirestoreOps('read', Math.max(1, snap.size));
     if (!snap.empty) {
       const batch = writeBatch(db);
       snap.docs.forEach((mDoc) => batch.delete(mDoc.ref));
+      trackFirestoreOps('delete', snap.size);
       await batch.commit();
     }
     await ensureUserProfileDoc(fbUser);
+    trackFirestoreOps('write', 1);
     await updateDoc(doc(db, 'users', fbUser.uid), {
       memorySummary: '',
       updatedAt: serverTimestamp(),
     });
   } catch (err) {
+    trackFirestoreOps('error', 1);
     handleFirestoreError(err, OperationType.DELETE, memoriesPath);
   }
 }
@@ -445,4 +481,37 @@ export async function generateMemorySummary(
   }
 
   return saveMemorySummary(String(data.summary));
+}
+
+export async function extractChatMemorySuggestions(
+  userMessage: string,
+  assistantMessage: string
+): Promise<string[]> {
+  if (!getCachedMemoryEnabled() || !getCachedAutoExtractEnabled()) return [];
+  if (userMessage.trim().length < 8 || assistantMessage.trim().length < 20) return [];
+
+  try {
+    const existing = getCachedMemories();
+    const response = await fetch('/api/gemini/memory/extract', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        userMessage: userMessage.slice(0, 2000),
+        assistantMessage: assistantMessage.slice(0, 2000),
+        existingMemories: existing.map((m) => m.content),
+      }),
+    });
+    if (!response.ok) return [];
+    const data = await response.json().catch(() => ({}));
+    if (!Array.isArray(data?.suggestions)) return [];
+
+    const existingSet = new Set(existing.map((m) => m.content.trim().toLowerCase()));
+    return data.suggestions
+      .filter((s: unknown): s is string => typeof s === 'string' && s.trim().length >= 6)
+      .map((s: string) => s.trim())
+      .filter((s: string) => !existingSet.has(s.toLowerCase()))
+      .slice(0, 3);
+  } catch {
+    return [];
+  }
 }

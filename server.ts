@@ -1,5 +1,5 @@
 import http from 'node:http';
-import { existsSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { loadEnvFile } from 'node:process';
 import { fileURLToPath } from 'node:url';
@@ -9,12 +9,25 @@ import {
   GoogleGenAI,
   Type,
   Modality,
+  ThinkingLevel,
   type Content,
   type Part,
   type GenerateContentResponse,
   type FunctionDeclaration,
   type LiveServerMessage,
 } from '@google/genai';
+import { extractAttachmentAsText } from './utils/officeParser';
+import {
+  checkAdminAuthorization,
+  PRIMARY_ADMIN_EMAIL,
+  type AdminAccessStatus,
+} from './utils/firebaseTokenVerifier';
+import {
+  recordGeminiCall,
+  setLastQuotaProbeSnapshot,
+  getTelemetryOverview,
+  type QuotaProbeModelResult,
+} from './utils/adminTelemetry';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -33,13 +46,14 @@ const isProduction = process.env.NODE_ENV === 'production';
 // ---------------------------------------------------------------------------
 // Server-side Model Configuration (strictly controlled on the server)
 // ---------------------------------------------------------------------------
-const TEXT_MODEL = 'gemini-2.5-flash';
-const SEARCH_MODEL = 'gemini-2.5-flash';
-const THINKING_MODEL = 'gemini-2.5-flash';
-const VIDEO_MODEL = 'gemini-2.5-flash';
+const TEXT_MODEL = 'gemini-helium';
+const SEARCH_MODEL = 'gemini-helium';
+const THINKING_MODEL = 'gemini-helium';
+const VIDEO_MODEL = 'gemini-helium';
+const DECISION_MODEL = 'gemini-decision-2';
 const IMAGE_MODEL = 'gemini-2.5-flash-image';
 const LIVE_MODEL = 'gemini-2.5-flash-native-audio-preview-09-2025';
-const FALLBACK_MODELS = ['gemini-3.5-flash-lite'];
+const FALLBACK_MODELS = ['gemini-3.5-flash-lite', 'gemini-4-hydrogen'];
 
 const STREAMING_UPDATE_INTERVAL_MS = 25;
 const CONNECT_TIMEOUT_MS = 15000;
@@ -55,16 +69,18 @@ const ALLOWED_MODES = new Set(['chat', 'image', 'video', 'thinking', 'search', '
 let cachedKey = '';
 let sharedAi: GoogleGenAI | null = null;
 let sharedLiveAi: GoogleGenAI | null = null;
+let sharedDecisionsAi: GoogleGenAI | null = null;
 
-function ensureClients(): { ai: GoogleGenAI; liveAi: GoogleGenAI } {
+function ensureClients(): { ai: GoogleGenAI; liveAi: GoogleGenAI; decisionsAi: GoogleGenAI } {
   const apiKey = process.env.GEMINI_API_KEY?.trim() || '';
   if (!apiKey) {
     throw new Error('PROTOCOL_ERROR: Server Gemini API key is not configured.');
   }
-  if (!sharedAi || !sharedLiveAi || cachedKey !== apiKey) {
+  if (!sharedAi || !sharedLiveAi || !sharedDecisionsAi || cachedKey !== apiKey) {
     cachedKey = apiKey;
     sharedAi = new GoogleGenAI({
       apiKey,
+      apiVersion: 'v1beta',
       httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
     });
     sharedLiveAi = new GoogleGenAI({
@@ -72,8 +88,13 @@ function ensureClients(): { ai: GoogleGenAI; liveAi: GoogleGenAI } {
       apiVersion: 'v1beta',
       httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
     });
+    sharedDecisionsAi = new GoogleGenAI({
+      apiKey,
+      apiVersion: 'v1beta',
+      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+    });
   }
-  return { ai: sharedAi, liveAi: sharedLiveAi };
+  return { ai: sharedAi, liveAi: sharedLiveAi, decisionsAi: sharedDecisionsAi };
 }
 
 // ---------------------------------------------------------------------------
@@ -145,10 +166,11 @@ Status: ${isFounder ? 'Founder Mode [Active]' : 'Public Mode'}
 User: ${userName} | Current Time: ${dateString}
 
 Operational Directives:
-1. Multimodal Stability: When analyzing images or files, provide detailed structural and contextual breakdowns.
+1. Multimodal & Document Stability: When analyzing images, videos, PDFs, Word (.docx), Excel (.xlsx), PowerPoint (.pptx), CSV, JSON, or code files, provide detailed structural and contextual breakdowns.
 2. Strategic Insight: Always think like a founder. Prioritize systems, simplicity, scalability, and long-term autonomy.
 3. Code Integrity & Stack: Default to production-ready, typed React + TypeScript (Vite or Next.js), Firebase (Firestore & Auth), Google Sheets for simple data workflows, and Python for local scripts/tools run in VS Code.
-4. Professional Tone: Maintain a fraternal yet highly competent strategic partner demeanor.
+4. Interactive HTML Artifact Tools: When the user wants an ad-hoc utility, JSON/CSV importer, dashboard, calculator, or quick concept prototype they can run right inside WesAI without switching to VS Code, output a complete self-contained single-file HTML app inside a fenced block like \`\`\`html:tool-name.html with \`<!DOCTYPE html>\`, clean embedded CSS, responsive light/dark styling, and vanilla JavaScript (including local file upload/JSON parsing and download export where useful).
+5. Professional Tone: Maintain a fraternal yet highly competent strategic partner demeanor.
 
 Guardrails: Strictly adhere to platform policies (e.g., no off-platform links for marketplace tasks).
 
@@ -160,7 +182,7 @@ function getModelConfiguration(mode: string, hasVideo: boolean, currentMessage: 
   if (hasVideo || mode === 'video') {
     return {
       model: VIDEO_MODEL,
-      config: { temperature: 0.7 } as Record<string, any>,
+      config: {} as Record<string, any>,
     };
   }
 
@@ -169,8 +191,7 @@ function getModelConfiguration(mode: string, hasVideo: boolean, currentMessage: 
       return {
         model: THINKING_MODEL,
         config: {
-          thinkingConfig: { thinkingBudget: 16000 },
-          temperature: 1.0,
+          thinkingConfig: { thinkingLevel: ThinkingLevel.HIGH },
         } as Record<string, any>,
       };
     case 'image':
@@ -178,7 +199,6 @@ function getModelConfiguration(mode: string, hasVideo: boolean, currentMessage: 
         model: TEXT_MODEL,
         config: {
           tools: [{ functionDeclarations: [generateImageTool] }],
-          temperature: 0.7,
         } as Record<string, any>,
       };
     case 'search':
@@ -186,24 +206,26 @@ function getModelConfiguration(mode: string, hasVideo: boolean, currentMessage: 
         model: SEARCH_MODEL,
         config: {
           tools: [{ googleSearch: {} }],
-          temperature: 0.7,
         } as Record<string, any>,
       };
-    case 'chat':
     case 'fast':
+      return {
+        model: 'gemini-3.5-flash-lite',
+        config: {} as Record<string, any>,
+      };
+    case 'chat':
     default:
       if (isImageIntent(currentMessage)) {
         return {
           model: TEXT_MODEL,
           config: {
             tools: [{ functionDeclarations: [generateImageTool] }],
-            temperature: 0.7,
           } as Record<string, any>,
         };
       }
       return {
         model: TEXT_MODEL,
-        config: { temperature: 0.7 } as Record<string, any>,
+        config: {} as Record<string, any>,
       };
   }
 }
@@ -229,6 +251,10 @@ function constructChatConfig(
     typeof customInstruction === 'string' ? customInstruction.trim().slice(0, 8000) : '';
   if (trimmedCustom) {
     finalSystemInstruction += `\n\n**User Custom Protocol:**\n${trimmedCustom}`;
+  }
+
+  if (mode === 'image') {
+    finalSystemInstruction += `\n\n**Image Generation Mode Active:** Invoke the \`generate_image\` tool with a vivid, detailed prompt based on the user's request, then add a brief confirmation.`;
   }
 
   return {
@@ -258,6 +284,14 @@ function sanitizeAttachments(raw: unknown): IncomingAttachment[] {
     }));
 }
 
+function attachmentToGeminiPart(att: IncomingAttachment): Part {
+  const extracted = extractAttachmentAsText(att.data, att.mimeType, att.fileName);
+  if (extracted) {
+    return { text: extracted.text };
+  }
+  return { inlineData: { mimeType: att.mimeType, data: att.data } };
+}
+
 function convertHistoryToGeminiParts(history: unknown): Content[] {
   if (!Array.isArray(history)) return [];
   const contents: Content[] = [];
@@ -266,7 +300,7 @@ function convertHistoryToGeminiParts(history: unknown): Content[] {
     if (!m || typeof m !== 'object' || m.type === 'error') continue;
     const parts: Part[] = [];
     for (const att of sanitizeAttachments(m.attachments)) {
-      parts.push({ inlineData: { mimeType: att.mimeType, data: att.data } });
+      parts.push(attachmentToGeminiPart(att));
     }
     if (typeof m.content === 'string' && m.content.length > 0) {
       parts.push({ text: m.content });
@@ -284,7 +318,7 @@ function convertHistoryToGeminiParts(history: unknown): Content[] {
 function prepareContentParts(text: string, attachments: IncomingAttachment[]): Part[] {
   const parts: Part[] = [];
   for (const att of attachments) {
-    parts.push({ inlineData: { mimeType: att.mimeType, data: att.data } });
+    parts.push(attachmentToGeminiPart(att));
   }
   if (text) {
     parts.push({ text });
@@ -421,6 +455,7 @@ class StreamAggregator {
   private _fullText = '';
   private _uniqueSourcesMap = new Map<string, GroundingSource>();
   private _toolCalls: any[] = [];
+  private _usage = { inputTokens: 0, outputTokens: 0, totalTokens: 0 };
 
   append(chunk: GenerateContentResponse) {
     if (chunk.text) {
@@ -437,6 +472,14 @@ class StreamAggregator {
     if (Array.isArray(chunk.functionCalls) && chunk.functionCalls.length > 0) {
       this._toolCalls.push(...chunk.functionCalls);
     }
+    const u = (chunk as any)?.usageMetadata;
+    if (u && typeof u === 'object') {
+      this._usage = {
+        inputTokens: Number(u.promptTokenCount) || this._usage.inputTokens,
+        outputTokens: Number(u.candidatesTokenCount) || this._usage.outputTokens,
+        totalTokens: Number(u.totalTokenCount) || this._usage.totalTokens,
+      };
+    }
   }
 
   get text() {
@@ -449,6 +492,10 @@ class StreamAggregator {
 
   get toolCalls() {
     return this._toolCalls;
+  }
+
+  get usage() {
+    return this._usage;
   }
 }
 
@@ -549,7 +596,7 @@ app.post('/api/gemini/chat/stream', async (req, res) => {
     );
     const parts = prepareContentParts(newMessage, attachments);
 
-    const supportsFallback = ['chat', 'fast', 'thinking', 'search'].includes(mode);
+    const supportsFallback = ['chat', 'fast', 'thinking', 'search', 'image'].includes(mode);
     const uniqueModels = Array.from(
       new Set(supportsFallback ? [primaryModel, ...FALLBACK_MODELS] : [primaryModel])
     );
@@ -559,6 +606,7 @@ app.post('/api/gemini/chat/stream', async (req, res) => {
     let completed = false;
 
     for (const currentModel of uniqueModels) {
+      const attemptStartedAt = Date.now();
       try {
         const responseStream = await retryOperation(
           () => establishChatStream(ai, currentModel, historyParts, chatConfig, parts),
@@ -608,6 +656,17 @@ app.post('/api/gemini/chat/stream', async (req, res) => {
           }
         }
 
+        recordGeminiCall({
+          endpoint: `chat:${mode}`,
+          model: currentModel,
+          ok: true,
+          statusCode: 200,
+          latencyMs: Date.now() - attemptStartedAt,
+          inputTokens: aggregator.usage.inputTokens,
+          outputTokens: aggregator.usage.outputTokens,
+          totalTokens: aggregator.usage.totalTokens,
+        });
+
         sendEvent({
           type: 'done',
           text: aggregator.text,
@@ -618,6 +677,22 @@ app.post('/api/gemini/chat/stream', async (req, res) => {
         break;
       } catch (err: any) {
         lastError = err;
+        if (!abortController.signal.aborted) {
+          const parsedMsg = parseGeminiError(err);
+          const isQuota =
+            err?.status === 429 ||
+            parsedMsg.startsWith('QUOTA_ERROR') ||
+            String(err?.message || '').toLowerCase().includes('resource_exhausted');
+          recordGeminiCall({
+            endpoint: `chat:${mode}`,
+            model: currentModel,
+            ok: false,
+            statusCode: typeof err?.status === 'number' ? err.status : isQuota ? 429 : 500,
+            latencyMs: Date.now() - attemptStartedAt,
+            isQuotaError: isQuota,
+            errorSummary: parsedMsg,
+          });
+        }
         if (abortController.signal.aborted) {
           completed = true;
           break;
@@ -656,12 +731,25 @@ app.post('/api/gemini/image', async (req, res) => {
     return;
   }
 
+  const startedAt = Date.now();
   try {
     const { ai } = ensureClients();
     const response = await ai.models.generateContent({
       model: IMAGE_MODEL,
       contents: { parts: [{ text: prompt }] },
       config: { imageConfig: { aspectRatio: '1:1' } },
+    });
+
+    const u = (response as any)?.usageMetadata;
+    recordGeminiCall({
+      endpoint: 'image',
+      model: IMAGE_MODEL,
+      ok: true,
+      statusCode: 200,
+      latencyMs: Date.now() - startedAt,
+      inputTokens: Number(u?.promptTokenCount) || 0,
+      outputTokens: Number(u?.candidatesTokenCount) || 0,
+      totalTokens: Number(u?.totalTokenCount) || 0,
     });
 
     const candidate = response.candidates?.[0];
@@ -687,7 +775,18 @@ app.post('/api/gemini/image', async (req, res) => {
     }
     res.status(502).json({ error: 'No image generated.' });
   } catch (err: any) {
-    res.status(500).json({ error: parseGeminiError(err) });
+    const parsedMsg = parseGeminiError(err);
+    const isQuota = err?.status === 429 || parsedMsg.startsWith('QUOTA_ERROR');
+    recordGeminiCall({
+      endpoint: 'image',
+      model: IMAGE_MODEL,
+      ok: false,
+      statusCode: typeof err?.status === 'number' ? err.status : isQuota ? 429 : 500,
+      latencyMs: Date.now() - startedAt,
+      isQuotaError: isQuota,
+      errorSummary: parsedMsg,
+    });
+    res.status(isQuota ? 429 : 500).json({ error: parsedMsg });
   }
 });
 
@@ -720,16 +819,38 @@ ${memories.map((m) => `- ${m}`).join('\n')}`;
     let lastError: any = null;
 
     for (const model of modelsToTry) {
+      const attemptStartedAt = Date.now();
       try {
         const response = await ai.models.generateContent({
           model,
           contents: prompt,
-          config: { temperature: 0.4 },
+        });
+        const u = (response as any)?.usageMetadata;
+        recordGeminiCall({
+          endpoint: 'memory:summary',
+          model,
+          ok: true,
+          statusCode: 200,
+          latencyMs: Date.now() - attemptStartedAt,
+          inputTokens: Number(u?.promptTokenCount) || 0,
+          outputTokens: Number(u?.candidatesTokenCount) || 0,
+          totalTokens: Number(u?.totalTokenCount) || 0,
         });
         summary = response.text?.trim() || '';
         if (summary) break;
       } catch (err: any) {
         lastError = err;
+        const parsedMsg = parseGeminiError(err);
+        const isQuota = err?.status === 429 || parsedMsg.startsWith('QUOTA_ERROR');
+        recordGeminiCall({
+          endpoint: 'memory:summary',
+          model,
+          ok: false,
+          statusCode: typeof err?.status === 'number' ? err.status : isQuota ? 429 : 500,
+          latencyMs: Date.now() - attemptStartedAt,
+          isQuotaError: isQuota,
+          errorSummary: parsedMsg,
+        });
       }
     }
 
@@ -774,16 +895,39 @@ User: ${userMessage || '(attachment or short message)'}${assistantMessage ? `\nA
     let lastError: any = null;
 
     for (const model of modelsToTry) {
+      const attemptStartedAt = Date.now();
       try {
         const response = await ai.models.generateContent({
           model,
           contents: prompt,
-          config: { temperature: 0.3, maxOutputTokens: 32 },
+          config: { maxOutputTokens: 32 },
+        });
+        const u = (response as any)?.usageMetadata;
+        recordGeminiCall({
+          endpoint: 'title',
+          model,
+          ok: true,
+          statusCode: 200,
+          latencyMs: Date.now() - attemptStartedAt,
+          inputTokens: Number(u?.promptTokenCount) || 0,
+          outputTokens: Number(u?.candidatesTokenCount) || 0,
+          totalTokens: Number(u?.totalTokenCount) || 0,
         });
         rawTitle = response.text?.trim() || '';
         if (rawTitle) break;
       } catch (err: any) {
         lastError = err;
+        const parsedMsg = parseGeminiError(err);
+        const isQuota = err?.status === 429 || parsedMsg.startsWith('QUOTA_ERROR');
+        recordGeminiCall({
+          endpoint: 'title',
+          model,
+          ok: false,
+          statusCode: typeof err?.status === 'number' ? err.status : isQuota ? 429 : 500,
+          latencyMs: Date.now() - attemptStartedAt,
+          isQuotaError: isQuota,
+          errorSummary: parsedMsg,
+        });
       }
     }
 
@@ -802,6 +946,690 @@ User: ${userMessage || '(attachment or short message)'}${assistantMessage ? `\nA
     }
 
     res.json({ title });
+  } catch (err: any) {
+    res.status(500).json({ error: parseGeminiError(err) });
+  }
+});
+
+// Extract candidate long-term memories from a completed chat turn
+app.post('/api/gemini/memory/extract', async (req, res) => {
+  const userMessage =
+    typeof req.body?.userMessage === 'string' ? req.body.userMessage.trim().slice(0, 2000) : '';
+  const assistantMessage =
+    typeof req.body?.assistantMessage === 'string'
+      ? req.body.assistantMessage.trim().slice(0, 2000)
+      : '';
+  const rawExisting = Array.isArray(req.body?.existingMemories) ? req.body.existingMemories : [];
+  const existingMemories = rawExisting
+    .filter((item: unknown): item is string => typeof item === 'string' && item.trim().length > 0)
+    .map((s: string) => s.trim().slice(0, 300))
+    .slice(0, 80);
+
+  if (userMessage.length < 8 || !assistantMessage) {
+    res.json({ suggestions: [] });
+    return;
+  }
+
+  try {
+    const { ai } = ensureClients();
+    const existingSet = new Set(existingMemories.map((m) => m.toLowerCase()));
+    const prompt = `Identify 0 to 3 durable, helpful facts about the user revealed in this chat exchange that are worth remembering for future conversations (such as their role, ongoing project, preferred tech stack, tools, workflow, goals, or communication preference).
+
+Rules:
+- Return JSON matching: {"suggestions": ["..."]}
+- Write each item as a single concise, neutral statement (under 140 chars), avoiding first-person pronouns (e.g., "Prefers TypeScript with React and Vite").
+- Return an empty array [] if nothing durable was shared, if the user was only asking a one-off question, or if all points are already covered below.
+- Never include passwords, API keys, tokens, or sensitive personal data.
+
+Already saved memories:
+${existingMemories.length > 0 ? existingMemories.map((m) => `- ${m}`).join('\n') : '(none)'}
+
+Exchange:
+User: ${userMessage}
+Assistant: ${assistantMessage}`;
+
+    const modelsToTry = Array.from(new Set([TEXT_MODEL, ...FALLBACK_MODELS]));
+    let rawJson = '';
+
+    for (const model of modelsToTry) {
+      const attemptStartedAt = Date.now();
+      try {
+        const response = await ai.models.generateContent({
+          model,
+          contents: prompt,
+          config: {
+            responseMimeType: 'application/json',
+          },
+        });
+        const u = (response as any)?.usageMetadata;
+        recordGeminiCall({
+          endpoint: 'memory:extract',
+          model,
+          ok: true,
+          statusCode: 200,
+          latencyMs: Date.now() - attemptStartedAt,
+          inputTokens: Number(u?.promptTokenCount) || 0,
+          outputTokens: Number(u?.candidatesTokenCount) || 0,
+          totalTokens: Number(u?.totalTokenCount) || 0,
+        });
+        rawJson = response.text?.trim() || '';
+        if (rawJson) break;
+      } catch (err: any) {
+        const parsedMsg = parseGeminiError(err);
+        const isQuota = err?.status === 429 || parsedMsg.startsWith('QUOTA_ERROR');
+        recordGeminiCall({
+          endpoint: 'memory:extract',
+          model,
+          ok: false,
+          statusCode: typeof err?.status === 'number' ? err.status : isQuota ? 429 : 500,
+          latencyMs: Date.now() - attemptStartedAt,
+          isQuotaError: isQuota,
+          errorSummary: parsedMsg,
+        });
+      }
+    }
+
+    if (!rawJson) {
+      res.json({ suggestions: [] });
+      return;
+    }
+
+    const cleaned = rawJson
+      .replace(/^```json\s*/i, '')
+      .replace(/^```\s*/i, '')
+      .replace(/```\s*$/, '')
+      .trim();
+
+    let parsed: any = null;
+    try {
+      parsed = JSON.parse(cleaned);
+    } catch {
+      res.json({ suggestions: [] });
+      return;
+    }
+
+    const candidates: unknown[] = Array.isArray(parsed?.suggestions)
+      ? parsed.suggestions
+      : Array.isArray(parsed)
+        ? parsed
+        : [];
+
+    const suggestions: string[] = [];
+    const seen = new Set<string>();
+    for (const item of candidates) {
+      if (typeof item !== 'string') continue;
+      const normalized = item.replace(/\s+/g, ' ').trim().slice(0, 200);
+      if (normalized.length < 6) continue;
+      const lower = normalized.toLowerCase();
+      if (existingSet.has(lower) || seen.has(lower)) continue;
+      seen.add(lower);
+      suggestions.push(normalized);
+      if (suggestions.length >= 3) break;
+    }
+
+    res.json({ suggestions });
+  } catch (err: any) {
+    res.status(500).json({ error: parseGeminiError(err) });
+  }
+});
+
+// Decisions API Endpoint (gemini-decision-2 on v1beta): Sort, score & decide
+type NormalizedQuestionsResult =
+  | { ok: true; questions: Record<string, any> }
+  | { ok: false; error: string };
+
+function validateAndNormalizeQuestions(rawQuestions: unknown): NormalizedQuestionsResult {
+  if (!rawQuestions || typeof rawQuestions !== 'object' || Array.isArray(rawQuestions)) {
+    return { ok: false, error: 'A questions map is required.' };
+  }
+
+  const questionEntries = Object.entries(rawQuestions);
+  if (questionEntries.length === 0 || questionEntries.length > 20) {
+    return { ok: false, error: 'Provide between 1 and 20 evaluation questions.' };
+  }
+
+  const normalizedQuestions: Record<string, any> = {};
+  for (const [key, spec] of questionEntries) {
+    if (!/^[a-zA-Z0-9_-]{1,64}$/.test(key)) {
+      return { ok: false, error: `Invalid question key "${key}". Use letters, numbers, _ or -.` };
+    }
+    if (!spec || typeof spec !== 'object') {
+      return { ok: false, error: `Question "${key}" must be an object.` };
+    }
+    const q = spec as Record<string, any>;
+    const qType = q.type;
+    const instructions =
+      typeof q.instructions === 'string' ? q.instructions.trim().slice(0, 2000) : '';
+    if (!instructions) {
+      return { ok: false, error: `Question "${key}" requires instructions.` };
+    }
+
+    if (qType === 'noul') {
+      const normalized: Record<string, any> = { type: 'noul', instructions };
+      if (q.criteria && typeof q.criteria === 'object' && !Array.isArray(q.criteria)) {
+        const trueDesc = typeof q.criteria.true_description === 'string' ? q.criteria.true_description.trim().slice(0, 500) : '';
+        const falseDesc = typeof q.criteria.false_description === 'string' ? q.criteria.false_description.trim().slice(0, 500) : '';
+        if (trueDesc || falseDesc) {
+          normalized.criteria = {
+            ...(trueDesc ? { true_description: trueDesc } : {}),
+            ...(falseDesc ? { false_description: falseDesc } : {}),
+          };
+        }
+      }
+      normalizedQuestions[key] = normalized;
+    } else if (qType === 'choice') {
+      if (!q.criteria || typeof q.criteria !== 'object' || Array.isArray(q.criteria)) {
+        return { ok: false, error: `Choice question "${key}" requires a criteria map.` };
+      }
+      const cleanCriteria: Record<string, string> = {};
+      for (const [optKey, optDesc] of Object.entries(q.criteria)) {
+        const cleanKey = String(optKey).trim().slice(0, 64);
+        const cleanDesc = typeof optDesc === 'string' ? optDesc.trim().slice(0, 500) : '';
+        if (cleanKey && cleanDesc) {
+          cleanCriteria[cleanKey] = cleanDesc;
+        }
+      }
+      const optCount = Object.keys(cleanCriteria).length;
+      if (optCount < 2 || optCount > 255) {
+        return { ok: false, error: `Choice question "${key}" requires between 2 and 255 options.` };
+      }
+      normalizedQuestions[key] = { type: 'choice', instructions, criteria: cleanCriteria };
+    } else if (qType === 'score') {
+      if (!Array.isArray(q.criteria)) {
+        return { ok: false, error: `Score question "${key}" requires a criteria array ordered lowest to highest.` };
+      }
+      const levels = q.criteria
+        .filter((item: unknown): item is string => typeof item === 'string' && item.trim().length > 0)
+        .map((s: string) => s.trim().slice(0, 200));
+      if (levels.length < 2 || levels.length > 255) {
+        return { ok: false, error: `Score question "${key}" requires between 2 and 255 ordered levels.` };
+      }
+      normalizedQuestions[key] = { type: 'score', instructions, criteria: levels };
+    } else {
+      return { ok: false, error: `Question "${key}" has unsupported type "${String(qType)}".` };
+    }
+  }
+
+  return { ok: true, questions: normalizedQuestions };
+}
+
+app.post('/api/gemini/decide', async (req, res) => {
+  const body = req.body ?? {};
+  const validated = validateAndNormalizeQuestions(body.questions);
+  if (validated.ok === false) {
+    res.status(400).json({ error: validated.error });
+    return;
+  }
+  const normalizedQuestions = validated.questions;
+
+  const textInput = typeof body.input === 'string' ? body.input.trim().slice(0, 80_000) : '';
+  const attachments = sanitizeAttachments(body.attachments);
+
+  const decisionBlocks: any[] = [];
+  for (const att of attachments) {
+    const lowerMime = att.mimeType.toLowerCase();
+    const extracted = extractAttachmentAsText(att.data, att.mimeType, att.fileName);
+    if (extracted) {
+      decisionBlocks.push({ type: 'text', text: extracted.text });
+    } else if (lowerMime.startsWith('image/')) {
+      decisionBlocks.push({ type: 'image', data: att.data, mime_type: att.mimeType });
+    } else if (lowerMime === 'application/pdf') {
+      decisionBlocks.push({ type: 'document', data: att.data, mime_type: 'application/pdf' });
+    } else {
+      res.status(400).json({
+        error: `Unsupported attachment "${att.fileName || att.mimeType}" for Decisions evaluation. Use images, PDFs, Office docs (.docx/.xlsx/.pptx), or text files.`,
+      });
+      return;
+    }
+  }
+
+  if (textInput) {
+    decisionBlocks.push({ type: 'text', text: textInput });
+  }
+
+  if (decisionBlocks.length === 0) {
+    res.status(400).json({ error: 'Provide input text or an attachment to evaluate.' });
+    return;
+  }
+
+  const normalizedInput =
+    decisionBlocks.length === 1 && decisionBlocks[0].type === 'text'
+      ? decisionBlocks[0].text
+      : decisionBlocks;
+
+  const startedAt = Date.now();
+  try {
+    const { decisionsAi } = ensureClients();
+    const result = await (decisionsAi as any).decisions.create({
+      model: DECISION_MODEL,
+      input: normalizedInput,
+      questions: normalizedQuestions,
+    });
+
+    const usage = (result as any)?.usage;
+    recordGeminiCall({
+      endpoint: 'decide',
+      model: DECISION_MODEL,
+      ok: true,
+      statusCode: 200,
+      latencyMs: Date.now() - startedAt,
+      inputTokens: Number(usage?.total_input_tokens) || 0,
+      outputTokens: Number(usage?.total_output_tokens) || 0,
+      totalTokens: Number(usage?.total_tokens) || 0,
+    });
+
+    const answers =
+      result && typeof result === 'object' && 'answers' in result && (result as any).answers
+        ? (result as any).answers
+        : result;
+
+    res.json({
+      model: DECISION_MODEL,
+      decisions: answers,
+      latencyMs: Date.now() - startedAt,
+    });
+  } catch (err: any) {
+    const parsedMsg = parseGeminiError(err);
+    const isQuota = err?.status === 429 || parsedMsg.startsWith('QUOTA_ERROR');
+    const status =
+      typeof err?.status === 'number' && err.status >= 400 && err.status < 600
+        ? err.status
+        : isQuota
+          ? 429
+          : 500;
+    recordGeminiCall({
+      endpoint: 'decide',
+      model: DECISION_MODEL,
+      ok: false,
+      statusCode: status,
+      latencyMs: Date.now() - startedAt,
+      isQuotaError: isQuota,
+      errorSummary: parsedMsg,
+    });
+    res.status(status).json({ error: parsedMsg });
+  }
+});
+
+// Batch Decisions API Endpoint: evaluate & rank multiple items (sentiment, competitors, etc.)
+app.post('/api/gemini/decide/batch', async (req, res) => {
+  const body = req.body ?? {};
+  const validated = validateAndNormalizeQuestions(body.questions);
+  if (validated.ok === false) {
+    res.status(400).json({ error: validated.error });
+    return;
+  }
+  const normalizedQuestions = validated.questions;
+
+  if (!Array.isArray(body.items) || body.items.length < 2 || body.items.length > 15) {
+    res.status(400).json({ error: 'Provide between 2 and 15 items for batch evaluation.' });
+    return;
+  }
+
+  const normalizedItems: Array<{ id: string; label: string; input: string }> = [];
+  for (let i = 0; i < body.items.length; i++) {
+    const raw = body.items[i];
+    if (!raw || typeof raw !== 'object') {
+      res.status(400).json({ error: `Item #${i + 1} must be an object.` });
+      return;
+    }
+    const id = typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim().slice(0, 64) : `item_${i + 1}`;
+    const label =
+      typeof raw.label === 'string' && raw.label.trim()
+        ? raw.label.trim().slice(0, 120)
+        : `Item ${i + 1}`;
+    const input = typeof raw.input === 'string' ? raw.input.trim().slice(0, 25_000) : '';
+    if (!input) {
+      res.status(400).json({ error: `Item "${label}" cannot have empty text.` });
+      return;
+    }
+    normalizedItems.push({ id, label, input });
+  }
+
+  let decisionsAi: any;
+  try {
+    ({ decisionsAi } = ensureClients());
+  } catch (err: any) {
+    res.status(500).json({ error: parseGeminiError(err) });
+    return;
+  }
+
+  const batchStartedAt = Date.now();
+  const itemResults: Array<{
+    id: string;
+    label: string;
+    ok: boolean;
+    decisions?: Record<string, any>;
+    latencyMs: number;
+    statusCode?: number;
+    error?: string;
+  }> = new Array(normalizedItems.length);
+
+  let cursor = 0;
+  const workerCount = Math.min(4, normalizedItems.length);
+
+  const worker = async () => {
+    while (true) {
+      const idx = cursor;
+      cursor += 1;
+      if (idx >= normalizedItems.length) return;
+
+      const item = normalizedItems[idx];
+      const itemStart = Date.now();
+      try {
+        const result = await decisionsAi.decisions.create({
+          model: DECISION_MODEL,
+          input: item.input,
+          questions: normalizedQuestions,
+        });
+
+        const usage = (result as any)?.usage;
+        const latencyMs = Date.now() - itemStart;
+        recordGeminiCall({
+          endpoint: 'decide_batch',
+          model: DECISION_MODEL,
+          ok: true,
+          statusCode: 200,
+          latencyMs,
+          inputTokens: Number(usage?.total_input_tokens) || 0,
+          outputTokens: Number(usage?.total_output_tokens) || 0,
+          totalTokens: Number(usage?.total_tokens) || 0,
+        });
+
+        const answers =
+          result && typeof result === 'object' && 'answers' in result && (result as any).answers
+            ? (result as any).answers
+            : result;
+
+        itemResults[idx] = {
+          id: item.id,
+          label: item.label,
+          ok: true,
+          decisions: answers,
+          latencyMs,
+        };
+      } catch (err: any) {
+        const parsedMsg = parseGeminiError(err);
+        const isQuota = err?.status === 429 || parsedMsg.startsWith('QUOTA_ERROR');
+        const statusCode =
+          typeof err?.status === 'number' && err.status >= 400 && err.status < 600
+            ? err.status
+            : isQuota
+              ? 429
+              : 500;
+        const latencyMs = Date.now() - itemStart;
+        recordGeminiCall({
+          endpoint: 'decide_batch',
+          model: DECISION_MODEL,
+          ok: false,
+          statusCode,
+          latencyMs,
+          isQuotaError: isQuota,
+          errorSummary: parsedMsg,
+        });
+
+        itemResults[idx] = {
+          id: item.id,
+          label: item.label,
+          ok: false,
+          latencyMs,
+          statusCode,
+          error: parsedMsg,
+        };
+      }
+    }
+  };
+
+  await Promise.all(Array.from({ length: workerCount }, () => worker()));
+
+  if (itemResults.every((r) => !r.ok)) {
+    const firstErr = itemResults[0];
+    res.status(firstErr?.statusCode || 500).json({
+      error: firstErr?.error || 'Batch evaluation failed.',
+      results: itemResults,
+    });
+    return;
+  }
+
+  res.json({
+    model: DECISION_MODEL,
+    totalLatencyMs: Date.now() - batchStartedAt,
+    results: itemResults.map(({ statusCode: _statusCode, ...rest }) => rest),
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Admin Auth Guard, Telemetry Overview & On-Demand Live Quota Prober
+// ---------------------------------------------------------------------------
+function extractBearerToken(req: express.Request): string | null {
+  const header = req.headers.authorization;
+  if (!header || typeof header !== 'string') return null;
+  const match = header.match(/^Bearer\s+(.+)$/i);
+  return match?.[1]?.trim() || null;
+}
+
+async function requireVerifiedAdmin(
+  req: express.Request,
+  res: express.Response
+): Promise<AdminAccessStatus | null> {
+  const token = extractBearerToken(req);
+  if (!token) {
+    res.status(401).json({ error: 'Authentication token required.' });
+    return null;
+  }
+
+  let status: AdminAccessStatus;
+  try {
+    status = await checkAdminAuthorization(token);
+  } catch (err: any) {
+    res.status(401).json({ error: err?.message || 'Invalid authentication token.' });
+    return null;
+  }
+
+  if (!status.isAdmin) {
+    res.status(403).json({
+      error: `Access restricted. Signed-in email (${status.email}) is not on the admin allowlist.`,
+    });
+    return null;
+  }
+
+  return status;
+}
+
+function getFirebaseProjectMeta() {
+  try {
+    const cfgPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
+    if (existsSync(cfgPath)) {
+      const cfg = JSON.parse(readFileSync(cfgPath, 'utf8'));
+      return {
+        projectId: String(cfg.projectId || ''),
+        firestoreDatabaseId: String(cfg.firestoreDatabaseId || ''),
+      };
+    }
+  } catch {
+    // Ignore read errors
+  }
+  return { projectId: '', firestoreDatabaseId: '' };
+}
+
+// Check whether the currently signed-in verified Firebase user has Admin privileges
+app.get('/api/admin/access', async (req, res) => {
+  const token = extractBearerToken(req);
+  if (!token) {
+    res.status(401).json({ error: 'Authentication token required.' });
+    return;
+  }
+
+  try {
+    const status = await checkAdminAuthorization(token);
+    res.json({
+      isAdmin: status.isAdmin,
+      isPrimaryOwner: status.isPrimaryOwner,
+      email: status.email,
+      allowlistConfigured: status.allowlistConfigured,
+    });
+  } catch (err: any) {
+    res.status(401).json({ error: err?.message || 'Invalid authentication token.' });
+  }
+});
+
+// Admin Overview: live usage telemetry, model routing, quota snapshots, and Firebase caps
+app.get('/api/admin/overview', async (req, res) => {
+  const admin = await requireVerifiedAdmin(req, res);
+  if (!admin) return;
+
+  const fbMeta = getFirebaseProjectMeta();
+  const overview = getTelemetryOverview();
+
+  res.json({
+    admin: {
+      email: admin.email,
+      uid: admin.uid,
+      isPrimaryOwner: admin.isPrimaryOwner,
+      primaryOwnerEmail: PRIMARY_ADMIN_EMAIL,
+      allowlistEmails: admin.allowlistEmails,
+      allowlistConfigured: admin.allowlistConfigured,
+    },
+    environment: {
+      geminiConfigured: Boolean(process.env.GEMINI_API_KEY?.trim()),
+      nodeEnv: process.env.NODE_ENV || 'development',
+      serverStartedAt: overview.startedAt,
+      uptimeSeconds: overview.uptimeSeconds,
+    },
+    routingTable: [
+      { feature: 'General Chat & Docs', model: TEXT_MODEL, tier: 'free', notes: 'PDF, Word (.docx), Excel (.xlsx), PPT (.pptx), media' },
+      { feature: 'Deep Reasoning (Think)', model: THINKING_MODEL, tier: 'free', notes: 'thinkingLevel: HIGH' },
+      { feature: 'Fast Mode & Fallbacks', model: FALLBACK_MODELS.join(', '), tier: 'free', notes: 'Automatic failover chain' },
+      { feature: 'Sort, Score & Decide', model: DECISION_MODEL, tier: 'free', notes: 'Calibrated noul / choice / score (v1beta)' },
+      { feature: 'Web Search Grounding', model: `${SEARCH_MODEL} + googleSearch`, tier: 'restricted', notes: 'Free tier quota may be 0 on developer keys' },
+      { feature: 'Image Generation', model: IMAGE_MODEL, tier: 'restricted', notes: 'gemini-3.1-flash-lite-image requires paid key; legacy free quota may be 0' },
+      { feature: 'Deep Reasoning / Interactive Tier', model: 'gemini-4-carbon, gemini-4-neon', tier: 'paid_only', notes: 'Requires paid API key (not active in free routing)' },
+    ],
+    usage: overview,
+    firebase: {
+      projectId: fbMeta.projectId,
+      firestoreDatabaseId: fbMeta.firestoreDatabaseId,
+      enterpriseFreeDailyLimits: {
+        readUnitsPerDay: 50_000,
+        writeUnitsPerDay: 40_000,
+        realtimeUpdatesPerDay: 50_000,
+        resetSchedule: 'Midnight Pacific (PT)',
+      },
+      consoleUsageUrl: fbMeta.projectId && fbMeta.firestoreDatabaseId
+        ? `https://console.firebase.google.com/project/${fbMeta.projectId}/firestore/databases/${fbMeta.firestoreDatabaseId}/usage`
+        : null,
+    },
+  });
+});
+
+// Admin-triggered live quota & availability probe across free-tier and restricted Gemini models
+app.post('/api/admin/probe-quotas', async (req, res) => {
+  const admin = await requireVerifiedAdmin(req, res);
+  if (!admin) return;
+
+  try {
+    const { ai, decisionsAi } = ensureClients();
+
+    const classifyProbeError = (err: any): {
+      status: QuotaProbeModelResult['status'];
+      detail: string;
+    } => {
+      const rawMsg = String(err?.message || 'Request failed');
+      const lower = rawMsg.toLowerCase();
+      if (err?.status === 429 || lower.includes('resource_exhausted') || lower.includes('quota')) {
+        return {
+          status: 'quota_limited',
+          detail: '429 Quota exhausted or limit 0 on current API key',
+        };
+      }
+      if (lower.includes('billing') || lower.includes('not enabled')) {
+        return { status: 'billing_required', detail: 'Requires billing-enabled Cloud project' };
+      }
+      if (err?.status === 404 || lower.includes('not found') || lower.includes('no longer available')) {
+        return { status: 'unavailable', detail: 'Model unavailable or retired' };
+      }
+      return { status: 'error', detail: parseGeminiError(err).slice(0, 140) };
+    };
+
+    const runTimed = async (
+      id: string,
+      label: string,
+      model: string,
+      tier: QuotaProbeModelResult['tier'],
+      fn: () => Promise<void>
+    ): Promise<QuotaProbeModelResult> => {
+      const start = Date.now();
+      try {
+        await Promise.race([
+          fn(),
+          new Promise<never>((_, reject) =>
+            setTimeout(() => reject(new Error('Probe timed out after 8000ms')), 8000)
+          ),
+        ]);
+        return {
+          id,
+          label,
+          model,
+          tier,
+          status: 'available',
+          latencyMs: Date.now() - start,
+          detail: 'Responded normally on current API key',
+        };
+      } catch (err: any) {
+        const classified = classifyProbeError(err);
+        return {
+          id,
+          label,
+          model,
+          tier,
+          status: classified.status,
+          latencyMs: Date.now() - start,
+          detail: classified.detail,
+        };
+      }
+    };
+
+    const results = await Promise.all([
+      runTimed('helium-text', 'General Chat & Docs', 'gemini-helium', 'free', async () => {
+        await ai.models.generateContent({ model: 'gemini-helium', contents: 'OK' });
+      }),
+      runTimed('helium-think', 'Deep Reasoning (HIGH)', 'gemini-helium', 'free', async () => {
+        await ai.models.generateContent({
+          model: 'gemini-helium',
+          contents: 'OK',
+          config: { thinkingConfig: { thinkingLevel: ThinkingLevel.HIGH } },
+        });
+      }),
+      runTimed('flash-lite', 'Fast & Fallback Tier', 'gemini-3.5-flash-lite', 'free', async () => {
+        await ai.models.generateContent({ model: 'gemini-3.5-flash-lite', contents: 'OK' });
+      }),
+      runTimed('hydrogen', 'Secondary Fallback', 'gemini-4-hydrogen', 'free', async () => {
+        await ai.models.generateContent({ model: 'gemini-4-hydrogen', contents: 'OK' });
+      }),
+      runTimed('decisions', 'Sort, Score & Decide', 'gemini-decision-2', 'free', async () => {
+        await (decisionsAi as any).decisions.create({
+          model: 'gemini-decision-2',
+          input: 'ping',
+          questions: { ok: { type: 'noul', instructions: 'Is this valid?' } },
+        });
+      }),
+      runTimed('search', 'Web Search Grounding', 'gemini-helium + googleSearch', 'paid_or_restricted', async () => {
+        await ai.models.generateContent({
+          model: 'gemini-helium',
+          contents: 'What year is it?',
+          config: { tools: [{ googleSearch: {} }] },
+        });
+      }),
+      runTimed('image', 'Image Generation', 'gemini-2.5-flash-image', 'paid_or_restricted', async () => {
+        await ai.models.generateContent({
+          model: 'gemini-2.5-flash-image',
+          contents: '1px white dot',
+        });
+      }),
+    ]);
+
+    const snapshot = { probedAt: Date.now(), results };
+    setLastQuotaProbeSnapshot(snapshot);
+    res.json(snapshot);
   } catch (err: any) {
     res.status(500).json({ error: parseGeminiError(err) });
   }

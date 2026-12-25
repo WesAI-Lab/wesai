@@ -17,4 +17,7 @@ export const DIRTY_DOZEN_SCENARIOS = [
   { name: '10. Immutable Field Tampering', expected: 'PERMISSION_DENIED', path: 'users/alice/sessions/s1', op: 'update' },
   { name: '11. Client Timestamp Forgery', expected: 'PERMISSION_DENIED', path: 'users/alice/sessions/s1', op: 'create' },
   { name: '12. Unbounded Array on Message', expected: 'PERMISSION_DENIED', path: 'users/alice/sessions/s1/messages/m1', op: 'create' },
+  { name: '13. Non-Admin Read on Admin Allowlist', expected: 'PERMISSION_DENIED', path: 'adminConfig/allowlist', op: 'get' },
+  { name: '14. Non-Admin Escalation Write on Admin Allowlist', expected: 'PERMISSION_DENIED', path: 'adminConfig/allowlist', op: 'update' },
+  { name: '15. Primary Owner Removal Attempt on Admin Allowlist', expected: 'PERMISSION_DENIED', path: 'adminConfig/allowlist', op: 'update' },
 ] as const;

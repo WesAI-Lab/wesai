@@ -27,6 +27,26 @@ service cloud.firestore {
       return isSignedIn() && request.auth.token.email_verified == true;
     }
 
+    function isBootstrappedAdmin() {
+      return isVerified()
+        && 'email' in request.auth.token
+        && request.auth.token.email is string
+        && request.auth.token.email.lower() == 'tsumikageno@gmail.com';
+    }
+
+    function isAllowlistedAdmin() {
+      return isVerified()
+        && 'email' in request.auth.token
+        && request.auth.token.email is string
+        && exists(/databases/$(database)/documents/adminConfig/allowlist)
+        && get(/databases/$(database)/documents/adminConfig/allowlist).data.emails is list
+        && request.auth.token.email.lower() in get(/databases/$(database)/documents/adminConfig/allowlist).data.emails;
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || isAllowlistedAdmin();
+    }
+
     function isOwner(userId) {
       return isSignedIn() && request.auth.uid == userId;
     }
@@ -117,7 +137,48 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidAdminAllowlist(data, configId) {
+      return data.keys().hasAll(['id', 'emails', 'updatedByUid', 'updatedByEmail', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'emails', 'updatedByUid', 'updatedByEmail', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id == configId && configId == 'allowlist' && isValidId(data.id)
+        && data.emails is list
+        && data.emails.size() >= 1
+        && data.emails.size() <= 25
+        && data.emails[0] is string
+        && data.emails[0].size() >= 3
+        && data.emails[0].size() <= 320
+        && 'tsumikageno@gmail.com' in data.emails
+        && data.updatedByUid is string && data.updatedByUid == request.auth.uid && isValidId(data.updatedByUid)
+        && data.updatedByEmail is string && data.updatedByEmail.size() >= 3 && data.updatedByEmail.size() <= 320
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // --- Collection Rules ---
+
+    // Admin-only allowlist configuration (no public reads, no collection listing, primary owner preserved)
+    match /adminConfig/{configId} {
+      allow get: if isValidId(configId) && configId == 'allowlist' && isAdmin();
+      allow list: if false;
+
+      allow create: if isValidId(configId)
+        && configId == 'allowlist'
+        && isValidAdminAllowlist(incoming(), configId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+
+      allow update: if isValidId(configId)
+        && configId == 'allowlist'
+        && isValidAdminAllowlist(incoming(), configId)
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['emails', 'updatedByUid', 'updatedByEmail', 'updatedAt'])
+        && isAdmin();
+
+      allow delete: if false;
+    }
 
     // Private user profile & Neural Imprinting settings (PII strictly owner-only)
     match /users/{userId} {

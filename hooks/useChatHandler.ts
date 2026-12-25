@@ -2,9 +2,15 @@ import { useState, useCallback, useRef, useEffect } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 import { AppMode, Message, Role, MessageType, Attachment, GroundingSource } from '../types';
 import { streamChatResponse } from '../services/geminiService';
+import {
+    extractChatMemorySuggestions,
+    addMemory,
+    addMemoriesBulk,
+} from '../services/memoryService';
 import { STREAMING_UPDATE_INTERVAL_MS } from '../constants';
 import { createMessage } from '../utils/appUtils';
 import { useToolHandler } from './useToolHandler';
+import { useToast } from '../contexts/ToastContext';
 
 interface SessionActions {
     getCurrentSession: () => any;
@@ -35,7 +41,10 @@ export const useChatHandler = ({
 }: UseChatHandlerProps) => {
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const [memorySuggestions, setMemorySuggestions] = useState<string[]>([]);
     const abortControllerRef = useRef<AbortController | null>(null);
+    const extractSeqRef = useRef(0);
+    const { addToast } = useToast();
     
     // Delegate Tool Logic (The Hands)
     const { executeToolCalls } = useToolHandler(sessionActions);
@@ -43,6 +52,42 @@ export const useChatHandler = ({
     // Use a ref for currentMode to access the latest value inside async callbacks
     const currentModeRef = useRef(currentMode);
     useEffect(() => { currentModeRef.current = currentMode; }, [currentMode]);
+
+    const clearMemorySuggestions = useCallback(() => {
+        extractSeqRef.current += 1;
+        setMemorySuggestions([]);
+    }, []);
+
+    const dismissMemorySuggestion = useCallback((index: number) => {
+        setMemorySuggestions((prev) => prev.filter((_, idx) => idx !== index));
+    }, []);
+
+    const saveMemorySuggestion = useCallback(async (index: number) => {
+        const fact = memorySuggestions[index];
+        if (!fact) return;
+        setMemorySuggestions((prev) => prev.filter((_, idx) => idx !== index));
+        try {
+            await addMemory(fact, 'chat');
+            addToast('Saved to memory', 'success');
+        } catch {
+            addToast('Could not save memory', 'error');
+        }
+    }, [memorySuggestions, addToast]);
+
+    const saveAllMemorySuggestions = useCallback(async () => {
+        const items = [...memorySuggestions];
+        if (items.length === 0) return;
+        setMemorySuggestions([]);
+        try {
+            await addMemoriesBulk(items, 'chat');
+            addToast(
+                items.length === 1 ? 'Saved to memory' : `Saved ${items.length} memories`,
+                'success'
+            );
+        } catch {
+            addToast('Could not save memories', 'error');
+        }
+    }, [memorySuggestions, addToast]);
 
     const stopGeneration = useCallback(() => {
         if (abortControllerRef.current) {
@@ -102,6 +147,9 @@ export const useChatHandler = ({
         // Reset state for new request
         if (abortControllerRef.current) abortControllerRef.current.abort();
         abortControllerRef.current = new AbortController();
+        extractSeqRef.current += 1;
+        const seq = extractSeqRef.current;
+        setMemorySuggestions([]);
         setError(null);
         setIsLoading(true);
         if (onSendStart) onSendStart();
@@ -132,6 +180,21 @@ export const useChatHandler = ({
                         userMessage: text,
                         assistantMessage: fullResponseText,
                         onlyIfCurrentTitle: fallbackTitle,
+                    })
+                    .catch(() => {});
+            }
+
+            // Extract candidate facts to suggest for Personal Intelligence memory
+            if (
+                text.trim().length >= 8 &&
+                fullResponseText &&
+                currentModeRef.current !== AppMode.IMAGE
+            ) {
+                extractChatMemorySuggestions(text, fullResponseText)
+                    .then((suggestions) => {
+                        if (extractSeqRef.current === seq && suggestions.length > 0) {
+                            setMemorySuggestions(suggestions);
+                        }
                     })
                     .catch(() => {});
             }
@@ -214,6 +277,11 @@ export const useChatHandler = ({
         sendMessage,
         stopGeneration,
         retryMessage,
-        editMessage
+        editMessage,
+        memorySuggestions,
+        saveMemorySuggestion,
+        saveAllMemorySuggestions,
+        dismissMemorySuggestion,
+        clearMemorySuggestions,
     };
 };

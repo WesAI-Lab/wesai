@@ -1,43 +1,51 @@
 # WesAI Roadmap
 
-This roadmap is outcome-focused. Dates are intentionally omitted until product priorities and release capacity are confirmed.
+This roadmap tracks outcomes across product, reliability, and deployment milestones.
 
-## Current milestone: deployment readiness
+## Completed recent milestones
+
+### Workspace & Interactive Tools
+- Auto-opening side panel for single-file interactive HTML tools & dashboards generated in chat.
+- Built-in **Template Library** workspace view (`components/TemplateLibraryView.tsx`) with live preview and 1-click chat loading.
+- Unified **WorkspaceViewShell** across all five sidebar destinations (**Library**, **Templates**, **Sort & Decide**, **Memory**, and **Admin & Quotas**).
+- Customizable sidebar (`hooks/useSidebarPreferences.ts`) with section visibility toggles, `Date` / `Mode` / `A–Z` grouping, and auto-collapse for long lists.
+
+### AI & Decision Capabilities
+- Structured **Sort, Score & Decide** workspace (`components/DecisionEvaluatorView.tsx`) powered by `gemini-decision-2`, including single rubric scoring and parallel **Batch Rank & Sort** with Sentiment and Competitor Benchmark presets.
+- **Personal Intelligence** post-chat memory extraction (`POST /api/gemini/memory/extract`), summary generation, and `.json` chat import.
+- Exposed Search and Image mode tools directly inside the composer `+` menu.
+
+### Observability & Admin Controls
+- Server-side telemetry ring buffer (`utils/adminTelemetry.ts`), live model quota probing (`POST /api/admin/probe-quotas`), and allowlisted **Admin & Quotas** dashboard (`components/AdminDashboardView.tsx`) backed by Firebase ID token verification and `firestore.rules`.
+
+---
+
+## Current milestone: production deployment & verification
 
 Status: in progress
 
-- Keep the main branch protected by CI for lint, typecheck, smoke tests, and production build.
-- Merge the deployment-readiness pull request after checks pass.
-- Deploy the full-stack service to Render with a server-only Gemini API key.
-- Verify `/healthz`, chat streaming, image generation, Firebase sign-in, and Live audio after deployment.
+- Keep the `main` branch protected by CI for lint, typecheck, smoke tests, and production build.
+- Deploy the full-stack service to Render with a server-only `GEMINI_API_KEY` (and optional `ADMIN_EMAILS`).
+- Verify `/healthz`, chat streaming, Sort & Decide, HTML artifacts, Firebase sign-in, Admin & Quotas, and Live audio in production.
 
 Definition of done:
 
 - CI is green on the merge commit.
 - Render reports a healthy service.
 - Core Gemini and Firebase flows work in the deployed environment.
-- The rollback path and required environment variables are documented in the operations guide.
 
-## Next: reliability and observability
+## Next: reliability & persistent telemetry
 
-- Add structured request logging with request IDs and sensitive-field redaction.
-- Add latency, error-rate, quota, and WebSocket connection metrics.
-- Add explicit readiness behavior for missing or invalid Gemini configuration.
-- Expand integration coverage for SSE cancellation, retries, fallback models, and Live session cleanup.
+- Persist admin telemetry rollups beyond process restarts (e.g., periodic snapshots for allowlisted admins).
+- Expand integration test coverage for SSE cancellation, `gemini-decision-2` batch concurrency/retries, and Live session cleanup.
+- Add structured request logging with correlation IDs and sensitive-field redaction.
 
-## Next: product foundation
+## Later: collaboration & scale
 
-- Define stable domain types for chat messages, artifacts, attachments, and generated media.
-- Separate server route handlers from model configuration and utility code.
-- Add a documented API contract for frontend-server boundaries.
-- Improve artifact rendering coverage for HTML, SVG, CSV, Markdown, PDF, and code.
-
-## Later: collaboration and scale
-
-- Add shareable, permission-aware artifacts.
+- Add shareable, permission-aware interactive HTML artifacts.
 - Add background generation jobs for long-running media tasks.
-- Add usage limits and per-user quota visibility.
-- Evaluate a deployment strategy that supports independent frontend and backend scaling.
+- Add per-user quota budgets and usage alerts.
+- Evaluate independent frontend/backend scaling if WebSocket concurrency outgrows single-instance Render limits.
 
 ## Roadmap rules
 

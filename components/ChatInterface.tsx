@@ -2,6 +2,7 @@ import React, { memo, useState, useCallback } from 'react';
 import ChatStream from './ChatStream';
 import EmptyState from './EmptyState';
 import InputArea from './InputArea';
+import MemorySuggestionBar from './MemorySuggestionBar';
 import ScrollToBottomButton from './ScrollToBottomButton';
 import Tooltip from './Tooltip';
 import { RotateCcw } from 'lucide-react';
@@ -34,6 +35,17 @@ interface ChatInterfaceProps {
 
   // Management
   onClearThread?: () => void;
+
+  // Post-chat Memory Suggestions
+  memorySuggestions?: string[];
+  onSaveMemorySuggestion?: (index: number) => void;
+  onSaveAllMemorySuggestions?: () => void;
+  onDismissMemorySuggestion?: (index: number) => void;
+  onDismissAllMemorySuggestions?: () => void;
+
+  // Built-in Template Library & Decisions Evaluator
+  onOpenTemplates?: () => void;
+  onOpenDecisions?: () => void;
 }
 
 const ChatInterface: React.FC<ChatInterfaceProps> = ({
@@ -56,6 +68,13 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
   onStop,
   onSetMode,
   onClearThread,
+  memorySuggestions = [],
+  onSaveMemorySuggestion,
+  onSaveAllMemorySuggestions,
+  onDismissMemorySuggestion,
+  onDismissAllMemorySuggestions,
+  onOpenTemplates,
+  onOpenDecisions,
 }) => {
   const [prefill, setPrefill] = useState<{ text: string; seq: number } | null>(null);
   const handlePrefill = useCallback((text: string) => {
@@ -90,6 +109,8 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
           onPreviewImage={onPreviewImage}
           onPrefill={handlePrefill}
           prefill={prefill}
+          onOpenTemplates={onOpenTemplates}
+          onOpenDecisions={onOpenDecisions}
         />
       ) : (
         <>
@@ -115,6 +136,19 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
 
           {/* Input Area */}
           <div className="w-full bg-gradient-to-t from-[#f3f4f7] dark:from-[#020202] via-[#f3f4f7]/85 dark:via-[#020202]/85 to-transparent pt-6">
+            {memorySuggestions.length > 0 &&
+              onSaveMemorySuggestion &&
+              onSaveAllMemorySuggestions &&
+              onDismissMemorySuggestion &&
+              onDismissAllMemorySuggestions && (
+                <MemorySuggestionBar
+                  suggestions={memorySuggestions}
+                  onSave={onSaveMemorySuggestion}
+                  onSaveAll={onSaveAllMemorySuggestions}
+                  onDismissItem={onDismissMemorySuggestion}
+                  onDismissAll={onDismissAllMemorySuggestions}
+                />
+              )}
             <InputArea
               onSend={onSend}
               onStop={onStop}
@@ -123,6 +157,8 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
               onSetMode={onSetMode}
               onPreviewImage={onPreviewImage}
               prefill={prefill}
+              onOpenTemplates={onOpenTemplates}
+              onOpenDecisions={onOpenDecisions}
             />
           </div>
         </>

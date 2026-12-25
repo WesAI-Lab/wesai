@@ -85,6 +85,8 @@ export const useSessionManager = (user: UserProfile | null) => {
         const newSession = createNewSession(modeStr as any);
         newSession.messages.push(createMessage(Role.MODEL, getInitialGreeting(userName)));
         
+        sessionsRef.current = [newSession, ...sessionsRef.current];
+        currentSessionIdRef.current = newSession.id;
         setSessions(prev => [newSession, ...prev]);
         setCurrentSessionId(newSession.id);
         if (mode) setCurrentMode(mode);
@@ -159,6 +161,7 @@ export const useSessionManager = (user: UserProfile | null) => {
              updatedSession.title = title;
         }
 
+        sessionsRef.current = sessionsRef.current.map(s => s.id === sessionId ? updatedSession : s);
         setSessions(prev => prev.map(s => s.id === sessionId ? updatedSession : s));
         await saveSession(updatedSession, userRef.current?.id);
         return updatedSession;
@@ -244,6 +247,7 @@ export const useSessionManager = (user: UserProfile | null) => {
          if (!session) return;
          
          const updatedSession = { ...session, messages };
+         sessionsRef.current = sessionsRef.current.map(s => s.id === sessionId ? updatedSession : s);
          setSessions(prev => prev.map(s => s.id === sessionId ? updatedSession : s));
          await saveSession(updatedSession, userRef.current?.id);
     }, [getSession]);

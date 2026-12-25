@@ -92,7 +92,7 @@ const ArtifactPreview: React.FC<ArtifactPreviewProps> = ({ code, language, fullH
        <iframe
         srcDoc={srcDoc}
         className="w-full h-full border-0 relative z-10"
-        sandbox="allow-scripts allow-forms allow-popups allow-modals"
+        sandbox="allow-scripts allow-forms allow-popups allow-modals allow-downloads"
         title="Artifact Preview"
       />
     </div>

@@ -2,25 +2,25 @@
 // ---------------------------------------------
 // Models
 // ---------------------------------------------
-// Gemini 2.5 Flash is the stable workhorse for multimodal and fast chat.
-export const TEXT_MODEL = 'gemini-2.5-flash';
-export const FAST_MODEL = 'gemini-2.5-flash';
-export const SEARCH_MODEL = 'gemini-2.5-flash';
+// Gemini Helium is the verified free-tier general, multimodal, and document workhorse.
+export const TEXT_MODEL = 'gemini-helium';
+export const FAST_MODEL = 'gemini-3.5-flash-lite';
+export const SEARCH_MODEL = 'gemini-helium';
 
-// Downgrade Thinking/Reasoning to Flash (supported with lower budget)
-export const THINKING_MODEL = 'gemini-2.5-flash';
-export const REASONING_MODEL = 'gemini-2.5-flash';
+export const THINKING_MODEL = 'gemini-helium';
+export const REASONING_MODEL = 'gemini-helium';
 
-// Standard Image Generation Model (Free Tier Compatible)
+// Standard Image Generation Model (note: free tier quota may be 0 on developer keys)
 export const IMAGE_MODEL = 'gemini-2.5-flash-image';
 
-// Downgrade Video to Flash for analysis only (Veo generation removed)
-export const VIDEO_MODEL = 'gemini-2.5-flash';
+// Video & Multimodal Analysis on Helium
+export const VIDEO_MODEL = 'gemini-helium';
 export const LIVE_MODEL = 'gemini-2.5-flash-native-audio-preview-09-2025';
 
-// Fallback models for high availability (Free Tier Friendly)
+// Fallback models for high availability (Free Tier Verified)
 export const FALLBACK_MODELS = [
-  'gemini-3.5-flash-lite' // Fast, low latency fallback
+  'gemini-3.5-flash-lite',
+  'gemini-4-hydrogen',
 ];
 
 // ---------------------------------------------

@@ -2,6 +2,7 @@ import React, { memo } from 'react';
 import { Session, AppMode, UserProfile } from '../types';
 import { useResizable } from '../hooks/useResizable';
 import { useSidebarLogic } from '../hooks/useSidebarLogic';
+import { useSidebarPreferences } from '../hooks/useSidebarPreferences';
 import ConfirmationModal from './ConfirmationModal';
 import SessionList from './SessionList';
 import SidebarHeader from './SidebarHeader';
@@ -36,8 +37,14 @@ interface SidebarProps {
   onOpenLibrary?: () => void;
   isLibraryOpen?: boolean;
   artifactCount?: number;
+  onOpenTemplates?: () => void;
+  isTemplatesOpen?: boolean;
+  onOpenDecisions?: () => void;
+  isDecisionsOpen?: boolean;
   onOpenMemory?: () => void;
   isMemoryOpen?: boolean;
+  onOpenAdmin?: () => void;
+  isAdminOpen?: boolean;
 }
 
 const Sidebar: React.FC<SidebarProps> = ({ 
@@ -59,8 +66,14 @@ const Sidebar: React.FC<SidebarProps> = ({
   onOpenLibrary,
   isLibraryOpen,
   artifactCount,
+  onOpenTemplates,
+  isTemplatesOpen,
+  onOpenDecisions,
+  isDecisionsOpen,
   onOpenMemory,
-  isMemoryOpen
+  isMemoryOpen,
+  onOpenAdmin,
+  isAdminOpen
 }) => {
   // Logic extracted to hook
   const {
@@ -79,6 +92,17 @@ const Sidebar: React.FC<SidebarProps> = ({
       handleDeleteClick,
       handleConfirmDelete
   } = useSidebarLogic({ onUpdateSessionTitle, onDeleteSession });
+
+  const {
+      prefs,
+      isCustomized,
+      toggleVisibility,
+      setSortMode,
+      toggleAutoCollapse,
+      toggleGroupCollapsed,
+      setAllGroupsCollapsed,
+      resetToDefault,
+  } = useSidebarPreferences(user?.id);
   
   // Resizable Logic (View concern)
   const { width, isResizing, startResizing } = useResizable({
@@ -115,8 +139,20 @@ const Sidebar: React.FC<SidebarProps> = ({
                 onOpenLibrary={onOpenLibrary}
                 isLibraryOpen={isLibraryOpen}
                 artifactCount={artifactCount}
+                onOpenTemplates={onOpenTemplates}
+                isTemplatesOpen={isTemplatesOpen}
+                onOpenDecisions={onOpenDecisions}
+                isDecisionsOpen={isDecisionsOpen}
                 onOpenMemory={onOpenMemory}
                 isMemoryOpen={isMemoryOpen}
+                onOpenAdmin={onOpenAdmin}
+                isAdminOpen={isAdminOpen}
+                prefs={prefs}
+                isCustomized={isCustomized}
+                onToggleVisibility={toggleVisibility}
+                onChangeSortMode={setSortMode}
+                onToggleAutoCollapse={toggleAutoCollapse}
+                onResetDefault={resetToDefault}
             />
 
             {/* Session List */}
@@ -135,6 +171,16 @@ const Sidebar: React.FC<SidebarProps> = ({
                     onSaveEdit={handleSaveEdit}
                     onCancelEdit={handleCancelEdit}
                     setEditTitle={setEditTitle}
+                    showChats={prefs.showChats}
+                    onShowChats={() => toggleVisibility('showChats')}
+                    sortMode={prefs.sortMode}
+                    onChangeSortMode={setSortMode}
+                    autoCollapseLargeLists={prefs.autoCollapseLargeLists}
+                    collapsedGroups={prefs.collapsedGroups}
+                    onToggleGroupCollapsed={toggleGroupCollapsed}
+                    onSetAllGroupsCollapsed={setAllGroupsCollapsed}
+                    isCustomized={isCustomized}
+                    onResetDefault={resetToDefault}
                 />
             </div>
 
@@ -180,7 +226,11 @@ function areSidebarPropsEqual(prev: SidebarProps, next: SidebarProps) {
       prev.userAvatar !== next.userAvatar ||
       prev.user?.id !== next.user?.id ||
       prev.isLibraryOpen !== next.isLibraryOpen ||
+      prev.isTemplatesOpen !== next.isTemplatesOpen ||
+      prev.isDecisionsOpen !== next.isDecisionsOpen ||
       prev.isMemoryOpen !== next.isMemoryOpen ||
+      prev.isAdminOpen !== next.isAdminOpen ||
+      Boolean(prev.onOpenAdmin) !== Boolean(next.onOpenAdmin) ||
       prev.artifactCount !== next.artifactCount ||
       prev.renamingSessionIds !== next.renamingSessionIds
   ) {

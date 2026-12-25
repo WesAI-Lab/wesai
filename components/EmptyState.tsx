@@ -1,5 +1,5 @@
 import React, { memo } from 'react';
-import { Image as ImageIcon, Pencil, Globe } from 'lucide-react';
+import { Image as ImageIcon, Pencil, Globe, Wrench, LayoutTemplate, Scale } from 'lucide-react';
 import InputArea from './InputArea';
 import { AppMode, Attachment } from '../types';
 
@@ -12,6 +12,8 @@ interface EmptyStateProps {
   onPreviewImage: (url: string) => void;
   onPrefill: (text: string) => void;
   prefill: { text: string; seq: number } | null;
+  onOpenTemplates?: () => void;
+  onOpenDecisions?: () => void;
 }
 
 const EmptyState: React.FC<EmptyStateProps> = ({
@@ -23,12 +25,43 @@ const EmptyState: React.FC<EmptyStateProps> = ({
   onPreviewImage,
   onPrefill,
   prefill,
+  onOpenTemplates,
+  onOpenDecisions,
 }) => {
   const focusInput = () => {
     requestAnimationFrame(() => document.getElementById('wesai-message-input')?.focus());
   };
 
   const suggestions = [
+    ...(onOpenTemplates
+      ? [
+          {
+            id: 'templates',
+            label: 'Browse dashboard & tool templates',
+            icon: LayoutTemplate,
+            onClick: onOpenTemplates,
+          },
+        ]
+      : []),
+    ...(onOpenDecisions
+      ? [
+          {
+            id: 'decisions',
+            label: 'Sort, score & decide on text or docs',
+            icon: Scale,
+            onClick: onOpenDecisions,
+          },
+        ]
+      : []),
+    {
+      id: 'html-tool',
+      label: 'Build an interactive HTML tool',
+      icon: Wrench,
+      onClick: () => {
+        if (mode !== AppMode.CHAT) onSetMode(AppMode.CHAT);
+        onPrefill('Build a self-contained single-file HTML tool for: ');
+      },
+    },
     {
       id: 'image',
       label: 'Create an image or visual',
@@ -75,6 +108,8 @@ const EmptyState: React.FC<EmptyStateProps> = ({
             onSetMode={onSetMode}
             onPreviewImage={onPreviewImage}
             prefill={prefill}
+            onOpenTemplates={onOpenTemplates}
+            onOpenDecisions={onOpenDecisions}
           />
         </div>
 

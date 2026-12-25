@@ -60,8 +60,29 @@ export function handleFirestoreError(
   throw new Error(JSON.stringify(errInfo));
 }
 
+const firestoreSessionMetrics = {
+  reads: 0,
+  writes: 0,
+  deletes: 0,
+  errors: 0,
+  startedAt: Date.now(),
+};
+
+export function trackFirestoreOps(kind: 'read' | 'write' | 'delete' | 'error', count = 1) {
+  const n = Math.max(1, count);
+  if (kind === 'read') firestoreSessionMetrics.reads += n;
+  else if (kind === 'write') firestoreSessionMetrics.writes += n;
+  else if (kind === 'delete') firestoreSessionMetrics.deletes += n;
+  else if (kind === 'error') firestoreSessionMetrics.errors += n;
+}
+
+export function getFirestoreSessionMetrics() {
+  return { ...firestoreSessionMetrics };
+}
+
 async function testConnection() {
   try {
+    trackFirestoreOps('read', 1);
     await getDocFromServer(doc(db, 'test', 'connection'));
   } catch (error) {
     if (error instanceof Error && error.message.includes('the client is offline')) {

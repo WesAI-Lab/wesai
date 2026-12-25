@@ -1,0 +1,1059 @@
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import clsx from 'clsx';
+import {
+  Activity,
+  ShieldCheck,
+  RefreshCw,
+  Download,
+  CheckCircle2,
+  AlertTriangle,
+  Lock,
+  ExternalLink,
+  Plus,
+  Trash2,
+  Database,
+  Cpu,
+  BarChart3,
+  Clock,
+  ArrowUpRight,
+} from 'lucide-react';
+import type { Session } from '../types';
+import { Role } from '../types';
+import { extractArtifactsFromSessions } from '../utils/artifactExtractor';
+import { getFirestoreSessionMetrics } from '../services/firebase';
+import { getCachedMemories } from '../services/memoryService';
+import {
+  fetchAdminOverview,
+  runLiveQuotaProbe,
+  loadAdminAllowlistFromFirestore,
+  saveAdminAllowlistToFirestore,
+  PRIMARY_OWNER_EMAIL,
+  type AdminOverviewResponse,
+  type AdminQuotaProbeSnapshot,
+} from '../services/adminService';
+import { useToast } from '../contexts/ToastContext';
+import WorkspaceViewShell from './WorkspaceViewShell';
+
+interface AdminDashboardViewProps {
+  userId: string;
+  userEmail: string;
+  sessions: Session[];
+  onJumpToSession: (sessionId: string) => void;
+  isSidebarCollapsed?: boolean;
+}
+
+type AdminTab = 'quotas' | 'insights' | 'access';
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function formatDuration(seconds: number): string {
+  if (seconds < 60) return `${seconds}s`;
+  const mins = Math.floor(seconds / 60);
+  if (mins < 60) return `${mins}m`;
+  const hrs = Math.floor(mins / 60);
+  const remMins = mins % 60;
+  return `${hrs}h ${remMins}m`;
+}
+
+function formatNumber(n: number): string {
+  return new Intl.NumberFormat('en-US').format(n);
+}
+
+const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
+  userId,
+  userEmail,
+  sessions,
+  onJumpToSession,
+  isSidebarCollapsed = false,
+}) => {
+  const { addToast } = useToast();
+  const [activeTab, setActiveTab] = useState<AdminTab>('quotas');
+  const [overview, setOverview] = useState<AdminOverviewResponse | null>(null);
+  const [probeSnapshot, setProbeSnapshot] = useState<AdminQuotaProbeSnapshot | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isProbing, setIsProbing] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  // Allowlist management state
+  const [allowlistEmails, setAllowlistEmails] = useState<string[]>([PRIMARY_OWNER_EMAIL]);
+  const [newEmailInput, setNewEmailInput] = useState('');
+  const [isSavingAllowlist, setIsSavingAllowlist] = useState(false);
+  const [allowlistError, setAllowlistError] = useState<string | null>(null);
+
+  const loadDashboard = useCallback(async () => {
+    setIsLoading(true);
+    setLoadError(null);
+    try {
+      const [ov, firestoreEmails] = await Promise.all([
+        fetchAdminOverview(),
+        loadAdminAllowlistFromFirestore().catch(() => null),
+      ]);
+      setOverview(ov);
+      if (ov.usage.lastQuotaProbe) {
+        setProbeSnapshot(ov.usage.lastQuotaProbe);
+      }
+      if (firestoreEmails && firestoreEmails.length > 0) {
+        setAllowlistEmails(firestoreEmails);
+      } else {
+        setAllowlistEmails(ov.admin.allowlistEmails);
+      }
+    } catch (err: any) {
+      setLoadError(err?.message || 'Unable to load admin overview.');
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadDashboard();
+  }, [loadDashboard]);
+
+  const handleRunLiveProbe = async () => {
+    setIsProbing(true);
+    try {
+      const snap = await runLiveQuotaProbe();
+      setProbeSnapshot(snap);
+      addToast('Live model quota check complete', 'success');
+    } catch (err: any) {
+      addToast(err?.message || 'Live quota check failed', 'error');
+    } finally {
+      setIsProbing(false);
+    }
+  };
+
+  const handleAddAllowlistEmail = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAllowlistError(null);
+    const candidate = newEmailInput.trim().toLowerCase();
+    if (!EMAIL_PATTERN.test(candidate)) {
+      setAllowlistError('Enter a valid email address.');
+      return;
+    }
+    if (allowlistEmails.includes(candidate)) {
+      setAllowlistError('This email is already on the admin allowlist.');
+      return;
+    }
+    if (allowlistEmails.length >= 25) {
+      setAllowlistError('Maximum of 25 admin emails reached.');
+      return;
+    }
+
+    setIsSavingAllowlist(true);
+    try {
+      const updated = await saveAdminAllowlistToFirestore([...allowlistEmails, candidate]);
+      setAllowlistEmails(updated);
+      setNewEmailInput('');
+      addToast(`Granted admin access to ${candidate}`, 'success');
+    } catch (err: any) {
+      setAllowlistError(err?.message || 'Failed to save allowlist.');
+    } finally {
+      setIsSavingAllowlist(false);
+    }
+  };
+
+  const handleRemoveAllowlistEmail = async (target: string) => {
+    if (target === PRIMARY_OWNER_EMAIL) return;
+    setAllowlistError(null);
+    setIsSavingAllowlist(true);
+    try {
+      const updated = await saveAdminAllowlistToFirestore(
+        allowlistEmails.filter((email) => email !== target)
+      );
+      setAllowlistEmails(updated);
+      addToast(`Removed ${target} from admin access`, 'success');
+    } catch (err: any) {
+      setAllowlistError(err?.message || 'Failed to update allowlist.');
+    } finally {
+      setIsSavingAllowlist(false);
+    }
+  };
+
+  // --- Computed Workspace Insights from Live User Data ---
+  const workspaceInsights = useMemo(() => {
+    const artifacts = extractArtifactsFromSessions(sessions);
+    const memories = getCachedMemories(userId);
+    const firestoreMetrics = getFirestoreSessionMetrics();
+
+    let totalMessages = 0;
+    let userMessages = 0;
+    let modelMessages = 0;
+    let totalCharacters = 0;
+    const modeCounts = new Map<string, number>();
+
+    // Last 14 calendar days
+    const dayBuckets = new Map<string, { label: string; count: number }>();
+    const now = new Date();
+    for (let i = 13; i >= 0; i--) {
+      const d = new Date(now);
+      d.setDate(now.getDate() - i);
+      const key = d.toISOString().slice(0, 10);
+      const label = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+      dayBuckets.set(key, { label, count: 0 });
+    }
+
+    const sessionRankings = sessions.map((s) => {
+      const msgCount = s.messages.length;
+      modeCounts.set(s.mode || 'chat', (modeCounts.get(s.mode || 'chat') ?? 0) + 1);
+      for (const m of s.messages) {
+        totalMessages += 1;
+        if (m.role === Role.USER) userMessages += 1;
+        else modelMessages += 1;
+        totalCharacters += typeof m.content === 'string' ? m.content.length : 0;
+
+        const ts = typeof m.timestamp === 'number' && m.timestamp > 0 ? m.timestamp : s.updatedAt;
+        const dayKey = new Date(ts).toISOString().slice(0, 10);
+        const existingBucket = dayBuckets.get(dayKey);
+        if (existingBucket) {
+          existingBucket.count += 1;
+        }
+      }
+      return {
+        id: s.id,
+        title: s.title || 'Untitled chat',
+        mode: s.mode || 'chat',
+        messageCount: msgCount,
+        updatedAt: s.updatedAt,
+      };
+    });
+
+    sessionRankings.sort((a, b) => b.messageCount - a.messageCount);
+
+    const modeDistribution = Array.from(modeCounts.entries())
+      .map(([mode, count]) => ({
+        mode,
+        count,
+        pct: sessions.length > 0 ? Math.round((count / sessions.length) * 100) : 0,
+      }))
+      .sort((a, b) => b.count - a.count);
+
+    const artifactBreakdown = {
+      htmlTools: artifacts.filter((a) => a.kind === 'html').length,
+      codeFiles: artifacts.filter((a) => a.kind === 'code').length,
+      images: artifacts.filter((a) => a.kind === 'image').length,
+      total: artifacts.length,
+    };
+
+    const memoryBreakdown = {
+      total: memories.length,
+      manual: memories.filter((m) => m.source === 'manual').length,
+      chat: memories.filter((m) => m.source === 'chat').length,
+      imported: memories.filter((m) => m.source === 'import').length,
+    };
+
+    const dailyActivity = Array.from(dayBuckets.values());
+    const maxDaily = Math.max(1, ...dailyActivity.map((d) => d.count));
+
+    return {
+      sessionCount: sessions.length,
+      totalMessages,
+      userMessages,
+      modelMessages,
+      estimatedKChars: Math.round(totalCharacters / 1000),
+      modeDistribution,
+      artifactBreakdown,
+      memoryBreakdown,
+      topThreads: sessionRankings.slice(0, 6),
+      dailyActivity,
+      maxDaily,
+      firestoreMetrics,
+    };
+  }, [sessions, userId]);
+
+  const handleExportReport = () => {
+    const report = {
+      exportedAt: new Date().toISOString(),
+      signedInAdmin: userEmail,
+      allowlistEmails,
+      overview,
+      workspaceInsights,
+      probeSnapshot,
+    };
+    const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `wesai-admin-report-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    addToast('Admin report exported', 'success');
+  };
+
+  const renderProbeStatus = (status: AdminQuotaProbeSnapshot['results'][number]['status']) => {
+    switch (status) {
+      case 'available':
+        return (
+          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 dark:text-[#34d399]">
+            <CheckCircle2 size={14} />
+            <span>Available</span>
+          </span>
+        );
+      case 'quota_limited':
+        return (
+          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-700 dark:text-amber-400">
+            <AlertTriangle size={14} />
+            <span>Quota / Limit 0</span>
+          </span>
+        );
+      case 'billing_required':
+        return (
+          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-600 dark:text-zinc-300">
+            <Lock size={14} />
+            <span>Paid Key Required</span>
+          </span>
+        );
+      default:
+        return (
+          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-red-600 dark:text-red-400">
+            <AlertTriangle size={14} />
+            <span>Unavailable</span>
+          </span>
+        );
+    }
+  };
+
+  return (
+    <WorkspaceViewShell
+      title="Operations & Quota Console"
+      subtitle={`Admin & Quotas · Signed in as ${userEmail}`}
+      isSidebarCollapsed={isSidebarCollapsed}
+      headerActions={
+        <>
+          <button
+            type="button"
+            onClick={loadDashboard}
+            disabled={isLoading}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0"
+          >
+            <RefreshCw size={13} className={clsx(isLoading && 'animate-spin')} />
+            <span>Refresh</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleExportReport}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0"
+          >
+            <Download size={13} />
+            <span>Export JSON</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleRunLiveProbe}
+            disabled={isProbing}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-zinc-900 dark:bg-[#34d399] text-white dark:text-[#020202] hover:opacity-90 disabled:opacity-50 transition-opacity whitespace-nowrap shrink-0"
+          >
+            <Activity size={13} className={clsx(isProbing && 'animate-spin')} />
+            <span>{isProbing ? 'Probing Quotas…' : 'Probe Live Quotas'}</span>
+          </button>
+        </>
+      }
+      headerSubBar={
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div
+            className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar"
+            role="tablist"
+            aria-label="Admin sections"
+          >
+            {[
+              { id: 'quotas' as AdminTab, label: 'Quotas & Models', icon: Cpu },
+              { id: 'insights' as AdminTab, label: 'Workspace Insights', icon: BarChart3 },
+              { id: 'access' as AdminTab, label: 'Admin Access', icon: ShieldCheck },
+            ].map((tab) => {
+              const Icon = tab.icon;
+              const isActive = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  onClick={() => setActiveTab(tab.id)}
+                  className={clsx(
+                    'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors border shrink-0',
+                    isActive
+                      ? 'bg-zinc-900 dark:bg-white text-white dark:text-[#020202] border-transparent'
+                      : 'bg-transparent text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/5'
+                  )}
+                >
+                  <Icon size={13} />
+                  <span>{tab.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {overview && (
+            <div className="hidden sm:flex items-center gap-2.5 text-xs text-zinc-500 dark:text-zinc-400 tabular-nums">
+              <span>Server uptime {formatDuration(overview.environment.uptimeSeconds)}</span>
+              <span aria-hidden="true">·</span>
+              <span>
+                {allowlistEmails.length} authorized email{allowlistEmails.length === 1 ? '' : 's'}
+              </span>
+            </div>
+          )}
+        </div>
+      }
+    >
+      <div className="space-y-6">
+          {loadError && (
+            <div className="p-4 rounded-xl border border-red-500/30 bg-red-500/10 text-xs text-red-700 dark:text-red-300 flex items-center gap-2.5">
+              <AlertTriangle size={15} className="shrink-0" />
+              <span>{loadError}</span>
+            </div>
+          )}
+
+          {isLoading && !overview ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              {[1, 2, 3, 4].map((idx) => (
+                <div
+                  key={idx}
+                  className="h-24 rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-[#111114] animate-pulse"
+                />
+              ))}
+            </div>
+          ) : activeTab === 'quotas' && overview ? (
+            <>
+              {/* Top KPI Strip */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className="p-4 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114]">
+                  <div className="text-xs text-zinc-500 dark:text-zinc-400">
+                    Gemini API Calls (Uptime)
+                  </div>
+                  <div className="text-2xl font-semibold tabular-nums font-mono mt-1.5 text-zinc-950 dark:text-white">
+                    {formatNumber(overview.usage.totals.calls)}
+                  </div>
+                  <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 tabular-nums">
+                    {formatNumber(overview.usage.totals.successes)} succeeded
+                  </div>
+                </div>
+
+                <div className="p-4 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114]">
+                  <div className="text-xs text-zinc-500 dark:text-zinc-400">
+                    Tokens Processed (Uptime)
+                  </div>
+                  <div className="text-2xl font-semibold tabular-nums font-mono mt-1.5 text-zinc-950 dark:text-white">
+                    {formatNumber(overview.usage.totals.totalTokens)}
+                  </div>
+                  <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 tabular-nums">
+                    {formatNumber(overview.usage.totals.inputTokens)} in ·{' '}
+                    {formatNumber(overview.usage.totals.outputTokens)} out
+                  </div>
+                </div>
+
+                <div className="p-4 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114]">
+                  <div className="text-xs text-zinc-500 dark:text-zinc-400">
+                    Quota / 429 Errors
+                  </div>
+                  <div
+                    className={clsx(
+                      'text-2xl font-semibold tabular-nums font-mono mt-1.5',
+                      overview.usage.totals.quotaErrors429 > 0
+                        ? 'text-amber-600 dark:text-amber-400'
+                        : 'text-zinc-950 dark:text-white'
+                    )}
+                  >
+                    {formatNumber(overview.usage.totals.quotaErrors429)}
+                  </div>
+                  <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 tabular-nums">
+                    {formatNumber(overview.usage.totals.otherErrors)} other API errors
+                  </div>
+                </div>
+
+                <div className="p-4 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114]">
+                  <div className="text-xs text-zinc-500 dark:text-zinc-400">
+                    Browser Firestore Ops
+                  </div>
+                  <div className="text-2xl font-semibold tabular-nums font-mono mt-1.5 text-zinc-950 dark:text-white">
+                    {formatNumber(
+                      workspaceInsights.firestoreMetrics.reads +
+                        workspaceInsights.firestoreMetrics.writes
+                    )}
+                  </div>
+                  <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 tabular-nums">
+                    {workspaceInsights.firestoreMetrics.reads} reads ·{' '}
+                    {workspaceInsights.firestoreMetrics.writes} writes
+                  </div>
+                </div>
+              </div>
+
+              {/* Live Quota Probe Section */}
+              <section className="rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] overflow-hidden">
+                <div className="px-5 py-4 border-b border-zinc-200 dark:border-white/10 flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-sm font-semibold text-zinc-950 dark:text-white">
+                      Live Gemini Model &amp; Feature Quota Check
+                    </h2>
+                    <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                      Runs minimal 1-token checks on demand to see which endpoints have active quota on your server key.
+                    </p>
+                  </div>
+                  {probeSnapshot && (
+                    <span className="text-xs text-zinc-500 dark:text-zinc-400 tabular-nums flex items-center gap-1.5">
+                      <Clock size={12} />
+                      <span>
+                        Last checked {new Date(probeSnapshot.probedAt).toLocaleTimeString()}
+                      </span>
+                    </span>
+                  )}
+                </div>
+
+                {!probeSnapshot ? (
+                  <div className="px-5 py-10 text-center">
+                    <p className="text-sm text-zinc-700 dark:text-zinc-300">
+                      No live quota probe has been run during this server session.
+                    </p>
+                    <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
+                      Click <strong>Probe Live Quotas</strong> in the top bar whenever you want to verify free-tier availability without burning background quota.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr className="border-b border-zinc-200 dark:border-white/10 text-zinc-500 dark:text-zinc-400">
+                          <th className="py-2.5 px-5 font-medium">Capability</th>
+                          <th className="py-2.5 px-4 font-medium">Model</th>
+                          <th className="py-2.5 px-4 font-medium">Status</th>
+                          <th className="py-2.5 px-4 font-medium text-right">Latency</th>
+                          <th className="py-2.5 px-5 font-medium">Detail</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-zinc-200/70 dark:divide-white/[0.06]">
+                        {probeSnapshot.results.map((row) => (
+                          <tr
+                            key={row.id}
+                            className="hover:bg-zinc-50 dark:hover:bg-white/[0.03] transition-colors"
+                          >
+                            <td className="py-2.5 px-5 font-medium text-zinc-900 dark:text-zinc-100 whitespace-nowrap">
+                              {row.label}
+                            </td>
+                            <td className="py-2.5 px-4 font-mono text-zinc-600 dark:text-zinc-300 whitespace-nowrap">
+                              {row.model}
+                            </td>
+                            <td className="py-2.5 px-4 whitespace-nowrap">
+                              {renderProbeStatus(row.status)}
+                            </td>
+                            <td className="py-2.5 px-4 text-right font-mono tabular-nums text-zinc-600 dark:text-zinc-300 whitespace-nowrap">
+                              {row.latencyMs}ms
+                            </td>
+                            <td className="py-2.5 px-5 text-zinc-500 dark:text-zinc-400">
+                              {row.detail}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </section>
+
+              {/* Active Model Usage & Routing */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                <section className="lg:col-span-7 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] overflow-hidden">
+                  <div className="px-5 py-4 border-b border-zinc-200 dark:border-white/10">
+                    <h2 className="text-sm font-semibold text-zinc-950 dark:text-white">
+                      Runtime Token &amp; Call Ledger by Model
+                    </h2>
+                    <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                      Accumulated since server start ({new Date(overview.usage.startedAt).toLocaleString()}).
+                    </p>
+                  </div>
+
+                  {overview.usage.byModel.length === 0 ? (
+                    <div className="px-5 py-8 text-center text-xs text-zinc-500 dark:text-zinc-400">
+                      Send a chat message or run an evaluation to see live token and latency stats per model.
+                    </div>
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left border-collapse text-xs">
+                        <thead>
+                          <tr className="border-b border-zinc-200 dark:border-white/10 text-zinc-500 dark:text-zinc-400">
+                            <th className="py-2.5 px-5 font-medium">Model</th>
+                            <th className="py-2.5 px-3 font-medium text-right">Calls</th>
+                            <th className="py-2.5 px-3 font-medium text-right">Tokens</th>
+                            <th className="py-2.5 px-3 font-medium text-right">429s</th>
+                            <th className="py-2.5 px-5 font-medium text-right">Avg Latency</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-zinc-200/70 dark:divide-white/[0.06]">
+                          {overview.usage.byModel.map((m) => (
+                            <tr key={m.model} className="hover:bg-zinc-50 dark:hover:bg-white/[0.03]">
+                              <td className="py-2.5 px-5 font-mono text-zinc-900 dark:text-zinc-100">
+                                {m.model}
+                              </td>
+                              <td className="py-2.5 px-3 text-right font-mono tabular-nums">
+                                {formatNumber(m.calls)}
+                              </td>
+                              <td className="py-2.5 px-3 text-right font-mono tabular-nums">
+                                {formatNumber(m.totalTokens)}
+                              </td>
+                              <td className="py-2.5 px-3 text-right font-mono tabular-nums">
+                                {formatNumber(m.quotaErrors429)}
+                              </td>
+                              <td className="py-2.5 px-5 text-right font-mono tabular-nums">
+                                {m.avgLatencyMs}ms
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </section>
+
+                {/* Firestore Enterprise Daily Limits */}
+                <section className="lg:col-span-5 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] p-5 flex flex-col justify-between space-y-4">
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <h2 className="text-sm font-semibold text-zinc-950 dark:text-white flex items-center gap-2">
+                        <Database size={15} className="text-emerald-600 dark:text-[#34d399]" />
+                        <span>Firestore Free-Tier Quotas</span>
+                      </h2>
+                      {overview.firebase.consoleUsageUrl && (
+                        <a
+                          href={overview.firebase.consoleUsageUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 dark:text-[#34d399] hover:underline"
+                        >
+                          <span>Console</span>
+                          <ExternalLink size={12} />
+                        </a>
+                      )}
+                    </div>
+                    <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
+                      Database <code className="font-mono text-[11px]">{overview.firebase.firestoreDatabaseId}</code> · Resets {overview.firebase.enterpriseFreeDailyLimits.resetSchedule}
+                    </p>
+
+                    <div className="mt-4 space-y-3">
+                      <div>
+                        <div className="flex items-center justify-between text-xs mb-1">
+                          <span className="text-zinc-600 dark:text-zinc-300">Session Reads vs Daily Cap</span>
+                          <span className="font-mono tabular-nums text-zinc-800 dark:text-zinc-200">
+                            {formatNumber(workspaceInsights.firestoreMetrics.reads)} /{' '}
+                            {formatNumber(overview.firebase.enterpriseFreeDailyLimits.readUnitsPerDay)}
+                          </span>
+                        </div>
+                        <div className="h-1.5 rounded-full bg-zinc-100 dark:bg-white/[0.06] overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-emerald-500"
+                            style={{
+                              width: `${Math.min(
+                                100,
+                                Math.max(
+                                  1,
+                                  (workspaceInsights.firestoreMetrics.reads /
+                                    overview.firebase.enterpriseFreeDailyLimits.readUnitsPerDay) *
+                                    100
+                                )
+                              )}%`,
+                            }}
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <div className="flex items-center justify-between text-xs mb-1">
+                          <span className="text-zinc-600 dark:text-zinc-300">Session Writes vs Daily Cap</span>
+                          <span className="font-mono tabular-nums text-zinc-800 dark:text-zinc-200">
+                            {formatNumber(workspaceInsights.firestoreMetrics.writes)} /{' '}
+                            {formatNumber(overview.firebase.enterpriseFreeDailyLimits.writeUnitsPerDay)}
+                          </span>
+                        </div>
+                        <div className="h-1.5 rounded-full bg-zinc-100 dark:bg-white/[0.06] overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-cyan-500"
+                            style={{
+                              width: `${Math.min(
+                                100,
+                                Math.max(
+                                  1,
+                                  (workspaceInsights.firestoreMetrics.writes /
+                                    overview.firebase.enterpriseFreeDailyLimits.writeUnitsPerDay) *
+                                    100
+                                )
+                              )}%`,
+                            }}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="pt-3 border-t border-zinc-200/70 dark:border-white/[0.06] text-xs text-zinc-500 dark:text-zinc-400">
+                    Real-time update cap: <span className="font-mono tabular-nums text-zinc-800 dark:text-zinc-200">50,000 / day</span>
+                  </div>
+                </section>
+              </div>
+
+              {/* Active Routing Table */}
+              <section className="rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] overflow-hidden">
+                <div className="px-5 py-4 border-b border-zinc-200 dark:border-white/10">
+                  <h2 className="text-sm font-semibold text-zinc-950 dark:text-white">
+                    Configured Model Routing Policy
+                  </h2>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="border-b border-zinc-200 dark:border-white/10 text-zinc-500 dark:text-zinc-400">
+                        <th className="py-2.5 px-5 font-medium">Feature</th>
+                        <th className="py-2.5 px-4 font-medium">Assigned Model(s)</th>
+                        <th className="py-2.5 px-4 font-medium">Tier</th>
+                        <th className="py-2.5 px-5 font-medium">Notes</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-zinc-200/70 dark:divide-white/[0.06]">
+                      {overview.routingTable.map((r) => (
+                        <tr key={r.feature} className="hover:bg-zinc-50 dark:hover:bg-white/[0.03]">
+                          <td className="py-2.5 px-5 font-medium text-zinc-900 dark:text-zinc-100 whitespace-nowrap">
+                            {r.feature}
+                          </td>
+                          <td className="py-2.5 px-4 font-mono text-zinc-700 dark:text-zinc-300">
+                            {r.model}
+                          </td>
+                          <td className="py-2.5 px-4 whitespace-nowrap text-zinc-600 dark:text-zinc-300">
+                            {r.tier === 'free'
+                              ? 'Free Tier'
+                              : r.tier === 'restricted'
+                                ? 'Restricted / Key-Dependent'
+                                : 'Paid API Required'}
+                          </td>
+                          <td className="py-2.5 px-5 text-zinc-500 dark:text-zinc-400">
+                            {r.notes}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            </>
+          ) : activeTab === 'insights' && overview ? (
+            <>
+              {/* Workspace Insights KPI Row */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className="p-4 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114]">
+                  <div className="text-xs text-zinc-500 dark:text-zinc-400">Conversations</div>
+                  <div className="text-2xl font-semibold tabular-nums font-mono mt-1.5">
+                    {formatNumber(workspaceInsights.sessionCount)}
+                  </div>
+                  <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 tabular-nums">
+                    {formatNumber(workspaceInsights.totalMessages)} total messages
+                  </div>
+                </div>
+
+                <div className="p-4 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114]">
+                  <div className="text-xs text-zinc-500 dark:text-zinc-400">
+                    Interactive Artifacts
+                  </div>
+                  <div className="text-2xl font-semibold tabular-nums font-mono mt-1.5">
+                    {formatNumber(workspaceInsights.artifactBreakdown.total)}
+                  </div>
+                  <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 tabular-nums">
+                    {workspaceInsights.artifactBreakdown.htmlTools} HTML tools ·{' '}
+                    {workspaceInsights.artifactBreakdown.codeFiles} code files
+                  </div>
+                </div>
+
+                <div className="p-4 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114]">
+                  <div className="text-xs text-zinc-500 dark:text-zinc-400">
+                    Personal Intelligence Memories
+                  </div>
+                  <div className="text-2xl font-semibold tabular-nums font-mono mt-1.5">
+                    {formatNumber(workspaceInsights.memoryBreakdown.total)}
+                  </div>
+                  <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 tabular-nums">
+                    {workspaceInsights.memoryBreakdown.chat} from chat ·{' '}
+                    {workspaceInsights.memoryBreakdown.manual} manual
+                  </div>
+                </div>
+
+                <div className="p-4 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114]">
+                  <div className="text-xs text-zinc-500 dark:text-zinc-400">
+                    Prompt / Reply Volume
+                  </div>
+                  <div className="text-2xl font-semibold tabular-nums font-mono mt-1.5">
+                    {formatNumber(workspaceInsights.estimatedKChars)}k chars
+                  </div>
+                  <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 tabular-nums">
+                    {workspaceInsights.userMessages} prompts · {workspaceInsights.modelMessages} replies
+                  </div>
+                </div>
+              </div>
+
+              {/* 14-Day Activity Chart + Mode Breakdown */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                <section className="lg:col-span-8 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] p-5">
+                  <div className="flex items-center justify-between gap-2 mb-4">
+                    <div>
+                      <h2 className="text-sm font-semibold text-zinc-950 dark:text-white">
+                        14-Day Message Activity
+                      </h2>
+                      <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                        Daily prompts and responses across your saved sessions
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="h-44 flex items-end gap-2 pt-4">
+                    {workspaceInsights.dailyActivity.map((day) => {
+                      const heightPct =
+                        day.count === 0
+                          ? 4
+                          : Math.max(10, Math.round((day.count / workspaceInsights.maxDaily) * 100));
+                      return (
+                        <div
+                          key={day.label}
+                          className="flex-1 flex flex-col items-center justify-end gap-1.5 h-full min-w-0"
+                          title={`${day.label}: ${day.count} messages`}
+                        >
+                          <span className="text-[10px] font-mono tabular-nums text-zinc-500 dark:text-zinc-400">
+                            {day.count > 0 ? day.count : ''}
+                          </span>
+                          <div className="w-full flex-1 flex items-end">
+                            <div
+                              className={clsx(
+                                'w-full rounded-t-md transition-all',
+                                day.count > 0
+                                  ? 'bg-emerald-500 dark:bg-[#34d399]'
+                                  : 'bg-zinc-200 dark:bg-white/[0.06]'
+                              )}
+                              style={{ height: `${heightPct}%` }}
+                            />
+                          </div>
+                          <span className="text-[10px] text-zinc-400 truncate max-w-full">
+                            {day.label.split(' ')[1]}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+
+                <section className="lg:col-span-4 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] p-5">
+                  <h2 className="text-sm font-semibold text-zinc-950 dark:text-white mb-1">
+                    Mode Mix
+                  </h2>
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400 mb-4">
+                    Share of chats by protocol mode
+                  </p>
+
+                  {workspaceInsights.modeDistribution.length === 0 ? (
+                    <p className="text-xs text-zinc-500 dark:text-zinc-400">No threads yet.</p>
+                  ) : (
+                    <div className="space-y-3">
+                      {workspaceInsights.modeDistribution.map((item) => (
+                        <div key={item.mode} className="space-y-1">
+                          <div className="flex items-center justify-between text-xs">
+                            <span className="capitalize font-medium text-zinc-800 dark:text-zinc-200">
+                              {item.mode}
+                            </span>
+                            <span className="font-mono tabular-nums text-zinc-500 dark:text-zinc-400">
+                              {item.count} ({item.pct}%)
+                            </span>
+                          </div>
+                          <div className="h-1.5 rounded-full bg-zinc-100 dark:bg-white/[0.06] overflow-hidden">
+                            <div
+                              className="h-full rounded-full bg-zinc-900 dark:bg-[#22d3ee]"
+                              style={{ width: `${Math.max(4, item.pct)}%` }}
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </section>
+              </div>
+
+              {/* Top Active Threads & Recent Server API Calls */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                <section className="lg:col-span-6 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] overflow-hidden">
+                  <div className="px-5 py-4 border-b border-zinc-200 dark:border-white/10">
+                    <h2 className="text-sm font-semibold text-zinc-950 dark:text-white">
+                      Most Active Threads
+                    </h2>
+                  </div>
+                  {workspaceInsights.topThreads.length === 0 ? (
+                    <div className="px-5 py-8 text-center text-xs text-zinc-500">
+                      No conversations recorded yet.
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-zinc-200/70 dark:divide-white/[0.06]">
+                      {workspaceInsights.topThreads.map((t) => (
+                        <button
+                          key={t.id}
+                          type="button"
+                          onClick={() => onJumpToSession(t.id)}
+                          className="w-full px-5 py-3 flex items-center justify-between gap-3 text-left hover:bg-zinc-50 dark:hover:bg-white/[0.03] transition-colors"
+                        >
+                          <div className="min-w-0">
+                            <div className="text-xs font-medium text-zinc-900 dark:text-zinc-100 truncate">
+                              {t.title}
+                            </div>
+                            <div className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+                              {t.mode} · {new Date(t.updatedAt).toLocaleDateString()}
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0 text-xs font-mono tabular-nums text-zinc-600 dark:text-zinc-300">
+                            <span>{t.messageCount} msgs</span>
+                            <ArrowUpRight size={13} className="text-zinc-400" />
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </section>
+
+                <section className="lg:col-span-6 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] overflow-hidden">
+                  <div className="px-5 py-4 border-b border-zinc-200 dark:border-white/10">
+                    <h2 className="text-sm font-semibold text-zinc-950 dark:text-white">
+                      Recent API Events (Metadata Only)
+                    </h2>
+                  </div>
+                  {overview.usage.recentEvents.length === 0 ? (
+                    <div className="px-5 py-8 text-center text-xs text-zinc-500">
+                      No API calls logged during this server uptime.
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-zinc-200/70 dark:divide-white/[0.06] max-h-72 overflow-y-auto custom-scrollbar">
+                      {overview.usage.recentEvents.slice(0, 15).map((evt) => (
+                        <div
+                          key={evt.id}
+                          className="px-5 py-2.5 flex items-center justify-between gap-3 text-xs"
+                        >
+                          <div className="min-w-0">
+                            <div className="font-mono text-zinc-900 dark:text-zinc-100 truncate">
+                              {evt.endpoint} · {evt.model}
+                            </div>
+                            {evt.errorSummary && (
+                              <div className="text-[11px] text-amber-600 dark:text-amber-400 truncate mt-0.5">
+                                {evt.errorSummary}
+                              </div>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-3 shrink-0 font-mono tabular-nums text-[11px] text-zinc-500 dark:text-zinc-400">
+                            {evt.totalTokens ? <span>{evt.totalTokens}t</span> : null}
+                            <span>{evt.latencyMs}ms</span>
+                            <span
+                              className={clsx(
+                                'font-medium',
+                                evt.ok
+                                  ? 'text-emerald-600 dark:text-[#34d399]'
+                                  : 'text-amber-600 dark:text-amber-400'
+                              )}
+                            >
+                              {evt.statusCode || (evt.ok ? 200 : 500)}
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </section>
+              </div>
+            </>
+          ) : (
+            /* Admin Access Allowlist Manager */
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+              <section className="lg:col-span-7 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] p-5 space-y-5">
+                <div>
+                  <h2 className="text-sm font-semibold text-zinc-950 dark:text-white">
+                    Authorized Admin Emails
+                  </h2>
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 leading-relaxed">
+                    Only signed-in Google accounts with verified emails in this list can open this panel, view quota telemetry, or invoke <code className="font-mono text-[11px]">/api/admin/*</code>. Stored and enforced directly in Firestore rules (<code className="font-mono text-[11px]">adminConfig/allowlist</code>).
+                  </p>
+                </div>
+
+                <form onSubmit={handleAddAllowlistEmail} className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="email"
+                    value={newEmailInput}
+                    onChange={(e) => setNewEmailInput(e.target.value)}
+                    placeholder="Add another email (e.g. your.backup@gmail.com)"
+                    aria-label="Add secondary admin email"
+                    className="flex-1 px-3.5 py-2 rounded-lg bg-zinc-50 dark:bg-[#1a1a1f] border border-zinc-200 dark:border-white/10 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:border-[#34d399]"
+                  />
+                  <button
+                    type="submit"
+                    disabled={isSavingAllowlist}
+                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-zinc-900 dark:bg-[#34d399] text-white dark:text-[#020202] hover:opacity-90 disabled:opacity-50 transition-opacity whitespace-nowrap shrink-0"
+                  >
+                    <Plus size={14} />
+                    <span>{isSavingAllowlist ? 'Saving…' : 'Add Email'}</span>
+                  </button>
+                </form>
+
+                {allowlistError && (
+                  <p className="text-xs text-red-600 dark:text-red-400">{allowlistError}</p>
+                )}
+
+                <div className="divide-y divide-zinc-200/70 dark:divide-white/[0.06] border-t border-zinc-200/70 dark:border-white/[0.06]">
+                  {allowlistEmails.map((email) => {
+                    const isPrimary = email === PRIMARY_OWNER_EMAIL;
+                    const isCurrentUser = email === userEmail.toLowerCase();
+                    return (
+                      <div
+                        key={email}
+                        className="py-3 flex items-center justify-between gap-3"
+                      >
+                        <div className="min-w-0">
+                          <div className="text-xs font-mono text-zinc-900 dark:text-zinc-100 truncate">
+                            {email}
+                          </div>
+                          <div className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+                            {isPrimary ? 'Primary Owner (Locked)' : 'Secondary Admin'}
+                            {isCurrentUser ? ' · Current session' : ''}
+                          </div>
+                        </div>
+
+                        {!isPrimary ? (
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveAllowlistEmail(email)}
+                            disabled={isSavingAllowlist}
+                            aria-label={`Remove ${email}`}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium text-zinc-600 dark:text-zinc-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-500/10 transition-colors shrink-0"
+                          >
+                            <Trash2 size={13} />
+                            <span>Remove</span>
+                          </button>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 text-xs text-zinc-400 shrink-0">
+                            <Lock size={12} />
+                            <span>Protected</span>
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+
+              <section className="lg:col-span-5 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] p-5 space-y-3 h-fit">
+                <h2 className="text-sm font-semibold text-zinc-950 dark:text-white">
+                  How Admin Protection Works
+                </h2>
+                <ul className="space-y-2.5 text-xs text-zinc-600 dark:text-zinc-300 leading-relaxed">
+                  <li>
+                    <strong>Verified Google Sign-In Required:</strong> Unverified accounts or unauthenticated sessions are rejected before any dashboard or API data loads.
+                  </li>
+                  <li>
+                    <strong>Cryptographic Token Verification:</strong> Every admin request validates your Firebase ID token against Google&apos;s public signing certificates on the server.
+                  </li>
+                  <li>
+                    <strong>Database Rules Lockout:</strong> Your allowlist in Firestore restricts reads and updates solely to verified admins and permanently retains <code className="font-mono text-[11px]">{PRIMARY_OWNER_EMAIL}</code>.
+                  </li>
+                  <li>
+                    <strong>Hidden from Non-Admins:</strong> Other users never see the Admin Panel in the sidebar and receive <code className="font-mono text-[11px]">403 Forbidden</code> on direct API requests.
+                  </li>
+                </ul>
+              </section>
+            </div>
+          )}
+      </div>
+    </WorkspaceViewShell>
+  );
+};
+
+export default AdminDashboardView;

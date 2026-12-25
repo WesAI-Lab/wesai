@@ -1,8 +1,23 @@
-import React, { memo } from 'react';
-import { SquarePen, Search, PanelLeftClose, X, LayoutGrid, Brain } from 'lucide-react';
+import React, { memo, useState } from 'react';
+import {
+    SquarePen,
+    Search,
+    PanelLeftClose,
+    X,
+    LayoutGrid,
+    Brain,
+    LayoutTemplate,
+    Scale,
+    ShieldCheck,
+    SlidersHorizontal,
+    RotateCcw,
+    Check,
+} from 'lucide-react';
 import clsx from 'clsx';
 import WesAILogo from './WesAILogo';
 import Tooltip from './Tooltip';
+import type { SidebarPreferences, SidebarVisibilityKey } from '../hooks/useSidebarPreferences';
+import type { SessionSortMode } from '../utils/sessionUtils';
 
 interface SidebarHeaderProps {
     onCloseMobile: () => void;
@@ -15,8 +30,20 @@ interface SidebarHeaderProps {
     onOpenLibrary?: () => void;
     isLibraryOpen?: boolean;
     artifactCount?: number;
+    onOpenTemplates?: () => void;
+    isTemplatesOpen?: boolean;
+    onOpenDecisions?: () => void;
+    isDecisionsOpen?: boolean;
     onOpenMemory?: () => void;
     isMemoryOpen?: boolean;
+    onOpenAdmin?: () => void;
+    isAdminOpen?: boolean;
+    prefs: SidebarPreferences;
+    isCustomized: boolean;
+    onToggleVisibility: (key: SidebarVisibilityKey) => void;
+    onChangeSortMode: (mode: SessionSortMode) => void;
+    onToggleAutoCollapse: () => void;
+    onResetDefault: () => void;
 }
 
 const SidebarHeader: React.FC<SidebarHeaderProps> = ({
@@ -30,18 +57,59 @@ const SidebarHeader: React.FC<SidebarHeaderProps> = ({
     onOpenLibrary,
     isLibraryOpen = false,
     artifactCount = 0,
+    onOpenTemplates,
+    isTemplatesOpen = false,
+    onOpenDecisions,
+    isDecisionsOpen = false,
     onOpenMemory,
-    isMemoryOpen = false
+    isMemoryOpen = false,
+    onOpenAdmin,
+    isAdminOpen = false,
+    prefs,
+    isCustomized,
+    onToggleVisibility,
+    onChangeSortMode,
+    onToggleAutoCollapse,
+    onResetDefault,
 }) => {
+    const [isCustomizeOpen, setIsCustomizeOpen] = useState(false);
+
+    const visibilityItems: Array<{ key: SidebarVisibilityKey; label: string; available: boolean }> = [
+        { key: 'showLibrary', label: 'Library', available: Boolean(onOpenLibrary) },
+        { key: 'showTemplates', label: 'Templates', available: Boolean(onOpenTemplates) },
+        { key: 'showDecisions', label: 'Sort & Decide', available: Boolean(onOpenDecisions) },
+        { key: 'showMemory', label: 'Memory', available: Boolean(onOpenMemory) },
+        { key: 'showAdmin', label: 'Admin & Quotas', available: Boolean(onOpenAdmin) },
+        { key: 'showSearch', label: 'Search bar', available: true },
+        { key: 'showChats', label: 'Chat history', available: true },
+    ];
+
     return (
         <div className="px-3 pt-3.5 pb-2 shrink-0">
-            {/* Brand + Collapse */}
-            <div className="flex items-center justify-between px-1 mb-3">
-                <div className="pl-0.5">
+            {/* Brand + Controls */}
+            <div className="flex items-center justify-between px-1 mb-3 gap-1">
+                <div className="pl-0.5 min-w-0">
                     <WesAILogo variant="full" size="small" />
                 </div>
 
-                <div className="flex items-center">
+                <div className="flex items-center gap-0.5 shrink-0">
+                    <Tooltip content="Customize sidebar" side="bottom">
+                        <button
+                            type="button"
+                            onClick={() => setIsCustomizeOpen((v) => !v)}
+                            aria-expanded={isCustomizeOpen}
+                            aria-label="Customize sidebar"
+                            className={clsx(
+                                "p-1.5 transition-colors rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-[#34d399]",
+                                isCustomizeOpen
+                                    ? "bg-emerald-500/10 text-emerald-700 dark:text-[#34d399]"
+                                    : "text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-200/60 dark:hover:bg-white/[0.06]"
+                            )}
+                        >
+                            <SlidersHorizontal size={16} />
+                        </button>
+                    </Tooltip>
+
                     <button
                         type="button"
                         onClick={onCloseMobile}
@@ -64,6 +132,110 @@ const SidebarHeader: React.FC<SidebarHeaderProps> = ({
                 </div>
             </div>
 
+            {/* Inline Customize Sidebar Panel */}
+            {isCustomizeOpen && (
+                <div className="mb-3 p-3 rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-[#18181c] space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                            Customize sidebar
+                        </span>
+                        <button
+                            type="button"
+                            onClick={onResetDefault}
+                            disabled={!isCustomized}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-white/[0.08] disabled:opacity-40 disabled:pointer-events-none transition-colors whitespace-nowrap shrink-0"
+                        >
+                            <RotateCcw size={11} />
+                            <span>Default</span>
+                        </button>
+                    </div>
+
+                    {/* Show / Hide Sections */}
+                    <div className="space-y-1">
+                        <div className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                            Visible sections
+                        </div>
+                        <div className="space-y-0.5">
+                            {visibilityItems
+                                .filter((item) => item.available)
+                                .map((item) => {
+                                    const checked = prefs[item.key];
+                                    return (
+                                        <button
+                                            key={item.key}
+                                            type="button"
+                                            role="switch"
+                                            aria-checked={checked}
+                                            onClick={() => onToggleVisibility(item.key)}
+                                            className="w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg text-xs text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/50 dark:hover:bg-white/[0.06] transition-colors"
+                                        >
+                                            <span className="truncate">{item.label}</span>
+                                            <span
+                                                className={clsx(
+                                                    "w-4 h-4 rounded flex items-center justify-center border transition-colors shrink-0",
+                                                    checked
+                                                        ? "bg-emerald-600 dark:bg-[#34d399] border-emerald-600 dark:border-[#34d399] text-white dark:text-zinc-950"
+                                                        : "border-zinc-300 dark:border-zinc-600 bg-white dark:bg-transparent text-transparent"
+                                                )}
+                                            >
+                                                <Check size={11} strokeWidth={3} />
+                                            </span>
+                                        </button>
+                                    );
+                                })}
+                        </div>
+                    </div>
+
+                    {/* Chat Grouping & Auto-Collapse */}
+                    <div className="pt-2 border-t border-zinc-200/80 dark:border-white/10 space-y-2">
+                        <div className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                            Group chats by
+                        </div>
+                        <div className="grid grid-cols-3 gap-1 p-0.5 rounded-lg bg-zinc-200/70 dark:bg-black/30">
+                            {([
+                                { id: 'date', label: 'Date' },
+                                { id: 'mode', label: 'Mode' },
+                                { id: 'alpha', label: 'A–Z' },
+                            ] as const).map((opt) => (
+                                <button
+                                    key={opt.id}
+                                    type="button"
+                                    onClick={() => onChangeSortMode(opt.id)}
+                                    className={clsx(
+                                        "px-2 py-1 rounded-md text-[11px] font-medium transition-colors whitespace-nowrap",
+                                        prefs.sortMode === opt.id
+                                            ? "bg-white dark:bg-[#27272c] text-zinc-950 dark:text-white shadow-sm"
+                                            : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
+                                    )}
+                                >
+                                    {opt.label}
+                                </button>
+                            ))}
+                        </div>
+
+                        <button
+                            type="button"
+                            role="switch"
+                            aria-checked={prefs.autoCollapseLargeLists}
+                            onClick={onToggleAutoCollapse}
+                            className="w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg text-xs text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/50 dark:hover:bg-white/[0.06] transition-colors"
+                        >
+                            <span className="truncate">Auto-collapse long lists</span>
+                            <span
+                                className={clsx(
+                                    "w-4 h-4 rounded flex items-center justify-center border transition-colors shrink-0",
+                                    prefs.autoCollapseLargeLists
+                                        ? "bg-emerald-600 dark:bg-[#34d399] border-emerald-600 dark:border-[#34d399] text-white dark:text-zinc-950"
+                                        : "border-zinc-300 dark:border-zinc-600 bg-white dark:bg-transparent text-transparent"
+                                )}
+                            >
+                                <Check size={11} strokeWidth={3} />
+                            </span>
+                        </button>
+                    </div>
+                </div>
+            )}
+
             {/* Primary Navigation */}
             <nav className="space-y-0.5 mb-2.5" aria-label="Workspace navigation">
                 <button
@@ -75,7 +247,7 @@ const SidebarHeader: React.FC<SidebarHeaderProps> = ({
                     <span>New chat</span>
                 </button>
 
-                {onOpenLibrary && (
+                {onOpenLibrary && prefs.showLibrary && (
                     <button
                         type="button"
                         onClick={onOpenLibrary}
@@ -105,14 +277,46 @@ const SidebarHeader: React.FC<SidebarHeaderProps> = ({
                     </button>
                 )}
 
-                {onOpenMemory && (
+                {onOpenTemplates && prefs.showTemplates && (
+                    <button
+                        type="button"
+                        onClick={onOpenTemplates}
+                        className={clsx(
+                            "w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-sm font-medium transition-colors whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#34d399]",
+                            isTemplatesOpen
+                                ? "bg-emerald-500/10 text-emerald-700 dark:text-[#34d399]"
+                                : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-white/[0.06]"
+                        )}
+                    >
+                        <LayoutTemplate size={16} className="shrink-0" />
+                        <span>Templates</span>
+                    </button>
+                )}
+
+                {onOpenDecisions && prefs.showDecisions && (
+                    <button
+                        type="button"
+                        onClick={onOpenDecisions}
+                        className={clsx(
+                            "w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-sm font-medium transition-colors whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#34d399]",
+                            isDecisionsOpen
+                                ? "bg-emerald-500/10 text-emerald-700 dark:text-[#34d399]"
+                                : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-white/[0.06]"
+                        )}
+                    >
+                        <Scale size={16} className="shrink-0" />
+                        <span>Sort &amp; Decide</span>
+                    </button>
+                )}
+
+                {onOpenMemory && prefs.showMemory && (
                     <button
                         type="button"
                         onClick={onOpenMemory}
                         className={clsx(
                             "w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-sm font-medium transition-colors whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#34d399]",
                             isMemoryOpen
-                                ? "bg-cyan-500/10 text-cyan-700 dark:text-[#22d3ee]"
+                                ? "bg-emerald-500/10 text-emerald-700 dark:text-[#34d399]"
                                 : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-white/[0.06]"
                         )}
                     >
@@ -120,10 +324,26 @@ const SidebarHeader: React.FC<SidebarHeaderProps> = ({
                         <span>Memory</span>
                     </button>
                 )}
+
+                {onOpenAdmin && prefs.showAdmin && (
+                    <button
+                        type="button"
+                        onClick={onOpenAdmin}
+                        className={clsx(
+                            "w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-sm font-medium transition-colors whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#34d399]",
+                            isAdminOpen
+                                ? "bg-emerald-500/10 text-emerald-700 dark:text-[#34d399]"
+                                : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-white/[0.06]"
+                        )}
+                    >
+                        <ShieldCheck size={16} className="shrink-0" />
+                        <span>Admin &amp; Quotas</span>
+                    </button>
+                )}
             </nav>
 
             {/* Search */}
-            {hasSessions && (
+            {hasSessions && prefs.showSearch && (
                 <div className="relative group">
                     <Search
                         size={14}

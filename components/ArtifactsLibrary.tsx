@@ -25,12 +25,14 @@ import {
 } from '../utils/artifactExtractor';
 import { getFileExtensionForLanguage } from '../utils/fileUtils';
 import Tooltip from './Tooltip';
+import WorkspaceViewShell from './WorkspaceViewShell';
 
 interface ArtifactsLibraryProps {
   sessions: Session[];
   onJumpToSession: (sessionId: string) => void;
   onPreviewImage: (src: string) => void;
   onNewSession: () => void;
+  isSidebarCollapsed?: boolean;
 }
 
 type FilterKey = 'all' | LibraryItemKind;
@@ -103,6 +105,7 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
   onJumpToSession,
   onPreviewImage,
   onNewSession,
+  isSidebarCollapsed = false,
 }) => {
   const { activeArtifact, openArtifact } = useArtifact();
   const [filter, setFilter] = useState<FilterKey>('all');
@@ -199,83 +202,72 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
   }, []);
 
   return (
-    <div className="flex-1 flex flex-col h-full bg-[#f3f4f7] dark:bg-[#020202] overflow-hidden">
-      {/* Header */}
-      <header className="shrink-0 px-5 sm:px-8 pt-14 md:pt-7 pb-5 border-b border-zinc-200 dark:border-white/5 bg-white/80 dark:bg-[#0a0a0a]/90 backdrop-blur-sm">
-        <div className="max-w-6xl mx-auto">
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-            <div>
-              <h1 className="text-2xl font-bold tracking-tight text-zinc-950 dark:text-[#f3f4f7]">
-                Artifacts Library
-              </h1>
-              <p className="text-sm text-zinc-500 dark:text-zinc-400 mt-1">
-                {allItems.length === 0
-                  ? 'Every generated document, app, graphic, table, and image appears here.'
-                  : `${allItems.length} generated ${allItems.length === 1 ? 'output' : 'outputs'} collected across your threads.`}
-              </p>
-            </div>
-
-            <div className="relative w-full sm:w-64">
-              <Search
-                size={14}
-                className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400"
-              />
-              <input
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search artifacts..."
-                className="w-full bg-zinc-100 dark:bg-white/5 border border-zinc-200 dark:border-white/10 focus:bg-white dark:focus:bg-[#121212] focus:border-[#34d399] rounded-xl pl-9 pr-8 py-2 text-sm text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none transition-colors"
-              />
-              {search && (
-                <button
-                  type="button"
-                  onClick={() => setSearch('')}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
-                  aria-label="Clear search"
-                >
-                  <X size={14} />
-                </button>
-              )}
-            </div>
-          </div>
-
-          {/* Filter Bar */}
-          <div className="flex items-center gap-1.5 mt-5 overflow-x-auto pb-1">
-            {FILTERS.map((f) => {
-              const count = counts[f.key] || 0;
-              const isActive = filter === f.key;
-              return (
-                <button
-                  key={f.key}
-                  type="button"
-                  onClick={() => setFilter(f.key)}
+    <WorkspaceViewShell
+      title="Artifacts Library"
+      subtitle={
+        allItems.length === 0
+          ? 'Every generated document, app, graphic, table, and image appears here.'
+          : `${allItems.length} generated ${allItems.length === 1 ? 'output' : 'outputs'} collected across your threads.`
+      }
+      isSidebarCollapsed={isSidebarCollapsed}
+      headerActions={
+        <div className="relative w-full sm:w-64">
+          <Search
+            size={14}
+            className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400 pointer-events-none"
+          />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search artifacts..."
+            aria-label="Search artifacts"
+            className="w-full bg-zinc-100 dark:bg-white/5 border border-zinc-200 dark:border-white/10 focus:bg-white dark:focus:bg-[#121215] focus:border-[#34d399] rounded-xl pl-9 pr-8 py-2 text-sm text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none transition-colors"
+          />
+          {search && (
+            <button
+              type="button"
+              onClick={() => setSearch('')}
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
+              aria-label="Clear search"
+            >
+              <X size={14} />
+            </button>
+          )}
+        </div>
+      }
+      headerSubBar={
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
+          {FILTERS.map((f) => {
+            const count = counts[f.key] || 0;
+            const isActive = filter === f.key;
+            return (
+              <button
+                key={f.key}
+                type="button"
+                onClick={() => setFilter(f.key)}
+                className={clsx(
+                  'flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors border shrink-0',
+                  isActive
+                    ? 'bg-zinc-900 dark:bg-white text-white dark:text-[#020202] border-transparent'
+                    : 'bg-transparent text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/5'
+                )}
+              >
+                <span>{f.label}</span>
+                <span
                   className={clsx(
-                    'flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors border',
-                    isActive
-                      ? 'bg-zinc-900 dark:bg-white text-white dark:text-[#020202] border-transparent'
-                      : 'bg-transparent text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/5'
+                    'text-[10px] font-semibold tabular-nums',
+                    isActive ? 'opacity-70' : 'text-zinc-400 dark:text-zinc-500'
                   )}
                 >
-                  <span>{f.label}</span>
-                  <span
-                    className={clsx(
-                      'text-[10px] font-semibold',
-                      isActive ? 'opacity-70' : 'text-zinc-400 dark:text-zinc-500'
-                    )}
-                  >
-                    {count}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+                  {count}
+                </span>
+              </button>
+            );
+          })}
         </div>
-      </header>
-
-      {/* Content Grid */}
-      <div className="flex-1 overflow-y-auto px-5 sm:px-8 py-6 custom-scrollbar">
-        <div className="max-w-6xl mx-auto">
+      }
+    >
           {filteredItems.length === 0 ? (
             <div className="flex flex-col items-center justify-center text-center py-20 px-4">
               <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-[#34d399]/15 to-[#22d3ee]/15 border border-[#34d399]/20 flex items-center justify-center mb-4">
@@ -313,7 +305,7 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
                     key={item.id}
                     onClick={() => handleOpenItem(item)}
                     className={clsx(
-                      'group flex flex-col rounded-2xl border bg-white dark:bg-[#0d0d0d] overflow-hidden cursor-pointer transition-all hover:shadow-md',
+                      'group flex flex-col rounded-xl border bg-white dark:bg-[#111114] overflow-hidden cursor-pointer transition-colors',
                       isSelected
                         ? 'border-[#34d399] ring-1 ring-[#34d399]/30'
                         : 'border-zinc-200 dark:border-white/10 hover:border-zinc-300 dark:hover:border-white/20'
@@ -421,9 +413,7 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
               })}
             </div>
           )}
-        </div>
-      </div>
-    </div>
+    </WorkspaceViewShell>
   );
 };
 

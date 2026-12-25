@@ -1,5 +1,5 @@
 import { Session, Role, MessageType } from '../types';
-import { ArtifactKind } from '../contexts/ArtifactContext';
+import { ArtifactItem, ArtifactKind } from '../contexts/ArtifactContext';
 
 export type LibraryItemKind = ArtifactKind | 'image';
 
@@ -207,6 +207,61 @@ export function extractArtifactsFromSessions(sessions: Session[]): LibraryArtifa
   }
 
   return items.sort((a, b) => b.timestamp - a.timestamp);
+}
+
+/**
+ * Extracts the primary previewable HTML or SVG artifact from a single assistant response
+ * for auto-opening the live preview side panel when streaming completes.
+ */
+export function extractPrimaryPreviewableArtifact(
+  markdownContent: string
+): ArtifactItem | null {
+  if (!markdownContent) return null;
+
+  FENCE_REGEX.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  let lastHtml: ArtifactItem | null = null;
+  let lastSvg: ArtifactItem | null = null;
+  let blockIdx = 0;
+
+  while ((match = FENCE_REGEX.exec(markdownContent)) !== null) {
+    const rawMeta = (match[1] || '').trim();
+    const rawBody = (match[2] || '').replace(/\n$/, '');
+    const trimmed = rawBody.trim();
+    if (trimmed.length < 30) {
+      blockIdx++;
+      continue;
+    }
+
+    let language = rawMeta;
+    let fileName: string | null = null;
+    if (rawMeta.includes(':')) {
+      const [langPart, ...nameParts] = rawMeta.split(':');
+      language = langPart.trim();
+      fileName = nameParts.join(':').trim() || null;
+    }
+
+    const kind = resolveCodeKind(language, fileName);
+    if (kind === 'html' || kind === 'svg') {
+      const item: ArtifactItem = {
+        id: `auto:${kind}:${fileName || language}:${rawBody.length}:${blockIdx}`,
+        title: fileName || defaultTitleForKind(kind, language || kind),
+        language: language || kind,
+        kind,
+        content: rawBody,
+        fileName,
+        initialView: 'preview',
+      };
+      if (kind === 'html') {
+        lastHtml = item;
+      } else {
+        lastSvg = item;
+      }
+    }
+    blockIdx++;
+  }
+
+  return lastHtml || lastSvg;
 }
 
 /**

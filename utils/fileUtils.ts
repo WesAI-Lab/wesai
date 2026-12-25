@@ -17,6 +17,41 @@ export const fileToBase64 = (file: File): Promise<string> => {
   });
 };
 
+const EXTENSION_MIME_MAP: Record<string, string> = {
+  pdf: 'application/pdf',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  doc: 'application/msword',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  xls: 'application/vnd.ms-excel',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  ppt: 'application/vnd.ms-powerpoint',
+  csv: 'text/csv',
+  json: 'application/json',
+  md: 'text/markdown',
+  markdown: 'text/markdown',
+  txt: 'text/plain',
+  xml: 'text/xml',
+  html: 'text/html',
+  css: 'text/css',
+  js: 'text/javascript',
+  jsx: 'text/javascript',
+  ts: 'text/plain',
+  tsx: 'text/plain',
+  py: 'text/x-python',
+  yaml: 'text/plain',
+  yml: 'text/plain',
+  sql: 'text/plain',
+};
+
+export const resolveAttachmentMimeType = (file: File): string => {
+  const raw = file.type?.trim();
+  if (raw && raw !== 'application/octet-stream') {
+    return raw;
+  }
+  const ext = file.name.split('.').pop()?.toLowerCase() || '';
+  return EXTENSION_MIME_MAP[ext] || 'text/plain';
+};
+
 /**
  * Processes a list of files, validating size constraints and converting to Attachment format.
  * Returns an object containing valid attachments and an optional error message.
@@ -41,7 +76,7 @@ export const processFileAttachments = async (
         const attachmentPromises = files.map(async (file) => {
             const base64Data = await fileToBase64(file);
             return {
-                mimeType: file.type || 'text/plain', // Fallback for code files sometimes missing mime
+                mimeType: resolveAttachmentMimeType(file),
                 data: base64Data,
                 fileName: file.name
             };

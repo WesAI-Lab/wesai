@@ -22,6 +22,11 @@ import ConfirmationModal from './ConfirmationModal';
 import { SettingsRow, ThemeOptionCard, ShortcutRow } from './SettingsComponents';
 import { UserProfile, Session } from '../types';
 import { useUserSettings } from '../hooks/useUserSettings';
+import { useArtifact } from '../contexts/ArtifactContext';
+import {
+  getCachedAutoExtractEnabled,
+  setAutoExtractEnabled,
+} from '../services/memoryService';
 
 type SettingsTab = 'general' | 'account' | 'personalization' | 'shortcuts' | 'data';
 
@@ -87,6 +92,16 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   const [mounted, setMounted] = useState(false);
   const [activeTab, setActiveTab] = useState<SettingsTab>('general');
   const [showClearConfirm, setShowClearConfirm] = useState(false);
+  const { autoOpenArtifacts, setAutoOpenArtifacts } = useArtifact();
+  const [autoExtractMemories, setAutoExtractMemories] = useState<boolean>(() =>
+    getCachedAutoExtractEnabled(user?.id)
+  );
+
+  useEffect(() => {
+    if (isOpen) {
+      setAutoExtractMemories(getCachedAutoExtractEnabled(user?.id));
+    }
+  }, [isOpen, user?.id]);
 
   const {
     customInstruction,
@@ -275,6 +290,33 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                       />
                     </div>
                   </SettingsRow>
+
+                  <SettingsRow
+                    title="Auto-open HTML tools"
+                    description="Automatically open interactive HTML previews in the side panel when WesAI finishes generating one."
+                    action={
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={autoOpenArtifacts}
+                        aria-label="Toggle auto-open HTML tools"
+                        onClick={() => setAutoOpenArtifacts(!autoOpenArtifacts)}
+                        className={clsx(
+                          'relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200',
+                          autoOpenArtifacts
+                            ? 'bg-zinc-900 dark:bg-[#34d399]'
+                            : 'bg-zinc-300 dark:bg-zinc-700'
+                        )}
+                      >
+                        <span
+                          className={clsx(
+                            'pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition duration-200',
+                            autoOpenArtifacts ? 'translate-x-5' : 'translate-x-0'
+                          )}
+                        />
+                      </button>
+                    }
+                  />
 
                   {onRestartTour && (
                     <SettingsRow
@@ -475,6 +517,37 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                       </div>
                     </div>
                   </SettingsRow>
+
+                  <SettingsRow
+                    title="Suggest memories from chats"
+                    description="After a reply finishes, suggest helpful facts or preferences to save to Personal Intelligence."
+                    action={
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={autoExtractMemories}
+                        aria-label="Toggle memory suggestions from chats"
+                        onClick={() => {
+                          const next = !autoExtractMemories;
+                          setAutoExtractMemories(next);
+                          setAutoExtractEnabled(next);
+                        }}
+                        className={clsx(
+                          'relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200',
+                          autoExtractMemories
+                            ? 'bg-zinc-900 dark:bg-[#34d399]'
+                            : 'bg-zinc-300 dark:bg-zinc-700'
+                        )}
+                      >
+                        <span
+                          className={clsx(
+                            'pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition duration-200',
+                            autoExtractMemories ? 'translate-x-5' : 'translate-x-0'
+                          )}
+                        />
+                      </button>
+                    }
+                  />
 
                   {onOpenMemory && (
                     <SettingsRow

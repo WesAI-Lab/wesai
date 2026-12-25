@@ -6,13 +6,14 @@ This directory contains the working documentation for WesAI's architecture, deli
 
 | Document | Purpose |
 | --- | --- |
-| [Architecture](./ARCHITECTURE.md) | System boundaries, request flows, data ownership, and deployment topology. |
-| [Roadmap](./ROADMAP.md) | Prioritized product and engineering work after the current deployment milestone. |
-| [Operations guide](./OPERATIONS.md) | Local development, CI, Render deployment, health checks, and incident response basics. |
+| [Agent Guide](../AGENT.md) | Repository conventions for AI agents & contributors, including keeping `bun.lock` for the Google environment. |
+| [Architecture](./ARCHITECTURE.md) | System boundaries, workspace views, server routes, data ownership, and deployment topology. |
+| [Roadmap](./ROADMAP.md) | Completed milestones and prioritized product and engineering outcomes. |
+| [Operations guide](./OPERATIONS.md) | Local development, CI, Render deployment, admin access, quota probes, and incident response. |
 
 ## Documentation guidelines
 
 - Keep architecture decisions tied to the current codebase.
-- Record operational changes in the operations guide when they affect deployment or recovery.
+- Record operational changes in the operations guide when they affect deployment, environment packages (`bun.lock`), or recovery.
 - Add roadmap items with a clear outcome and a testable definition of done.
 - Link to source files with relative paths when a detail is implementation-specific.

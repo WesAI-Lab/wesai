@@ -21,6 +21,9 @@ import { getInitialGreeting } from '../utils/promptUtils';
 import { createMessage } from '../utils/appUtils';
 import { extractArtifactsFromSessions } from '../utils/artifactExtractor';
 import { loadMemoryState } from '../services/memoryService';
+import { checkCurrentUserAdminAccess } from '../services/adminService';
+import type { ArtifactTemplate } from '../data/artifactTemplates';
+import type { ArtifactItem } from '../contexts/ArtifactContext';
 
 const ArtifactSessionSync: React.FC<{ sessionId: string | null }> = ({ sessionId }) => {
     const { closeArtifact } = useArtifact();
@@ -37,6 +40,24 @@ const LiveInterface = React.lazy(() => import('./LiveInterface'));
 const SettingsModal = React.lazy(() => import('./SettingsModal'));
 const ArtifactsLibrary = React.lazy(() => import('./ArtifactsLibrary'));
 const MemoryView = React.lazy(() => import('./MemoryView'));
+const AdminDashboardView = React.lazy(() => import('./AdminDashboardView'));
+const TemplateLibraryView = React.lazy(() => import('./TemplateLibraryView'));
+const DecisionEvaluatorView = React.lazy(() => import('./DecisionEvaluatorView'));
+
+const TemplateLibraryBridge: React.FC<{
+    isSidebarCollapsed: boolean;
+    onLoadTemplate: (template: ArtifactTemplate, openArtifact: (item: ArtifactItem) => void) => void;
+}> = ({ isSidebarCollapsed, onLoadTemplate }) => {
+    const { openArtifact } = useArtifact();
+    return (
+        <Suspense fallback={<LoadingScreen status="Loading Templates..." />}>
+            <TemplateLibraryView
+                isSidebarCollapsed={isSidebarCollapsed}
+                onLoadTemplate={(template) => onLoadTemplate(template, openArtifact)}
+            />
+        </Suspense>
+    );
+};
 
 interface WorkspaceProps {
     user: UserProfile;
@@ -58,13 +79,37 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
     const ui = useWorkspaceUI({ user, isInitializing });
     const { theme, toggleTheme } = useTheme();
     const { addToast } = useToast();
-    const [activeView, setActiveView] = useState<'chat' | 'library' | 'memory'>('chat');
+    const [activeView, setActiveView] = useState<'chat' | 'library' | 'templates' | 'decisions' | 'memory' | 'admin'>('chat');
+    const [isAdmin, setIsAdmin] = useState(false);
 
-    // Silently hydrate Personal Intelligence memory on sign-in so new chats have context immediately
+    // Silently hydrate Personal Intelligence memory and verify admin allowlist on sign-in
     useEffect(() => {
-        if (!user?.id) return;
+        if (!user?.id) {
+            setIsAdmin(false);
+            return;
+        }
         loadMemoryState().catch(() => {});
-    }, [user?.id]);
+
+        let cancelled = false;
+        checkCurrentUserAdminAccess()
+            .then((res) => {
+                if (cancelled) return;
+                setIsAdmin(Boolean(res.isAdmin));
+                if (!res.isAdmin) {
+                    setActiveView((prev) => (prev === 'admin' ? 'chat' : prev));
+                }
+            })
+            .catch(() => {
+                if (!cancelled) {
+                    setIsAdmin(false);
+                    setActiveView((prev) => (prev === 'admin' ? 'chat' : prev));
+                }
+            });
+
+        return () => {
+            cancelled = true;
+        };
+    }, [user?.id, user?.email]);
 
     // --- Derived Data ---
     const currentSession = useMemo(() => 
@@ -111,13 +156,22 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
         sendMessage,
         stopGeneration,
         retryMessage,
-        editMessage
+        editMessage,
+        memorySuggestions,
+        saveMemorySuggestion,
+        saveAllMemorySuggestions,
+        dismissMemorySuggestion,
+        clearMemorySuggestions,
     } = useChatHandler({
         sessionActions,
         userName,
         currentMode,
         onSendStart: () => { isAtBottomRef.current = true; }
     });
+
+    useEffect(() => {
+        clearMemorySuggestions();
+    }, [currentSessionId, clearMemorySuggestions]);
 
     const handleClearThread = useCallback(async () => {
         if (!currentSessionId) return;
@@ -127,6 +181,74 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
             addToast('Thread context reset', 'success');
         }
     }, [currentSessionId, userName, sessionActions, addToast]);
+
+    const handleLoadTemplate = useCallback(async (
+        template: ArtifactTemplate,
+        openArtifact: (item: ArtifactItem) => void
+    ) => {
+        setActiveView('chat');
+        ui.closeMobileSidebar();
+
+        let targetSessionId = currentSessionId;
+        const needsNewChatSession = !targetSessionId || currentMode === AppMode.LIVE;
+        if (needsNewChatSession) {
+            const created = await sessionActions.createSession(userName, AppMode.CHAT);
+            targetSessionId = created.id;
+        }
+        if (!targetSessionId) return;
+
+        isAtBottomRef.current = true;
+        const userMsg = createMessage(
+            Role.USER,
+            `Load template: **${template.title}** (\`${template.fileName}\`)`
+        );
+        const modelContent = [
+            `Loaded **${template.title}** (\`${template.fileName}\`). ${template.followUpHint}`,
+            '',
+            `\`\`\`html:${template.fileName}`,
+            template.html,
+            '\`\`\`',
+        ].join('\n');
+        const modelMsg = createMessage(Role.MODEL, modelContent);
+
+        await sessionActions.addMessage(targetSessionId, userMsg, true);
+        await sessionActions.addMessage(targetSessionId, modelMsg);
+
+        const artifactItem: ArtifactItem = {
+            id: `template:${template.id}:${Date.now()}`,
+            title: template.fileName,
+            language: 'html',
+            kind: 'html',
+            content: template.html,
+            fileName: template.fileName,
+            initialView: 'preview',
+        };
+        if (needsNewChatSession) {
+            requestAnimationFrame(() => openArtifact(artifactItem));
+        } else {
+            openArtifact(artifactItem);
+        }
+        addToast(`Loaded ${template.title}`, 'success');
+    }, [currentSessionId, currentMode, userName, sessionActions, ui, isAtBottomRef, addToast]);
+
+    const handleInsertDecisionSummary = useCallback(async (summaryMarkdown: string) => {
+        setActiveView('chat');
+        ui.closeMobileSidebar();
+
+        let targetSessionId = currentSessionId;
+        if (!targetSessionId || currentMode === AppMode.LIVE) {
+            const created = await sessionActions.createSession(userName, AppMode.CHAT);
+            targetSessionId = created.id;
+        }
+        if (!targetSessionId) return;
+
+        isAtBottomRef.current = true;
+        const userMsg = createMessage(Role.USER, 'Run Sort, Score & Decide evaluation (`gemini-decision-2`)');
+        const modelMsg = createMessage(Role.MODEL, summaryMarkdown);
+        await sessionActions.addMessage(targetSessionId, userMsg, true);
+        await sessionActions.addMessage(targetSessionId, modelMsg);
+        addToast('Decision result inserted into chat', 'success');
+    }, [currentSessionId, currentMode, userName, sessionActions, ui, isAtBottomRef, addToast]);
 
     // --- Keyboard Shortcuts ---
     useKeyboardShortcuts({
@@ -191,11 +313,30 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
                     }}
                     isLibraryOpen={activeView === 'library'}
                     artifactCount={artifactCount}
+                    onOpenTemplates={() => {
+                        setActiveView('templates');
+                        ui.closeMobileSidebar();
+                    }}
+                    isTemplatesOpen={activeView === 'templates'}
+                    onOpenDecisions={() => {
+                        setActiveView('decisions');
+                        ui.closeMobileSidebar();
+                    }}
+                    isDecisionsOpen={activeView === 'decisions'}
                     onOpenMemory={() => {
                         setActiveView('memory');
                         ui.closeMobileSidebar();
                     }}
                     isMemoryOpen={activeView === 'memory'}
+                    onOpenAdmin={
+                        isAdmin
+                            ? () => {
+                                  setActiveView('admin');
+                                  ui.closeMobileSidebar();
+                              }
+                            : undefined
+                    }
+                    isAdminOpen={activeView === 'admin'}
                 />
                 
                 {ui.sidebarOpen && (
@@ -228,7 +369,20 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
                         </button>
                     </div>
 
-                    {activeView === 'memory' ? (
+                    {activeView === 'admin' && isAdmin ? (
+                        <Suspense fallback={<LoadingScreen status="Loading Admin & Quotas..." />}>
+                            <AdminDashboardView
+                                userId={user.id}
+                                userEmail={user.email || ''}
+                                sessions={sessions}
+                                onJumpToSession={(sessionId) => {
+                                    setActiveView('chat');
+                                    controller.handleSelectSession(sessionId);
+                                }}
+                                isSidebarCollapsed={!ui.desktopSidebarOpen}
+                            />
+                        </Suspense>
+                    ) : activeView === 'memory' ? (
                         <Suspense fallback={<LoadingScreen status="Loading Personal Intelligence..." />}>
                             <MemoryView
                                 userId={user.id}
@@ -236,6 +390,19 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
                                 onSessionsImported={(imported) => {
                                     sessionActions.prependSessions(imported);
                                 }}
+                                isSidebarCollapsed={!ui.desktopSidebarOpen}
+                            />
+                        </Suspense>
+                    ) : activeView === 'templates' ? (
+                        <TemplateLibraryBridge
+                            isSidebarCollapsed={!ui.desktopSidebarOpen}
+                            onLoadTemplate={handleLoadTemplate}
+                        />
+                    ) : activeView === 'decisions' ? (
+                        <Suspense fallback={<LoadingScreen status="Loading Sort & Decide..." />}>
+                            <DecisionEvaluatorView
+                                onSendSummaryToChat={handleInsertDecisionSummary}
+                                isSidebarCollapsed={!ui.desktopSidebarOpen}
                             />
                         </Suspense>
                     ) : activeView === 'library' ? (
@@ -251,6 +418,7 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
                                     setActiveView('chat');
                                     controller.handleNewSession();
                                 }}
+                                isSidebarCollapsed={!ui.desktopSidebarOpen}
                             />
                         </Suspense>
                     ) : currentMode === AppMode.LIVE ? (
@@ -281,11 +449,18 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
                             onStop={stopGeneration}
                             onSetMode={controller.handleModeChange}
                             onClearThread={handleClearThread}
+                            memorySuggestions={memorySuggestions}
+                            onSaveMemorySuggestion={saveMemorySuggestion}
+                            onSaveAllMemorySuggestions={saveAllMemorySuggestions}
+                            onDismissMemorySuggestion={dismissMemorySuggestion}
+                            onDismissAllMemorySuggestions={clearMemorySuggestions}
+                            onOpenTemplates={() => setActiveView('templates')}
+                            onOpenDecisions={() => setActiveView('decisions')}
                         />
                     )}
                 </div>
 
-                {(activeView === 'library' || currentMode !== AppMode.LIVE) && <ArtifactPanel />}
+                {(activeView === 'library' || (activeView === 'chat' && currentMode !== AppMode.LIVE)) && <ArtifactPanel />}
 
                 <ImagePreview 
                     src={ui.previewImage} 

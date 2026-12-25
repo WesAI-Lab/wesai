@@ -67,8 +67,8 @@ export const getAcceptTypesForMode = (mode: AppMode): string => {
   if (mode === AppMode.LIVE) return '';
 
   // For Chat, Thinking, Fast, and Search: Allow Docs + Media
-  // PDF, Text, CSV, JSON, Common Code formats
-  return 'image/*,video/*,application/pdf,text/*,application/json,.csv,.md,.py,.js,.ts,.tsx,.jsx,.html,.css';
+  // PDF, Word, Excel, PowerPoint, Text, CSV, JSON, Common Code formats
+  return 'image/*,video/*,application/pdf,.docx,.xlsx,.pptx,.doc,.xls,.ppt,text/*,application/json,.csv,.md,.py,.js,.ts,.tsx,.jsx,.html,.css';
 };
 
 /**
@@ -76,7 +76,10 @@ export const getAcceptTypesForMode = (mode: AppMode): string => {
  * Returns the icon component and Tailwind color classes.
  */
 export const getFileTypeStyling = (mimeType: string, fileName?: string) => {
-    if (mimeType.includes('pdf')) {
+    const lowerMime = (mimeType || '').toLowerCase();
+    const lowerName = (fileName || '').toLowerCase();
+
+    if (lowerMime.includes('pdf') || lowerName.endsWith('.pdf')) {
         return { 
             icon: FileText, 
             color: 'text-red-500', 
@@ -84,7 +87,23 @@ export const getFileTypeStyling = (mimeType: string, fileName?: string) => {
             border: 'border-red-500/20' 
         };
     }
-    if (mimeType.includes('csv') || mimeType.includes('sheet')) {
+    if (lowerMime.includes('wordprocessingml') || lowerMime.includes('msword') || /\.(docx|doc)$/i.test(lowerName)) {
+        return { 
+            icon: FileText, 
+            color: 'text-sky-500', 
+            bg: 'bg-sky-500/10', 
+            border: 'border-sky-500/20' 
+        };
+    }
+    if (lowerMime.includes('presentationml') || lowerMime.includes('ms-powerpoint') || /\.(pptx|ppt)$/i.test(lowerName)) {
+        return { 
+            icon: FileText, 
+            color: 'text-orange-500', 
+            bg: 'bg-orange-500/10', 
+            border: 'border-orange-500/20' 
+        };
+    }
+    if (lowerMime.includes('csv') || lowerMime.includes('sheet') || lowerMime.includes('ms-excel') || /\.(xlsx|xls|csv)$/i.test(lowerName)) {
         return { 
             icon: FileSpreadsheet, 
             color: 'text-green-500', 
@@ -92,7 +111,7 @@ export const getFileTypeStyling = (mimeType: string, fileName?: string) => {
             border: 'border-green-500/20' 
         };
     }
-    if (mimeType.includes('json')) {
+    if (lowerMime.includes('json') || lowerName.endsWith('.json')) {
         return { 
             icon: FileJson, 
             color: 'text-amber-500', 

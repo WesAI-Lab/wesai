@@ -15,7 +15,7 @@ import {
 } from 'firebase/firestore';
 import { v4 as uuidv4 } from 'uuid';
 import { Session, Message, Role, MessageType, GroundingSource } from '../types';
-import { auth, db, OperationType, handleFirestoreError } from './firebase';
+import { auth, db, OperationType, handleFirestoreError, trackFirestoreOps } from './firebase';
 
 const LS_CACHE_KEY = 'wesai_sessions_cache';
 const MAX_LOCAL_SESSIONS = 50;
@@ -173,6 +173,7 @@ export const loadSessions = async (forceRefresh = false): Promise<Session[]> => 
       limit(MAX_CLOUD_SESSIONS)
     );
     const snap = await getDocs(sessionsQuery);
+    trackFirestoreOps('read', Math.max(1, snap.docs.length));
     const sessions: Session[] = [];
 
     for (const sessionDoc of snap.docs) {
@@ -193,6 +194,7 @@ export const loadSessions = async (forceRefresh = false): Promise<Session[]> => 
           limit(MAX_CLOUD_MESSAGES)
         );
         const msgSnap = await getDocs(msgQuery);
+        trackFirestoreOps('read', Math.max(1, msgSnap.docs.length));
         const msgMap = new Map<string, { content: string; groundingHash: string }>();
 
         messages = msgSnap.docs.map((mDoc) => {
@@ -279,6 +281,7 @@ export const saveSession = async (session: Session, userId?: string): Promise<vo
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
           });
+          trackFirestoreOps('write', 1);
           knownSessions.set(sessionId, { title, mode });
         } else if (existingMeta.title !== title || existingMeta.mode !== mode) {
           await updateDoc(sessionRef, {
@@ -286,6 +289,7 @@ export const saveSession = async (session: Session, userId?: string): Promise<vo
             mode,
             updatedAt: serverTimestamp(),
           });
+          trackFirestoreOps('write', 1);
           knownSessions.set(sessionId, { title, mode });
         }
       } catch (err) {
@@ -358,7 +362,9 @@ export const saveSession = async (session: Session, userId?: string): Promise<vo
         batch.update(sessionRef, { updatedAt: serverTimestamp() });
         try {
           await batch.commit();
+          trackFirestoreOps('write', 1);
         } catch (err) {
+          trackFirestoreOps('error', 1);
           handleFirestoreError(err, OperationType.WRITE, `${sessionPath}/messages`);
         }
       }
@@ -392,16 +398,20 @@ export const deleteSession = async (id: string): Promise<void> => {
       limit(MAX_CLOUD_MESSAGES)
     );
     const msgSnap = await getDocs(msgQuery);
+    trackFirestoreOps('read', Math.max(1, msgSnap.docs.length));
     if (!msgSnap.empty) {
       const batch = writeBatch(db);
       msgSnap.docs.forEach((mDoc) => batch.delete(mDoc.ref));
       await batch.commit();
+      trackFirestoreOps('delete', msgSnap.docs.length);
     }
 
     await deleteDoc(doc(db, 'users', uid, 'sessions', sessionId));
+    trackFirestoreOps('delete', 1);
     knownSessions.delete(sessionId);
     knownMessages.delete(sessionId);
   } catch (err) {
+    trackFirestoreOps('error', 1);
     handleFirestoreError(err, OperationType.DELETE, sessionPath);
   }
 };

@@ -25,9 +25,11 @@ import {
   IMPORT_MEMORY_PROMPT,
   getCachedMemories,
   getCachedMemoryEnabled,
+  getCachedAutoExtractEnabled,
   getCachedMemorySummary,
   loadMemoryState,
   setMemoryEnabled as persistMemoryEnabled,
+  setAutoExtractEnabled as persistAutoExtractEnabled,
   addMemory,
   addMemoriesBulk,
   updateMemory,
@@ -39,6 +41,7 @@ import {
 import { saveCustomInstructionToCloud } from '../services/authService';
 import { saveSession } from '../services/storageService';
 import { useToast } from '../contexts/ToastContext';
+import WorkspaceViewShell from './WorkspaceViewShell';
 
 type MemorySubView = 'hub' | 'manage' | 'import' | 'instructions';
 
@@ -46,6 +49,7 @@ interface MemoryViewProps {
   userId?: string;
   userName?: string;
   onSessionsImported?: (sessions: Session[]) => void;
+  isSidebarCollapsed?: boolean;
 }
 
 function parseChatExportJson(rawText: string): Session[] {
@@ -127,12 +131,18 @@ function parseChatExportJson(rawText: string): Session[] {
   return sessions;
 }
 
-const MemoryView: React.FC<MemoryViewProps> = ({ userId, userName, onSessionsImported }) => {
+const MemoryView: React.FC<MemoryViewProps> = ({
+  userId,
+  userName,
+  onSessionsImported,
+  isSidebarCollapsed = false,
+}) => {
   const { addToast } = useToast();
 
   const [subView, setSubView] = useState<MemorySubView>('hub');
   const [memories, setMemories] = useState<MemoryEntry[]>(() => getCachedMemories(userId));
   const [enabled, setEnabled] = useState<boolean>(() => getCachedMemoryEnabled(userId));
+  const [autoExtract, setAutoExtract] = useState<boolean>(() => getCachedAutoExtractEnabled(userId));
   const [summary, setSummary] = useState<string>(() => getCachedMemorySummary(userId));
   const [isLoading, setIsLoading] = useState(true);
   const [isSummarizing, setIsSummarizing] = useState(false);
@@ -195,6 +205,16 @@ const MemoryView: React.FC<MemoryViewProps> = ({ userId, userName, onSessionsImp
       addToast('Could not update memory setting', 'error');
     }
   }, [enabled, addToast]);
+
+  const handleToggleAutoExtract = useCallback(() => {
+    const next = !autoExtract;
+    setAutoExtract(next);
+    persistAutoExtractEnabled(next);
+    addToast(
+      next ? 'Post-chat memory suggestions enabled' : 'Post-chat memory suggestions paused',
+      'success'
+    );
+  }, [autoExtract, addToast]);
 
   const handleGenerateSummary = useCallback(async () => {
     if (memories.length === 0) {
@@ -345,37 +365,66 @@ const MemoryView: React.FC<MemoryViewProps> = ({ userId, userName, onSessionsImp
   }, [customInstruction, addToast]);
 
   const renderBackHeader = (title: string, subtitle?: string) => (
-    <div className="mb-7">
+    <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
+      <div>
+        <h2 className="text-base font-semibold text-zinc-950 dark:text-[#f3f4f7]">{title}</h2>
+        {subtitle && (
+          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">{subtitle}</p>
+        )}
+      </div>
       <button
         type="button"
         onClick={() => setSubView('hub')}
-        className="inline-flex items-center gap-1 text-sm text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white mb-4 transition-colors"
+        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium text-zinc-600 dark:text-zinc-300 border border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap"
       >
-        <ChevronLeft size={16} />
-        <span>Personal Intelligence</span>
+        <ChevronLeft size={14} />
+        <span>Overview</span>
       </button>
-      <h1 className="text-3xl font-semibold tracking-tight text-zinc-950 dark:text-[#f3f4f7]">
-        {title}
-      </h1>
-      {subtitle && (
-        <p className="text-sm text-zinc-500 dark:text-zinc-400 mt-1.5">{subtitle}</p>
-      )}
     </div>
   );
 
   return (
-    <div className="flex-1 h-full overflow-y-auto bg-[#f3f4f7] dark:bg-[#020202] px-5 sm:px-8 pt-16 md:pt-12 pb-16 custom-scrollbar">
-      <div className="max-w-2xl mx-auto">
+    <WorkspaceViewShell
+      title="Personal Intelligence"
+      subtitle="Get more helpful responses and recommendations based on info about you and your world."
+      isSidebarCollapsed={isSidebarCollapsed}
+      headerSubBar={
+        <div
+          className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar"
+          role="tablist"
+          aria-label="Memory sections"
+        >
+          {([
+            { id: 'hub', label: 'Overview' },
+            { id: 'manage', label: `Memories (${memories.length})` },
+            { id: 'import', label: 'Import' },
+            { id: 'instructions', label: 'Instructions' },
+          ] as const).map((tab) => {
+            const isActive = subView === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                onClick={() => setSubView(tab.id)}
+                className={clsx(
+                  'px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors border shrink-0',
+                  isActive
+                    ? 'bg-zinc-900 dark:bg-white text-white dark:text-[#020202] border-transparent'
+                    : 'bg-transparent text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/5'
+                )}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+      }
+    >
+      <div className="max-w-4xl">
         {subView === 'hub' && (
           <>
-            <header className="mb-9">
-              <h1 className="text-3xl font-semibold tracking-tight text-zinc-950 dark:text-[#f3f4f7]">
-                Personal Intelligence
-              </h1>
-              <p className="text-sm text-zinc-500 dark:text-zinc-400 mt-1.5">
-                Get more helpful responses and recommendations based on info about you and your world
-              </p>
-            </header>
 
             <section className="space-y-3.5">
               <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 px-1">
@@ -383,7 +432,7 @@ const MemoryView: React.FC<MemoryViewProps> = ({ userId, userName, onSessionsImp
               </h2>
 
               {/* Memory Toggle Card */}
-              <div className="rounded-2xl bg-white dark:bg-[#111111] border border-zinc-200/80 dark:border-white/10 p-5 shadow-sm">
+              <div className="rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-white/10 p-5">
                 <div className="flex items-start justify-between gap-4">
                   <div className="space-y-2 min-w-0">
                     <Brain size={20} className="text-zinc-700 dark:text-zinc-300" />
@@ -434,13 +483,45 @@ const MemoryView: React.FC<MemoryViewProps> = ({ userId, userName, onSessionsImp
                     />
                   </button>
                 </div>
+
+                <div className="mt-4 pt-4 border-t border-zinc-200/70 dark:border-white/[0.06] flex items-center justify-between gap-4">
+                  <div className="min-w-0">
+                    <div className="text-sm font-medium text-zinc-800 dark:text-zinc-200">
+                      Suggest memories from chats
+                    </div>
+                    <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                      Offer 1-click memory cards when a chat reveals new preferences or project details
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={autoExtract}
+                    aria-label="Toggle post-chat memory suggestions"
+                    onClick={handleToggleAutoExtract}
+                    disabled={!enabled}
+                    className={clsx(
+                      'relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 disabled:opacity-40 disabled:cursor-not-allowed',
+                      autoExtract && enabled
+                        ? 'bg-zinc-900 dark:bg-[#34d399]'
+                        : 'bg-zinc-300 dark:bg-zinc-700'
+                    )}
+                  >
+                    <span
+                      className={clsx(
+                        'pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition duration-200',
+                        autoExtract && enabled ? 'translate-x-5' : 'translate-x-0'
+                      )}
+                    />
+                  </button>
+                </div>
               </div>
 
               {/* Import Memory & Chats Card */}
               <button
                 type="button"
                 onClick={() => setSubView('import')}
-                className="w-full text-left rounded-2xl bg-white dark:bg-[#111111] border border-zinc-200/80 dark:border-white/10 p-5 shadow-sm hover:border-zinc-300 dark:hover:border-white/20 transition-colors flex items-center justify-between gap-4 group"
+                className="w-full text-left rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-white/10 p-5 hover:border-zinc-300 dark:hover:border-white/20 transition-colors flex items-center justify-between gap-4 group"
               >
                 <div className="space-y-2 min-w-0">
                   <Download size={20} className="text-zinc-700 dark:text-zinc-300" />
@@ -463,7 +544,7 @@ const MemoryView: React.FC<MemoryViewProps> = ({ userId, userName, onSessionsImp
               <button
                 type="button"
                 onClick={() => setSubView('instructions')}
-                className="w-full text-left rounded-2xl bg-white dark:bg-[#111111] border border-zinc-200/80 dark:border-white/10 p-5 shadow-sm hover:border-zinc-300 dark:hover:border-white/20 transition-colors flex items-center justify-between gap-4 group"
+                className="w-full text-left rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-white/10 p-5 hover:border-zinc-300 dark:hover:border-white/20 transition-colors flex items-center justify-between gap-4 group"
               >
                 <div className="space-y-2 min-w-0">
                   <ClipboardList size={20} className="text-zinc-700 dark:text-zinc-300" />
@@ -491,7 +572,7 @@ const MemoryView: React.FC<MemoryViewProps> = ({ userId, userName, onSessionsImp
                 About you
               </h2>
 
-              <div className="rounded-2xl bg-white dark:bg-[#111111] border border-zinc-200/80 dark:border-white/10 p-5 shadow-sm">
+              <div className="rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-white/10 p-5">
                 <div className="flex items-start justify-between gap-4">
                   <div className="space-y-2 min-w-0 flex-1">
                     <Sparkles size={20} className="text-[#34d399]" />
@@ -547,14 +628,14 @@ const MemoryView: React.FC<MemoryViewProps> = ({ userId, userName, onSessionsImp
                 </p>
               </div>
 
-              <div className="relative rounded-2xl bg-zinc-200/60 dark:bg-[#141414] border border-zinc-200 dark:border-white/10 p-4 pr-24">
+              <div className="relative rounded-xl bg-zinc-200/60 dark:bg-[#111114] border border-zinc-200 dark:border-white/10 p-4 pr-24">
                 <p className="text-sm text-zinc-700 dark:text-zinc-300 leading-relaxed whitespace-pre-line max-h-40 overflow-y-auto custom-scrollbar">
                   {IMPORT_MEMORY_PROMPT}
                 </p>
                 <button
                   type="button"
                   onClick={handleCopyPrompt}
-                  className="absolute right-3 bottom-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-white/10 text-xs font-medium text-zinc-800 dark:text-zinc-100 shadow-sm hover:bg-zinc-50 dark:hover:bg-zinc-700 transition-colors"
+                  className="absolute right-3 bottom-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-white/10 text-xs font-medium text-zinc-800 dark:text-zinc-100 hover:bg-zinc-50 dark:hover:bg-zinc-700 transition-colors whitespace-nowrap"
                 >
                   {promptCopied ? (
                     <Check size={13} className="text-emerald-500" />
@@ -577,7 +658,7 @@ const MemoryView: React.FC<MemoryViewProps> = ({ userId, userName, onSessionsImp
                 </p>
               </div>
 
-              <div className="rounded-2xl bg-white dark:bg-[#111111] border border-zinc-200 dark:border-white/10 p-4 shadow-sm focus-within:border-[#34d399] transition-colors">
+              <div className="rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-white/10 p-4 focus-within:border-[#34d399] transition-colors">
                 <textarea
                   value={importText}
                   onChange={(e) => setImportText(e.target.value)}
@@ -594,9 +675,9 @@ const MemoryView: React.FC<MemoryViewProps> = ({ userId, userName, onSessionsImp
                     onClick={handleImportMemories}
                     disabled={!importText.trim() || isImporting}
                     className={clsx(
-                      'inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold transition-all shrink-0',
+                      'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0',
                       importText.trim()
-                        ? 'bg-gradient-to-r from-[#34d399] to-[#22d3ee] text-[#020202] hover:opacity-90'
+                        ? 'bg-zinc-900 dark:bg-white text-white dark:text-[#020202] hover:opacity-90'
                         : 'bg-zinc-200 dark:bg-white/10 text-zinc-400 cursor-not-allowed'
                     )}
                   >
@@ -629,7 +710,7 @@ const MemoryView: React.FC<MemoryViewProps> = ({ userId, userName, onSessionsImp
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
                 disabled={isImportingChats}
-                className="mt-4 inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-sm font-semibold bg-gradient-to-r from-[#34d399] to-[#22d3ee] text-[#020202] hover:opacity-90 disabled:opacity-60 transition-opacity"
+                className="mt-4 inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold bg-zinc-900 dark:bg-white text-white dark:text-[#020202] hover:opacity-90 disabled:opacity-60 transition-opacity whitespace-nowrap"
               >
                 {isImportingChats ? (
                   <Loader2 size={15} className="animate-spin" />
@@ -650,7 +731,7 @@ const MemoryView: React.FC<MemoryViewProps> = ({ userId, userName, onSessionsImp
             )}
 
             {/* Add new memory */}
-            <div className="rounded-2xl bg-white dark:bg-[#111111] border border-zinc-200 dark:border-white/10 p-3 flex items-center gap-2 mb-5 shadow-sm">
+            <div className="rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-white/10 p-3 flex items-center gap-2 mb-5">
               <input
                 type="text"
                 value={newMemoryText}
@@ -685,7 +766,7 @@ const MemoryView: React.FC<MemoryViewProps> = ({ userId, userName, onSessionsImp
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Search saved memories..."
-                    className="w-full bg-white dark:bg-[#111111] border border-zinc-200 dark:border-white/10 rounded-xl pl-9 pr-8 py-2 text-sm text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none focus:border-[#34d399]"
+                    className="w-full bg-white dark:bg-[#111114] border border-zinc-200 dark:border-white/10 rounded-xl pl-9 pr-8 py-2 text-sm text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none focus:border-[#34d399]"
                   />
                   {searchQuery && (
                     <button
@@ -710,7 +791,7 @@ const MemoryView: React.FC<MemoryViewProps> = ({ userId, userName, onSessionsImp
 
             {/* Memories List */}
             {filteredMemories.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-zinc-300 dark:border-white/15 py-14 px-6 text-center">
+              <div className="rounded-xl border border-dashed border-zinc-300 dark:border-white/15 py-14 px-6 text-center">
                 <p className="text-sm text-zinc-500 dark:text-zinc-400">
                   {memories.length === 0
                     ? 'No memories saved yet. Add one above or import context from another AI.'
@@ -722,7 +803,7 @@ const MemoryView: React.FC<MemoryViewProps> = ({ userId, userName, onSessionsImp
                 {filteredMemories.map((item) => (
                   <div
                     key={item.id}
-                    className="rounded-xl bg-white dark:bg-[#111111] border border-zinc-200/80 dark:border-white/10 p-4 flex items-start gap-3 group"
+                    className="rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-white/10 p-4 flex items-start gap-3 group"
                   >
                     {editingId === item.id ? (
                       <div className="flex-1 space-y-2">
@@ -796,7 +877,7 @@ const MemoryView: React.FC<MemoryViewProps> = ({ userId, userName, onSessionsImp
               'Tell WesAI how you want it to think, format, and respond across every conversation.'
             )}
 
-            <div className="rounded-2xl bg-white dark:bg-[#111111] border border-zinc-200 dark:border-white/10 p-5 shadow-sm">
+            <div className="rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-white/10 p-5">
               <textarea
                 value={customInstruction}
                 onChange={(e) => setCustomInstruction(e.target.value)}
@@ -816,7 +897,7 @@ const MemoryView: React.FC<MemoryViewProps> = ({ userId, userName, onSessionsImp
                   type="button"
                   onClick={handleSaveInstructions}
                   disabled={isInstructionSaving}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold bg-gradient-to-r from-[#34d399] to-[#22d3ee] text-[#020202] hover:opacity-90 transition-opacity"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-zinc-900 dark:bg-white text-white dark:text-[#020202] hover:opacity-90 transition-opacity whitespace-nowrap"
                 >
                   {isInstructionSaving && <Loader2 size={13} className="animate-spin" />}
                   <span>Save instructions</span>
@@ -826,7 +907,7 @@ const MemoryView: React.FC<MemoryViewProps> = ({ userId, userName, onSessionsImp
           </div>
         )}
       </div>
-    </div>
+    </WorkspaceViewShell>
   );
 };
 

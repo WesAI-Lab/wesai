@@ -18,6 +18,8 @@ interface InputAreaProps {
   onPreviewImage: (url: string) => void;
   variant?: 'default' | 'hero';
   prefill?: { text: string; seq: number } | null;
+  onOpenTemplates?: () => void;
+  onOpenDecisions?: () => void;
 }
 
 const InputArea: React.FC<InputAreaProps> = ({
@@ -29,6 +31,8 @@ const InputArea: React.FC<InputAreaProps> = ({
   onPreviewImage,
   variant = 'default',
   prefill = null,
+  onOpenTemplates,
+  onOpenDecisions,
 }) => {
   const {
     text,
@@ -158,6 +162,8 @@ const InputArea: React.FC<InputAreaProps> = ({
                 onClose={handleCloseMenu}
                 onSetMode={onSetMode}
                 onUploadClick={handleUploadClick}
+                onOpenTemplates={onOpenTemplates}
+                onOpenDecisions={onOpenDecisions}
               />
             </div>
 

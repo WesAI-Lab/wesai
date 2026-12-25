@@ -1,10 +1,12 @@
 
-import React, { memo } from 'react';
+import React, { memo, useEffect, useRef } from 'react';
 import clsx from 'clsx';
 import { GroundingSource } from '../types';
 import MemoizedMarkdown from './MemoizedMarkdown';
 import ThinkingIndicator from './ThinkingIndicator';
 import GroundingSources from './GroundingSources';
+import { useArtifact } from '../contexts/ArtifactContext';
+import { extractPrimaryPreviewableArtifact } from '../utils/artifactExtractor';
 
 interface MessageContentProps {
     isImage: boolean;
@@ -23,6 +25,24 @@ const MessageContent: React.FC<MessageContentProps> = ({
     groundingMetadata, 
     onPreviewImage 
 }) => {
+    const { openArtifact, autoOpenArtifacts } = useArtifact();
+    const wasStreamingRef = useRef(isStreaming);
+
+    useEffect(() => {
+        if (isStreaming) {
+            wasStreamingRef.current = true;
+            return;
+        }
+        if (wasStreamingRef.current) {
+            wasStreamingRef.current = false;
+            if (autoOpenArtifacts && !isImage && content) {
+                const artifact = extractPrimaryPreviewableArtifact(content);
+                if (artifact) {
+                    openArtifact(artifact);
+                }
+            }
+        }
+    }, [isStreaming, autoOpenArtifacts, isImage, content, openArtifact]);
     
     if (isImage) {
         return (

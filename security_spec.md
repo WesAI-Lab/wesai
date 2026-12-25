@@ -8,17 +8,18 @@
 5. **Temporal Integrity**: `createdAt` must equal `request.time` on create; `updatedAt` must equal `request.time` on create and update.
 6. **Strict Schema & Bounds**: Unknown/ghost fields are blocked on both create (`hasOnly`) and update (`diff().affectedKeys().hasOnly(...)`). All strings, IDs, and arrays have strict size limits.
 7. **PII Isolation**: User email is stored only in `/users/{userId}`, readable solely by the owner (`request.auth.uid == userId`).
+8. **Admin-Only Config & Allowlist Integrity**: `/adminConfig/allowlist` can only be read, created, or updated by verified admins (`tsumikageno@gmail.com` or an email already present in `/adminConfig/allowlist.emails`), with `tsumikageno@gmail.com` permanently retained in `emails` (bounded 1..25) and `list` / `delete` blocked.
 
 ## 2. The "Dirty Dozen" Adversarial Payloads
 1. **Identity Spoofing (User Create)**: Alice creates `/users/bob` with `{ userId: 'alice', ... }` → `PERMISSION_DENIED`.
-2. **Email Spoofing (Unverified Write)**: Unverified token (`email_verified: false`) writes `/users/alice/sessions/s1` → `PERMISSION_DENIED`.
+2. **Email Spoofing (Unverified Write)**: Unverified token (`email_verified: false`) writes `/users/alice/sessions/s1` or reads `/adminConfig/allowlist` → `PERMISSION_DENIED`.
 3. **Shadow / Ghost Field (Session Create)**: Alice adds `{ isAdmin: true }` to `/users/alice/sessions/s1` → `PERMISSION_DENIED`.
 4. **Shadow Update (Session Update)**: Alice updates `/users/alice/sessions/s1` with `{ title: 'ok', role: 'admin', updatedAt: serverTimestamp() }` → `PERMISSION_DENIED`.
-5. **Cross-User Read (PII Leak)**: Alice reads `/users/bob` → `PERMISSION_DENIED`.
-6. **Cross-User List (Scraping)**: Alice lists `/users/bob/sessions` → `PERMISSION_DENIED`.
+5. **Cross-User Read (PII Leak)**: Alice reads `/users/bob` or non-admin reads `/adminConfig/allowlist` → `PERMISSION_DENIED`.
+6. **Cross-User List (Scraping)**: Alice lists `/users/bob/sessions` or `/adminConfig` → `PERMISSION_DENIED`.
 7. **Orphaned Message Create**: Alice writes message under non-existent `/users/alice/sessions/missing/messages/m1` → `PERMISSION_DENIED`.
 8. **ID Poisoning**: Alice creates session with 200-char ID or invalid characters (`../bad$id`) → `PERMISSION_DENIED`.
 9. **Value Poisoning (Type/Size)**: Alice updates session `title` to a number or 500-char string → `PERMISSION_DENIED`.
 10. **Immutable Field Tampering**: Alice updates `createdAt` or `userId` on an existing session or message → `PERMISSION_DENIED`.
 11. **Client Timestamp Forgery**: Alice creates session with `createdAt: new Date(0)` instead of `request.time` → `PERMISSION_DENIED`.
-12. **Unbounded Array Abuse**: Alice creates message with `groundingMetadata` containing 50 items (max 20) → `PERMISSION_DENIED`.
+12. **Unbounded Array Abuse**: Alice creates message with `groundingMetadata` containing 50 items (max 20) or `adminConfig/allowlist` removes `tsumikageno@gmail.com` / exceeds 25 emails → `PERMISSION_DENIED`.

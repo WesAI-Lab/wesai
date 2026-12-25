@@ -2,64 +2,78 @@
 
 ## System overview
 
-WesAI is a React single-page application backed by an Express server. The browser communicates with the server for Gemini requests, while Firebase provides authentication and durable user data.
+WesAI is a React 19 single-page application backed by an Express server. The browser communicates with the server for all Gemini interactions and admin telemetry, while Firebase provides authentication and durable user data.
 
 ```text
 Browser (React + Vite)
-  |-- HTTP/SSE --> Express server (server.ts) --> Gemini API
+  |-- HTTP/SSE --> Express server (server.ts) --> Gemini API & Decisions API
   |-- WebSocket -> Express Live bridge      --> Gemini Live API
   |-- Firebase SDK -------------------------> Firebase Auth + Firestore
 ```
 
-The diagram is also described by the sections below so the architecture remains understandable in text-only environments.
-
-## Frontend
+## Frontend & Workspace Views
 
 - [index.tsx](../index.tsx) bootstraps the React application.
-- [App.tsx](../App.tsx) establishes the top-level application flow.
-- [components/Workspace.tsx](../components/Workspace.tsx) coordinates the main workspace, chat, library, memory, settings, and artifact surfaces.
-- `components/`, `hooks/`, `contexts/`, `services/`, and `utils/` contain UI components, stateful behavior, shared state, API clients, and pure helpers.
+- [App.tsx](../App.tsx) manages authentication routing (`LoginPage`, `LegalPage`, `Workspace`).
+- [components/Workspace.tsx](../components/Workspace.tsx) coordinates the active workspace surface (`chat`, `library`, `templates`, `decisions`, `memory`, `admin`), live audio mode, and the resizable [ArtifactPanel.tsx](../components/ArtifactPanel.tsx).
+- [components/WorkspaceViewShell.tsx](../components/WorkspaceViewShell.tsx) provides a unified layout container across all five full-page sidebar views:
+  - **Library** ([components/ArtifactsLibrary.tsx](../components/ArtifactsLibrary.tsx)) — Searchable gallery of HTML, SVG, CSV, Markdown, image, and code artifacts extracted from sessions.
+  - **Templates** ([components/TemplateLibraryView.tsx](../components/TemplateLibraryView.tsx)) — Built-in interactive HTML tool & dashboard templates ([data/artifactTemplates.ts](../data/artifactTemplates.ts)) with live preview and one-click loading into chat.
+  - **Sort & Decide** ([components/DecisionEvaluatorView.tsx](../components/DecisionEvaluatorView.tsx)) — Calibrated rubric evaluator and batch ranking workbench (including Sentiment and Competitor Benchmark presets) backed by `gemini-decision-2`.
+  - **Memory** ([components/MemoryView.tsx](../components/MemoryView.tsx)) — Personal Intelligence management, memory summary generation, `.json` chat import, and custom instructions.
+  - **Admin & Quotas** ([components/AdminDashboardView.tsx](../components/AdminDashboardView.tsx)) — Allowlist-gated runtime telemetry, live model quota probe runner, workspace statistics, and allowlist editor.
+- **Sidebar & Personalization**: [components/Sidebar.tsx](../components/Sidebar.tsx), [components/SidebarHeader.tsx](../components/SidebarHeader.tsx), and [components/SessionList.tsx](../components/SessionList.tsx) integrate [hooks/useSidebarPreferences.ts](../hooks/useSidebarPreferences.ts) and [utils/sessionUtils.ts](../utils/sessionUtils.ts) to toggle sidebar sections, group threads by `Date`, `Mode`, or `A–Z`, and auto-collapse long sections.
+- **Auto-Opening HTML Artifacts**: Code responses containing ```html blocks auto-open in the side `ArtifactPanel` with manual toggle support, live sandboxed `iframe` execution, and code/preview switching.
 - Vite builds the frontend into `dist/`.
 
-## Server
+## Server (`server.ts`)
 
-[server.ts](../server.ts) owns the server boundary and keeps the Gemini API key off the client.
+[server.ts](../server.ts) owns the server boundary, keeps `GEMINI_API_KEY` off the client, and tracks in-process telemetry via [utils/adminTelemetry.ts](../utils/adminTelemetry.ts).
 
 ### HTTP routes
 
 | Route | Purpose |
-| --- | --- |
-| `GET /healthz` | Non-Gemini platform health check. Reports server status and whether a key is configured. |
-| `POST /api/gemini/chat/stream` | Streams multimodal chat responses over Server-Sent Events. |
-| `POST /api/gemini/image` | Generates an image and returns a data URL. |
-| `POST /api/gemini/memory/summary` | Summarizes saved memory notes. |
+| :--- | :--- |
+| `GET /healthz` | Non-Gemini platform health check. Reports server status and whether a Gemini key is configured. |
+| `POST /api/gemini/chat/stream` | Streams multimodal chat responses over SSE (`gemini-helium`, search grounding, thinking budget, and fallback models). |
+| `POST /api/gemini/image` | Generates an image (`gemini-2.5-flash-image`) and returns a data URL. |
+| `POST /api/gemini/memory/summary` | Summarizes saved Personal Intelligence memory notes. |
+| `POST /api/gemini/memory/extract` | Extracts suggested memorable facts/preferences after a chat turn. |
 | `POST /api/gemini/title` | Generates a concise conversation title. |
+| `POST /api/gemini/decide` | Evaluates a single rubric decision (`yes_no`, `choice`, `score`) via `gemini-decision-2`. |
+| `POST /api/gemini/decide/batch` | Scores, ranks, and sorts multiple items in parallel against a rubric via `gemini-decision-2`. |
+| `GET /api/admin/access` | Verifies the caller's Firebase ID token and reports whether the user's verified email is admin-allowlisted. |
+| `GET /api/admin/overview` | Returns server telemetry, recent route activity, model distribution, and cached quota probe results (admin only). |
+| `POST /api/admin/probe-quotas` | Runs lightweight availability/quota probes across configured Gemini models (admin only). |
 
-The server uses lazy, shared Gemini clients. The client cache refreshes if the environment key changes during a long-running process.
+The server uses lazy, shared `GoogleGenAI` SDK clients (`sharedAi`, `sharedLiveAi`, `sharedDecisionsAi`). The cache refreshes automatically if `GEMINI_API_KEY` changes during a long-running process.
 
-### Live audio
+### Live audio (`WS /api/live`)
 
-`WS /api/live` accepts same-origin browser connections and bridges audio/video input to the Gemini Live API. The bridge validates the origin, limits frame size, forwards audio/video input, and relays audio/status events back to the browser.
+`WS /api/live` accepts same-origin browser connections and bridges audio/video input to the Gemini Live API (`gemini-2.5-flash-native-audio-preview-09-2025`, `v1beta`). The bridge validates the origin, limits frame size, forwards audio/video input, and relays audio/status events back to the browser.
 
 ## Persistence and trust boundaries
 
-- Firebase Authentication identifies the user in the browser.
-- Firestore stores profiles, sessions, messages, and user settings under owner-scoped paths.
-- [firestore.rules](../firestore.rules) is the authorization boundary for Firestore data.
-- The Gemini API key is server-only and is loaded from `.env` locally or the host environment in production.
-- The browser sends user content to the server; the server decides which Gemini models and tools are available.
+- **Firebase Authentication**: Identifies users in the browser; ID tokens are verified server-side for admin routes using [utils/firebaseTokenVerifier.ts](../utils/firebaseTokenVerifier.ts).
+- **Cloud Firestore**: Stores profiles (`users/{userId}`), Personal Intelligence notes (`users/{userId}/memories/{memoryId}`), sessions (`users/{userId}/sessions/{sessionId}`), messages (`.../messages/{messageId}`), and the admin email allowlist (`adminConfig/allowlist`).
+- **Firestore Rules**: [firestore.rules](../firestore.rules) enforces verified-owner access on user trees and verified allowlist access on `adminConfig/allowlist` (preserving the primary owner `tsumikageno@gmail.com`).
+- **Server-Only Secrets**: `GEMINI_API_KEY` and `ADMIN_EMAILS` remain on the server via `.env` locally or host environment variables in production.
 
 ## Deployment topology
 
-### Render: full-stack deployment
+### Render (canonical full-stack deployment)
 
 [render.yaml](../render.yaml) defines the supported full-stack service:
 
-1. Install dependencies and build the Vite frontend.
-2. Start the TypeScript Express server with `tsx`.
-3. Serve the built frontend and API/WebSocket routes from the same service.
-4. Provide `NODE_ENV=production` and `GEMINI_API_KEY` through host environment variables.
+1. Install dependencies (`npm install --include=dev`) and build the Vite frontend (`npm run build`).
+2. Start the TypeScript Express server with `npx tsx server.ts`.
+3. Serve the built frontend and API/WebSocket routes from port `3000` (or Render's injected `PORT`).
+4. Provide `NODE_ENV=production`, `GEMINI_API_KEY`, and optionally `ADMIN_EMAILS` through Render environment variables.
 
-### Vercel: SPA fallback configuration
+### Vercel (SPA fallback only)
 
-[vercel.json](../vercel.json) provides SPA rewrites and security headers. It does not define the Express API or Gemini Live WebSocket bridge. Treat Render as the canonical deployment target unless a future Vercel backend configuration is added.
+[vercel.json](../vercel.json) provides SPA rewrites and security headers only. It does not host the Express API or Gemini Live WebSocket bridge. Treat Render as the canonical deployment target.
+
+### Google AI Studio Environment
+
+Keep `bun.lock` in the repository root so Google AI Studio's Bun-backed environment stays fast and reproducible alongside Node.js/npm workflows.
