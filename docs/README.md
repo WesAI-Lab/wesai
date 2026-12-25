@@ -7,6 +7,7 @@ This directory contains the working documentation for WesAI's architecture, deli
 | Document | Purpose |
 | --- | --- |
 | [Agent Guide](../AGENT.md) | Repository conventions for AI agents & contributors, including keeping `bun.lock` for the Google environment. |
+| [Brand Kit](./BRAND-KIT.md) | Official brand assets, color palette, typography, surface tokens, and UI consistency rules. |
 | [Architecture](./ARCHITECTURE.md) | System boundaries, workspace views, server routes, data ownership, and deployment topology. |
 | [Roadmap](./ROADMAP.md) | Completed milestones and prioritized product and engineering outcomes. |
 | [Operations guide](./OPERATIONS.md) | Local development, CI, Render deployment, admin access, quota probes, and incident response. |

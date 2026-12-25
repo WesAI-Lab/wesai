@@ -40,8 +40,10 @@ Keep frontend service callers synchronized with `constants.ts` and `server.ts`:
 
 ---
 
-## 4. UI & Workspace Conventions
+## 4. UI, Brand Kit & Workspace Conventions
 
+- **Follow the Brand Kit (`docs/BRAND-KIT.md`)**:
+  - Read and adhere to [`docs/BRAND-KIT.md`](./docs/BRAND-KIT.md) for all UI changes, new workspace components, generated HTML artifact templates, copy, and visual assets (`public/logo.svg`, `components/WesAILogo.tsx`).
 - **Full In-Workspace Views**:
   - All five primary sidebar views—**Library** (`components/ArtifactsLibrary.tsx`), **Templates** (`components/TemplateLibraryView.tsx`), **Sort & Decide** (`components/DecisionEvaluatorView.tsx`), **Memory** (`components/MemoryView.tsx`), and **Admin & Quotas** (`components/AdminDashboardView.tsx`)—render as full workspace pages wrapped in `components/WorkspaceViewShell.tsx`.
   - Pass `isSidebarCollapsed={!ui.desktopSidebarOpen}` into every view so headers stay clear of the floating desktop sidebar toggle (`top-3 left-3`).
@@ -49,7 +51,7 @@ Keep frontend service callers synchronized with `constants.ts` and `server.ts`:
 - **Styling Tokens**:
   - Backdrop: `#f3f4f7` (light) / `#020202` (dark).
   - Card Surfaces: flat single-elevation `rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-white/10`.
-  - Accents: `#34d399` (emerald) and `#22d3ee` (cyan), with uniform active nav state (`bg-emerald-500/10 text-emerald-700 dark:text-[#34d399]`).
+  - Accents: `#34d399` (emerald/turquoise) and `#22d3ee` (vivid azure), with uniform active nav state (`bg-emerald-500/10 text-emerald-700 dark:text-[#34d399]`).
   - Use `tabular-nums` on numerical metrics/counters and `whitespace-nowrap` on filter tabs and action buttons.
 - **Sidebar Memoization**:
   - `components/Sidebar.tsx` exports `React.memo(Sidebar, areSidebarPropsEqual)`. Whenever adding a view state or header prop to `Sidebar`, update `areSidebarPropsEqual` as well.

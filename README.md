@@ -62,6 +62,7 @@
 Detailed engineering documentation lives in [`AGENT.md`](./AGENT.md) and [`docs/`](./docs/):
 
 - [Agent Guide](./AGENT.md) — Environment conventions (including preserving `bun.lock`), workspace shell rules, and verification commands
+- [Brand Kit](./docs/BRAND-KIT.md) — Official logo assets, color tokens, typography, and component consistency rules
 - [Architecture](./docs/ARCHITECTURE.md) — System boundaries, server endpoints, workspace views, and trust boundaries
 - [Operations Guide](./docs/OPERATIONS.md) — Local setup, CI, Render deployment, admin setup, and quota probes
 - [Roadmap](./docs/ROADMAP.md) — Completed milestones and upcoming outcomes
@@ -70,7 +71,7 @@ Detailed engineering documentation lives in [`AGENT.md`](./AGENT.md) and [`docs/
 
 ## Brand Kit
 
-All official brand assets are stored in `public/`:
+Full visual guidelines, typography, surface tokens, and HTML artifact rules live in [`docs/BRAND-KIT.md`](./docs/BRAND-KIT.md). All official brand assets are stored in `public/`:
 - `logo.svg` — Primary geometric W mark (Turquoise -> Vivid Azure gradient)
 - `LOGO.png`, `Org Profile.png`, `WESAI BRAND KIT.png`, `WESAI CARD.png`, `WESAI NO COUNTER.png`, `Tagline _ Merch _ Etc.png`
 
