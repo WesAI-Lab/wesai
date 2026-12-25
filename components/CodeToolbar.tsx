@@ -36,7 +36,7 @@ const CodeToolbar: React.FC<CodeToolbarProps> = ({
     onOpenPanel,
     isActiveInPanel = false,
 }) => (
-    <div className="relative flex items-center justify-between gap-3 px-3.5 py-2 bg-[#1f1f23] border-b border-white/[0.07] select-none min-h-[36px]">
+    <div className="sticky top-0 z-20 relative flex items-center justify-between gap-3 px-3.5 py-2 bg-[#1f1f23] border-b border-white/[0.07] shadow-md select-none min-h-[36px]">
         <div className="flex items-center gap-2 min-w-0">
             {fileName ? (
                 <div className="flex items-center gap-1.5 text-xs text-zinc-200 font-medium font-mono truncate">

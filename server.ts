@@ -1,5 +1,7 @@
 import http from 'node:http';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
+import { loadEnvFile } from 'node:process';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { WebSocketServer, WebSocket } from 'ws';
@@ -16,6 +18,13 @@ import {
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+
+// Load local development secrets before reading any environment-backed config.
+// Existing shell/host variables are preserved by Node's loadEnvFile behavior.
+const localEnvFile = path.resolve(process.cwd(), '.env');
+if (existsSync(localEnvFile)) {
+  loadEnvFile(localEnvFile);
+}
 
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = '0.0.0.0';
@@ -469,6 +478,15 @@ const app = express();
 app.disable('x-powered-by');
 app.use(express.json({ limit: '50mb' }));
 
+// Platform health check. This intentionally reports configuration state only;
+// it does not make a paid Gemini request.
+app.get('/healthz', (_req, res) => {
+  res.json({
+    status: 'ok',
+    geminiConfigured: Boolean(process.env.GEMINI_API_KEY?.trim()),
+  });
+});
+
 // Streaming Chat Endpoint (SSE)
 app.post('/api/gemini/chat/stream', async (req, res) => {
   const body = req.body ?? {};
@@ -793,6 +811,12 @@ User: ${userMessage || '(attachment or short message)'}${assistantMessage ? `\nA
 // Frontend Serving (Vite dev middleware in dev, dist static in production)
 // ---------------------------------------------------------------------------
 async function startServer() {
+  if (!process.env.GEMINI_API_KEY?.trim()) {
+    throw new Error(
+      'GEMINI_API_KEY is required. Add it to .env for local development or configure it in the host environment.'
+    );
+  }
+
   const httpServer = http.createServer(app);
 
   // Live API WebSocket Bridge (/api/live)
