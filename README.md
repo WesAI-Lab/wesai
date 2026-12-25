@@ -50,6 +50,12 @@
 
 ## Architecture
 
+Detailed documentation lives in the [`docs/`](./docs/) directory:
+
+- [Architecture](./docs/ARCHITECTURE.md)
+- [Roadmap](./docs/ROADMAP.md)
+- [Operations guide](./docs/OPERATIONS.md)
+
 - **Frontend**: React 19 + TypeScript + Vite SPA with Tailwind CSS.
 - **Backend (`server.ts`)**: Express server hosting:
   - `POST /api/gemini/chat/stream` — SSE streaming chat endpoint with abort handling, retries, and fallback models.
@@ -106,7 +112,7 @@ WesAI runs a persistent Express backend (`server.ts`) with SSE streaming and a G
 
 1. **Push to GitHub** — Keep `firebase-applet-config.json` committed (it contains public Firebase web app identifiers needed at build time, protected by `firestore.rules`). `.env` files are ignored by `.gitignore` so secrets never get pushed.
 2. **Create a Render Web Service (or Blueprint)** — Connect the repository on [Render](https://render.com). Render automatically detects `render.yaml`, or configure manually:
-   - **Runtime**: Node (`22`)
+   - **Runtime**: Node (`24`)
    - **Plan**: Free
    - **Build Command**: `npm install --include=dev && npm run build`
    - **Start Command**: `npx tsx server.ts`

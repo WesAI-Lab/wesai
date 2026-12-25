@@ -156,6 +156,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
                  <p className="text-[10px] text-zinc-500 dark:text-zinc-400 uppercase tracking-widest font-medium">
                     Authorized Access Only
                  </p>
+                 <nav aria-label="Legal information" className="mt-4 flex justify-center gap-3 text-xs text-zinc-500 dark:text-zinc-500">
+                    <a href="/privacy" className="underline-offset-4 hover:text-zinc-900 hover:underline dark:hover:text-white">Privacy Policy</a>
+                    <span aria-hidden="true">·</span>
+                    <a href="/terms" className="underline-offset-4 hover:text-zinc-900 hover:underline dark:hover:text-white">Terms of Service</a>
+                 </nav>
             </div>
         </div>
       </div>
