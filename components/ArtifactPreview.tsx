@@ -4,9 +4,10 @@ import React, { useMemo } from 'react';
 interface ArtifactPreviewProps {
   code: string;
   language: string;
+  fullHeight?: boolean;
 }
 
-const ArtifactPreview: React.FC<ArtifactPreviewProps> = ({ code, language }) => {
+const ArtifactPreview: React.FC<ArtifactPreviewProps> = ({ code, language, fullHeight = false }) => {
   const srcDoc = useMemo(() => {
     // 1. SVG Handling: Center it and ensure it scales nicely
     if (language === 'svg' || (language === 'xml' && code.trim().startsWith('<svg'))) {
@@ -73,7 +74,13 @@ const ArtifactPreview: React.FC<ArtifactPreviewProps> = ({ code, language }) => 
   }, [code, language]);
 
   return (
-    <div className="w-full h-[400px] bg-white dark:bg-[#121212] rounded-b-xl overflow-hidden border-t border-zinc-200 dark:border-white/5 relative group">
+    <div
+      className={
+        fullHeight
+          ? 'w-full h-full bg-white dark:bg-[#121212] overflow-hidden relative group'
+          : 'w-full h-[400px] bg-white dark:bg-[#121212] rounded-b-xl overflow-hidden border-t border-zinc-200 dark:border-white/5 relative group'
+      }
+    >
        {/* Background Grid Pattern for Transparency visualization */}
        <div className="absolute inset-0 z-0 opacity-10 pointer-events-none" 
             style={{ 

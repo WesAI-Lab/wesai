@@ -1,6 +1,7 @@
 import React, { memo } from 'react';
 import { Attachment } from '../types';
 import { getFileTypeStyling } from '../utils/uiConstants';
+import { useArtifact } from '../contexts/ArtifactContext';
 
 interface AttachmentGridProps {
     attachments: Attachment[];
@@ -8,6 +9,7 @@ interface AttachmentGridProps {
 }
 
 const AttachmentGrid: React.FC<AttachmentGridProps> = ({ attachments, onPreview }) => {
+    const { openArtifact } = useArtifact();
     if (!attachments || attachments.length === 0) return null;
 
     return (
@@ -15,14 +17,41 @@ const AttachmentGrid: React.FC<AttachmentGridProps> = ({ attachments, onPreview 
             {attachments.map((att, idx) => {
                 const isVideo = att.mimeType.startsWith('video/');
                 const isImage = att.mimeType.startsWith('image/');
+                const isPdf = att.mimeType === 'application/pdf' || Boolean(att.fileName?.toLowerCase().endsWith('.pdf'));
                 const isDoc = !isVideo && !isImage;
 
                 if (isDoc) {
                     const { icon: DocIcon, color, bg, border } = getFileTypeStyling(att.mimeType, att.fileName);
+                    const handleOpenPdf = () => {
+                        if (!isPdf || !att.data) return;
+                        openArtifact({
+                            id: `pdf:${att.fileName || idx}:${att.data.length}`,
+                            title: att.fileName || 'PDF Document',
+                            language: 'pdf',
+                            kind: 'pdf',
+                            content: att.data.startsWith('data:')
+                                ? att.data
+                                : `data:application/pdf;base64,${att.data}`,
+                            fileName: att.fileName || 'document.pdf',
+                            initialView: 'preview',
+                        });
+                    };
+
                     return (
                         <div 
                             key={idx}
-                            className={`flex items-center gap-3 px-3 py-2.5 rounded-xl border max-w-[200px] ${color} ${bg} ${border}`}
+                            onClick={isPdf && att.data ? handleOpenPdf : undefined}
+                            role={isPdf && att.data ? 'button' : undefined}
+                            tabIndex={isPdf && att.data ? 0 : undefined}
+                            onKeyDown={(e) => {
+                                if (isPdf && att.data && (e.key === 'Enter' || e.key === ' ')) {
+                                    e.preventDefault();
+                                    handleOpenPdf();
+                                }
+                            }}
+                            className={`flex items-center gap-3 px-3 py-2.5 rounded-xl border max-w-[220px] ${color} ${bg} ${border} ${
+                                isPdf && att.data ? 'cursor-pointer hover:opacity-90 transition-opacity' : ''
+                            }`}
                         >
                             <DocIcon size={18} />
                             <div className="flex-1 min-w-0">
@@ -30,7 +59,7 @@ const AttachmentGrid: React.FC<AttachmentGridProps> = ({ attachments, onPreview 
                                     {att.fileName || 'Document'}
                                 </div>
                                 <div className="text-[10px] text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">
-                                    Analyzed
+                                    {isPdf && att.data ? 'Preview PDF' : 'Analyzed'}
                                 </div>
                             </div>
                         </div>

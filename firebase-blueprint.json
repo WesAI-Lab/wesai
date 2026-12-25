@@ -33,6 +33,15 @@
           "maxLength": 8000,
           "description": "Custom Neural Imprinting system instructions."
         },
+        "memoryEnabled": {
+          "type": "boolean",
+          "description": "Whether Personal Intelligence memory context is injected into chats."
+        },
+        "memorySummary": {
+          "type": "string",
+          "maxLength": 4000,
+          "description": "Generated About You summary derived from saved memories."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -154,6 +163,49 @@
         }
       },
       "required": ["id", "userId", "sessionId", "role", "type", "content", "timestamp", "createdAt", "updatedAt"]
+    },
+    "Memory": {
+      "title": "Memory",
+      "description": "A single personal memory item saved by the user or imported from another AI assistant.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique memory identifier."
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase Auth UID."
+        },
+        "content": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "description": "Fact, preference, or context item remembered by WesAI."
+        },
+        "source": {
+          "type": "string",
+          "enum": ["manual", "import", "chat"],
+          "description": "Origin of the memory entry."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when memory was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when memory was last updated."
+        }
+      },
+      "required": ["id", "userId", "content", "source", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -161,7 +213,7 @@
       "schema": {
         "$ref": "#/entities/User"
       },
-      "description": "Private user profile and custom instruction settings, readable and writable only by the owner."
+      "description": "Private user profile, custom instructions, and memory preferences, readable and writable only by the owner."
     },
     "/users/{userId}/sessions/{sessionId}": {
       "schema": {
@@ -174,6 +226,12 @@
         "$ref": "#/entities/Message"
       },
       "description": "Messages belonging to a user-owned conversation session."
+    },
+    "/users/{userId}/memories/{memoryId}": {
+      "schema": {
+        "$ref": "#/entities/Memory"
+      },
+      "description": "Owner-only personal intelligence memories used to personalize WesAI responses."
     }
   }
 }

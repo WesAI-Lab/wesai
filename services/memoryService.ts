@@ -1,0 +1,448 @@
+import {
+  collection,
+  doc,
+  getDocs,
+  getDoc,
+  setDoc,
+  updateDoc,
+  deleteDoc,
+  writeBatch,
+  query,
+  where,
+  orderBy,
+  limit,
+  serverTimestamp,
+  Timestamp,
+} from 'firebase/firestore';
+import { v4 as uuidv4 } from 'uuid';
+import { auth, db, OperationType, handleFirestoreError } from './firebase';
+import { ensureUserProfileDoc } from './authService';
+
+export type MemorySource = 'manual' | 'import' | 'chat';
+
+export interface MemoryEntry {
+  id: string;
+  content: string;
+  source: MemorySource;
+  createdAt: number;
+  updatedAt: number;
+}
+
+const LS_MEMORIES_KEY = 'wesai_memories_cache';
+const LS_MEMORY_ENABLED_KEY = 'wesai_memory_enabled';
+const LS_MEMORY_SUMMARY_KEY = 'wesai_memory_summary';
+const MAX_MEMORIES = 100;
+const MAX_MEMORY_LEN = 2000;
+const MAX_SUMMARY_LEN = 4000;
+const MAX_CONTEXT_LEN = 8000;
+
+export const IMPORT_MEMORY_PROMPT = `You are helping me import context from one AI assistant to another. Your job is to go through our past conversations and sum up what you know about me.
+
+In the output, please avoid using any first-person pronouns (I, my, me, mine) and any second-person pronouns (you, your, yours). Instead, refer to the individual you have learned about as "the user" or use neutral phrasing.
+
+Include concise bullet points covering:
+- Background, role, and expertise
+- Current projects, tools, and tech stack
+- Goals and recurring workflows
+- Communication style and response preferences
+- Notable constraints, priorities, or ongoing interests`;
+
+function toMillis(val: unknown): number {
+  if (val instanceof Timestamp) return val.toMillis();
+  if (typeof val === 'number' && Number.isFinite(val)) return val;
+  return Date.now();
+}
+
+function getCacheKey(base: string, uid?: string | null): string {
+  const activeUid = uid || auth.currentUser?.uid;
+  return activeUid ? `${base}_${activeUid}` : base;
+}
+
+export function getCachedMemoryEnabled(uid?: string | null): boolean {
+  if (typeof window === 'undefined') return true;
+  const raw =
+    localStorage.getItem(getCacheKey(LS_MEMORY_ENABLED_KEY, uid)) ??
+    localStorage.getItem(LS_MEMORY_ENABLED_KEY);
+  return raw === null ? true : raw === 'true';
+}
+
+export function getCachedMemorySummary(uid?: string | null): string {
+  if (typeof window === 'undefined') return '';
+  return (
+    localStorage.getItem(getCacheKey(LS_MEMORY_SUMMARY_KEY, uid)) ??
+    localStorage.getItem(LS_MEMORY_SUMMARY_KEY) ??
+    ''
+  );
+}
+
+export function getCachedMemories(uid?: string | null): MemoryEntry[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw =
+      localStorage.getItem(getCacheKey(LS_MEMORIES_KEY, uid)) ??
+      localStorage.getItem(LS_MEMORIES_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function persistMemoryCache(entries: MemoryEntry[], uid?: string | null) {
+  if (typeof window === 'undefined') return;
+  try {
+    const json = JSON.stringify(entries.slice(0, MAX_MEMORIES));
+    localStorage.setItem(getCacheKey(LS_MEMORIES_KEY, uid), json);
+    localStorage.setItem(LS_MEMORIES_KEY, json);
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function persistMemoryEnabledCache(enabled: boolean, uid?: string | null) {
+  if (typeof window === 'undefined') return;
+  localStorage.setItem(getCacheKey(LS_MEMORY_ENABLED_KEY, uid), String(enabled));
+  localStorage.setItem(LS_MEMORY_ENABLED_KEY, String(enabled));
+}
+
+function persistMemorySummaryCache(summary: string, uid?: string | null) {
+  if (typeof window === 'undefined') return;
+  localStorage.setItem(getCacheKey(LS_MEMORY_SUMMARY_KEY, uid), summary);
+  localStorage.setItem(LS_MEMORY_SUMMARY_KEY, summary);
+}
+
+/**
+ * Builds the compact prompt context injected into chat requests when Memory is enabled.
+ */
+export function buildMemoryPromptContext(): string | undefined {
+  if (!getCachedMemoryEnabled()) return undefined;
+  const entries = getCachedMemories();
+  if (entries.length === 0) return undefined;
+
+  const lines = entries.map((e) => `- ${e.content.trim()}`);
+  const summary = getCachedMemorySummary().trim();
+  const blocks: string[] = [];
+  if (summary) {
+    blocks.push(`Summary:\n${summary}`);
+  }
+  blocks.push(`Saved Facts:\n${lines.join('\n')}`);
+  const combined = blocks.join('\n\n').slice(0, MAX_CONTEXT_LEN);
+  return combined || undefined;
+}
+
+/**
+ * Splits a pasted block of imported AI memory notes into individual clean entries.
+ */
+export function parseImportedMemories(rawText: string): string[] {
+  const cleaned = rawText.replace(/\r\n/g, '\n').trim();
+  if (!cleaned) return [];
+
+  const lines = cleaned.split('\n');
+  const bulletItems: string[] = [];
+  let hasListFormat = false;
+
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    const bulletMatch = trimmed.match(/^(?:[-*•]|\d+[.)])\s+(.+)$/);
+    if (bulletMatch) {
+      hasListFormat = true;
+      const item = bulletMatch[1].trim().slice(0, MAX_MEMORY_LEN);
+      if (item.length >= 3) bulletItems.push(item);
+    } else if (/^#{1,4}\s+/.test(trimmed)) {
+      // Skip section headings when list items are present
+      continue;
+    } else if (hasListFormat && bulletItems.length > 0 && trimmed.length < 180) {
+      const merged = `${bulletItems[bulletItems.length - 1]} ${trimmed}`.slice(0, MAX_MEMORY_LEN);
+      bulletItems[bulletItems.length - 1] = merged;
+    } else if (trimmed.length >= 8) {
+      bulletItems.push(trimmed.slice(0, MAX_MEMORY_LEN));
+    }
+  }
+
+  // Deduplicate case-insensitively
+  const unique = new Map<string, string>();
+  for (const item of bulletItems) {
+    const key = item.toLowerCase();
+    if (!unique.has(key)) unique.set(key, item);
+  }
+  return Array.from(unique.values()).slice(0, 60);
+}
+
+export async function loadMemoryState(): Promise<{
+  memories: MemoryEntry[];
+  enabled: boolean;
+  summary: string;
+}> {
+  await auth.authStateReady();
+  const fbUser = auth.currentUser;
+  if (!fbUser) {
+    return {
+      memories: getCachedMemories(),
+      enabled: getCachedMemoryEnabled(),
+      summary: getCachedMemorySummary(),
+    };
+  }
+
+  const uid = fbUser.uid;
+  let enabled = getCachedMemoryEnabled(uid);
+  let summary = getCachedMemorySummary(uid);
+
+  // Fetch user preferences (memoryEnabled, memorySummary)
+  const userPath = `users/${uid}`;
+  try {
+    const userSnap = await getDoc(doc(db, 'users', uid));
+    if (userSnap.exists()) {
+      const data = userSnap.data();
+      if (typeof data.memoryEnabled === 'boolean') {
+        enabled = data.memoryEnabled;
+        persistMemoryEnabledCache(enabled, uid);
+      }
+      if (typeof data.memorySummary === 'string') {
+        summary = data.memorySummary;
+        persistMemorySummaryCache(summary, uid);
+      }
+    }
+  } catch (err) {
+    handleFirestoreError(err, OperationType.GET, userPath);
+  }
+
+  // Fetch memories subcollection
+  const memoriesPath = `users/${uid}/memories`;
+  try {
+    const q = query(
+      collection(db, 'users', uid, 'memories'),
+      where('userId', '==', uid),
+      orderBy('updatedAt', 'desc'),
+      limit(MAX_MEMORIES)
+    );
+    const snap = await getDocs(q);
+    const memories: MemoryEntry[] = snap.docs.map((mDoc) => {
+      const d = mDoc.data();
+      return {
+        id: mDoc.id,
+        content: typeof d.content === 'string' ? d.content : '',
+        source: (d.source === 'import' || d.source === 'chat' ? d.source : 'manual') as MemorySource,
+        createdAt: toMillis(d.createdAt),
+        updatedAt: toMillis(d.updatedAt),
+      };
+    });
+    persistMemoryCache(memories, uid);
+    return { memories, enabled, summary };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, memoriesPath);
+  }
+}
+
+export async function setMemoryEnabled(enabled: boolean): Promise<void> {
+  const fbUser = auth.currentUser;
+  persistMemoryEnabledCache(enabled, fbUser?.uid);
+  if (!fbUser || !fbUser.emailVerified) return;
+
+  await ensureUserProfileDoc(fbUser);
+  const userPath = `users/${fbUser.uid}`;
+  try {
+    await updateDoc(doc(db, 'users', fbUser.uid), {
+      memoryEnabled: enabled,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, userPath);
+  }
+}
+
+export async function saveMemorySummary(summary: string): Promise<string> {
+  const trimmed = summary.trim().slice(0, MAX_SUMMARY_LEN);
+  const fbUser = auth.currentUser;
+  persistMemorySummaryCache(trimmed, fbUser?.uid);
+  if (!fbUser || !fbUser.emailVerified) return trimmed;
+
+  await ensureUserProfileDoc(fbUser);
+  const userPath = `users/${fbUser.uid}`;
+  try {
+    await updateDoc(doc(db, 'users', fbUser.uid), {
+      memorySummary: trimmed,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, userPath);
+  }
+  return trimmed;
+}
+
+export async function addMemory(
+  content: string,
+  source: MemorySource = 'manual'
+): Promise<MemoryEntry> {
+  const cleaned = content.trim().slice(0, MAX_MEMORY_LEN);
+  if (!cleaned) {
+    throw new Error('Memory text cannot be empty.');
+  }
+
+  const fbUser = auth.currentUser;
+  const now = Date.now();
+  const entry: MemoryEntry = {
+    id: uuidv4(),
+    content: cleaned,
+    source,
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  const nextCache = [entry, ...getCachedMemories(fbUser?.uid)];
+  persistMemoryCache(nextCache, fbUser?.uid);
+
+  if (!fbUser || !fbUser.emailVerified) return entry;
+
+  const memPath = `users/${fbUser.uid}/memories/${entry.id}`;
+  try {
+    await setDoc(doc(db, 'users', fbUser.uid, 'memories', entry.id), {
+      id: entry.id,
+      userId: fbUser.uid,
+      content: entry.content,
+      source: entry.source,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, memPath);
+  }
+  return entry;
+}
+
+export async function addMemoriesBulk(
+  items: string[],
+  source: MemorySource = 'import'
+): Promise<MemoryEntry[]> {
+  const cleanedItems = items
+    .map((s) => s.trim().slice(0, MAX_MEMORY_LEN))
+    .filter((s) => s.length >= 1)
+    .slice(0, 60);
+
+  if (cleanedItems.length === 0) return [];
+
+  const fbUser = auth.currentUser;
+  const now = Date.now();
+  const entries: MemoryEntry[] = cleanedItems.map((content, idx) => ({
+    id: uuidv4(),
+    content,
+    source,
+    createdAt: now + idx,
+    updatedAt: now + idx,
+  }));
+
+  const nextCache = [...entries.slice().reverse(), ...getCachedMemories(fbUser?.uid)];
+  persistMemoryCache(nextCache, fbUser?.uid);
+
+  if (!fbUser || !fbUser.emailVerified) return entries;
+
+  const memPath = `users/${fbUser.uid}/memories`;
+  try {
+    const batch = writeBatch(db);
+    for (const entry of entries) {
+      batch.set(doc(db, 'users', fbUser.uid, 'memories', entry.id), {
+        id: entry.id,
+        userId: fbUser.uid,
+        content: entry.content,
+        source: entry.source,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    await batch.commit();
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, memPath);
+  }
+  return entries;
+}
+
+export async function updateMemory(id: string, content: string): Promise<void> {
+  const cleaned = content.trim().slice(0, MAX_MEMORY_LEN);
+  if (!cleaned) return;
+
+  const fbUser = auth.currentUser;
+  const updated = getCachedMemories(fbUser?.uid).map((m) =>
+    m.id === id ? { ...m, content: cleaned, updatedAt: Date.now() } : m
+  );
+  persistMemoryCache(updated, fbUser?.uid);
+
+  if (!fbUser || !fbUser.emailVerified) return;
+
+  const memPath = `users/${fbUser.uid}/memories/${id}`;
+  try {
+    await updateDoc(doc(db, 'users', fbUser.uid, 'memories', id), {
+      content: cleaned,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, memPath);
+  }
+}
+
+export async function deleteMemory(id: string): Promise<void> {
+  const fbUser = auth.currentUser;
+  const remaining = getCachedMemories(fbUser?.uid).filter((m) => m.id !== id);
+  persistMemoryCache(remaining, fbUser?.uid);
+
+  if (!fbUser || !fbUser.emailVerified) return;
+
+  const memPath = `users/${fbUser.uid}/memories/${id}`;
+  try {
+    await deleteDoc(doc(db, 'users', fbUser.uid, 'memories', id));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, memPath);
+  }
+}
+
+export async function clearAllMemories(): Promise<void> {
+  const fbUser = auth.currentUser;
+  persistMemoryCache([], fbUser?.uid);
+  persistMemorySummaryCache('', fbUser?.uid);
+
+  if (!fbUser || !fbUser.emailVerified) return;
+
+  const memoriesPath = `users/${fbUser.uid}/memories`;
+  try {
+    const snap = await getDocs(
+      query(
+        collection(db, 'users', fbUser.uid, 'memories'),
+        where('userId', '==', fbUser.uid),
+        limit(MAX_MEMORIES)
+      )
+    );
+    if (!snap.empty) {
+      const batch = writeBatch(db);
+      snap.docs.forEach((mDoc) => batch.delete(mDoc.ref));
+      await batch.commit();
+    }
+    await ensureUserProfileDoc(fbUser);
+    await updateDoc(doc(db, 'users', fbUser.uid), {
+      memorySummary: '',
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, memoriesPath);
+  }
+}
+
+export async function generateMemorySummary(
+  memories: MemoryEntry[],
+  userName?: string
+): Promise<string> {
+  const response = await fetch('/api/gemini/memory/summary', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      memories: memories.map((m) => m.content),
+      userName,
+    }),
+  });
+
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || !data?.summary) {
+    throw new Error(data?.error || 'Could not generate memory summary.');
+  }
+
+  return saveMemorySummary(String(data.summary));
+}

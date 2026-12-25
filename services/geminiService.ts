@@ -1,4 +1,5 @@
 import { Message, Attachment, AppMode, GroundingSource } from '../types';
+import { buildMemoryPromptContext } from './memoryService';
 
 export const streamChatResponse = async (
   history: Message[],
@@ -11,6 +12,8 @@ export const streamChatResponse = async (
 ): Promise<{ text: string; metadata: GroundingSource[]; toolCalls: any[] }> => {
   const customInstruction =
     typeof window !== 'undefined' ? localStorage.getItem('wesai_custom_instruction') : null;
+  const memoryContext =
+    typeof window !== 'undefined' ? buildMemoryPromptContext() : undefined;
 
   const response = await fetch('/api/gemini/chat/stream', {
     method: 'POST',
@@ -22,6 +25,7 @@ export const streamChatResponse = async (
       userName,
       mode,
       customInstruction: customInstruction || undefined,
+      memoryContext,
     }),
     signal,
   });
@@ -117,4 +121,25 @@ export const generateImage = async (
     url: data.url,
     mimeType: data.mimeType || 'image/png',
   };
+};
+
+export const generateChatTitle = async (
+  userMessage: string,
+  assistantMessage?: string
+): Promise<string> => {
+  const response = await fetch('/api/gemini/title', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      userMessage: userMessage.slice(0, 1000),
+      assistantMessage: assistantMessage?.slice(0, 1000),
+    }),
+  });
+
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || !data?.title) {
+    throw new Error(data?.error || 'Could not generate title.');
+  }
+
+  return String(data.title).trim();
 };

@@ -204,15 +204,23 @@ function constructChatConfig(
   hasVideo: boolean,
   userName: string,
   currentMessage: string,
-  customInstruction?: string
+  customInstruction?: string,
+  memoryContext?: string
 ) {
   const { model, config: baseConfig } = getModelConfiguration(mode, hasVideo, currentMessage);
-  const systemInstruction = getSystemInstruction(userName, currentMessage);
+  let finalSystemInstruction = getSystemInstruction(userName, currentMessage);
+
+  const trimmedMemory =
+    typeof memoryContext === 'string' ? memoryContext.trim().slice(0, 8000) : '';
+  if (trimmedMemory) {
+    finalSystemInstruction += `\n\n**Personal Intelligence Memory (facts and preferences about this user):**\n${trimmedMemory}\nUse this context naturally when helpful without explicitly reciting it unless asked.`;
+  }
+
   const trimmedCustom =
     typeof customInstruction === 'string' ? customInstruction.trim().slice(0, 8000) : '';
-  const finalSystemInstruction = trimmedCustom
-    ? `${systemInstruction}\n\n**User Custom Protocol:**\n${trimmedCustom}`
-    : systemInstruction;
+  if (trimmedCustom) {
+    finalSystemInstruction += `\n\n**User Custom Protocol:**\n${trimmedCustom}`;
+  }
 
   return {
     model,
@@ -473,6 +481,8 @@ app.post('/api/gemini/chat/stream', async (req, res) => {
     typeof body.mode === 'string' && ALLOWED_MODES.has(body.mode) ? body.mode : 'chat';
   const customInstruction =
     typeof body.customInstruction === 'string' ? body.customInstruction : undefined;
+  const memoryContext =
+    typeof body.memoryContext === 'string' ? body.memoryContext : undefined;
   const attachments = sanitizeAttachments(body.attachments);
   const rawHistory = Array.isArray(body.history) ? body.history : [];
 
@@ -493,7 +503,7 @@ app.post('/api/gemini/chat/stream', async (req, res) => {
       abortController.abort();
     }
   };
-  req.on('close', handleClose);
+  res.on('close', handleClose);
 
   const sendEvent = (payload: Record<string, any>) => {
     if (!res.writableEnded && !abortController.signal.aborted) {
@@ -516,7 +526,8 @@ app.post('/api/gemini/chat/stream', async (req, res) => {
       hasVideo,
       userName,
       newMessage,
-      customInstruction
+      customInstruction,
+      memoryContext
     );
     const parts = prepareContentParts(newMessage, attachments);
 
@@ -612,7 +623,7 @@ app.post('/api/gemini/chat/stream', async (req, res) => {
       sendEvent({ type: 'error', error: parseGeminiError(err) });
     }
   } finally {
-    req.off('close', handleClose);
+    res.off('close', handleClose);
     if (!res.writableEnded) {
       res.end();
     }
@@ -657,6 +668,122 @@ app.post('/api/gemini/image', async (req, res) => {
       return;
     }
     res.status(502).json({ error: 'No image generated.' });
+  } catch (err: any) {
+    res.status(500).json({ error: parseGeminiError(err) });
+  }
+});
+
+// Personal Intelligence Memory Summary Endpoint
+app.post('/api/gemini/memory/summary', async (req, res) => {
+  const rawMemories = Array.isArray(req.body?.memories) ? req.body.memories : [];
+  const memories = rawMemories
+    .filter((item: unknown): item is string => typeof item === 'string' && item.trim().length > 0)
+    .map((s: string) => s.trim().slice(0, 500))
+    .slice(0, 80);
+
+  if (memories.length === 0) {
+    res.status(400).json({ error: 'Add at least one memory before generating a summary.' });
+    return;
+  }
+
+  try {
+    const { ai } = ensureClients();
+    const prompt = `Summarize what is known about the user based ONLY on the saved memory notes below.
+Rules:
+- Write 1 short, warm, well-structured paragraph (3 to 5 sentences max, no fluff).
+- Avoid first-person pronouns (I, my, me). Use natural second-person phrasing ("You...") or clear descriptive language.
+- Do not invent facts not present in the notes.
+
+Saved memories:
+${memories.map((m) => `- ${m}`).join('\n')}`;
+
+    const modelsToTry = Array.from(new Set([TEXT_MODEL, ...FALLBACK_MODELS]));
+    let summary = '';
+    let lastError: any = null;
+
+    for (const model of modelsToTry) {
+      try {
+        const response = await ai.models.generateContent({
+          model,
+          contents: prompt,
+          config: { temperature: 0.4 },
+        });
+        summary = response.text?.trim() || '';
+        if (summary) break;
+      } catch (err: any) {
+        lastError = err;
+      }
+    }
+
+    if (!summary) {
+      if (lastError) throw lastError;
+      res.status(502).json({ error: 'Could not generate a summary right now.' });
+      return;
+    }
+
+    res.json({ summary: summary.slice(0, 4000) });
+  } catch (err: any) {
+    res.status(500).json({ error: parseGeminiError(err) });
+  }
+});
+
+// Auto-generate concise conversation title endpoint
+app.post('/api/gemini/title', async (req, res) => {
+  const userMessage =
+    typeof req.body?.userMessage === 'string' ? req.body.userMessage.trim().slice(0, 1000) : '';
+  const assistantMessage =
+    typeof req.body?.assistantMessage === 'string'
+      ? req.body.assistantMessage.trim().slice(0, 1000)
+      : '';
+
+  if (!userMessage && !assistantMessage) {
+    res.status(400).json({ error: 'Message content is required to generate a title.' });
+    return;
+  }
+
+  try {
+    const { ai } = ensureClients();
+    const prompt = `Generate a concise, descriptive title (3 to 6 words, max 48 characters) for the chat below.
+Rules:
+- Return ONLY the title text, with no quotation marks, no markdown, no prefixes like "Title:", and no trailing period.
+- Use natural Title Case matching the user's language.
+- Focus on the core topic or goal, not greetings.
+
+User: ${userMessage || '(attachment or short message)'}${assistantMessage ? `\nAssistant: ${assistantMessage}` : ''}`;
+
+    const modelsToTry = Array.from(new Set([TEXT_MODEL, ...FALLBACK_MODELS]));
+    let rawTitle = '';
+    let lastError: any = null;
+
+    for (const model of modelsToTry) {
+      try {
+        const response = await ai.models.generateContent({
+          model,
+          contents: prompt,
+          config: { temperature: 0.3, maxOutputTokens: 32 },
+        });
+        rawTitle = response.text?.trim() || '';
+        if (rawTitle) break;
+      } catch (err: any) {
+        lastError = err;
+      }
+    }
+
+    const title = rawTitle
+      .split(/\r?\n/)[0]
+      .replace(/^title\s*:\s*/i, '')
+      .replace(/^["'`*#_\-\s]+|["'`*#_\.\!\?\s]+$/g, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 60);
+
+    if (!title) {
+      if (lastError) throw lastError;
+      res.status(502).json({ error: 'Could not generate a title right now.' });
+      return;
+    }
+
+    res.json({ title });
   } catch (err: any) {
     res.status(500).json({ error: parseGeminiError(err) });
   }

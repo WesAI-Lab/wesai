@@ -37,8 +37,8 @@ const TOUR_STEPS: Step[] = [
   },
   {
     targetId: 'tour-settings',
-    title: "Neural Imprint",
-    content: "Configure your profile here. Add your own API key for privacy, switch themes, or set 'Custom Instructions' to mold the AI's persona to your specific needs.",
+    title: "Account & Settings",
+    content: "Manage your profile photo, switch between light and dark themes, customize instructions, export chats, or jump into Personal Intelligence.",
     position: 'right'
   }
 ];

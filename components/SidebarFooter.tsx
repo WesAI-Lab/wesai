@@ -17,26 +17,26 @@ const SidebarFooter: React.FC<SidebarFooterProps> = ({ user, userAvatar, onOpenS
             <button
                 id="tour-settings"
                 onClick={onOpenSettings}
-                className="w-full flex items-center gap-3 p-2 rounded-xl hover:bg-zinc-100 dark:hover:bg-white/5 transition-colors group text-left"
+                className="w-full flex items-center gap-3 p-2 rounded-xl hover:bg-zinc-100 dark:hover:bg-white/5 transition-colors group text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#34d399]"
                 aria-label="Open Settings"
             >
-                <div className="relative shrink-0">
-                        <UserAvatar 
-                        src={userAvatar}
-                        name={name}
-                        size="md"
-                        />
-                        <div className="absolute -bottom-0.5 -right-0.5 bg-green-500 w-2.5 h-2.5 rounded-full border-2 border-white dark:border-[#121212]" />
-                </div>
-                <div className="flex-1 overflow-hidden">
+                <UserAvatar
+                    src={userAvatar}
+                    name={name}
+                    size="md"
+                />
+                <div className="flex-1 min-w-0">
                     <div className="text-sm font-medium text-zinc-900 dark:text-zinc-100 truncate">
                         {name}
                     </div>
-                    <div className="text-xs text-zinc-500 truncate flex items-center gap-1">
-                            <Settings size={10} />
-                            <span>Configure Codex</span>
+                    <div className="text-xs text-zinc-500 dark:text-zinc-400 truncate">
+                        {user?.email || 'Settings'}
                     </div>
                 </div>
+                <Settings
+                    size={16}
+                    className="shrink-0 text-zinc-400 dark:text-zinc-500 group-hover:text-zinc-700 dark:group-hover:text-zinc-200 transition-colors"
+                />
             </button>
         </div>
     );

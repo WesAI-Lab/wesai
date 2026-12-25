@@ -1,5 +1,5 @@
 
-import React, { useMemo, Suspense, useCallback } from 'react';
+import React, { useMemo, Suspense, useCallback, useEffect, useState } from 'react';
 import { Menu, PanelLeft } from 'lucide-react';
 import LoadingScreen from './LoadingScreen';
 import ErrorBoundary from './ErrorBoundary';
@@ -13,16 +13,29 @@ import { useWorkspaceController } from '../hooks/useWorkspaceController';
 import { useWorkspaceUI } from '../hooks/useWorkspaceUI';
 import { useTheme } from '../hooks/useTheme';
 import { useToast } from '../contexts/ToastContext';
+import { ArtifactProvider, useArtifact } from '../contexts/ArtifactContext';
+import ArtifactPanel from './ArtifactPanel';
 import ImagePreview from './ImagePreview';
 import ChatInterface from './ChatInterface';
 import { getInitialGreeting } from '../utils/promptUtils';
 import { createMessage } from '../utils/appUtils';
+import { extractArtifactsFromSessions } from '../utils/artifactExtractor';
+
+const ArtifactSessionSync: React.FC<{ sessionId: string | null }> = ({ sessionId }) => {
+    const { closeArtifact } = useArtifact();
+    useEffect(() => {
+        closeArtifact();
+    }, [sessionId, closeArtifact]);
+    return null;
+};
 
 // Lazy Load heavy components
 const Sidebar = React.lazy(() => import('./Sidebar'));
 const WelcomeTour = React.lazy(() => import('./WelcomeTour'));
 const LiveInterface = React.lazy(() => import('./LiveInterface'));
 const SettingsModal = React.lazy(() => import('./SettingsModal'));
+const ArtifactsLibrary = React.lazy(() => import('./ArtifactsLibrary'));
+const MemoryView = React.lazy(() => import('./MemoryView'));
 
 interface WorkspaceProps {
     user: UserProfile;
@@ -36,6 +49,7 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
         currentSessionId, 
         currentMode, 
         isInitializing, 
+        renamingSessionIds,
         actions: sessionActions 
     } = useSessionManager(user);
 
@@ -43,11 +57,17 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
     const ui = useWorkspaceUI({ user, isInitializing });
     const { theme, toggleTheme } = useTheme();
     const { addToast } = useToast();
+    const [activeView, setActiveView] = useState<'chat' | 'library' | 'memory'>('chat');
 
     // --- Derived Data ---
     const currentSession = useMemo(() => 
         sessions.find(s => s.id === currentSessionId), 
     [sessions, currentSessionId]);
+
+    const artifactCount = useMemo(
+        () => extractArtifactsFromSessions(sessions).length,
+        [sessions]
+    );
 
     const userName = useMemo(() => 
         user.user_metadata?.full_name || user.email?.split('@')[0] || 'Partner',
@@ -114,6 +134,8 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
     if (isInitializing) return <LoadingScreen status="Decrypting Codex History..." />;
 
     return (
+        <ArtifactProvider>
+        <ArtifactSessionSync sessionId={currentSessionId} />
         <div 
             className="flex h-[100dvh] bg-background text-zinc-900 dark:text-zinc-100 overflow-hidden font-sans"
             onTouchStart={handleTouchStart}
@@ -132,11 +154,22 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
                     theme={theme}
                     isOpen={ui.sidebarOpen}
                     isDesktopOpen={ui.desktopSidebarOpen}
-                    onSelectSession={controller.handleSelectSession}
+                    onSelectSession={(id) => {
+                        setActiveView('chat');
+                        controller.handleSelectSession(id);
+                    }}
                     onDeleteSession={controller.handleDeleteSession}
                     onUpdateSessionTitle={controller.handleUpdateSessionTitle}
-                    onNewSession={controller.handleNewSession}
-                    onSetMode={controller.handleModeChange}
+                    onAutoRenameSession={controller.handleAutoRenameSession}
+                    renamingSessionIds={renamingSessionIds}
+                    onNewSession={() => {
+                        setActiveView('chat');
+                        controller.handleNewSession();
+                    }}
+                    onSetMode={(mode) => {
+                        setActiveView('chat');
+                        controller.handleModeChange(mode);
+                    }}
                     onLogout={onSignOut}
                     onClearAllHistory={() => sessionActions.clearAllSessions(userName)}
                     onCloseMobile={ui.closeMobileSidebar}
@@ -145,6 +178,17 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
                     toggleSidebar={ui.toggleSidebar}
                     onRestartTour={ui.handleRestartTour}
                     onOpenSettings={() => ui.setIsSettingsOpen(true)}
+                    onOpenLibrary={() => {
+                        setActiveView('library');
+                        ui.closeMobileSidebar();
+                    }}
+                    isLibraryOpen={activeView === 'library'}
+                    artifactCount={artifactCount}
+                    onOpenMemory={() => {
+                        setActiveView('memory');
+                        ui.closeMobileSidebar();
+                    }}
+                    isMemoryOpen={activeView === 'memory'}
                 />
                 
                 {ui.sidebarOpen && (
@@ -177,7 +221,32 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
                         </button>
                     </div>
 
-                    {currentMode === AppMode.LIVE ? (
+                    {activeView === 'memory' ? (
+                        <Suspense fallback={<LoadingScreen status="Loading Personal Intelligence..." />}>
+                            <MemoryView
+                                userId={user.id}
+                                userName={userName}
+                                onSessionsImported={(imported) => {
+                                    sessionActions.prependSessions(imported);
+                                }}
+                            />
+                        </Suspense>
+                    ) : activeView === 'library' ? (
+                        <Suspense fallback={<LoadingScreen status="Opening Artifacts Library..." />}>
+                            <ArtifactsLibrary
+                                sessions={sessions}
+                                onJumpToSession={(sessionId) => {
+                                    setActiveView('chat');
+                                    controller.handleSelectSession(sessionId);
+                                }}
+                                onPreviewImage={ui.setPreviewImage}
+                                onNewSession={() => {
+                                    setActiveView('chat');
+                                    controller.handleNewSession();
+                                }}
+                            />
+                        </Suspense>
+                    ) : currentMode === AppMode.LIVE ? (
                         <Suspense fallback={<LoadingScreen status="Establishing Secure Link..." />}>
                             <LiveInterface 
                                 onClose={() => controller.handleModeChange(AppMode.CHAT)}
@@ -209,6 +278,8 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
                     )}
                 </div>
 
+                {(activeView === 'library' || currentMode !== AppMode.LIVE) && <ArtifactPanel />}
+
                 <ImagePreview 
                     src={ui.previewImage} 
                     onClose={() => ui.setPreviewImage(null)} 
@@ -231,11 +302,18 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
                             theme={theme}
                             onToggleTheme={toggleTheme}
                             userAvatar={ui.userAvatar}
+                            googleAvatar={ui.googleAvatar}
+                            hasCustomAvatar={ui.hasCustomAvatar}
                             onUpdateAvatar={ui.handleUpdateAvatar}
                             onRestartTour={() => {
                                 ui.setIsSettingsOpen(false);
                                 ui.handleRestartTour();
                             }}
+                            onOpenMemory={() => {
+                                setActiveView('memory');
+                                ui.closeMobileSidebar();
+                            }}
+                            sessions={sessions}
                         />
                     </Suspense>
                 )}
@@ -243,6 +321,7 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
             </Suspense>
             </ErrorBoundary>
         </div>
+        </ArtifactProvider>
     );
 };
 

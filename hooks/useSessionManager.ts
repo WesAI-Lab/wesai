@@ -2,14 +2,23 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { Session, AppMode, Message, UserProfile, Role, MessageType, GroundingSource } from '../types';
 import { loadSessions, saveSession, createNewSession, deleteSession, deleteAllSessions, updateSessionTitle } from '../services/storageService';
+import { generateChatTitle } from '../services/geminiService';
 import { mapSessionModeToAppMode, mapAppModeToSessionMode, createMessage } from '../utils/appUtils';
 import { getInitialGreeting } from '../utils/promptUtils';
+
+export interface AutoRenameOptions {
+    userMessage?: string;
+    assistantMessage?: string;
+    onlyIfCurrentTitle?: string;
+}
 
 export const useSessionManager = (user: UserProfile | null) => {
     const [sessions, setSessions] = useState<Session[]>([]);
     const [currentSessionId, setCurrentSessionId] = useState<string | null>(null);
     const [currentMode, setCurrentMode] = useState<AppMode>(AppMode.CHAT);
     const [isInitializing, setIsInitializing] = useState(false);
+    const [renamingSessionIds, setRenamingSessionIds] = useState<string[]>([]);
+    const inFlightRenamesRef = useRef<Set<string>>(new Set());
     
     // Internal refs to avoid stale closures in async callbacks
     const sessionsRef = useRef<Session[]>([]);
@@ -145,14 +154,65 @@ export const useSessionManager = (user: UserProfile | null) => {
         };
 
         if (updateTitle && session.messages.length <= 1) {
-             const text = message.content;
-             const title = text.length > 30 ? text.substring(0, 30) + '...' : text || 'New Chat';
+             const cleanLine = message.content.replace(/\s+/g, ' ').trim();
+             const title = cleanLine.length > 42 ? cleanLine.substring(0, 42).trimEnd() + '…' : cleanLine || 'New Chat';
              updatedSession.title = title;
         }
 
         setSessions(prev => prev.map(s => s.id === sessionId ? updatedSession : s));
         await saveSession(updatedSession, userRef.current?.id);
         return updatedSession;
+    }, [getSession]);
+
+    const autoRenameSession = useCallback(async (id: string, opts: AutoRenameOptions = {}): Promise<string | null> => {
+        if (inFlightRenamesRef.current.has(id)) return null;
+        const session = getSession(id);
+        if (!session) return null;
+
+        // Pick first user message + first model reply after it when not explicitly passed
+        let userMessage = opts.userMessage?.trim() || '';
+        let assistantMessage = opts.assistantMessage?.trim() || '';
+
+        if (!userMessage) {
+            const firstUserIdx = session.messages.findIndex(m => m.role === Role.USER && m.content?.trim());
+            if (firstUserIdx !== -1) {
+                userMessage = session.messages[firstUserIdx].content.trim();
+                if (!assistantMessage) {
+                    const reply = session.messages
+                        .slice(firstUserIdx + 1)
+                        .find(m => m.role === Role.MODEL && m.type !== MessageType.ERROR && m.content?.trim());
+                    if (reply) assistantMessage = reply.content.trim();
+                }
+            }
+        }
+
+        if (!userMessage && !assistantMessage) return null;
+
+        inFlightRenamesRef.current.add(id);
+        setRenamingSessionIds(prev => (prev.includes(id) ? prev : [...prev, id]));
+
+        try {
+            const newTitle = await generateChatTitle(userMessage, assistantMessage);
+            if (!newTitle) return null;
+
+            // Never overwrite a title the user manually edited while generating
+            const latest = getSession(id);
+            if (!latest) return null;
+            if (opts.onlyIfCurrentTitle && latest.title !== opts.onlyIfCurrentTitle) {
+                return null;
+            }
+
+            const updatedSession = { ...latest, title: newTitle };
+            setSessions(prev => prev.map(s => s.id === id ? updatedSession : s));
+            await updateSessionTitle(id, newTitle, updatedSession, userRef.current?.id);
+            return newTitle;
+        } catch (err) {
+            console.warn('Auto-rename failed:', err);
+            return null;
+        } finally {
+            inFlightRenamesRef.current.delete(id);
+            setRenamingSessionIds(prev => prev.filter(sid => sid !== id));
+        }
     }, [getSession]);
 
     const updateMessageContent = useCallback((sessionId: string, messageId: string, content: string, isFinal: boolean = false, metadata?: GroundingSource[]) => {
@@ -188,11 +248,17 @@ export const useSessionManager = (user: UserProfile | null) => {
          await saveSession(updatedSession, userRef.current?.id);
     }, [getSession]);
 
+    const prependSessions = useCallback((imported: Session[]) => {
+        if (!imported.length) return;
+        setSessions(prev => [...imported, ...prev]);
+    }, []);
+
     return {
         sessions,
         currentSessionId,
         currentMode,
         isInitializing,
+        renamingSessionIds,
         actions: {
             getSession,
             getCurrentSession,
@@ -202,9 +268,11 @@ export const useSessionManager = (user: UserProfile | null) => {
             switchSession,
             updateMode,
             renameSession,
+            autoRenameSession,
             addMessage,
             updateMessageContent,
-            setSessionMessages
+            setSessionMessages,
+            prependSessions
         }
     };
 };

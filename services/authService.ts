@@ -167,6 +167,15 @@ export async function signOut(): Promise<void> {
   if (typeof window !== 'undefined') {
     localStorage.removeItem(LS_CACHE_KEY);
     localStorage.removeItem(LS_CUSTOM_INSTRUCTION_KEY);
+    localStorage.removeItem('wesai_user_avatar');
+    localStorage.removeItem('wesai_memories_cache');
+    localStorage.removeItem('wesai_memory_enabled');
+    localStorage.removeItem('wesai_memory_summary');
+    if (uid) {
+      localStorage.removeItem(`wesai_memories_cache_${uid}`);
+      localStorage.removeItem(`wesai_memory_enabled_${uid}`);
+      localStorage.removeItem(`wesai_memory_summary_${uid}`);
+    }
   }
 }
 

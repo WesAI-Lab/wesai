@@ -39,6 +39,11 @@ export const useSidebarLogic = ({
         setEditingSessionId(null);
     }, [editingSessionId, editTitle, onUpdateSessionTitle]);
 
+    const handleCancelEdit = useCallback(() => {
+        setEditingSessionId(null);
+        setEditTitle('');
+    }, []);
+
     const handleDeleteClick = useCallback((id: string, e: React.MouseEvent) => {
         e.stopPropagation();
         setSessionToDelete(id);
@@ -66,6 +71,7 @@ export const useSidebarLogic = ({
         setEditTitle,
         handleStartEdit,
         handleSaveEdit,
+        handleCancelEdit,
 
         // Delete
         sessionToDelete,

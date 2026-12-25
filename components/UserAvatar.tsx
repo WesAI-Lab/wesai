@@ -1,6 +1,5 @@
-import React, { memo } from 'react';
+import React, { memo, useState, useEffect } from 'react';
 import clsx from 'clsx';
-import { User } from 'lucide-react';
 
 interface UserAvatarProps {
   src?: string | null;
@@ -17,6 +16,12 @@ const UserAvatar: React.FC<UserAvatarProps> = ({
   className,
   onClick
 }) => {
+  const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [src]);
+
   const sizeClasses = {
     sm: 'w-6 h-6 text-[10px]',
     md: 'w-8 h-8 text-xs',
@@ -24,27 +29,31 @@ const UserAvatar: React.FC<UserAvatarProps> = ({
     xl: 'w-20 h-20 text-2xl'
   };
 
-  const initial = name ? name[0].toUpperCase() : 'U';
+  const trimmedName = (name || 'U').trim();
+  const initial = trimmedName ? trimmedName[0].toUpperCase() : 'U';
+  const showImage = Boolean(src) && !imgFailed;
 
   return (
     <div 
         className={clsx(
-            "relative shrink-0 rounded-full overflow-hidden border border-zinc-200 dark:border-white/10 shadow-sm transition-all",
+            "relative shrink-0 rounded-full overflow-hidden border border-zinc-200 dark:border-white/10 transition-all",
             sizeClasses[size],
-            onClick && "cursor-pointer group hover:brightness-90",
+            onClick && "cursor-pointer group hover:brightness-95",
             className
         )}
         onClick={onClick}
     >
-      {src ? (
+      {showImage ? (
         <img 
-          src={src} 
-          alt={name} 
+          src={src!} 
+          alt={`${trimmedName} profile photo`}
           className="w-full h-full object-cover"
+          referrerPolicy="no-referrer"
           loading="lazy"
+          onError={() => setImgFailed(true)}
         />
       ) : (
-        <div className="w-full h-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-white font-bold select-none">
+        <div className="w-full h-full bg-gradient-to-br from-[#047857] to-[#0e7490] flex items-center justify-center text-white font-semibold select-none">
             {initial}
         </div>
       )}

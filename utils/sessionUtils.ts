@@ -15,8 +15,13 @@ export const groupSessionsByDate = (sessions: Session[], searchQuery: string): R
         'Older': []
     };
     
+    const trimmedQuery = searchQuery.trim().toLowerCase();
     const filtered = sessions
-        .filter(s => !searchQuery.trim() || s.title.toLowerCase().includes(searchQuery.toLowerCase()))
+        .filter(s => {
+            if (!trimmedQuery) return true;
+            if (s.title.toLowerCase().includes(trimmedQuery)) return true;
+            return s.messages.some(m => m.content && m.content.toLowerCase().includes(trimmedQuery));
+        })
         .sort((a, b) => b.updatedAt - a.updatedAt);
     
     const now = new Date();
@@ -39,17 +44,13 @@ export const groupSessionsByDate = (sessions: Session[], searchQuery: string): R
 
 /**
  * Efficiently checks if the session list metadata has changed.
- * This is crucial for performance: it ignores message content updates (streaming)
- * and only returns true if Titles, IDs, Modes, or Timestamps change.
+ * Ignores message content updates (streaming) and only returns true
+ * if Titles, IDs, Modes, or Timestamps change.
  */
 export const haveSessionsChanged = (prev: Session[], next: Session[]): boolean => {
     if (prev.length !== next.length) return true;
 
-    // Check first 10 for speed (heuristic optimization)
-    // Most changes happen at the top of the list (recent conversations)
-    const limit = Math.min(prev.length, 10);
-    
-    for (let i = 0; i < limit; i++) {
+    for (let i = 0; i < prev.length; i++) {
         if (
             prev[i].id !== next[i].id ||
             prev[i].updatedAt !== next[i].updatedAt ||

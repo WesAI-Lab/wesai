@@ -29,7 +29,7 @@
 
 ### Creative & Workspace Experience
 - **Image Generation**: Server-side tool calling and generation powered by `gemini-2.5-flash-image`.
-- **Artifact Rendering**: Inline previews for generated HTML, SVG, CSV, and code blocks.
+- **Artifact Rendering**: Resizable side preview panel (plus inline view) for generated HTML, SVG, CSV, and code blocks with Preview/Code toggle, reload, expand, copy, and download.
 - **Modern Empty State**: Clean centered `"Ready when you are."` composer with quick-start actions for image generation, writing/editing, and web search.
 - **Neural Imprinting**: Custom system instructions saved locally and synced to Firestore via Settings.
 

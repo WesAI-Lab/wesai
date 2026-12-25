@@ -17,6 +17,8 @@ interface SidebarProps {
   onSelectSession: (id: string) => void;
   onDeleteSession: (id: string, e: React.MouseEvent) => void;
   onUpdateSessionTitle: (id: string, newTitle: string) => void;
+  onAutoRenameSession?: (id: string, e: React.MouseEvent) => void;
+  renamingSessionIds?: string[];
   onNewSession: () => void;
   onSetMode: (mode: AppMode) => void;
   onLogout: () => void;
@@ -31,6 +33,11 @@ interface SidebarProps {
   toggleSidebar?: () => void;
   onRestartTour?: () => void;
   onOpenSettings?: () => void;
+  onOpenLibrary?: () => void;
+  isLibraryOpen?: boolean;
+  artifactCount?: number;
+  onOpenMemory?: () => void;
+  isMemoryOpen?: boolean;
 }
 
 const Sidebar: React.FC<SidebarProps> = ({ 
@@ -40,13 +47,20 @@ const Sidebar: React.FC<SidebarProps> = ({
   onSelectSession, 
   onDeleteSession,
   onUpdateSessionTitle,
+  onAutoRenameSession,
+  renamingSessionIds = [],
   onNewSession,
   isOpen,
   isDesktopOpen,
   onCloseMobile,
   userAvatar,
   toggleSidebar,
-  onOpenSettings
+  onOpenSettings,
+  onOpenLibrary,
+  isLibraryOpen,
+  artifactCount,
+  onOpenMemory,
+  isMemoryOpen
 }) => {
   // Logic extracted to hook
   const {
@@ -59,6 +73,7 @@ const Sidebar: React.FC<SidebarProps> = ({
       setEditTitle,
       handleStartEdit,
       handleSaveEdit,
+      handleCancelEdit,
       sessionToDelete,
       setSessionToDelete,
       handleDeleteClick,
@@ -97,6 +112,11 @@ const Sidebar: React.FC<SidebarProps> = ({
                 setSearchQuery={setSearchQuery}
                 clearSearch={clearSearch}
                 hasSessions={sessions.length > 0}
+                onOpenLibrary={onOpenLibrary}
+                isLibraryOpen={isLibraryOpen}
+                artifactCount={artifactCount}
+                onOpenMemory={onOpenMemory}
+                isMemoryOpen={isMemoryOpen}
             />
 
             {/* Session List */}
@@ -107,10 +127,13 @@ const Sidebar: React.FC<SidebarProps> = ({
                     currentSessionId={currentSessionId}
                     editingSessionId={editingSessionId}
                     editTitle={editTitle}
+                    renamingSessionIds={renamingSessionIds}
                     onSelectSession={onSelectSession}
                     onStartEdit={handleStartEdit}
+                    onAutoRename={onAutoRenameSession}
                     onDeleteSession={handleDeleteClick}
                     onSaveEdit={handleSaveEdit}
+                    onCancelEdit={handleCancelEdit}
                     setEditTitle={setEditTitle}
                 />
             </div>
@@ -155,7 +178,11 @@ function areSidebarPropsEqual(prev: SidebarProps, next: SidebarProps) {
       prev.currentMode !== next.currentMode ||
       prev.theme !== next.theme ||
       prev.userAvatar !== next.userAvatar ||
-      prev.user?.id !== next.user?.id
+      prev.user?.id !== next.user?.id ||
+      prev.isLibraryOpen !== next.isLibraryOpen ||
+      prev.isMemoryOpen !== next.isMemoryOpen ||
+      prev.artifactCount !== next.artifactCount ||
+      prev.renamingSessionIds !== next.renamingSessionIds
   ) {
       return false;
   }

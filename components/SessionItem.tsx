@@ -1,84 +1,147 @@
-import React, { memo } from 'react';
-import { Pencil, Trash2 } from 'lucide-react';
+import React, { memo, useRef } from 'react';
+import { Pencil, Trash2, Wand2, Loader2 } from 'lucide-react';
 import clsx from 'clsx';
 import { Session } from '../types';
 
 interface SessionItemProps {
     session: Session;
     isActive: boolean;
+    isRenaming?: boolean;
     editingId: string | null;
     onSelect: (id: string) => void;
     onStartEdit: (e: React.MouseEvent, session: Session) => void;
+    onAutoRename?: (id: string, e: React.MouseEvent) => void;
     onDelete: (id: string, e: React.MouseEvent) => void;
     onSaveEdit: (id: string) => void;
+    onCancelEdit: () => void;
     editTitle: string;
     setEditTitle: (title: string) => void;
 }
 
-const SessionItem: React.FC<SessionItemProps> = ({ 
-    session, 
-    isActive, 
-    editingId, 
-    onSelect, 
-    onStartEdit, 
-    onDelete, 
-    onSaveEdit, 
-    editTitle, 
-    setEditTitle 
+const SessionItem: React.FC<SessionItemProps> = ({
+    session,
+    isActive,
+    isRenaming = false,
+    editingId,
+    onSelect,
+    onStartEdit,
+    onAutoRename,
+    onDelete,
+    onSaveEdit,
+    onCancelEdit,
+    editTitle,
+    setEditTitle
 }) => {
+    const cancelRef = useRef(false);
+    const isEditing = editingId === session.id;
+
     return (
-        <div 
+        <div
             role="button"
             tabIndex={0}
             className={clsx(
-                "group relative flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm cursor-pointer transition-all duration-200",
+                "group relative flex items-center gap-2 px-2.5 py-2 rounded-lg text-[13px] cursor-pointer transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#34d399]",
                 isActive
-                ? "bg-white dark:bg-white/5 text-zinc-900 dark:text-zinc-100 font-medium shadow-sm ring-1 ring-zinc-200 dark:ring-white/5" 
-                : "text-zinc-600 dark:text-zinc-400 hover:bg-zinc-50 dark:hover:bg-zinc-800/50 hover:text-zinc-900 dark:hover:text-zinc-200"
+                    ? "bg-zinc-200/75 dark:bg-white/[0.09] text-zinc-950 dark:text-[#f3f4f7] font-medium"
+                    : "text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-white/[0.05] hover:text-zinc-900 dark:hover:text-zinc-100"
             )}
-            onClick={() => onSelect(session.id)}
-            onKeyDown={(e) => e.key === 'Enter' && onSelect(session.id)}
+            onClick={() => {
+                if (!isEditing) onSelect(session.id);
+            }}
+            onKeyDown={(e) => {
+                if (!isEditing && (e.key === 'Enter' || e.key === ' ')) {
+                    e.preventDefault();
+                    onSelect(session.id);
+                }
+            }}
             title={session.title}
         >
-            {/* Active Indicator Dot */}
-            {isActive && (
-                <div className="absolute left-0 top-1/2 -translate-y-1/2 -ml-1.5 w-1 h-6 bg-primary rounded-r-full shadow-[2px_0_8px_rgba(59,130,246,0.4)] animate-in fade-in duration-300" />
-            )}
-
-            {editingId === session.id ? (
-                <input 
+            {isEditing ? (
+                <input
                     type="text"
                     value={editTitle}
+                    onClick={(e) => e.stopPropagation()}
                     onChange={(e) => setEditTitle(e.target.value)}
-                    onBlur={() => onSaveEdit(session.id)}
-                    onKeyDown={(e) => e.key === 'Enter' && onSaveEdit(session.id)}
+                    onBlur={() => {
+                        if (cancelRef.current) {
+                            cancelRef.current = false;
+                            return;
+                        }
+                        onSaveEdit(session.id);
+                    }}
+                    onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                            e.preventDefault();
+                            cancelRef.current = true;
+                            onSaveEdit(session.id);
+                        } else if (e.key === 'Escape') {
+                            e.preventDefault();
+                            cancelRef.current = true;
+                            onCancelEdit();
+                        }
+                    }}
                     autoFocus
-                    className="w-full bg-transparent outline-none text-zinc-900 dark:text-zinc-100 font-medium px-1 border-b border-primary/50"
+                    aria-label="Edit chat title"
+                    className="w-full bg-white dark:bg-[#1a1a1d] outline-none text-zinc-950 dark:text-zinc-100 font-medium px-1.5 py-0.5 rounded border border-[#34d399]"
                 />
             ) : (
                 <>
-                    <span className="truncate flex-1 pl-1">
+                    <span
+                        className={clsx(
+                            "truncate flex-1 transition-opacity duration-150",
+                            isRenaming && "opacity-60"
+                        )}
+                    >
                         {session.title}
                     </span>
-                    {/* Hover Actions */}
-                    <div className="hidden group-hover:flex items-center absolute right-2 top-1/2 -translate-y-1/2 bg-gradient-to-l from-white dark:from-[#1e1e1e] via-white dark:via-[#1e1e1e] to-transparent pl-3 rounded-r-lg">
-                        <button 
-                            onClick={(e) => onStartEdit(e, session)}
-                            className="p-1.5 hover:text-zinc-900 dark:hover:text-white transition-colors"
-                            title="Rename"
-                            aria-label="Rename session"
+
+                    {isRenaming ? (
+                        <Loader2
+                            size={13}
+                            className="shrink-0 animate-spin text-[#34d399]"
+                            aria-label="Generating title"
+                        />
+                    ) : (
+                        <div
+                            className={clsx(
+                                "hidden group-hover:flex group-focus-within:flex items-center gap-0.5 shrink-0 pl-2 -mr-0.5",
+                                isActive
+                                    ? "bg-zinc-200/95 dark:bg-[#232325]"
+                                    : "bg-zinc-100 dark:bg-[#1b1b1d]"
+                            )}
+                            onClick={(e) => e.stopPropagation()}
                         >
-                            <Pencil size={12} />
-                        </button>
-                        <button 
-                            onClick={(e) => onDelete(session.id, e)}
-                            className="p-1.5 hover:text-red-500 transition-colors"
-                            title="Delete"
-                            aria-label="Delete session"
-                        >
-                            <Trash2 size={12} />
-                        </button>
-                    </div>
+                            {onAutoRename && (
+                                <button
+                                    type="button"
+                                    onClick={(e) => onAutoRename(session.id, e)}
+                                    className="p-1 rounded text-zinc-500 hover:text-[#047857] dark:text-zinc-400 dark:hover:text-[#34d399] transition-colors"
+                                    title="Auto-rename with AI"
+                                    aria-label="Auto-rename chat"
+                                >
+                                    <Wand2 size={12} />
+                                </button>
+                            )}
+                            <button
+                                type="button"
+                                onClick={(e) => onStartEdit(e, session)}
+                                className="p-1 rounded text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white transition-colors"
+                                title="Rename"
+                                aria-label="Rename chat"
+                            >
+                                <Pencil size={12} />
+                            </button>
+                            <button
+                                type="button"
+                                onClick={(e) => onDelete(session.id, e)}
+                                className="p-1 rounded text-zinc-500 hover:text-red-600 dark:text-zinc-400 dark:hover:text-red-400 transition-colors"
+                                title="Delete"
+                                aria-label="Delete chat"
+                            >
+                                <Trash2 size={12} />
+                            </button>
+                        </div>
+                    )}
                 </>
             )}
         </div>

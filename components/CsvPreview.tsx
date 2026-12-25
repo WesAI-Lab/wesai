@@ -1,17 +1,37 @@
-import React, { memo, useMemo } from 'react';
-import { FileSpreadsheet, Download, Check, Copy } from 'lucide-react';
+import React, { memo, useMemo, useCallback } from 'react';
+import { FileSpreadsheet, Download, Check, Copy, PanelRightOpen } from 'lucide-react';
+import clsx from 'clsx';
 import Tooltip from './Tooltip';
 import { parseCSV } from '../utils/textUtils';
 import { useClipboard } from '../hooks/useClipboard';
+import { useArtifact } from '../contexts/ArtifactContext';
 
 const CsvPreview = memo(({ content }: { content: string }) => {
     const { isCopied, copyToClipboard } = useClipboard();
+    const { activeArtifact, openArtifact } = useArtifact();
     
     // Memoize data parsing to prevent expensive re-calculation on every render
     const data = useMemo(() => parseCSV(content), [content]);
     
     const headers = data.length > 0 ? data[0] : [];
     const body = data.length > 1 ? data.slice(1) : [];
+
+    const artifactId = useMemo(
+        () => `csv:${content.length}:${content.slice(0, 64)}`,
+        [content]
+    );
+    const isActiveInPanel = activeArtifact?.id === artifactId;
+
+    const handleOpenPanel = useCallback(() => {
+        openArtifact({
+            id: artifactId,
+            title: 'CSV Data Preview',
+            language: 'csv',
+            kind: 'csv',
+            content,
+            initialView: 'preview',
+        });
+    }, [artifactId, content, openArtifact]);
 
     const handleCopy = () => {
         copyToClipboard(content);
@@ -29,7 +49,14 @@ const CsvPreview = memo(({ content }: { content: string }) => {
     };
 
     return (
-        <div className="my-6 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#0d0d0d] shadow-sm overflow-hidden group">
+        <div
+            className={clsx(
+                "my-6 rounded-xl border bg-white dark:bg-[#0d0d0d] shadow-sm overflow-hidden group transition-colors",
+                isActiveInPanel
+                    ? "border-emerald-500/60 dark:border-emerald-400/50 ring-1 ring-emerald-500/20"
+                    : "border-zinc-200 dark:border-white/10"
+            )}
+        >
             {/* Toolbar */}
             <div className="flex items-center justify-between px-4 py-2.5 bg-zinc-50/80 dark:bg-white/5 border-b border-zinc-200 dark:border-white/5 backdrop-blur-sm">
                 <div className="flex items-center gap-2">
@@ -40,12 +67,30 @@ const CsvPreview = memo(({ content }: { content: string }) => {
                         CSV Data Preview
                     </span>
                     <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-zinc-200 dark:bg-zinc-800 text-zinc-500">
-                        {data.length - 1} rows
+                        {Math.max(0, data.length - 1)} rows
                     </span>
                 </div>
                 <div className="flex items-center gap-1">
+                    <Tooltip content={isActiveInPanel ? "Viewing in Panel" : "Open in Side Panel"} side="top">
+                        <button
+                            type="button"
+                            onClick={handleOpenPanel}
+                            className={clsx(
+                                "flex items-center gap-1.5 px-2 py-1 rounded transition-all text-xs font-medium",
+                                isActiveInPanel
+                                    ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                                    : "hover:bg-zinc-200 dark:hover:bg-white/10 text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100"
+                            )}
+                            aria-label="Open CSV in side panel"
+                        >
+                            <PanelRightOpen size={13} />
+                            <span className="hidden sm:inline">Panel</span>
+                        </button>
+                    </Tooltip>
+                    <div className="w-px h-3 bg-zinc-300 dark:bg-zinc-700 mx-1" />
                     <Tooltip content="Download CSV" side="top">
                         <button 
+                            type="button"
                             onClick={handleDownload}
                             className="flex items-center gap-1.5 px-2 py-1 rounded hover:bg-zinc-200 dark:hover:bg-white/10 text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 transition-all text-xs font-medium"
                         >
@@ -56,6 +101,7 @@ const CsvPreview = memo(({ content }: { content: string }) => {
                     <div className="w-px h-3 bg-zinc-300 dark:bg-zinc-700 mx-1" />
                     <Tooltip content="Copy Raw CSV" side="top">
                         <button 
+                            type="button"
                             onClick={handleCopy}
                             className="p-1.5 rounded hover:bg-zinc-200 dark:hover:bg-white/10 text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 transition-all"
                         >

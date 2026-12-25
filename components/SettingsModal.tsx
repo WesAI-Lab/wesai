@@ -1,12 +1,29 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { X, User, Shield, HardDrive, LogOut, Activity, Command, FileText, Moon, Sun, Camera, Trash2, Loader2 } from 'lucide-react';
-import WesAILogo from './WesAILogo';
-import Tooltip from './Tooltip';
+import clsx from 'clsx';
+import {
+  X,
+  SlidersHorizontal,
+  User,
+  Brain,
+  Keyboard,
+  Database,
+  Camera,
+  Loader2,
+  LogOut,
+  Check,
+  ArrowUpRight,
+  Download,
+  Trash2,
+  RotateCcw,
+} from 'lucide-react';
 import UserAvatar from './UserAvatar';
-import { UserProfile } from '../types';
+import ConfirmationModal from './ConfirmationModal';
+import { SettingsRow, ThemeOptionCard, ShortcutRow } from './SettingsComponents';
+import { UserProfile, Session } from '../types';
 import { useUserSettings } from '../hooks/useUserSettings';
-import { SettingsSection, ShortcutItem, ThemeToggle, InputSetting } from './SettingsComponents';
+
+type SettingsTab = 'general' | 'account' | 'personalization' | 'shortcuts' | 'data';
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -17,35 +34,73 @@ interface SettingsModalProps {
   theme: 'light' | 'dark';
   onToggleTheme: () => void;
   userAvatar: string | null;
+  googleAvatar?: string | null;
+  hasCustomAvatar?: boolean;
   onUpdateAvatar: (avatar: string | null) => void;
   onRestartTour?: () => void;
+  onOpenMemory?: () => void;
+  sessions?: Session[];
 }
 
-const SettingsModal: React.FC<SettingsModalProps> = ({ 
-  isOpen, 
-  onClose, 
-  user, 
+const NAV_ITEMS: { id: SettingsTab; label: string; icon: React.ElementType }[] = [
+  { id: 'general', label: 'General', icon: SlidersHorizontal },
+  { id: 'account', label: 'Account', icon: User },
+  { id: 'personalization', label: 'Personalization', icon: Brain },
+  { id: 'shortcuts', label: 'Shortcuts', icon: Keyboard },
+  { id: 'data', label: 'Data', icon: Database },
+];
+
+const SHORTCUTS: { label: string; keys: string[] }[] = [
+  { label: 'Focus message input', keys: ['Cmd', 'K'] },
+  { label: 'New conversation', keys: ['Cmd', 'Shift', 'N'] },
+  { label: 'Toggle sidebar', keys: ['Cmd', '/'] },
+  { label: 'Open settings', keys: ['Cmd', 'Shift', 'S'] },
+  { label: 'Switch mode', keys: ['Alt', '1–6'] },
+  { label: 'Previous / next chat', keys: ['Alt', '↑ / ↓'] },
+];
+
+const MAX_INSTRUCTION_CHARS = 8000;
+
+function formatMemberSince(iso?: string): string {
+  if (!iso) return '—';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '—';
+  return date.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+}
+
+const SettingsModal: React.FC<SettingsModalProps> = ({
+  isOpen,
+  onClose,
+  user,
   onSignOut,
   onClearAllHistory,
   theme,
   onToggleTheme,
   userAvatar,
+  googleAvatar = null,
+  hasCustomAvatar = false,
   onUpdateAvatar,
+  onRestartTour,
+  onOpenMemory,
+  sessions = [],
 }) => {
   const [mounted, setMounted] = useState(false);
+  const [activeTab, setActiveTab] = useState<SettingsTab>('general');
+  const [showClearConfirm, setShowClearConfirm] = useState(false);
 
-  // Use custom hook for logic
   const {
     customInstruction,
     setCustomInstruction,
     isInstructionSaved,
-    setIsInstructionSaved,
+    hasUnsavedInstructionChanges,
+    isSavingInstruction,
     handleSaveInstruction,
     handleClearInstruction,
     isAvatarUploading,
+    avatarError,
     handleAvatarSelect,
     triggerAvatarUpload,
-    fileInputRef
+    fileInputRef,
   } = useUserSettings({ onUpdateAvatar, isOpen });
 
   useEffect(() => {
@@ -54,192 +109,472 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   }, []);
 
   useEffect(() => {
-    if (isOpen) {
-        document.body.style.overflow = 'hidden';
-    } else {
-        document.body.style.overflow = '';
-    }
-    return () => { document.body.style.overflow = ''; };
+    if (!isOpen) return;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = '';
+    };
   }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !showClearConfirm) {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, showClearConfirm, onClose]);
+
+  const handleSelectTheme = useCallback(
+    (target: 'light' | 'dark') => {
+      if (theme !== target) {
+        onToggleTheme();
+      }
+    },
+    [theme, onToggleTheme]
+  );
+
+  const handleExportSessions = useCallback(() => {
+    const payload = {
+      exportedAt: new Date().toISOString(),
+      app: 'WesAI',
+      sessions: sessions.map((s) => ({
+        title: s.title,
+        mode: s.mode,
+        createdAt: s.createdAt,
+        updatedAt: s.updatedAt,
+        messages: s.messages.map((m) => ({
+          role: m.role,
+          content: m.content,
+          timestamp: m.timestamp,
+        })),
+      })),
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], {
+      type: 'application/json',
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `wesai-chats-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  }, [sessions]);
 
   if (!isOpen || !mounted) return null;
 
+  const displayName = user?.user_metadata?.full_name || user?.email?.split('@')[0] || 'Partner';
+  const email = user?.email || 'Not available';
+  const activeMeta = NAV_ITEMS.find((item) => item.id === activeTab)!;
+
   return createPortal(
-    <div className="fixed inset-0 z-[90] flex items-center justify-center p-4">
-      <div 
-        className="absolute inset-0 bg-black/60 backdrop-blur-sm transition-opacity duration-300"
-        onClick={onClose}
-        aria-hidden="true"
-      />
+    <>
+      <div
+        className="fixed inset-0 z-[90] flex items-center justify-center p-3 sm:p-6"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Settings"
+      >
+        <div
+          className="absolute inset-0 bg-black/55 backdrop-blur-sm transition-opacity duration-200"
+          onClick={onClose}
+          aria-hidden="true"
+        />
 
-      <div className="relative w-full max-w-md bg-surface border border-zinc-200 dark:border-white/10 rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200 flex flex-col max-h-[90vh] transition-colors duration-300">
-        
-        {/* Header */}
-        <div className="flex items-center justify-between p-6 border-b border-zinc-200 dark:border-white/5 bg-secondary/50 shrink-0">
-          <div className="flex items-center gap-3">
-             <WesAILogo variant="icon" size="small" />
-             <h2 className="text-lg font-semibold text-zinc-900 dark:text-white">Settings</h2>
-          </div>
-          <Tooltip content="Close Settings" side="left">
-            <button 
+        <div className="relative w-full max-w-3xl h-[min(620px,88vh)] bg-white dark:bg-[#0e0e10] border border-zinc-200 dark:border-white/10 rounded-2xl shadow-2xl overflow-hidden flex flex-col md:flex-row animate-in fade-in zoom-in-95 duration-200">
+          {/* Sidebar Navigation (desktop) / Top Tab Bar (mobile) */}
+          <aside className="md:w-52 shrink-0 bg-[#f8f9fb] dark:bg-[#141416] border-b md:border-b-0 md:border-r border-zinc-200/80 dark:border-white/[0.08] flex flex-col">
+            <div className="flex items-center justify-between px-4 pt-4 pb-3 md:px-5 md:pt-5 md:pb-4">
+              <h2 className="text-base font-semibold tracking-tight text-zinc-950 dark:text-[#f3f4f7]">
+                Settings
+              </h2>
+              <button
+                type="button"
                 onClick={onClose}
-                className="p-2 text-zinc-500 dark:text-gray-400 hover:text-zinc-900 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 rounded-full transition-colors"
+                className="md:hidden p-1.5 rounded-lg text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
+                aria-label="Close Settings"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <nav
+              className="flex md:flex-col gap-1 px-3 pb-3 md:pb-4 overflow-x-auto md:overflow-x-visible no-scrollbar"
+              aria-label="Settings sections"
             >
-                <X size={20} />
-            </button>
-          </Tooltip>
-        </div>
+              {NAV_ITEMS.map(({ id, label, icon: Icon }) => {
+                const isActive = activeTab === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setActiveTab(id)}
+                    aria-current={isActive ? 'page' : undefined}
+                    className={clsx(
+                      'flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium whitespace-nowrap shrink-0 transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#34d399]',
+                      isActive
+                        ? 'bg-white dark:bg-white/10 text-zinc-950 dark:text-white shadow-sm md:shadow-none'
+                        : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-100 hover:bg-black/[0.04] dark:hover:bg-white/[0.05]'
+                    )}
+                  >
+                    <Icon
+                      size={16}
+                      className={clsx(
+                        isActive
+                          ? 'text-zinc-900 dark:text-[#34d399]'
+                          : 'text-zinc-400 dark:text-zinc-500'
+                      )}
+                    />
+                    <span>{label}</span>
+                  </button>
+                );
+              })}
+            </nav>
+          </aside>
 
-        <div className="p-6 space-y-8 overflow-y-auto custom-scrollbar bg-surface text-zinc-900 dark:text-gray-200">
-            {/* Appearance Section */}
-            <SettingsSection icon={theme === 'dark' ? Moon : Sun} title="Appearance">
-                <ThemeToggle theme={theme} onToggle={onToggleTheme} />
-            </SettingsSection>
+          {/* Main Content Pane */}
+          <div className="flex-1 min-w-0 flex flex-col bg-white dark:bg-[#0e0e10]">
+            {/* Pane Header */}
+            <div className="flex items-center justify-between px-6 py-4 border-b border-zinc-200/80 dark:border-white/[0.08] shrink-0">
+              <h3 className="text-base font-semibold text-zinc-950 dark:text-[#f3f4f7]">
+                {activeMeta.label}
+              </h3>
+              <button
+                type="button"
+                onClick={onClose}
+                className="hidden md:inline-flex p-1.5 rounded-lg text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#34d399]"
+                aria-label="Close Settings"
+              >
+                <X size={18} />
+              </button>
+            </div>
 
-            {/* Profile Section */}
-            <SettingsSection icon={User} title="Profile">
-                <div className="bg-secondary/30 rounded-xl p-4 border border-zinc-200 dark:border-white/5">
+            {/* Scrollable Body */}
+            <div className="flex-1 overflow-y-auto px-6 py-5 custom-scrollbar">
+              {/* GENERAL TAB */}
+              {activeTab === 'general' && (
+                <div>
+                  <SettingsRow
+                    title="Appearance"
+                    description="Choose how WesAI looks on this device."
+                  >
+                    <div className="grid grid-cols-2 gap-3 max-w-sm">
+                      <ThemeOptionCard
+                        mode="light"
+                        selected={theme === 'light'}
+                        onSelect={() => handleSelectTheme('light')}
+                      />
+                      <ThemeOptionCard
+                        mode="dark"
+                        selected={theme === 'dark'}
+                        onSelect={() => handleSelectTheme('dark')}
+                      />
+                    </div>
+                  </SettingsRow>
+
+                  {onRestartTour && (
+                    <SettingsRow
+                      title="Guided walkthrough"
+                      description="Take a quick tour of the workspace and chat modes."
+                      action={
+                        <button
+                          type="button"
+                          onClick={onRestartTour}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium text-zinc-800 dark:text-zinc-200 border border-zinc-200 dark:border-white/10 hover:bg-zinc-50 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0"
+                        >
+                          <RotateCcw size={14} />
+                          <span>Restart tour</span>
+                        </button>
+                      }
+                    />
+                  )}
+                </div>
+              )}
+
+              {/* ACCOUNT TAB */}
+              {activeTab === 'account' && (
+                <div className="flex flex-col">
+                  {/* Profile Photo Row */}
+                  <div className="pb-6 border-b border-zinc-200/80 dark:border-white/10">
                     <div className="flex items-center gap-4">
-                        <Tooltip content="Upload New Avatar" side="top">
-                            <div className="relative group shrink-0">
-                                <input 
-                                    type="file" 
-                                    ref={fileInputRef} 
-                                    onChange={handleAvatarSelect}
-                                    accept="image/*"
-                                    className="hidden"
-                                    disabled={isAvatarUploading}
-                                />
-                                
-                                <UserAvatar 
-                                    src={userAvatar}
-                                    name={user?.user_metadata?.full_name || user?.email}
-                                    size="lg"
-                                    className="ring-2 ring-white/10"
-                                    onClick={triggerAvatarUpload}
-                                />
-                                
-                                {isAvatarUploading && (
-                                    <div className="absolute inset-0 flex items-center justify-center bg-black/50 rounded-full backdrop-blur-sm z-10 pointer-events-none">
-                                        <Loader2 size={20} className="text-white animate-spin" />
-                                    </div>
-                                )}
-                                
-                                {!isAvatarUploading && (
-                                    <div 
-                                        className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"
-                                    >
-                                        <Camera size={20} className="text-white drop-shadow-md" />
-                                    </div>
-                                )}
-                            </div>
-                        </Tooltip>
+                      <div className="relative shrink-0 group">
+                        <input
+                          type="file"
+                          ref={fileInputRef}
+                          onChange={handleAvatarSelect}
+                          accept="image/png,image/jpeg,image/webp,image/gif"
+                          className="hidden"
+                          disabled={isAvatarUploading}
+                        />
+                        <UserAvatar
+                          src={userAvatar}
+                          name={displayName}
+                          size="xl"
+                          onClick={triggerAvatarUpload}
+                        />
+                        {isAvatarUploading ? (
+                          <div className="absolute inset-0 flex items-center justify-center bg-black/50 rounded-full pointer-events-none">
+                            <Loader2 size={20} className="text-white animate-spin" />
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={triggerAvatarUpload}
+                            aria-label="Upload profile photo"
+                            className="absolute bottom-0 right-0 w-7 h-7 rounded-full bg-white dark:bg-[#1e1e22] border border-zinc-200 dark:border-white/15 shadow-sm flex items-center justify-center text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-700 transition-colors"
+                          >
+                            <Camera size={13} />
+                          </button>
+                        )}
+                      </div>
 
-                        <div className="overflow-hidden flex-1">
-                            <p className="text-zinc-900 dark:text-white font-medium truncate">
-                                {user?.user_metadata?.full_name || user?.email}
-                            </p>
-                            <div className="flex items-center justify-between mt-1">
-                                <p className="text-xs text-zinc-500 dark:text-gray-500 font-mono truncate max-w-[150px]">
-                                    ID: {user?.id?.substring(0, 8)}...
-                                </p>
-                                {userAvatar && (
-                                    <button 
-                                        onClick={() => onUpdateAvatar(null)}
-                                        disabled={isAvatarUploading}
-                                        className="text-[10px] flex items-center gap-1 text-red-500 hover:text-red-400 bg-red-500/10 px-1.5 py-0.5 rounded border border-red-500/20 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                                    >
-                                        <Trash2 size={10} />
-                                        Reset
-                                    </button>
-                                )}
-                            </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-base font-semibold text-zinc-950 dark:text-[#f3f4f7] truncate">
+                          {displayName}
+                        </p>
+                        <p className="text-sm text-zinc-500 dark:text-zinc-400 truncate mt-0.5">
+                          {email}
+                        </p>
+                        <div className="flex flex-wrap items-center gap-2 mt-3">
+                          <button
+                            type="button"
+                            onClick={triggerAvatarUpload}
+                            disabled={isAvatarUploading}
+                            className="px-3 py-1.5 rounded-lg text-xs font-medium bg-zinc-900 dark:bg-white text-white dark:text-zinc-950 hover:opacity-90 transition-opacity disabled:opacity-50 whitespace-nowrap"
+                          >
+                            {isAvatarUploading ? 'Uploading…' : 'Upload photo'}
+                          </button>
+                          {hasCustomAvatar && (
+                            <button
+                              type="button"
+                              onClick={() => onUpdateAvatar(null)}
+                              disabled={isAvatarUploading}
+                              className="px-3 py-1.5 rounded-lg text-xs font-medium text-zinc-600 dark:text-zinc-300 border border-zinc-200 dark:border-white/10 hover:bg-zinc-50 dark:hover:bg-white/[0.06] transition-colors disabled:opacity-50 whitespace-nowrap"
+                            >
+                              {googleAvatar ? 'Use Google photo' : 'Remove photo'}
+                            </button>
+                          )}
                         </div>
+                        {avatarError && (
+                          <p className="text-xs text-red-600 dark:text-red-400 mt-2">
+                            {avatarError}
+                          </p>
+                        )}
+                      </div>
                     </div>
-                </div>
-            </SettingsSection>
-            
-            {/* Keyboard Shortcuts */}
-            <SettingsSection icon={Command} title="Keyboard Shortcuts">
-                <div className="bg-secondary/30 rounded-xl p-4 border border-zinc-200 dark:border-white/5">
-                    <ShortcutItem label="Focus Input" keys={['Cmd', 'K']} />
-                    <ShortcutItem label="Send Message" keys={['Enter', '/', 'Cmd', 'Enter']} />
-                    <ShortcutItem label="New Session" keys={['Cmd', 'Shift', 'N']} />
-                    <ShortcutItem label="Toggle Sidebar" keys={['Cmd', '/']} />
-                    <ShortcutItem label="Open Settings" keys={['Cmd', 'Shift', 'S']} />
-                    <ShortcutItem label="Switch Modes" keys={['Alt', '1-6']} />
-                    <ShortcutItem label="History Nav" keys={['Alt', '↑', '↓']} />
-                </div>
-            </SettingsSection>
+                  </div>
 
-            {/* Neural Imprinting */}
-            <SettingsSection icon={FileText} title="Neural Imprinting">
-                <InputSetting
-                    description="Inject specific rules, context, or formatting preferences into the WesAI protocol."
-                    value={customInstruction}
-                    onChange={(val) => {
-                        setCustomInstruction(val);
-                        if (isInstructionSaved && val !== localStorage.getItem('wesai_custom_instruction')) {
-                            setIsInstructionSaved(false);
-                        }
-                    }}
-                    onSave={handleSaveInstruction}
-                    onClear={handleClearInstruction}
-                    isSaved={isInstructionSaved && customInstruction === localStorage.getItem('wesai_custom_instruction')}
-                    placeholder="E.g., Always answer in bullet points. Focus on Python code."
-                    multiline={true}
-                    saveLabel="Save Imprint"
-                    activeLabel="Imprint Active"
-                />
-            </SettingsSection>
-
-            {/* Data Management */}
-            <SettingsSection icon={HardDrive} title="Data Management">
-                <div className="space-y-3">
-                    <button 
-                        onClick={() => {
-                            if (window.confirm("Are you sure you want to delete ALL conversation history? This cannot be undone.")) {
-                                onClearAllHistory();
-                                onClose();
-                            }
-                        }}
-                        className="w-full flex items-center justify-between p-3 rounded-lg bg-red-500/10 border border-red-500/20 text-red-600 dark:text-red-400 hover:bg-red-500/20 transition-colors"
-                    >
-                        <span className="text-sm font-medium">Clear All History</span>
-                        <Shield size={16} />
-                    </button>
-                </div>
-            </SettingsSection>
-
-             {/* System Info */}
-             <SettingsSection icon={Activity} title="System">
-                <div className="bg-secondary/30 rounded-lg p-3 border border-zinc-200 dark:border-white/5">
-                    <div className="flex justify-between text-xs py-1">
-                        <span className="text-zinc-500">Version</span>
-                        <span className="text-zinc-900 dark:text-gray-300 font-mono">v2.6 Stable (Flash)</span>
-                    </div>
-                    <div className="flex justify-between text-xs py-1">
-                        <span className="text-zinc-500">Status</span>
-                        <span className="text-green-500 dark:text-green-400 flex items-center gap-1">
-                            <span className="w-1.5 h-1.5 rounded-full bg-green-500 dark:bg-green-400 animate-pulse"/> Operational
+                  {/* Account Details */}
+                  <div>
+                    <SettingsRow
+                      title="Name"
+                      action={
+                        <span className="text-sm text-zinc-600 dark:text-zinc-300 truncate max-w-[220px] block">
+                          {displayName}
                         </span>
-                    </div>
-                </div>
-            </SettingsSection>
-        </div>
+                      }
+                    />
+                    <SettingsRow
+                      title="Email"
+                      action={
+                        <span className="text-sm text-zinc-600 dark:text-zinc-300 truncate max-w-[240px] block">
+                          {email}
+                        </span>
+                      }
+                    />
+                    <SettingsRow
+                      title="Sign-in provider"
+                      action={
+                        <span className="text-sm text-zinc-600 dark:text-zinc-300">Google</span>
+                      }
+                    />
+                    <SettingsRow
+                      title="Member since"
+                      action={
+                        <span className="text-sm text-zinc-600 dark:text-zinc-300 tabular-nums">
+                          {formatMemberSince(user?.created_at)}
+                        </span>
+                      }
+                    />
+                  </div>
 
-        {/* Footer Actions */}
-        <div className="p-4 bg-secondary/50 border-t border-zinc-200 dark:border-white/5 shrink-0">
-            <button 
-                onClick={onSignOut}
-                className="w-full flex items-center justify-center gap-2 p-3 rounded-lg bg-white dark:bg-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-700 border border-zinc-200 dark:border-white/5 text-zinc-800 dark:text-gray-300 transition-colors font-medium text-sm shadow-sm"
-            >
-                <LogOut size={16} />
-                Sign Out
-            </button>
+                  {/* Sign Out */}
+                  <div className="pt-5 mt-2 border-t border-zinc-200/80 dark:border-white/10">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onSignOut();
+                      }}
+                      className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium text-zinc-800 dark:text-zinc-200 border border-zinc-200 dark:border-white/10 hover:bg-zinc-50 dark:hover:bg-white/[0.06] transition-colors"
+                    >
+                      <LogOut size={15} />
+                      <span>Sign out</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* PERSONALIZATION TAB */}
+              {activeTab === 'personalization' && (
+                <div>
+                  <SettingsRow
+                    title="Custom instructions"
+                    description="Share preferences, tone, or formatting rules you want WesAI to follow in every chat."
+                  >
+                    <textarea
+                      value={customInstruction}
+                      onChange={(e) => setCustomInstruction(e.target.value)}
+                      maxLength={MAX_INSTRUCTION_CHARS}
+                      placeholder="For example: Be concise, use bullet points for long answers, and prefer TypeScript examples."
+                      className="w-full h-36 rounded-xl bg-[#f8f9fb] dark:bg-black/30 border border-zinc-200 dark:border-white/10 px-3.5 py-3 text-sm text-zinc-900 dark:text-[#f3f4f7] placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-[#34d399] focus:ring-1 focus:ring-[#34d399] resize-none custom-scrollbar transition-colors"
+                    />
+                    <div className="mt-2.5 flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400 tabular-nums">
+                        <span>
+                          {customInstruction.length.toLocaleString()} / {MAX_INSTRUCTION_CHARS.toLocaleString()}
+                        </span>
+                        {isInstructionSaved && !hasUnsavedInstructionChanges && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-[#34d399] font-medium">
+                              <Check size={12} />
+                              Saved
+                            </span>
+                          </>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-2">
+                        {customInstruction.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={handleClearInstruction}
+                            disabled={isSavingInstruction}
+                            className="px-3 py-1.5 rounded-lg text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors disabled:opacity-50"
+                          >
+                            Clear
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={handleSaveInstruction}
+                          disabled={
+                            isSavingInstruction ||
+                            !customInstruction.trim() ||
+                            !hasUnsavedInstructionChanges
+                          }
+                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium bg-zinc-900 dark:bg-[#34d399] text-white dark:text-[#020202] hover:opacity-90 transition-opacity disabled:opacity-40 disabled:cursor-not-allowed"
+                        >
+                          {isSavingInstruction && <Loader2 size={12} className="animate-spin" />}
+                          <span>Save</span>
+                        </button>
+                      </div>
+                    </div>
+                  </SettingsRow>
+
+                  {onOpenMemory && (
+                    <SettingsRow
+                      title="Personal Intelligence"
+                      description="Manage saved memories, import context from another AI, or generate your summary."
+                      action={
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onClose();
+                            onOpenMemory();
+                          }}
+                          className="inline-flex items-center gap-1 px-3.5 py-2 rounded-lg text-sm font-medium text-zinc-800 dark:text-zinc-200 border border-zinc-200 dark:border-white/10 hover:bg-zinc-50 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0"
+                        >
+                          <span>Manage memory</span>
+                          <ArrowUpRight size={14} />
+                        </button>
+                      }
+                    />
+                  )}
+                </div>
+              )}
+
+              {/* SHORTCUTS TAB */}
+              {activeTab === 'shortcuts' && (
+                <div>
+                  <p className="text-[13px] text-zinc-500 dark:text-zinc-400 mb-3">
+                    Use <kbd className="font-mono text-[11px] px-1 py-0.5 rounded bg-zinc-100 dark:bg-white/10 border border-zinc-200 dark:border-white/10">Ctrl</kbd> instead of <kbd className="font-mono text-[11px] px-1 py-0.5 rounded bg-zinc-100 dark:bg-white/10 border border-zinc-200 dark:border-white/10">Cmd</kbd> on Windows and Linux.
+                  </p>
+                  <div className="divide-y divide-zinc-200/70 dark:divide-white/[0.06]">
+                    {SHORTCUTS.map((shortcut) => (
+                      <ShortcutRow
+                        key={shortcut.label}
+                        label={shortcut.label}
+                        keys={shortcut.keys}
+                      />
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* DATA TAB */}
+              {activeTab === 'data' && (
+                <div>
+                  <SettingsRow
+                    title="Export conversations"
+                    description={
+                      sessions.length > 0
+                        ? `Download all ${sessions.length} conversation${sessions.length === 1 ? '' : 's'} as a JSON file.`
+                        : 'No conversations to export yet.'
+                    }
+                    action={
+                      <button
+                        type="button"
+                        onClick={handleExportSessions}
+                        disabled={sessions.length === 0}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium text-zinc-800 dark:text-zinc-200 border border-zinc-200 dark:border-white/10 hover:bg-zinc-50 dark:hover:bg-white/[0.06] transition-colors disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap shrink-0"
+                      >
+                        <Download size={14} />
+                        <span>Export JSON</span>
+                      </button>
+                    }
+                  />
+
+                  <SettingsRow
+                    title="Delete all conversations"
+                    description="Permanently remove your entire chat history from this account. This cannot be undone."
+                    action={
+                      <button
+                        type="button"
+                        onClick={() => setShowClearConfirm(true)}
+                        disabled={sessions.length === 0}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium text-red-600 dark:text-red-400 border border-red-200 dark:border-red-500/30 hover:bg-red-50 dark:hover:bg-red-500/10 transition-colors disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap shrink-0"
+                      >
+                        <Trash2 size={14} />
+                        <span>Delete all</span>
+                      </button>
+                    }
+                  />
+                </div>
+              )}
+            </div>
+          </div>
         </div>
       </div>
-    </div>,
+
+      <ConfirmationModal
+        isOpen={showClearConfirm}
+        onClose={() => setShowClearConfirm(false)}
+        onConfirm={() => {
+          setShowClearConfirm(false);
+          onClearAllHistory();
+          onClose();
+        }}
+        title="Delete all conversations?"
+        message="This permanently removes all saved chat history from your account. This action cannot be undone."
+        confirmLabel="Delete all"
+        cancelLabel="Cancel"
+      />
+    </>,
     document.body
   );
 };

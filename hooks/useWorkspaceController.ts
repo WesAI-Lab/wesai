@@ -45,8 +45,17 @@ export const useWorkspaceController = ({
 
     const handleUpdateSessionTitle = useCallback(async (id: string, newTitle: string) => {
         await sessionActions.renameSession(id, newTitle);
-        // Toast is optional here, maybe too noisy for simple renames
     }, [sessionActions]);
+
+    const handleAutoRenameSession = useCallback(async (id: string, e: MouseEvent) => {
+        e.stopPropagation();
+        const newTitle = await sessionActions.autoRenameSession(id);
+        if (newTitle) {
+            addToast(`Renamed to "${newTitle}"`, 'success');
+        } else {
+            addToast('Need a message to generate a title', 'info');
+        }
+    }, [sessionActions, addToast]);
 
     const handleModeChange = useCallback((mode: AppMode) => {
         sessionActions.updateMode(mode, userName);
@@ -72,6 +81,7 @@ export const useWorkspaceController = ({
         handleSelectSession,
         handleDeleteSession,
         handleUpdateSessionTitle,
+        handleAutoRenameSession,
         handleModeChange,
         handleNavigateSession,
         toggleSidebar // Pass through for shortcuts

@@ -11,6 +11,7 @@ interface SessionActions {
     addMessage: (sessionId: string, message: Message, updateTitle?: boolean) => Promise<any>;
     updateMessageContent: (sessionId: string, messageId: string, content: string, isFinal: boolean, metadata?: GroundingSource[]) => void;
     setSessionMessages: (sessionId: string, messages: Message[]) => Promise<void>;
+    autoRenameSession?: (sessionId: string, opts?: { userMessage?: string; assistantMessage?: string; onlyIfCurrentTitle?: string }) => Promise<string | null>;
 }
 
 interface UseChatHandlerProps {
@@ -88,6 +89,8 @@ export const useChatHandler = ({
 
         // --- Handle Tool Calls via Delegate ---
         await executeToolCalls(toolCalls, updatedSessionId);
+
+        return fullResponseText;
     };
 
     // --- Main Actions ---
@@ -103,6 +106,8 @@ export const useChatHandler = ({
         setIsLoading(true);
         if (onSendStart) onSendStart();
 
+        const isFirstUserMessage = session.messages.length <= 1;
+
         // 1. Add User Message via Factory
         const userMsg = createMessage(Role.USER, text, MessageType.TEXT, attachments);
 
@@ -112,7 +117,24 @@ export const useChatHandler = ({
 
         try {
             // For chat streaming, we use the updated session state
-            await processChatStream(text, attachments, updatedSession.id, updatedSession.messages);
+            const fullResponseText = await processChatStream(
+                text,
+                attachments,
+                updatedSession.id,
+                updatedSession.messages
+            );
+
+            // Auto-rename with a smart concise title after the first exchange
+            if (isFirstUserMessage && fullResponseText && sessionActions.autoRenameSession) {
+                const fallbackTitle = updatedSession.title;
+                sessionActions
+                    .autoRenameSession(updatedSession.id, {
+                        userMessage: text,
+                        assistantMessage: fullResponseText,
+                        onlyIfCurrentTitle: fallbackTitle,
+                    })
+                    .catch(() => {});
+            }
 
         } catch (err: any) {
             // Ignore user-initiated aborts

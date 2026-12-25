@@ -13,17 +13,23 @@ export const useWorkspaceUI = ({ user, isInitializing }: UseWorkspaceUIProps) =>
     const [isSettingsOpen, setIsSettingsOpen] = useState(false);
     const [isTourOpen, setIsTourOpen] = useState(false);
     const [previewImage, setPreviewImage] = useState<string | null>(null);
-    const [userAvatar, setUserAvatar] = useState<string | null>(null);
+    const [customAvatar, setCustomAvatar] = useState<string | null>(null);
+
+    const avatarStorageKey = user?.id ? `wesai_user_avatar_${user.id}` : 'wesai_user_avatar';
+    const googleAvatar = user?.user_metadata?.avatar_url || null;
+    const userAvatar = customAvatar || googleAvatar;
+    const hasCustomAvatar = Boolean(customAvatar);
 
     // --- Effects ---
 
-    // Load User Avatar from Local Storage
+    // Load custom uploaded avatar for the current user from Local Storage
     useEffect(() => {
-        if (typeof window !== 'undefined') {
-            const savedAvatar = localStorage.getItem('wesai_user_avatar');
-            if (savedAvatar) setUserAvatar(savedAvatar);
-        }
-    }, []);
+        if (typeof window === 'undefined') return;
+        const savedAvatar =
+            localStorage.getItem(avatarStorageKey) ||
+            (user?.id ? localStorage.getItem('wesai_user_avatar') : null);
+        setCustomAvatar(savedAvatar || null);
+    }, [avatarStorageKey, user?.id]);
 
     // Check Tour Status
     useEffect(() => {
@@ -53,13 +59,16 @@ export const useWorkspaceUI = ({ user, isInitializing }: UseWorkspaceUIProps) =>
     }, []);
 
     const handleUpdateAvatar = useCallback((newAvatar: string | null) => {
-        setUserAvatar(newAvatar);
+        setCustomAvatar(newAvatar);
+        if (typeof window === 'undefined') return;
         if (newAvatar) {
-            localStorage.setItem('wesai_user_avatar', newAvatar);
+            localStorage.setItem(avatarStorageKey, newAvatar);
+            if (user?.id) localStorage.removeItem('wesai_user_avatar');
         } else {
+            localStorage.removeItem(avatarStorageKey);
             localStorage.removeItem('wesai_user_avatar');
         }
-    }, []);
+    }, [avatarStorageKey, user?.id]);
 
     const handleRestartTour = useCallback(() => {
         if (window.innerWidth >= 768) setDesktopSidebarOpen(true);
@@ -83,6 +92,8 @@ export const useWorkspaceUI = ({ user, isInitializing }: UseWorkspaceUIProps) =>
         previewImage,
         setPreviewImage,
         userAvatar,
+        googleAvatar,
+        hasCustomAvatar,
         
         // Actions
         toggleSidebar,

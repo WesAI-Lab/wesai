@@ -1,0 +1,833 @@
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import clsx from 'clsx';
+import {
+  Brain,
+  ClipboardList,
+  ChevronRight,
+  ChevronLeft,
+  Sparkles,
+  Download,
+  Copy,
+  Check,
+  Plus,
+  Trash2,
+  Pencil,
+  Search,
+  X,
+  Upload,
+  Loader2,
+  RefreshCw,
+} from 'lucide-react';
+import { v4 as uuidv4 } from 'uuid';
+import { Session, Role, MessageType } from '../types';
+import {
+  MemoryEntry,
+  IMPORT_MEMORY_PROMPT,
+  getCachedMemories,
+  getCachedMemoryEnabled,
+  getCachedMemorySummary,
+  loadMemoryState,
+  setMemoryEnabled as persistMemoryEnabled,
+  addMemory,
+  addMemoriesBulk,
+  updateMemory,
+  deleteMemory,
+  clearAllMemories,
+  parseImportedMemories,
+  generateMemorySummary,
+} from '../services/memoryService';
+import { saveCustomInstructionToCloud } from '../services/authService';
+import { saveSession } from '../services/storageService';
+import { useToast } from '../contexts/ToastContext';
+
+type MemorySubView = 'hub' | 'manage' | 'import' | 'instructions';
+
+interface MemoryViewProps {
+  userId?: string;
+  userName?: string;
+  onSessionsImported?: (sessions: Session[]) => void;
+}
+
+function parseChatExportJson(rawText: string): Session[] {
+  const parsed = JSON.parse(rawText);
+  const sessions: Session[] = [];
+
+  const items = Array.isArray(parsed)
+    ? parsed
+    : Array.isArray(parsed?.sessions)
+      ? parsed.sessions
+      : Array.isArray(parsed?.conversations)
+        ? parsed.conversations
+        : [];
+
+  for (const item of items.slice(0, 25)) {
+    if (!item || typeof item !== 'object') continue;
+    const title = String(item.title || 'Imported Chat').trim().slice(0, 120) || 'Imported Chat';
+    const messages: Session['messages'] = [];
+
+    // Format A: WesAI / standard { messages: [{ role, content }] }
+    if (Array.isArray(item.messages)) {
+      for (const m of item.messages.slice(-80)) {
+        const text = typeof m?.content === 'string' ? m.content.trim() : '';
+        if (!text) continue;
+        const role =
+          m.role === 'user' ? Role.USER : m.role === 'system' ? Role.SYSTEM : Role.MODEL;
+        messages.push({
+          id: uuidv4(),
+          role,
+          type: MessageType.TEXT,
+          content: text.slice(0, 40000),
+          timestamp: typeof m.timestamp === 'number' ? m.timestamp : Date.now(),
+        });
+      }
+    }
+    // Format B: ChatGPT export { mapping: { [id]: { message: { author, content: { parts } } } } }
+    else if (item.mapping && typeof item.mapping === 'object') {
+      const nodes = Object.values(item.mapping as Record<string, any>)
+        .map((n) => n?.message)
+        .filter(
+          (m) =>
+            m &&
+            (m.author?.role === 'user' || m.author?.role === 'assistant') &&
+            Array.isArray(m.content?.parts)
+        )
+        .sort((a, b) => (a.create_time || 0) - (b.create_time || 0));
+
+      for (const m of nodes.slice(-80)) {
+        const text = m.content.parts
+          .filter((p: unknown) => typeof p === 'string')
+          .join('\n')
+          .trim();
+        if (!text) continue;
+        messages.push({
+          id: uuidv4(),
+          role: m.author.role === 'user' ? Role.USER : Role.MODEL,
+          type: MessageType.TEXT,
+          content: text.slice(0, 40000),
+          timestamp:
+            typeof m.create_time === 'number' ? Math.round(m.create_time * 1000) : Date.now(),
+        });
+      }
+    }
+
+    if (messages.length > 0) {
+      const createdAt = messages[0].timestamp;
+      const updatedAt = messages[messages.length - 1].timestamp;
+      sessions.push({
+        id: uuidv4(),
+        title,
+        mode: 'chat',
+        messages,
+        createdAt,
+        updatedAt,
+      });
+    }
+  }
+
+  return sessions;
+}
+
+const MemoryView: React.FC<MemoryViewProps> = ({ userId, userName, onSessionsImported }) => {
+  const { addToast } = useToast();
+
+  const [subView, setSubView] = useState<MemorySubView>('hub');
+  const [memories, setMemories] = useState<MemoryEntry[]>(() => getCachedMemories(userId));
+  const [enabled, setEnabled] = useState<boolean>(() => getCachedMemoryEnabled(userId));
+  const [summary, setSummary] = useState<string>(() => getCachedMemorySummary(userId));
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSummarizing, setIsSummarizing] = useState(false);
+
+  // Manage memories state
+  const [newMemoryText, setNewMemoryText] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingText, setEditingText] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
+
+  // Import state
+  const [promptCopied, setPromptCopied] = useState(false);
+  const [importText, setImportText] = useState('');
+  const [isImporting, setIsImporting] = useState(false);
+  const [isImportingChats, setIsImportingChats] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Instructions state
+  const [customInstruction, setCustomInstruction] = useState(() =>
+    typeof window !== 'undefined' ? localStorage.getItem('wesai_custom_instruction') || '' : ''
+  );
+  const [isInstructionSaving, setIsInstructionSaving] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    const hydrate = async () => {
+      try {
+        const state = await loadMemoryState();
+        if (!active) return;
+        setMemories(state.memories);
+        setEnabled(state.enabled);
+        setSummary(state.summary);
+      } catch (err) {
+        console.warn('Could not sync memory state:', err);
+      } finally {
+        if (active) setIsLoading(false);
+      }
+    };
+    hydrate();
+    return () => {
+      active = false;
+    };
+  }, [userId]);
+
+  const filteredMemories = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return memories;
+    return memories.filter((m) => m.content.toLowerCase().includes(q));
+  }, [memories, searchQuery]);
+
+  const handleToggleEnabled = useCallback(async () => {
+    const next = !enabled;
+    setEnabled(next);
+    try {
+      await persistMemoryEnabled(next);
+      addToast(next ? 'Memory enabled' : 'Memory paused', 'success');
+    } catch {
+      setEnabled(!next);
+      addToast('Could not update memory setting', 'error');
+    }
+  }, [enabled, addToast]);
+
+  const handleGenerateSummary = useCallback(async () => {
+    if (memories.length === 0) {
+      addToast('Add or import a memory first', 'info');
+      return;
+    }
+    setIsSummarizing(true);
+    try {
+      const nextSummary = await generateMemorySummary(memories, userName);
+      setSummary(nextSummary);
+      addToast('Memory summary updated', 'success');
+    } catch (err) {
+      addToast(err instanceof Error ? err.message : 'Failed to update summary', 'error');
+    } finally {
+      setIsSummarizing(false);
+    }
+  }, [memories, userName, addToast]);
+
+  const handleAddSingleMemory = useCallback(async () => {
+    const text = newMemoryText.trim();
+    if (!text) return;
+    setIsSaving(true);
+    try {
+      const created = await addMemory(text, 'manual');
+      setMemories((prev) => [created, ...prev]);
+      setNewMemoryText('');
+      addToast('Memory saved', 'success');
+    } catch (err) {
+      addToast(err instanceof Error ? err.message : 'Could not save memory', 'error');
+    } finally {
+      setIsSaving(false);
+    }
+  }, [newMemoryText, addToast]);
+
+  const handleSaveEdit = useCallback(async (id: string) => {
+    const text = editingText.trim();
+    if (!text) return;
+    try {
+      await updateMemory(id, text);
+      setMemories((prev) =>
+        prev.map((m) => (m.id === id ? { ...m, content: text, updatedAt: Date.now() } : m))
+      );
+      setEditingId(null);
+      setEditingText('');
+      addToast('Memory updated', 'success');
+    } catch {
+      addToast('Could not update memory', 'error');
+    }
+  }, [editingText, addToast]);
+
+  const handleDeleteMemory = useCallback(async (id: string) => {
+    try {
+      await deleteMemory(id);
+      setMemories((prev) => prev.filter((m) => m.id !== id));
+      addToast('Memory deleted', 'success');
+    } catch {
+      addToast('Could not delete memory', 'error');
+    }
+  }, [addToast]);
+
+  const handleClearAll = useCallback(async () => {
+    if (!window.confirm('Delete all saved memories? This cannot be undone.')) return;
+    try {
+      await clearAllMemories();
+      setMemories([]);
+      setSummary('');
+      addToast('All memories cleared', 'success');
+    } catch {
+      addToast('Could not clear memories', 'error');
+    }
+  }, [addToast]);
+
+  const handleCopyPrompt = useCallback(async () => {
+    try {
+      await navigator.clipboard.writeText(IMPORT_MEMORY_PROMPT);
+      setPromptCopied(true);
+      addToast('Import prompt copied', 'success');
+      setTimeout(() => setPromptCopied(false), 1800);
+    } catch {
+      addToast('Could not copy prompt', 'error');
+    }
+  }, [addToast]);
+
+  const handleImportMemories = useCallback(async () => {
+    const items = parseImportedMemories(importText);
+    if (items.length === 0) {
+      addToast('Paste some context notes first', 'info');
+      return;
+    }
+    setIsImporting(true);
+    try {
+      const added = await addMemoriesBulk(items, 'import');
+      setMemories((prev) => [...added.slice().reverse(), ...prev]);
+      setImportText('');
+      addToast(`Added ${added.length} ${added.length === 1 ? 'memory' : 'memories'}`, 'success');
+      setSubView('manage');
+    } catch (err) {
+      addToast(err instanceof Error ? err.message : 'Failed to import memories', 'error');
+    } finally {
+      setIsImporting(false);
+    }
+  }, [importText, addToast]);
+
+  const handleImportChatsFile = useCallback(
+    async (e: React.ChangeEvent<HTMLInputElement>) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      if (fileInputRef.current) fileInputRef.current.value = '';
+
+      setIsImportingChats(true);
+      try {
+        const text = await file.text();
+        const imported = parseChatExportJson(text);
+        if (imported.length === 0) {
+          addToast('No compatible conversations found in that JSON file', 'info');
+          return;
+        }
+        for (const session of imported) {
+          await saveSession(session, userId);
+        }
+        onSessionsImported?.(imported);
+        addToast(`Imported ${imported.length} conversation${imported.length === 1 ? '' : 's'}`, 'success');
+      } catch {
+        addToast('Invalid JSON export file', 'error');
+      } finally {
+        setIsImportingChats(false);
+      }
+    },
+    [userId, onSessionsImported, addToast]
+  );
+
+  const handleSaveInstructions = useCallback(async () => {
+    const trimmed = customInstruction.trim();
+    setIsInstructionSaving(true);
+    try {
+      if (trimmed) {
+        localStorage.setItem('wesai_custom_instruction', trimmed);
+      } else {
+        localStorage.removeItem('wesai_custom_instruction');
+      }
+      await saveCustomInstructionToCloud(trimmed || null);
+      addToast('Instructions saved', 'success');
+    } catch {
+      addToast('Could not save instructions', 'error');
+    } finally {
+      setIsInstructionSaving(false);
+    }
+  }, [customInstruction, addToast]);
+
+  const renderBackHeader = (title: string, subtitle?: string) => (
+    <div className="mb-7">
+      <button
+        type="button"
+        onClick={() => setSubView('hub')}
+        className="inline-flex items-center gap-1 text-sm text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white mb-4 transition-colors"
+      >
+        <ChevronLeft size={16} />
+        <span>Personal Intelligence</span>
+      </button>
+      <h1 className="text-3xl font-semibold tracking-tight text-zinc-950 dark:text-[#f3f4f7]">
+        {title}
+      </h1>
+      {subtitle && (
+        <p className="text-sm text-zinc-500 dark:text-zinc-400 mt-1.5">{subtitle}</p>
+      )}
+    </div>
+  );
+
+  return (
+    <div className="flex-1 h-full overflow-y-auto bg-[#f3f4f7] dark:bg-[#020202] px-5 sm:px-8 pt-16 md:pt-12 pb-16 custom-scrollbar">
+      <div className="max-w-2xl mx-auto">
+        {subView === 'hub' && (
+          <>
+            <header className="mb-9">
+              <h1 className="text-3xl font-semibold tracking-tight text-zinc-950 dark:text-[#f3f4f7]">
+                Personal Intelligence
+              </h1>
+              <p className="text-sm text-zinc-500 dark:text-zinc-400 mt-1.5">
+                Get more helpful responses and recommendations based on info about you and your world
+              </p>
+            </header>
+
+            <section className="space-y-3.5">
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 px-1">
+                Your data &amp; preferences
+              </h2>
+
+              {/* Memory Toggle Card */}
+              <div className="rounded-2xl bg-white dark:bg-[#111111] border border-zinc-200/80 dark:border-white/10 p-5 shadow-sm">
+                <div className="flex items-start justify-between gap-4">
+                  <div className="space-y-2 min-w-0">
+                    <Brain size={20} className="text-zinc-700 dark:text-zinc-300" />
+                    <div>
+                      <h3 className="text-[15px] font-semibold text-zinc-900 dark:text-white">
+                        Memory
+                      </h3>
+                      <p className="text-sm text-zinc-500 dark:text-zinc-400 mt-0.5 leading-relaxed">
+                        WesAI uses your saved facts, preferences, and imported context to understand more about you.
+                      </p>
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-2.5 text-sm">
+                        <button
+                          type="button"
+                          onClick={() => setSubView('manage')}
+                          className="font-medium text-zinc-900 dark:text-[#f3f4f7] underline decoration-dotted underline-offset-4 hover:text-[#34d399] transition-colors"
+                        >
+                          Manage and delete ({memories.length})
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setSubView('import')}
+                          className="font-medium text-zinc-900 dark:text-[#f3f4f7] underline decoration-dotted underline-offset-4 hover:text-[#22d3ee] transition-colors"
+                        >
+                          Import memory
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={enabled}
+                    aria-label="Toggle memory"
+                    onClick={handleToggleEnabled}
+                    className={clsx(
+                      'relative inline-flex h-7 w-12 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200',
+                      enabled
+                        ? 'bg-gradient-to-r from-[#34d399] to-[#22d3ee]'
+                        : 'bg-zinc-300 dark:bg-zinc-700'
+                    )}
+                  >
+                    <span
+                      className={clsx(
+                        'pointer-events-none inline-block h-6 w-6 transform rounded-full bg-white shadow transition duration-200',
+                        enabled ? 'translate-x-5' : 'translate-x-0'
+                      )}
+                    />
+                  </button>
+                </div>
+              </div>
+
+              {/* Import Memory & Chats Card */}
+              <button
+                type="button"
+                onClick={() => setSubView('import')}
+                className="w-full text-left rounded-2xl bg-white dark:bg-[#111111] border border-zinc-200/80 dark:border-white/10 p-5 shadow-sm hover:border-zinc-300 dark:hover:border-white/20 transition-colors flex items-center justify-between gap-4 group"
+              >
+                <div className="space-y-2 min-w-0">
+                  <Download size={20} className="text-zinc-700 dark:text-zinc-300" />
+                  <div>
+                    <h3 className="text-[15px] font-semibold text-zinc-900 dark:text-white">
+                      Import memory &amp; chats
+                    </h3>
+                    <p className="text-sm text-zinc-500 dark:text-zinc-400 mt-0.5 leading-relaxed">
+                      Bring over context from ChatGPT, Claude, Gemini, or upload exported .json chats
+                    </p>
+                  </div>
+                </div>
+                <ChevronRight
+                  size={18}
+                  className="text-zinc-400 group-hover:translate-x-0.5 transition-transform shrink-0"
+                />
+              </button>
+
+              {/* Instructions for WesAI Card */}
+              <button
+                type="button"
+                onClick={() => setSubView('instructions')}
+                className="w-full text-left rounded-2xl bg-white dark:bg-[#111111] border border-zinc-200/80 dark:border-white/10 p-5 shadow-sm hover:border-zinc-300 dark:hover:border-white/20 transition-colors flex items-center justify-between gap-4 group"
+              >
+                <div className="space-y-2 min-w-0">
+                  <ClipboardList size={20} className="text-zinc-700 dark:text-zinc-300" />
+                  <div>
+                    <h3 className="text-[15px] font-semibold text-zinc-900 dark:text-white">
+                      Instructions for WesAI
+                    </h3>
+                    <p className="text-sm text-zinc-500 dark:text-zinc-400 mt-0.5 leading-relaxed">
+                      {customInstruction.trim()
+                        ? 'Custom instructions active — tap to edit'
+                        : 'Customize WesAI’s responses, like “Use bullet points for long paragraphs”'}
+                    </p>
+                  </div>
+                </div>
+                <ChevronRight
+                  size={18}
+                  className="text-zinc-400 group-hover:translate-x-0.5 transition-transform shrink-0"
+                />
+              </button>
+            </section>
+
+            {/* About You / Memory Summary */}
+            <section className="mt-9 space-y-3.5">
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 px-1">
+                About you
+              </h2>
+
+              <div className="rounded-2xl bg-white dark:bg-[#111111] border border-zinc-200/80 dark:border-white/10 p-5 shadow-sm">
+                <div className="flex items-start justify-between gap-4">
+                  <div className="space-y-2 min-w-0 flex-1">
+                    <Sparkles size={20} className="text-[#34d399]" />
+                    <h3 className="text-[15px] font-semibold text-zinc-900 dark:text-white">
+                      Memory summary
+                    </h3>
+                    {isLoading ? (
+                      <p className="text-sm text-zinc-400">Syncing your memories...</p>
+                    ) : summary ? (
+                      <p className="text-sm text-zinc-600 dark:text-zinc-300 leading-relaxed whitespace-pre-wrap">
+                        {summary}
+                      </p>
+                    ) : (
+                      <p className="text-sm text-zinc-500 dark:text-zinc-400 leading-relaxed">
+                        {memories.length === 0
+                          ? 'Add or import a few memories to generate a personal summary.'
+                          : 'Tap refresh to generate a concise summary from your saved memories.'}
+                      </p>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleGenerateSummary}
+                    disabled={isSummarizing || memories.length === 0}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/5 disabled:opacity-40 disabled:cursor-not-allowed transition-colors shrink-0"
+                  >
+                    {isSummarizing ? (
+                      <Loader2 size={13} className="animate-spin" />
+                    ) : (
+                      <RefreshCw size={13} />
+                    )}
+                    <span>{summary ? 'Refresh' : 'Generate'}</span>
+                  </button>
+                </div>
+              </div>
+            </section>
+          </>
+        )}
+
+        {subView === 'import' && (
+          <div>
+            {renderBackHeader('Import memory to WesAI')}
+
+            {/* Step 1: Copy prompt */}
+            <div className="mb-7">
+              <div className="flex items-center gap-2.5 mb-3">
+                <span className="w-6 h-6 rounded-full bg-zinc-200 dark:bg-white/10 text-zinc-700 dark:text-zinc-200 text-xs font-semibold flex items-center justify-center shrink-0">
+                  1
+                </span>
+                <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                  Copy this prompt into a chat with your other AI provider
+                </p>
+              </div>
+
+              <div className="relative rounded-2xl bg-zinc-200/60 dark:bg-[#141414] border border-zinc-200 dark:border-white/10 p-4 pr-24">
+                <p className="text-sm text-zinc-700 dark:text-zinc-300 leading-relaxed whitespace-pre-line max-h-40 overflow-y-auto custom-scrollbar">
+                  {IMPORT_MEMORY_PROMPT}
+                </p>
+                <button
+                  type="button"
+                  onClick={handleCopyPrompt}
+                  className="absolute right-3 bottom-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-white/10 text-xs font-medium text-zinc-800 dark:text-zinc-100 shadow-sm hover:bg-zinc-50 dark:hover:bg-zinc-700 transition-colors"
+                >
+                  {promptCopied ? (
+                    <Check size={13} className="text-emerald-500" />
+                  ) : (
+                    <Copy size={13} />
+                  )}
+                  <span>{promptCopied ? 'Copied' : 'Copy'}</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Step 2: Paste response */}
+            <div className="mb-10">
+              <div className="flex items-center gap-2.5 mb-3">
+                <span className="w-6 h-6 rounded-full bg-zinc-200 dark:bg-white/10 text-zinc-700 dark:text-zinc-200 text-xs font-semibold flex items-center justify-center shrink-0">
+                  2
+                </span>
+                <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                  Paste the response here
+                </p>
+              </div>
+
+              <div className="rounded-2xl bg-white dark:bg-[#111111] border border-zinc-200 dark:border-white/10 p-4 shadow-sm focus-within:border-[#34d399] transition-colors">
+                <textarea
+                  value={importText}
+                  onChange={(e) => setImportText(e.target.value)}
+                  placeholder="Paste your info here..."
+                  rows={5}
+                  className="w-full resize-none bg-transparent text-sm text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none leading-relaxed"
+                />
+                <div className="flex items-center justify-between gap-3 pt-3 border-t border-zinc-100 dark:border-white/5 mt-2">
+                  <span className="text-xs text-zinc-400">
+                    Bullet points are saved as individual editable memories.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleImportMemories}
+                    disabled={!importText.trim() || isImporting}
+                    className={clsx(
+                      'inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold transition-all shrink-0',
+                      importText.trim()
+                        ? 'bg-gradient-to-r from-[#34d399] to-[#22d3ee] text-[#020202] hover:opacity-90'
+                        : 'bg-zinc-200 dark:bg-white/10 text-zinc-400 cursor-not-allowed'
+                    )}
+                  >
+                    {isImporting ? (
+                      <Loader2 size={13} className="animate-spin" />
+                    ) : (
+                      <Plus size={14} />
+                    )}
+                    <span>Add memory</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Import chats (.json) */}
+            <div className="pt-6 border-t border-zinc-200 dark:border-white/10">
+              <h2 className="text-lg font-semibold text-zinc-950 dark:text-white">Import chats</h2>
+              <p className="text-sm text-zinc-500 dark:text-zinc-400 mt-1">
+                Export your chats as a <code>.json</code> file (ChatGPT or WesAI format) and upload them directly into your thread history.
+              </p>
+
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".json,application/json"
+                onChange={handleImportChatsFile}
+                className="hidden"
+              />
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={isImportingChats}
+                className="mt-4 inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-sm font-semibold bg-gradient-to-r from-[#34d399] to-[#22d3ee] text-[#020202] hover:opacity-90 disabled:opacity-60 transition-opacity"
+              >
+                {isImportingChats ? (
+                  <Loader2 size={15} className="animate-spin" />
+                ) : (
+                  <Upload size={15} />
+                )}
+                <span>{isImportingChats ? 'Importing...' : 'Add .json file'}</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {subView === 'manage' && (
+          <div>
+            {renderBackHeader(
+              'Saved memories',
+              `${memories.length} ${memories.length === 1 ? 'memory' : 'memories'} stored securely in your account.`
+            )}
+
+            {/* Add new memory */}
+            <div className="rounded-2xl bg-white dark:bg-[#111111] border border-zinc-200 dark:border-white/10 p-3 flex items-center gap-2 mb-5 shadow-sm">
+              <input
+                type="text"
+                value={newMemoryText}
+                onChange={(e) => setNewMemoryText(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && newMemoryText.trim()) handleAddSingleMemory();
+                }}
+                placeholder="Add a fact, goal, or preference for WesAI to remember..."
+                className="flex-1 bg-transparent px-2 py-1.5 text-sm text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={handleAddSingleMemory}
+                disabled={!newMemoryText.trim() || isSaving}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-zinc-900 dark:bg-white text-white dark:text-[#020202] disabled:opacity-40 transition-opacity shrink-0"
+              >
+                {isSaving ? <Loader2 size={13} className="animate-spin" /> : <Plus size={14} />}
+                <span>Add</span>
+              </button>
+            </div>
+
+            {/* Search + Clear All */}
+            {memories.length > 0 && (
+              <div className="flex items-center justify-between gap-3 mb-4">
+                <div className="relative flex-1">
+                  <Search
+                    size={14}
+                    className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400"
+                  />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Search saved memories..."
+                    className="w-full bg-white dark:bg-[#111111] border border-zinc-200 dark:border-white/10 rounded-xl pl-9 pr-8 py-2 text-sm text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none focus:border-[#34d399]"
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchQuery('')}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
+                    >
+                      <X size={14} />
+                    </button>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleClearAll}
+                  className="text-xs font-medium text-red-500 hover:text-red-400 px-2.5 py-2 rounded-lg hover:bg-red-500/10 transition-colors shrink-0"
+                >
+                  Delete all
+                </button>
+              </div>
+            )}
+
+            {/* Memories List */}
+            {filteredMemories.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-zinc-300 dark:border-white/15 py-14 px-6 text-center">
+                <p className="text-sm text-zinc-500 dark:text-zinc-400">
+                  {memories.length === 0
+                    ? 'No memories saved yet. Add one above or import context from another AI.'
+                    : 'No memories match your search.'}
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {filteredMemories.map((item) => (
+                  <div
+                    key={item.id}
+                    className="rounded-xl bg-white dark:bg-[#111111] border border-zinc-200/80 dark:border-white/10 p-4 flex items-start gap-3 group"
+                  >
+                    {editingId === item.id ? (
+                      <div className="flex-1 space-y-2">
+                        <textarea
+                          value={editingText}
+                          onChange={(e) => setEditingText(e.target.value)}
+                          rows={2}
+                          className="w-full rounded-lg bg-zinc-50 dark:bg-black/40 border border-zinc-200 dark:border-white/10 p-2 text-sm text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-[#34d399]"
+                        />
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => handleSaveEdit(item.id)}
+                            className="px-3 py-1 rounded-lg text-xs font-semibold bg-emerald-500 text-[#020202]"
+                          >
+                            Save
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditingId(null)}
+                            className="px-3 py-1 rounded-lg text-xs font-medium text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm text-zinc-800 dark:text-zinc-200 leading-relaxed whitespace-pre-wrap">
+                            {item.content}
+                          </p>
+                          <span className="inline-block mt-1.5 text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+                            {item.source}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingId(item.id);
+                              setEditingText(item.content);
+                            }}
+                            className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors"
+                            aria-label="Edit memory"
+                          >
+                            <Pencil size={14} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteMemory(item.id)}
+                            className="p-1.5 rounded-lg text-zinc-400 hover:text-red-500 hover:bg-red-500/10 transition-colors"
+                            aria-label="Delete memory"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {subView === 'instructions' && (
+          <div>
+            {renderBackHeader(
+              'Instructions for WesAI',
+              'Tell WesAI how you want it to think, format, and respond across every conversation.'
+            )}
+
+            <div className="rounded-2xl bg-white dark:bg-[#111111] border border-zinc-200 dark:border-white/10 p-5 shadow-sm">
+              <textarea
+                value={customInstruction}
+                onChange={(e) => setCustomInstruction(e.target.value)}
+                rows={7}
+                placeholder='E.g., "Use concise bullet points for long explanations. Prefer TypeScript and Tailwind examples. Be direct and skip fluff."'
+                className="w-full resize-none bg-transparent text-sm text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none leading-relaxed"
+              />
+              <div className="flex items-center justify-between pt-3 border-t border-zinc-100 dark:border-white/5 mt-3">
+                <button
+                  type="button"
+                  onClick={() => setCustomInstruction('')}
+                  className="text-xs font-medium text-zinc-500 hover:text-red-500 transition-colors"
+                >
+                  Clear
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSaveInstructions}
+                  disabled={isInstructionSaving}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold bg-gradient-to-r from-[#34d399] to-[#22d3ee] text-[#020202] hover:opacity-90 transition-opacity"
+                >
+                  {isInstructionSaving && <Loader2 size={13} className="animate-spin" />}
+                  <span>Save instructions</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+export default MemoryView;

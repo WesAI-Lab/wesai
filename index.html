@@ -175,8 +175,19 @@
 
       /* Markdown specific tweaks */
       .prose pre {
-        background-color: #1e1e1e !important; /* VS Code-like background */
+        background-color: transparent !important;
         margin: 0 !important; /* Let CodeBlock handle margin */
+      }
+
+      /* Keep scrollbars legible on dark code surfaces even in light mode */
+      .dark-code-surface {
+        color-scheme: dark;
+      }
+      .dark-code-surface::-webkit-scrollbar-thumb {
+        background-color: rgba(255, 255, 255, 0.22);
+      }
+      .dark-code-surface::-webkit-scrollbar-thumb:hover {
+        background-color: rgba(255, 255, 255, 0.38);
       }
 
       /* PrismJS Overrides for aesthetic matching */
