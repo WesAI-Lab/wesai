@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import clsx from 'clsx';
 import WesAILogo from './WesAILogo';
-import Tooltip from './Tooltip';
+import { HOVER_TOKENS, HoverIconButton } from './HoverActions';
 import type { SidebarPreferences, SidebarVisibilityKey } from '../hooks/useSidebarPreferences';
 import type { SessionSortMode } from '../utils/sessionUtils';
 
@@ -93,57 +93,59 @@ const SidebarHeader: React.FC<SidebarHeaderProps> = ({
                 </div>
 
                 <div className="flex items-center gap-0.5 shrink-0">
-                    <Tooltip content="Customize sidebar" side="bottom">
-                        <button
-                            type="button"
-                            onClick={() => setIsCustomizeOpen((v) => !v)}
-                            aria-expanded={isCustomizeOpen}
-                            aria-label="Customize sidebar"
-                            className={clsx(
-                                "p-1.5 transition-colors rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-[#34d399]",
-                                isCustomizeOpen
-                                    ? "bg-emerald-500/10 text-emerald-700 dark:text-[#34d399]"
-                                    : "text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-200/60 dark:hover:bg-white/[0.06]"
-                            )}
-                        >
-                            <SlidersHorizontal size={16} />
-                        </button>
-                    </Tooltip>
+                    <HoverIconButton
+                        size="sm"
+                        tone="neutral"
+                        active={isCustomizeOpen}
+                        tooltip="Customize sidebar"
+                        tooltipSide="bottom"
+                        onClick={() => setIsCustomizeOpen((v) => !v)}
+                        aria-expanded={isCustomizeOpen}
+                        aria-label="Customize sidebar"
+                    >
+                        <SlidersHorizontal size={16} />
+                    </HoverIconButton>
 
-                    <button
-                        type="button"
+                    <HoverIconButton
+                        size="sm"
+                        tone="neutral"
                         onClick={onCloseMobile}
-                        className="md:hidden p-1.5 text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors rounded-lg hover:bg-zinc-200/60 dark:hover:bg-white/[0.06]"
+                        className="md:hidden"
                         aria-label="Close sidebar"
                     >
                         <PanelLeftClose size={18} />
-                    </button>
+                    </HoverIconButton>
 
-                    <Tooltip content="Collapse sidebar (Cmd /)" side="right">
-                        <button
-                            type="button"
-                            onClick={toggleSidebar}
-                            className="hidden md:inline-flex p-1.5 text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors rounded-lg hover:bg-zinc-200/60 dark:hover:bg-white/[0.06]"
-                            aria-label="Collapse sidebar"
-                        >
-                            <PanelLeftClose size={17} />
-                        </button>
-                    </Tooltip>
+                    <HoverIconButton
+                        size="sm"
+                        tone="neutral"
+                        tooltip="Collapse sidebar (Cmd /)"
+                        tooltipSide="right"
+                        onClick={toggleSidebar}
+                        className="hidden md:inline-flex"
+                        aria-label="Collapse sidebar"
+                    >
+                        <PanelLeftClose size={17} />
+                    </HoverIconButton>
                 </div>
             </div>
 
             {/* Inline Customize Sidebar Panel */}
             {isCustomizeOpen && (
-                <div className="mb-3 p-3 rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-[#18181c] space-y-3">
-                    <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                <div className="mb-3 p-3 rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-[#18181c] space-y-3 min-w-0 overflow-hidden">
+                    <div className="flex items-center justify-between gap-2 min-w-0">
+                        <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 truncate">
                             Customize sidebar
                         </span>
                         <button
                             type="button"
                             onClick={onResetDefault}
                             disabled={!isCustomized}
-                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-white/[0.08] disabled:opacity-40 disabled:pointer-events-none transition-colors whitespace-nowrap shrink-0"
+                            className={clsx(
+                                "inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium disabled:opacity-40 disabled:pointer-events-none whitespace-nowrap shrink-0",
+                                HOVER_TOKENS.focusRing,
+                                HOVER_TOKENS.iconNeutral
+                            )}
                         >
                             <RotateCcw size={11} />
                             <span>Default</span>
@@ -151,7 +153,7 @@ const SidebarHeader: React.FC<SidebarHeaderProps> = ({
                     </div>
 
                     {/* Show / Hide Sections */}
-                    <div className="space-y-1">
+                    <div className="space-y-1 min-w-0">
                         <div className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
                             Visible sections
                         </div>
@@ -167,7 +169,11 @@ const SidebarHeader: React.FC<SidebarHeaderProps> = ({
                                             role="switch"
                                             aria-checked={checked}
                                             onClick={() => onToggleVisibility(item.key)}
-                                            className="w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg text-xs text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/50 dark:hover:bg-white/[0.06] transition-colors"
+                                            className={clsx(
+                                                "w-full min-w-0 flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg text-xs text-zinc-700 dark:text-zinc-300",
+                                                HOVER_TOKENS.focusRing,
+                                                HOVER_TOKENS.sidebarRow
+                                            )}
                                         >
                                             <span className="truncate">{item.label}</span>
                                             <span
@@ -218,7 +224,11 @@ const SidebarHeader: React.FC<SidebarHeaderProps> = ({
                             role="switch"
                             aria-checked={prefs.autoCollapseLargeLists}
                             onClick={onToggleAutoCollapse}
-                            className="w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg text-xs text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/50 dark:hover:bg-white/[0.06] transition-colors"
+                            className={clsx(
+                                "w-full min-w-0 flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg text-xs text-zinc-700 dark:text-zinc-300",
+                                HOVER_TOKENS.focusRing,
+                                HOVER_TOKENS.sidebarRow
+                            )}
                         >
                             <span className="truncate">Auto-collapse long lists</span>
                             <span
@@ -241,7 +251,11 @@ const SidebarHeader: React.FC<SidebarHeaderProps> = ({
                 <button
                     type="button"
                     onClick={onNewSession}
-                    className="w-full min-w-0 flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-sm font-medium text-zinc-900 dark:text-[#f3f4f7] hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#34d399]"
+                    className={clsx(
+                        HOVER_TOKENS.sidebarNavItem,
+                        HOVER_TOKENS.focusRing,
+                        "text-zinc-900 dark:text-[#f3f4f7] hover:bg-zinc-100 dark:hover:bg-white/[0.06]"
+                    )}
                 >
                     <SquarePen size={16} className="shrink-0 text-zinc-600 dark:text-zinc-300" />
                     <span className="truncate">New chat</span>
@@ -252,10 +266,12 @@ const SidebarHeader: React.FC<SidebarHeaderProps> = ({
                         type="button"
                         onClick={onOpenLibrary}
                         className={clsx(
-                            "w-full min-w-0 flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-sm font-medium transition-colors whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#34d399]",
+                            HOVER_TOKENS.sidebarNavItem,
+                            HOVER_TOKENS.focusRing,
+                            "justify-between gap-2",
                             isLibraryOpen
-                                ? "bg-emerald-500/10 text-emerald-700 dark:text-[#34d399]"
-                                : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-white/[0.06]"
+                                ? HOVER_TOKENS.sidebarNavActive
+                                : HOVER_TOKENS.sidebarNavIdle
                         )}
                     >
                         <span className="flex items-center gap-2.5 min-w-0">
@@ -282,10 +298,11 @@ const SidebarHeader: React.FC<SidebarHeaderProps> = ({
                         type="button"
                         onClick={onOpenTemplates}
                         className={clsx(
-                            "w-full min-w-0 flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-sm font-medium transition-colors whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#34d399]",
+                            HOVER_TOKENS.sidebarNavItem,
+                            HOVER_TOKENS.focusRing,
                             isTemplatesOpen
-                                ? "bg-emerald-500/10 text-emerald-700 dark:text-[#34d399]"
-                                : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-white/[0.06]"
+                                ? HOVER_TOKENS.sidebarNavActive
+                                : HOVER_TOKENS.sidebarNavIdle
                         )}
                     >
                         <LayoutTemplate size={16} className="shrink-0" />
@@ -298,10 +315,11 @@ const SidebarHeader: React.FC<SidebarHeaderProps> = ({
                         type="button"
                         onClick={onOpenDecisions}
                         className={clsx(
-                            "w-full min-w-0 flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-sm font-medium transition-colors whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#34d399]",
+                            HOVER_TOKENS.sidebarNavItem,
+                            HOVER_TOKENS.focusRing,
                             isDecisionsOpen
-                                ? "bg-emerald-500/10 text-emerald-700 dark:text-[#34d399]"
-                                : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-white/[0.06]"
+                                ? HOVER_TOKENS.sidebarNavActive
+                                : HOVER_TOKENS.sidebarNavIdle
                         )}
                     >
                         <Scale size={16} className="shrink-0" />
@@ -314,10 +332,11 @@ const SidebarHeader: React.FC<SidebarHeaderProps> = ({
                         type="button"
                         onClick={onOpenMemory}
                         className={clsx(
-                            "w-full min-w-0 flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-sm font-medium transition-colors whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#34d399]",
+                            HOVER_TOKENS.sidebarNavItem,
+                            HOVER_TOKENS.focusRing,
                             isMemoryOpen
-                                ? "bg-emerald-500/10 text-emerald-700 dark:text-[#34d399]"
-                                : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-white/[0.06]"
+                                ? HOVER_TOKENS.sidebarNavActive
+                                : HOVER_TOKENS.sidebarNavIdle
                         )}
                     >
                         <Brain size={16} className="shrink-0" />
@@ -330,10 +349,11 @@ const SidebarHeader: React.FC<SidebarHeaderProps> = ({
                         type="button"
                         onClick={onOpenAdmin}
                         className={clsx(
-                            "w-full min-w-0 flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-sm font-medium transition-colors whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#34d399]",
+                            HOVER_TOKENS.sidebarNavItem,
+                            HOVER_TOKENS.focusRing,
                             isAdminOpen
-                                ? "bg-emerald-500/10 text-emerald-700 dark:text-[#34d399]"
-                                : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-white/[0.06]"
+                                ? HOVER_TOKENS.sidebarNavActive
+                                : HOVER_TOKENS.sidebarNavIdle
                         )}
                     >
                         <ShieldCheck size={16} className="shrink-0" />

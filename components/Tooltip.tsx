@@ -1,54 +1,169 @@
-import React, { ReactNode } from 'react';
+import React, { ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import clsx from 'clsx';
+
+export type TooltipSide = 'top' | 'bottom' | 'left' | 'right';
 
 interface TooltipProps {
   content: string;
   children: ReactNode;
-  side?: 'top' | 'bottom' | 'left' | 'right';
+  side?: TooltipSide;
   className?: string;
   delay?: number; // ms delay before showing
 }
 
-const Tooltip: React.FC<TooltipProps> = ({ 
-  content, 
-  children, 
-  side = 'top', 
-  className,
-  delay = 300 
-}) => {
-  const positionClasses = {
-    top: 'bottom-full left-1/2 -translate-x-1/2 mb-2',
-    bottom: 'top-full left-1/2 -translate-x-1/2 mt-2',
-    left: 'right-full top-1/2 -translate-y-1/2 mr-2',
-    right: 'left-full top-1/2 -translate-y-1/2 ml-2',
-  };
+interface TooltipCoords {
+  top: number;
+  left: number;
+  resolvedSide: TooltipSide;
+}
 
-  const arrowClasses = {
-    top: 'bottom-[-4px] left-1/2 -translate-x-1/2 border-b border-r',
-    bottom: 'top-[-4px] left-1/2 -translate-x-1/2 border-t border-l',
-    left: 'right-[-4px] top-1/2 -translate-y-1/2 border-t border-r',
-    right: 'left-[-4px] top-1/2 -translate-y-1/2 border-b border-l',
-  };
+const VIEWPORT_PADDING = 8;
+const OFFSET = 8;
+
+const Tooltip: React.FC<TooltipProps> = ({
+  content,
+  children,
+  side = 'top',
+  className,
+  delay = 300,
+}) => {
+  const triggerRef = useRef<HTMLDivElement>(null);
+  const tooltipRef = useRef<HTMLDivElement>(null);
+  const timerRef = useRef<number | null>(null);
+  const [isOpen, setIsOpen] = useState(false);
+  const [coords, setCoords] = useState<TooltipCoords | null>(null);
+
+  const clearTimer = useCallback(() => {
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+  }, []);
+
+  const show = useCallback(() => {
+    clearTimer();
+    if (!content) return;
+    if (delay <= 0) {
+      setIsOpen(true);
+      return;
+    }
+    timerRef.current = window.setTimeout(() => {
+      setIsOpen(true);
+    }, delay);
+  }, [clearTimer, content, delay]);
+
+  const hide = useCallback(() => {
+    clearTimer();
+    setIsOpen(false);
+  }, [clearTimer]);
+
+  useEffect(() => clearTimer, [clearTimer]);
+
+  const updatePosition = useCallback(() => {
+    const triggerEl = triggerRef.current;
+    const tipEl = tooltipRef.current;
+    if (!triggerEl || !tipEl) return;
+
+    const triggerRect = triggerEl.getBoundingClientRect();
+    const tipRect = tipEl.getBoundingClientRect();
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+
+    // Flip side automatically if clipped at the viewport boundary
+    let resolvedSide: TooltipSide = side;
+    if (side === 'right' && triggerRect.right + OFFSET + tipRect.width + VIEWPORT_PADDING > vw) {
+      resolvedSide = 'left';
+    } else if (side === 'left' && triggerRect.left - OFFSET - tipRect.width - VIEWPORT_PADDING < 0) {
+      resolvedSide = 'right';
+    } else if (side === 'bottom' && triggerRect.bottom + OFFSET + tipRect.height + VIEWPORT_PADDING > vh) {
+      resolvedSide = 'top';
+    } else if (side === 'top' && triggerRect.top - OFFSET - tipRect.height - VIEWPORT_PADDING < 0) {
+      resolvedSide = 'bottom';
+    }
+
+    let top = 0;
+    let left = 0;
+
+    switch (resolvedSide) {
+      case 'top':
+        top = triggerRect.top - tipRect.height - OFFSET;
+        left = triggerRect.left + triggerRect.width / 2 - tipRect.width / 2;
+        break;
+      case 'bottom':
+        top = triggerRect.bottom + OFFSET;
+        left = triggerRect.left + triggerRect.width / 2 - tipRect.width / 2;
+        break;
+      case 'left':
+        top = triggerRect.top + triggerRect.height / 2 - tipRect.height / 2;
+        left = triggerRect.left - tipRect.width - OFFSET;
+        break;
+      case 'right':
+        top = triggerRect.top + triggerRect.height / 2 - tipRect.height / 2;
+        left = triggerRect.right + OFFSET;
+        break;
+    }
+
+    const clampedLeft = Math.min(
+      Math.max(VIEWPORT_PADDING, left),
+      Math.max(VIEWPORT_PADDING, vw - tipRect.width - VIEWPORT_PADDING)
+    );
+    const clampedTop = Math.min(
+      Math.max(VIEWPORT_PADDING, top),
+      Math.max(VIEWPORT_PADDING, vh - tipRect.height - VIEWPORT_PADDING)
+    );
+
+    setCoords({ top: clampedTop, left: clampedLeft, resolvedSide });
+  }, [side]);
+
+  useLayoutEffect(() => {
+    if (!isOpen) {
+      setCoords(null);
+      return;
+    }
+    updatePosition();
+    const handleScrollOrResize = () => setIsOpen(false);
+    window.addEventListener('scroll', handleScrollOrResize, true);
+    window.addEventListener('resize', handleScrollOrResize);
+    return () => {
+      window.removeEventListener('scroll', handleScrollOrResize, true);
+      window.removeEventListener('resize', handleScrollOrResize);
+    };
+  }, [isOpen, updatePosition, content]);
 
   return (
-    <div className={clsx("relative flex items-center justify-center group/tooltip", className)}>
+    <div
+      ref={triggerRef}
+      onMouseEnter={show}
+      onMouseLeave={hide}
+      onFocus={show}
+      onBlur={hide}
+      onMouseDown={hide}
+      className={clsx('relative inline-flex items-center justify-center shrink-0', className)}
+    >
       {children}
-      <div 
-        className={clsx(
-          "absolute z-[100] px-2.5 py-1.5 text-[11px] font-medium leading-none text-zinc-100 bg-zinc-900 dark:bg-zinc-700 rounded-md shadow-xl whitespace-nowrap pointer-events-none opacity-0 group-hover/tooltip:opacity-100 transition-opacity duration-200 ease-out border border-white/10",
-          positionClasses[side]
-        )}
-        style={{ transitionDelay: `${delay}ms` }}
-        role="tooltip"
-      >
-        {content}
-        <div 
+      {isOpen &&
+        content &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            ref={tooltipRef}
+            role="tooltip"
+            style={{
+              position: 'fixed',
+              top: coords ? `${coords.top}px` : '-9999px',
+              left: coords ? `${coords.left}px` : '-9999px',
+            }}
             className={clsx(
-                "absolute w-2 h-2 bg-zinc-900 dark:bg-zinc-700 border-white/10 transform rotate-45",
-                arrowClasses[side]
+              'z-[200] px-2.5 py-1.5 text-[11px] font-medium leading-none rounded-md shadow-lg whitespace-nowrap pointer-events-none border transition-opacity duration-150',
+              'text-zinc-100 bg-zinc-900 dark:bg-zinc-800 border-zinc-700/60 dark:border-white/10',
+              coords ? 'opacity-100' : 'opacity-0'
             )}
-        />
-      </div>
+          >
+            {content}
+          </div>,
+          document.body
+        )}
     </div>
   );
 };

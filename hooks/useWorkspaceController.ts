@@ -27,9 +27,14 @@ export const useWorkspaceController = ({
     const { addToast } = useToast();
 
     const handleNewSession = useCallback(async () => {
-        await sessionActions.createSession(userName);
+        const result = await sessionActions.openOrReuseEmptySession(userName, AppMode.CHAT);
         closeMobileSidebar();
-        addToast('New thread initialized', 'info');
+        requestAnimationFrame(() => {
+            document.getElementById('wesai-message-input')?.focus();
+        });
+        if (!result?.reused) {
+            addToast('New thread initialized', 'info');
+        }
     }, [userName, sessionActions, closeMobileSidebar, addToast]);
 
     const handleSelectSession = useCallback((id: string) => {

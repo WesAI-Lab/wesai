@@ -7,8 +7,10 @@ import {
     ChevronsUpDown,
     RotateCcw,
 } from 'lucide-react';
+import clsx from 'clsx';
 import SessionItem from './SessionItem';
 import Tooltip from './Tooltip';
+import { HOVER_TOKENS, HoverIconButton } from './HoverActions';
 import { Session } from '../types';
 import { groupSessions, type SessionSortMode } from '../utils/sessionUtils';
 
@@ -158,7 +160,7 @@ const SessionList: React.FC<SessionListProps> = ({
     return (
         <div className="mt-1 pb-2">
             {/* Compact Chats Sort & Collapse Toolbar */}
-            <div className="px-2 pb-1.5 flex items-center justify-between gap-2">
+            <div className="px-2 pb-1.5 flex items-center justify-between gap-2 min-w-0">
                 <span className="text-[11px] font-medium text-zinc-400 dark:text-zinc-500 tabular-nums truncate">
                     Chats · {sessions.length}
                 </span>
@@ -168,7 +170,11 @@ const SessionList: React.FC<SessionListProps> = ({
                         <button
                             type="button"
                             onClick={() => onChangeSortMode(NEXT_SORT_MODE[sortMode])}
-                            className="inline-flex items-center gap-1 px-1.5 py-1 rounded-md text-[11px] font-medium text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-200/60 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap"
+                            className={clsx(
+                                "inline-flex items-center gap-1 px-1.5 py-1 rounded-md text-[11px] font-medium whitespace-nowrap",
+                                HOVER_TOKENS.focusRing,
+                                HOVER_TOKENS.iconNeutral
+                            )}
                         >
                             <ArrowUpDown size={11} />
                             <span>{SORT_LABELS[sortMode]}</span>
@@ -176,36 +182,33 @@ const SessionList: React.FC<SessionListProps> = ({
                     </Tooltip>
 
                     {!isSearching && groups.length > 1 && (
-                        <Tooltip
-                            content={allCurrentlyCollapsed ? 'Expand all groups' : 'Collapse all groups'}
-                            side="bottom"
+                        <HoverIconButton
+                            size="xs"
+                            tone="neutral"
+                            tooltip={allCurrentlyCollapsed ? 'Expand all groups' : 'Collapse all groups'}
+                            tooltipSide="bottom"
+                            onClick={() =>
+                                onSetAllGroupsCollapsed(
+                                    groups.map((g) => g.name),
+                                    !allCurrentlyCollapsed
+                                )
+                            }
+                            aria-label={
+                                allCurrentlyCollapsed ? 'Expand all chat groups' : 'Collapse all chat groups'
+                            }
                         >
-                            <button
-                                type="button"
-                                onClick={() =>
-                                    onSetAllGroupsCollapsed(
-                                        groups.map((g) => g.name),
-                                        !allCurrentlyCollapsed
-                                    )
-                                }
-                                aria-label={
-                                    allCurrentlyCollapsed ? 'Expand all chat groups' : 'Collapse all chat groups'
-                                }
-                                className="p-1 rounded-md text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-200/60 dark:hover:bg-white/[0.06] transition-colors"
-                            >
-                                {allCurrentlyCollapsed ? (
-                                    <ChevronsUpDown size={13} />
-                                ) : (
-                                    <ChevronsDownUp size={13} />
-                                )}
-                            </button>
-                        </Tooltip>
+                            {allCurrentlyCollapsed ? (
+                                <ChevronsUpDown size={13} />
+                            ) : (
+                                <ChevronsDownUp size={13} />
+                            )}
+                        </HoverIconButton>
                     )}
                 </div>
             </div>
 
             {/* Collapsible Chat Groups */}
-            <div className="space-y-2.5">
+            <div className="space-y-2.5 min-w-0">
                 {groups.map((group, groupIdx) => {
                     const hasActiveItem = group.items.some((s) => s.id === currentSessionId);
                     const collapsed = isGroupCollapsed(group.name, groupIdx, hasActiveItem);
@@ -224,12 +227,16 @@ const SessionList: React.FC<SessionListProps> = ({
                     const hiddenCount = group.items.length - visibleItems.length;
 
                     return (
-                        <div key={group.name}>
+                        <div key={group.name} className="min-w-0">
                             <button
                                 type="button"
                                 onClick={() => onToggleGroupCollapsed(group.name, collapsed)}
                                 aria-expanded={!collapsed}
-                                className="w-full flex items-center justify-between gap-2 px-2 py-1 rounded-md text-xs font-medium text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200 hover:bg-zinc-100/80 dark:hover:bg-white/[0.04] transition-colors group"
+                                className={clsx(
+                                    "w-full min-w-0 overflow-hidden flex items-center justify-between gap-2 px-2 py-1 rounded-md text-xs font-medium group",
+                                    HOVER_TOKENS.focusRing,
+                                    HOVER_TOKENS.sidebarSubtleHeader
+                                )}
                             >
                                 <span className="flex items-center gap-1 min-w-0">
                                     {collapsed ? (

@@ -1,6 +1,8 @@
 import React, { memo } from 'react';
 import { Settings } from 'lucide-react';
+import clsx from 'clsx';
 import UserAvatar from './UserAvatar';
+import { HOVER_TOKENS } from './HoverActions';
 import { UserProfile } from '../types';
 
 interface SidebarFooterProps {
@@ -13,11 +15,16 @@ const SidebarFooter: React.FC<SidebarFooterProps> = ({ user, userAvatar, onOpenS
     const name = user?.user_metadata?.full_name || user?.email || 'Partner';
 
     return (
-        <div className="p-3 border-t border-zinc-200 dark:border-white/5 shrink-0 bg-[#fcfcfc] dark:bg-[#121212]">
+        <div className="p-3 border-t border-zinc-200 dark:border-white/5 shrink-0 bg-[#fcfcfc] dark:bg-[#121212] overflow-hidden">
             <button
                 id="tour-settings"
+                type="button"
                 onClick={onOpenSettings}
-                className="w-full flex items-center gap-3 p-2 rounded-xl hover:bg-zinc-100 dark:hover:bg-white/5 transition-colors group text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#34d399]"
+                className={clsx(
+                    "w-full min-w-0 overflow-hidden flex items-center gap-3 p-2 rounded-xl group text-left",
+                    HOVER_TOKENS.sidebarRow,
+                    HOVER_TOKENS.focusRing
+                )}
                 aria-label="Open Settings"
             >
                 <UserAvatar

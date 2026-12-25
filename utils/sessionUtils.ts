@@ -1,4 +1,4 @@
-import { Session } from '../types';
+import { Session, Role } from '../types';
 
 export const GROUP_ORDER = ['Today', 'Yesterday', 'Previous 7 Days', 'Previous 30 Days', 'Older'];
 
@@ -135,4 +135,12 @@ export const haveSessionsChanged = (prev: Session[], next: Session[]): boolean =
     }
     
     return false;
+};
+
+/**
+ * Returns true when a session has no user prompts yet (only the optional initial greeting).
+ */
+export const isSessionEmpty = (session?: Session | null): boolean => {
+    if (!session) return false;
+    return session.messages.length <= 1 && !session.messages.some((m) => m.role === Role.USER);
 };

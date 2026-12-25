@@ -5,6 +5,7 @@ import { loadSessions, saveSession, createNewSession, deleteSession, deleteAllSe
 import { generateChatTitle } from '../services/geminiService';
 import { mapSessionModeToAppMode, mapAppModeToSessionMode, createMessage } from '../utils/appUtils';
 import { getInitialGreeting } from '../utils/promptUtils';
+import { isSessionEmpty } from '../utils/sessionUtils';
 
 export interface AutoRenameOptions {
     userMessage?: string;
@@ -125,15 +126,62 @@ export const useSessionManager = (user: UserProfile | null) => {
         }
     }, []);
 
-    const updateMode = useCallback((mode: AppMode, userName: string) => {
+    const updateMode = useCallback((mode: AppMode, _userName: string) => {
         setCurrentMode(mode);
         const session = getCurrentSession();
-        const isEmpty = session && session.messages.length <= 1;
-        const sessionModeStr = mapAppModeToSessionMode(mode);
+        const sessionModeStr = mapAppModeToSessionMode(mode) as Session['mode'];
 
-        if (!isEmpty || session?.mode !== sessionModeStr) {
-            createSession(userName, mode);
+        if (session && session.mode !== sessionModeStr) {
+            const updatedSession: Session = {
+                ...session,
+                mode: sessionModeStr,
+                updatedAt: Date.now(),
+            };
+            sessionsRef.current = sessionsRef.current.map(s => s.id === session.id ? updatedSession : s);
+            setSessions(prev => prev.map(s => s.id === session.id ? updatedSession : s));
+            saveSession(updatedSession, userRef.current?.id);
         }
+    }, [getCurrentSession]);
+
+    const openOrReuseEmptySession = useCallback(async (
+        userName: string = 'Partner',
+        mode: AppMode = AppMode.CHAT
+    ): Promise<{ session: Session; reused: boolean; wasCurrent: boolean }> => {
+        const targetModeStr = mapAppModeToSessionMode(mode) as Session['mode'];
+        const current = getCurrentSession();
+
+        if (isSessionEmpty(current) && current) {
+            let active = current;
+            if (current.mode !== targetModeStr) {
+                active = { ...current, mode: targetModeStr, updatedAt: Date.now() };
+                sessionsRef.current = sessionsRef.current.map(s => s.id === current.id ? active : s);
+                setSessions(prev => prev.map(s => s.id === current.id ? active : s));
+                await saveSession(active, userRef.current?.id);
+            }
+            setCurrentMode(mode);
+            return { session: active, reused: true, wasCurrent: true };
+        }
+
+        const existingEmpty =
+            sessionsRef.current.find(s => isSessionEmpty(s) && s.mode !== 'live') ||
+            sessionsRef.current.find(s => isSessionEmpty(s));
+
+        if (existingEmpty) {
+            let active = existingEmpty;
+            if (existingEmpty.mode !== targetModeStr) {
+                active = { ...existingEmpty, mode: targetModeStr, updatedAt: Date.now() };
+                sessionsRef.current = sessionsRef.current.map(s => s.id === existingEmpty.id ? active : s);
+                setSessions(prev => prev.map(s => s.id === existingEmpty.id ? active : s));
+                await saveSession(active, userRef.current?.id);
+            }
+            currentSessionIdRef.current = active.id;
+            setCurrentSessionId(active.id);
+            setCurrentMode(mode);
+            return { session: active, reused: true, wasCurrent: false };
+        }
+
+        const created = await createSession(userName, mode);
+        return { session: created, reused: false, wasCurrent: false };
     }, [createSession, getCurrentSession]);
 
     const renameSession = useCallback(async (id: string, newTitle: string) => {
@@ -267,6 +315,7 @@ export const useSessionManager = (user: UserProfile | null) => {
             getSession,
             getCurrentSession,
             createSession,
+            openOrReuseEmptySession,
             removeSession,
             clearAllSessions,
             switchSession,

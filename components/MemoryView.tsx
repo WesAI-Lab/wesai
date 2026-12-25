@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { v4 as uuidv4 } from 'uuid';
 import { Session, Role, MessageType } from '../types';
+import { HoverActionGroup, HoverIconButton } from './HoverActions';
 import {
   MemoryEntry,
   IMPORT_MEMORY_PROMPT,
@@ -840,27 +841,31 @@ const MemoryView: React.FC<MemoryViewProps> = ({
                             {item.source}
                           </span>
                         </div>
-                        <div className="flex items-center gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity shrink-0">
-                          <button
-                            type="button"
+                        <HoverActionGroup reveal="hover" className="gap-1">
+                          <HoverIconButton
+                            size="sm"
+                            tone="neutral"
+                            tooltip="Edit memory"
+                            tooltipSide="top"
                             onClick={() => {
                               setEditingId(item.id);
                               setEditingText(item.content);
                             }}
-                            className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors"
                             aria-label="Edit memory"
                           >
                             <Pencil size={14} />
-                          </button>
-                          <button
-                            type="button"
+                          </HoverIconButton>
+                          <HoverIconButton
+                            size="sm"
+                            tone="danger"
+                            tooltip="Delete memory"
+                            tooltipSide="top"
                             onClick={() => handleDeleteMemory(item.id)}
-                            className="p-1.5 rounded-lg text-zinc-400 hover:text-red-500 hover:bg-red-500/10 transition-colors"
                             aria-label="Delete memory"
                           >
                             <Trash2 size={14} />
-                          </button>
-                        </div>
+                          </HoverIconButton>
+                        </HoverActionGroup>
                       </>
                     )}
                   </div>

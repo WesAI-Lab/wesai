@@ -192,8 +192,8 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
         let targetSessionId = currentSessionId;
         const needsNewChatSession = !targetSessionId || currentMode === AppMode.LIVE;
         if (needsNewChatSession) {
-            const created = await sessionActions.createSession(userName, AppMode.CHAT);
-            targetSessionId = created.id;
+            const { session } = await sessionActions.openOrReuseEmptySession(userName, AppMode.CHAT);
+            targetSessionId = session.id;
         }
         if (!targetSessionId) return;
 
@@ -237,8 +237,8 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
 
         let targetSessionId = currentSessionId;
         if (!targetSessionId || currentMode === AppMode.LIVE) {
-            const created = await sessionActions.createSession(userName, AppMode.CHAT);
-            targetSessionId = created.id;
+            const { session } = await sessionActions.openOrReuseEmptySession(userName, AppMode.CHAT);
+            targetSessionId = session.id;
         }
         if (!targetSessionId) return;
 
