@@ -85,7 +85,7 @@ const SidebarHeader: React.FC<SidebarHeaderProps> = ({
     ];
 
     return (
-        <div className="px-3 pt-3.5 pb-2 shrink-0">
+        <div className="px-3 pt-3.5 pb-2 shrink-0 overflow-x-hidden">
             {/* Brand + Controls */}
             <div className="flex items-center justify-between px-1 mb-3 gap-1">
                 <div className="pl-0.5 min-w-0">
@@ -237,14 +237,14 @@ const SidebarHeader: React.FC<SidebarHeaderProps> = ({
             )}
 
             {/* Primary Navigation */}
-            <nav className="space-y-0.5 mb-2.5" aria-label="Workspace navigation">
+            <nav className="space-y-0.5 mb-2.5 min-w-0" aria-label="Workspace navigation">
                 <button
                     type="button"
                     onClick={onNewSession}
-                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-sm font-medium text-zinc-900 dark:text-[#f3f4f7] hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#34d399]"
+                    className="w-full min-w-0 flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-sm font-medium text-zinc-900 dark:text-[#f3f4f7] hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#34d399]"
                 >
                     <SquarePen size={16} className="shrink-0 text-zinc-600 dark:text-zinc-300" />
-                    <span>New chat</span>
+                    <span className="truncate">New chat</span>
                 </button>
 
                 {onOpenLibrary && prefs.showLibrary && (
@@ -252,20 +252,20 @@ const SidebarHeader: React.FC<SidebarHeaderProps> = ({
                         type="button"
                         onClick={onOpenLibrary}
                         className={clsx(
-                            "w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-sm font-medium transition-colors whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#34d399]",
+                            "w-full min-w-0 flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-sm font-medium transition-colors whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#34d399]",
                             isLibraryOpen
                                 ? "bg-emerald-500/10 text-emerald-700 dark:text-[#34d399]"
                                 : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-white/[0.06]"
                         )}
                     >
-                        <span className="flex items-center gap-2.5">
+                        <span className="flex items-center gap-2.5 min-w-0">
                             <LayoutGrid size={16} className="shrink-0" />
-                            <span>Library</span>
+                            <span className="truncate">Library</span>
                         </span>
                         {artifactCount > 0 && (
                             <span
                                 className={clsx(
-                                    "text-xs tabular-nums",
+                                    "text-xs tabular-nums shrink-0",
                                     isLibraryOpen
                                         ? "text-emerald-700 dark:text-[#34d399]"
                                         : "text-zinc-400 dark:text-zinc-500"
@@ -282,14 +282,14 @@ const SidebarHeader: React.FC<SidebarHeaderProps> = ({
                         type="button"
                         onClick={onOpenTemplates}
                         className={clsx(
-                            "w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-sm font-medium transition-colors whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#34d399]",
+                            "w-full min-w-0 flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-sm font-medium transition-colors whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#34d399]",
                             isTemplatesOpen
                                 ? "bg-emerald-500/10 text-emerald-700 dark:text-[#34d399]"
                                 : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-white/[0.06]"
                         )}
                     >
                         <LayoutTemplate size={16} className="shrink-0" />
-                        <span>Templates</span>
+                        <span className="truncate">Templates</span>
                     </button>
                 )}
 
@@ -298,14 +298,14 @@ const SidebarHeader: React.FC<SidebarHeaderProps> = ({
                         type="button"
                         onClick={onOpenDecisions}
                         className={clsx(
-                            "w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-sm font-medium transition-colors whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#34d399]",
+                            "w-full min-w-0 flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-sm font-medium transition-colors whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#34d399]",
                             isDecisionsOpen
                                 ? "bg-emerald-500/10 text-emerald-700 dark:text-[#34d399]"
                                 : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-white/[0.06]"
                         )}
                     >
                         <Scale size={16} className="shrink-0" />
-                        <span>Sort &amp; Decide</span>
+                        <span className="truncate">Sort &amp; Decide</span>
                     </button>
                 )}
 
@@ -314,14 +314,14 @@ const SidebarHeader: React.FC<SidebarHeaderProps> = ({
                         type="button"
                         onClick={onOpenMemory}
                         className={clsx(
-                            "w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-sm font-medium transition-colors whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#34d399]",
+                            "w-full min-w-0 flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-sm font-medium transition-colors whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#34d399]",
                             isMemoryOpen
                                 ? "bg-emerald-500/10 text-emerald-700 dark:text-[#34d399]"
                                 : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-white/[0.06]"
                         )}
                     >
                         <Brain size={16} className="shrink-0" />
-                        <span>Memory</span>
+                        <span className="truncate">Memory</span>
                     </button>
                 )}
 
@@ -330,14 +330,14 @@ const SidebarHeader: React.FC<SidebarHeaderProps> = ({
                         type="button"
                         onClick={onOpenAdmin}
                         className={clsx(
-                            "w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-sm font-medium transition-colors whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#34d399]",
+                            "w-full min-w-0 flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-sm font-medium transition-colors whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#34d399]",
                             isAdminOpen
                                 ? "bg-emerald-500/10 text-emerald-700 dark:text-[#34d399]"
                                 : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-white/[0.06]"
                         )}
                     >
                         <ShieldCheck size={16} className="shrink-0" />
-                        <span>Admin &amp; Quotas</span>
+                        <span className="truncate">Admin &amp; Quotas</span>
                     </button>
                 )}
             </nav>

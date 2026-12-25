@@ -117,16 +117,16 @@ const Sidebar: React.FC<SidebarProps> = ({
       <div 
         id="tour-sidebar"
         className={clsx(
-            "relative h-full bg-[#fcfcfc] dark:bg-[#121212] flex flex-col transition-[width,opacity] ease-in-out shrink-0 z-40 border-r border-zinc-200 dark:border-white/5",
+            "relative h-full bg-[#fcfcfc] dark:bg-[#121212] flex flex-col transition-[width,opacity] ease-in-out shrink-0 z-40 border-r border-zinc-200 dark:border-white/5 overflow-hidden",
             isOpen ? "w-[260px] opacity-100" : "w-0 opacity-0",
             isDesktopOpen 
                 ? "md:w-[var(--sidebar-width)] md:opacity-100" 
-                : "md:w-0 md:opacity-0 overflow-hidden",
+                : "md:w-0 md:opacity-0",
             isResizing ? "duration-0" : "duration-300"
         )}
         style={{ '--sidebar-width': `${width}px` } as React.CSSProperties}
       >
-        <div className="flex flex-col h-full min-w-[200px]">
+        <div className="flex flex-col h-full w-full min-w-0 overflow-hidden">
             {/* Header Component */}
             <SidebarHeader 
                 onCloseMobile={onCloseMobile}
@@ -156,7 +156,7 @@ const Sidebar: React.FC<SidebarProps> = ({
             />
 
             {/* Session List */}
-            <div className="flex-1 overflow-y-auto px-2 pb-2 custom-scrollbar">
+            <div className="flex-1 overflow-y-auto overflow-x-hidden px-2 pb-2 custom-scrollbar">
                 <SessionList 
                     sessions={sessions}
                     searchQuery={debouncedSearchQuery}

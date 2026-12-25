@@ -40,7 +40,7 @@ const SessionItem: React.FC<SessionItemProps> = ({
             role="button"
             tabIndex={0}
             className={clsx(
-                "group relative flex items-center gap-2 px-2.5 py-2 rounded-lg text-[13px] cursor-pointer transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#34d399]",
+                "group relative flex items-center gap-2 min-w-0 overflow-hidden px-2.5 py-2 rounded-lg text-[13px] cursor-pointer transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#34d399]",
                 isActive
                     ? "bg-zinc-200/75 dark:bg-white/[0.09] text-zinc-950 dark:text-[#f3f4f7] font-medium"
                     : "text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-white/[0.05] hover:text-zinc-900 dark:hover:text-zinc-100"
@@ -88,7 +88,7 @@ const SessionItem: React.FC<SessionItemProps> = ({
                 <>
                     <span
                         className={clsx(
-                            "truncate flex-1 transition-opacity duration-150",
+                            "truncate min-w-0 flex-1 transition-opacity duration-150",
                             isRenaming && "opacity-60"
                         )}
                     >
@@ -104,7 +104,7 @@ const SessionItem: React.FC<SessionItemProps> = ({
                     ) : (
                         <div
                             className={clsx(
-                                "hidden group-hover:flex group-focus-within:flex items-center gap-0.5 shrink-0 pl-2 -mr-0.5",
+                                "hidden group-hover:flex group-focus-within:flex items-center gap-0.5 shrink-0 pl-1.5",
                                 isActive
                                     ? "bg-zinc-200/95 dark:bg-[#232325]"
                                     : "bg-zinc-100 dark:bg-[#1b1b1d]"
