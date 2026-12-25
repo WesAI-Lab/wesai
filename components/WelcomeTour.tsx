@@ -1,5 +1,5 @@
 
-import React, { useState, useEffect, useLayoutEffect, useCallback } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { X, ChevronRight, ChevronLeft, Map, Check } from 'lucide-react';
 import clsx from 'clsx';
@@ -52,6 +52,8 @@ const WelcomeTour: React.FC<WelcomeTourProps> = ({ onComplete, isOpen }) => {
   const [currentStep, setCurrentStep] = useState(0);
   const [targetRect, setTargetRect] = useState<DOMRect | null>(null);
   const [windowSize, setWindowSize] = useState({ w: 0, h: 0 });
+  const [tooltipSize, setTooltipSize] = useState({ w: 320, h: 0 });
+  const tooltipRef = useRef<HTMLDivElement>(null);
 
   // Handle window resize to update spotlight
   useEffect(() => {
@@ -92,6 +94,29 @@ const WelcomeTour: React.FC<WelcomeTourProps> = ({ onComplete, isOpen }) => {
     }
   }, [currentStep, isOpen, updateRect]);
 
+  useLayoutEffect(() => {
+    if (!isOpen || !tooltipRef.current) return;
+
+    const updateTooltipSize = () => {
+      if (!tooltipRef.current) return;
+      const rect = tooltipRef.current.getBoundingClientRect();
+      setTooltipSize({ w: rect.width, h: rect.height });
+    };
+
+    updateTooltipSize();
+    window.addEventListener('resize', updateTooltipSize);
+    return () => window.removeEventListener('resize', updateTooltipSize);
+  }, [currentStep, isOpen, windowSize]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onComplete();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onComplete]);
+
   if (!isOpen) return null;
 
   const step = TOUR_STEPS[currentStep];
@@ -124,33 +149,37 @@ const WelcomeTour: React.FC<WelcomeTourProps> = ({ onComplete, isOpen }) => {
     const margin = 16;
     let top = 0;
     let left = 0;
-    let transform = '';
 
-    // Basic positioning logic
     switch (step.position) {
         case 'top':
-            top = targetRect.top - margin;
+            top = targetRect.top - margin - tooltipSize.h;
             left = targetRect.left + (targetRect.width / 2);
-            transform = 'translate(-50%, -100%)';
+            left -= tooltipSize.w / 2;
             break;
         case 'bottom':
             top = targetRect.bottom + margin;
             left = targetRect.left + (targetRect.width / 2);
-            transform = 'translate(-50%, 0)';
+            left -= tooltipSize.w / 2;
             break;
         case 'left':
             top = targetRect.top + (targetRect.height / 2);
-            left = targetRect.left - margin;
-            transform = 'translate(-100%, -50%)';
+            top -= tooltipSize.h / 2;
+            left = targetRect.left - margin - tooltipSize.w;
             break;
         case 'right':
             top = targetRect.top + (targetRect.height / 2);
+            top -= tooltipSize.h / 2;
             left = targetRect.right + margin;
-            transform = 'translate(0, -50%)';
             break;
     }
 
-    return { top, left, transform };
+    const maxTop = Math.max(margin, window.innerHeight - tooltipSize.h - margin);
+    const maxLeft = Math.max(margin, window.innerWidth - tooltipSize.w - margin);
+    return {
+      top: Math.min(Math.max(top, margin), maxTop),
+      left: Math.min(Math.max(left, margin), maxLeft),
+      transform: 'none',
+    };
   };
 
   return createPortal(
@@ -204,7 +233,13 @@ const WelcomeTour: React.FC<WelcomeTourProps> = ({ onComplete, isOpen }) => {
             className="absolute transition-all duration-500 ease-out"
             style={getTooltipStyle()}
           >
-             <div className="w-[320px] bg-white dark:bg-[#1a1a1a] rounded-2xl shadow-2xl border border-zinc-200 dark:border-white/10 overflow-hidden flex flex-col animate-in fade-in zoom-in-95 duration-300">
+             <div
+               ref={tooltipRef}
+               role="dialog"
+               aria-modal="true"
+               aria-labelledby="tour-step-title"
+               className="w-[min(320px,calc(100vw-2rem))] max-h-[calc(100dvh-2rem)] bg-white dark:bg-[#1a1a1a] rounded-2xl shadow-2xl border border-zinc-200 dark:border-white/10 overflow-hidden flex flex-col animate-in fade-in zoom-in-95 duration-300"
+             >
                 
                 {/* Header Image/Icon Area */}
                 <div className="bg-gradient-to-r from-blue-500/10 to-purple-500/10 p-6 pb-4 border-b border-zinc-100 dark:border-white/5">
@@ -215,17 +250,18 @@ const WelcomeTour: React.FC<WelcomeTourProps> = ({ onComplete, isOpen }) => {
                         <button 
                             onClick={onComplete} 
                             className="text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-colors"
+                            aria-label="Close tour"
                         >
                             <X size={16} />
                         </button>
                     </div>
-                    <h3 className="mt-4 text-lg font-bold text-zinc-900 dark:text-white leading-tight">
+                    <h3 id="tour-step-title" className="mt-4 text-lg font-bold text-zinc-900 dark:text-white leading-tight">
                         {step.title}
                     </h3>
                 </div>
 
                 {/* Content */}
-                <div className="p-6 pt-4">
+                <div className="p-6 pt-4 overflow-y-auto min-h-0 custom-scrollbar">
                     <p className="text-sm text-zinc-600 dark:text-zinc-300 leading-relaxed">
                         {step.content}
                     </p>

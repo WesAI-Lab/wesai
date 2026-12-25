@@ -134,7 +134,7 @@ const CodeBlock: React.FC<CodeBlockProps> = ({ className, children, ...props }) 
     return (
         <div
             className={clsx(
-                "relative w-full font-mono text-sm bg-[#141416] rounded-xl overflow-hidden border my-4 group transition-colors",
+                "relative w-full font-mono text-sm bg-[#141416] rounded-xl border my-4 group transition-colors",
                 isActiveInPanel
                     ? "border-emerald-400/60 ring-1 ring-emerald-500/20"
                     : "border-zinc-200/80 dark:border-white/10"
@@ -158,11 +158,11 @@ const CodeBlock: React.FC<CodeBlockProps> = ({ className, children, ...props }) 
             />
 
             {viewMode === 'preview' && isPreviewable ? (
-                <div className="bg-white dark:bg-[#0e0e10]">
+                <div className="bg-white dark:bg-[#0e0e10] overflow-hidden rounded-b-xl">
                     <ArtifactPreview code={textContent} language={language} />
                 </div>
             ) : (
-                <div className="dark-code-surface overflow-x-auto custom-scrollbar bg-[#141416]">
+                <div className="dark-code-surface overflow-x-auto custom-scrollbar bg-[#141416] rounded-b-xl">
                     <pre className={clsx("!bg-transparent !m-0", isCompact ? "!px-3.5 !py-3" : "!p-4", !isWrapped && "overflow-x-auto")}>
                         <code
                             ref={codeRef}

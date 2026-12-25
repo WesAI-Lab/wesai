@@ -72,6 +72,7 @@ const ArtifactPanel: React.FC = () => {
   // Reset view mode when opening a new artifact
   useEffect(() => {
     if (!activeArtifact) return;
+    setIsMaximized(false);
     if (activeArtifact.kind === 'code') {
       setViewMode('code');
     } else if (activeArtifact.kind === 'pdf') {
@@ -138,12 +139,16 @@ const ArtifactPanel: React.FC = () => {
     if (!activeArtifact) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        closeArtifact();
+        if (isMaximized) {
+          setIsMaximized(false);
+        } else {
+          closeArtifact();
+        }
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [activeArtifact, closeArtifact]);
+  }, [activeArtifact, closeArtifact, isMaximized]);
 
   // Drag-to-resize left handle on desktop
   useEffect(() => {
@@ -300,6 +305,7 @@ const ArtifactPanel: React.FC = () => {
       )}
       style={!isMaximized ? ({ '--artifact-panel-w': `${panelWidth}px` } as React.CSSProperties) : undefined}
       aria-label="Artifact Preview Panel"
+      aria-keyshortcuts="Escape"
     >
       {/* Resize handle (desktop only, when not maximized) */}
       {!isMaximized && (
