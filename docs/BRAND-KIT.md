@@ -18,15 +18,14 @@ This document is the canonical visual and verbal identity guide for **WesAI — 
 
 ## 2. Official Brand Assets
 
-All official SVG and raster brand files live in [`public/`](../public/) and root SVG icons (`favicon.svg`, `favicon-dark.svg`, `logo-system.svg`):
+All official SVG and raster brand files live in [`public/`](../public/) and the reusable React logo components:
 
 | Asset | Path | Usage |
 | :--- | :--- | :--- |
 | **Primary Vector Logo** | [`public/logo.svg`](../public/logo.svg) | Primary geometric `W` mark & favicon (`Turquoise -> Vivid Azure` gradient) |
 | **React Logo Component** | [`components/WesAILogo.tsx`](../components/WesAILogo.tsx) | Use `variant="icon"` or `variant="full"` (`small` / `medium` / `large` / `xl`) in UI |
 | **Chat Avatar Component** | [`components/WesAIIcon.tsx`](../components/WesAIIcon.tsx) | Model turn avatar in chat streams |
-| **System Logo SVG** | [`logo-system.svg`](../logo-system.svg) | System-level vector mark reference |
-| **Favicons** | [`favicon.svg`](../favicon.svg), [`favicon-dark.svg`](../favicon-dark.svg) | Light and dark browser icons |
+| **Favicon** | [`public/logo.svg`](../public/logo.svg) | Active browser icon and primary geometric `W` mark |
 | **Brand Kit & Collateral** | [`public/WESAI BRAND KIT.png`](../public/WESAI%20BRAND%20KIT.png), [`public/WESAI CARD.png`](../public/WESAI%20CARD.png), [`public/WESAI NO COUNTER.png`](../public/WESAI%20NO%20COUNTER.png), [`public/LOGO.png`](../public/LOGO.png), [`public/Org Profile.png`](../public/Org%20Profile.png), [`public/Tagline _ Merch _ Etc.png`](../public/Tagline%20_%20Merch%20_%20Etc.png) | Visual reference sheets, org profile & collateral assets |
 
 ### Logo Usage Rules

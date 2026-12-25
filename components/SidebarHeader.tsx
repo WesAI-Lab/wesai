@@ -1,7 +1,9 @@
-import React, { memo, useState } from 'react';
+import React, { memo, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
     SquarePen,
     Search,
+    MoreHorizontal,
     PanelLeftClose,
     X,
     LayoutGrid,
@@ -10,14 +12,11 @@ import {
     Scale,
     ShieldCheck,
     SlidersHorizontal,
-    RotateCcw,
-    Check,
 } from 'lucide-react';
 import clsx from 'clsx';
 import WesAILogo from './WesAILogo';
 import { HOVER_TOKENS, HoverIconButton } from './HoverActions';
-import type { SidebarPreferences, SidebarVisibilityKey } from '../hooks/useSidebarPreferences';
-import type { SessionSortMode } from '../utils/sessionUtils';
+import type { SidebarPreferences } from '../hooks/useSidebarPreferences';
 
 interface SidebarHeaderProps {
     onCloseMobile: () => void;
@@ -26,7 +25,6 @@ interface SidebarHeaderProps {
     searchQuery: string;
     setSearchQuery: (query: string) => void;
     clearSearch: () => void;
-    hasSessions: boolean;
     onOpenLibrary?: () => void;
     isLibraryOpen?: boolean;
     artifactCount?: number;
@@ -39,12 +37,67 @@ interface SidebarHeaderProps {
     onOpenAdmin?: () => void;
     isAdminOpen?: boolean;
     prefs: SidebarPreferences;
-    isCustomized: boolean;
-    onToggleVisibility: (key: SidebarVisibilityKey) => void;
-    onChangeSortMode: (mode: SessionSortMode) => void;
-    onToggleAutoCollapse: () => void;
-    onResetDefault: () => void;
+    onOpenCustomize: () => void;
 }
+
+interface SidebarPopoverProps {
+    isOpen: boolean;
+    anchorRef: React.RefObject<HTMLButtonElement | null>;
+    onClose: () => void;
+    placement?: 'left' | 'right';
+    children: React.ReactNode;
+}
+
+const SidebarPopover: React.FC<SidebarPopoverProps> = ({
+    isOpen,
+    anchorRef,
+    onClose,
+    placement = 'left',
+    children,
+}) => {
+    const [position, setPosition] = useState({ top: 0, left: 0 });
+
+    useEffect(() => {
+        if (!isOpen) return;
+
+        const updatePosition = () => {
+            const anchor = anchorRef.current;
+            if (!anchor) return;
+            const rect = anchor.getBoundingClientRect();
+            const width = 256;
+            const gutter = 8;
+            const left = placement === 'right' ? rect.right + gutter : rect.left - width - gutter;
+            setPosition({
+                top: Math.min(rect.bottom + gutter, window.innerHeight - gutter),
+                left: Math.max(gutter, Math.min(left, window.innerWidth - width - gutter)),
+            });
+        };
+
+        updatePosition();
+        window.addEventListener('resize', updatePosition);
+        window.addEventListener('scroll', updatePosition, true);
+        return () => {
+            window.removeEventListener('resize', updatePosition);
+            window.removeEventListener('scroll', updatePosition, true);
+        };
+    }, [anchorRef, isOpen, placement]);
+
+    if (!isOpen) return null;
+
+    return createPortal(
+        <>
+            <button type="button" className="fixed inset-0 z-[70] cursor-default" onClick={onClose} aria-label="Close sidebar popover" />
+            <div
+                role="dialog"
+                className="fixed z-[80] max-h-[calc(100dvh-1rem)] w-64 overflow-y-auto rounded-xl border border-zinc-200 bg-white p-2 shadow-xl dark:border-white/10 dark:bg-[#111114] custom-scrollbar"
+                style={{ top: position.top, left: position.left }}
+            >
+                {children}
+            </div>
+        </>,
+        document.body
+    );
+};
 
 const SidebarHeader: React.FC<SidebarHeaderProps> = ({
     onCloseMobile,
@@ -53,7 +106,6 @@ const SidebarHeader: React.FC<SidebarHeaderProps> = ({
     searchQuery,
     setSearchQuery,
     clearSearch,
-    hasSessions,
     onOpenLibrary,
     isLibraryOpen = false,
     artifactCount = 0,
@@ -66,23 +118,12 @@ const SidebarHeader: React.FC<SidebarHeaderProps> = ({
     onOpenAdmin,
     isAdminOpen = false,
     prefs,
-    isCustomized,
-    onToggleVisibility,
-    onChangeSortMode,
-    onToggleAutoCollapse,
-    onResetDefault,
+    onOpenCustomize,
 }) => {
-    const [isCustomizeOpen, setIsCustomizeOpen] = useState(false);
-
-    const visibilityItems: Array<{ key: SidebarVisibilityKey; label: string; available: boolean }> = [
-        { key: 'showLibrary', label: 'Library', available: Boolean(onOpenLibrary) },
-        { key: 'showTemplates', label: 'Templates', available: Boolean(onOpenTemplates) },
-        { key: 'showDecisions', label: 'Sort & Decide', available: Boolean(onOpenDecisions) },
-        { key: 'showMemory', label: 'Memory', available: Boolean(onOpenMemory) },
-        { key: 'showAdmin', label: 'Admin & Quotas', available: Boolean(onOpenAdmin) },
-        { key: 'showSearch', label: 'Search bar', available: true },
-        { key: 'showChats', label: 'Chat history', available: true },
-    ];
+    const [isMoreOpen, setIsMoreOpen] = useState(false);
+    const [isSearchOpen, setIsSearchOpen] = useState(false);
+    const moreButtonRef = useRef<HTMLButtonElement>(null);
+    const searchButtonRef = useRef<HTMLButtonElement>(null);
 
     return (
         <div className="px-3 pt-3.5 pb-2 shrink-0 overflow-x-hidden">
@@ -96,14 +137,15 @@ const SidebarHeader: React.FC<SidebarHeaderProps> = ({
                     <HoverIconButton
                         size="sm"
                         tone="neutral"
-                        active={isCustomizeOpen}
-                        tooltip="Customize sidebar"
+                        active={isSearchOpen}
+                        tooltip="Search chats"
                         tooltipSide="bottom"
-                        onClick={() => setIsCustomizeOpen((v) => !v)}
-                        aria-expanded={isCustomizeOpen}
-                        aria-label="Customize sidebar"
+                        onClick={() => setIsSearchOpen((v) => !v)}
+                        aria-expanded={isSearchOpen}
+                        aria-label="Search chats"
+                        ref={searchButtonRef}
                     >
-                        <SlidersHorizontal size={16} />
+                        <Search size={16} />
                     </HoverIconButton>
 
                     <HoverIconButton
@@ -129,122 +171,6 @@ const SidebarHeader: React.FC<SidebarHeaderProps> = ({
                     </HoverIconButton>
                 </div>
             </div>
-
-            {/* Inline Customize Sidebar Panel */}
-            {isCustomizeOpen && (
-                <div className="mb-3 p-3 rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-[#18181c] space-y-3 min-w-0 overflow-hidden">
-                    <div className="flex items-center justify-between gap-2 min-w-0">
-                        <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 truncate">
-                            Customize sidebar
-                        </span>
-                        <button
-                            type="button"
-                            onClick={onResetDefault}
-                            disabled={!isCustomized}
-                            className={clsx(
-                                "inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium disabled:opacity-40 disabled:pointer-events-none whitespace-nowrap shrink-0",
-                                HOVER_TOKENS.focusRing,
-                                HOVER_TOKENS.iconNeutral
-                            )}
-                        >
-                            <RotateCcw size={11} />
-                            <span>Default</span>
-                        </button>
-                    </div>
-
-                    {/* Show / Hide Sections */}
-                    <div className="space-y-1 min-w-0">
-                        <div className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
-                            Visible sections
-                        </div>
-                        <div className="space-y-0.5">
-                            {visibilityItems
-                                .filter((item) => item.available)
-                                .map((item) => {
-                                    const checked = prefs[item.key];
-                                    return (
-                                        <button
-                                            key={item.key}
-                                            type="button"
-                                            role="switch"
-                                            aria-checked={checked}
-                                            onClick={() => onToggleVisibility(item.key)}
-                                            className={clsx(
-                                                "w-full min-w-0 flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg text-xs text-zinc-700 dark:text-zinc-300",
-                                                HOVER_TOKENS.focusRing,
-                                                HOVER_TOKENS.sidebarRow
-                                            )}
-                                        >
-                                            <span className="truncate">{item.label}</span>
-                                            <span
-                                                className={clsx(
-                                                    "w-4 h-4 rounded flex items-center justify-center border transition-colors shrink-0",
-                                                    checked
-                                                        ? "bg-emerald-600 dark:bg-[#34d399] border-emerald-600 dark:border-[#34d399] text-white dark:text-zinc-950"
-                                                        : "border-zinc-300 dark:border-zinc-600 bg-white dark:bg-transparent text-transparent"
-                                                )}
-                                            >
-                                                <Check size={11} strokeWidth={3} />
-                                            </span>
-                                        </button>
-                                    );
-                                })}
-                        </div>
-                    </div>
-
-                    {/* Chat Grouping & Auto-Collapse */}
-                    <div className="pt-2 border-t border-zinc-200/80 dark:border-white/10 space-y-2">
-                        <div className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
-                            Group chats by
-                        </div>
-                        <div className="grid grid-cols-3 gap-1 p-0.5 rounded-lg bg-zinc-200/70 dark:bg-black/30">
-                            {([
-                                { id: 'date', label: 'Date' },
-                                { id: 'mode', label: 'Mode' },
-                                { id: 'alpha', label: 'A–Z' },
-                            ] as const).map((opt) => (
-                                <button
-                                    key={opt.id}
-                                    type="button"
-                                    onClick={() => onChangeSortMode(opt.id)}
-                                    className={clsx(
-                                        "px-2 py-1 rounded-md text-[11px] font-medium transition-colors whitespace-nowrap",
-                                        prefs.sortMode === opt.id
-                                            ? "bg-white dark:bg-[#27272c] text-zinc-950 dark:text-white shadow-sm"
-                                            : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
-                                    )}
-                                >
-                                    {opt.label}
-                                </button>
-                            ))}
-                        </div>
-
-                        <button
-                            type="button"
-                            role="switch"
-                            aria-checked={prefs.autoCollapseLargeLists}
-                            onClick={onToggleAutoCollapse}
-                            className={clsx(
-                                "w-full min-w-0 flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg text-xs text-zinc-700 dark:text-zinc-300",
-                                HOVER_TOKENS.focusRing,
-                                HOVER_TOKENS.sidebarRow
-                            )}
-                        >
-                            <span className="truncate">Auto-collapse long lists</span>
-                            <span
-                                className={clsx(
-                                    "w-4 h-4 rounded flex items-center justify-center border transition-colors shrink-0",
-                                    prefs.autoCollapseLargeLists
-                                        ? "bg-emerald-600 dark:bg-[#34d399] border-emerald-600 dark:border-[#34d399] text-white dark:text-zinc-950"
-                                        : "border-zinc-300 dark:border-zinc-600 bg-white dark:bg-transparent text-transparent"
-                                )}
-                            >
-                                <Check size={11} strokeWidth={3} />
-                            </span>
-                        </button>
-                    </div>
-                </div>
-            )}
 
             {/* Primary Navigation */}
             <nav className="space-y-0.5 mb-2.5 min-w-0" aria-label="Workspace navigation">
@@ -294,76 +220,59 @@ const SidebarHeader: React.FC<SidebarHeaderProps> = ({
                 )}
 
                 {onOpenTemplates && prefs.showTemplates && (
-                    <button
-                        type="button"
-                        onClick={onOpenTemplates}
-                        className={clsx(
-                            HOVER_TOKENS.sidebarNavItem,
-                            HOVER_TOKENS.focusRing,
-                            isTemplatesOpen
-                                ? HOVER_TOKENS.sidebarNavActive
-                                : HOVER_TOKENS.sidebarNavIdle
-                        )}
-                    >
+                    <button type="button" onClick={onOpenTemplates} className={clsx(HOVER_TOKENS.sidebarNavItem, HOVER_TOKENS.focusRing, isTemplatesOpen ? HOVER_TOKENS.sidebarNavActive : HOVER_TOKENS.sidebarNavIdle)}>
                         <LayoutTemplate size={16} className="shrink-0" />
                         <span className="truncate">Templates</span>
                     </button>
                 )}
 
                 {onOpenDecisions && prefs.showDecisions && (
-                    <button
-                        type="button"
-                        onClick={onOpenDecisions}
-                        className={clsx(
-                            HOVER_TOKENS.sidebarNavItem,
-                            HOVER_TOKENS.focusRing,
-                            isDecisionsOpen
-                                ? HOVER_TOKENS.sidebarNavActive
-                                : HOVER_TOKENS.sidebarNavIdle
-                        )}
-                    >
+                    <button type="button" onClick={onOpenDecisions} className={clsx(HOVER_TOKENS.sidebarNavItem, HOVER_TOKENS.focusRing, isDecisionsOpen ? HOVER_TOKENS.sidebarNavActive : HOVER_TOKENS.sidebarNavIdle)}>
                         <Scale size={16} className="shrink-0" />
                         <span className="truncate">Sort &amp; Decide</span>
                     </button>
                 )}
 
                 {onOpenMemory && prefs.showMemory && (
-                    <button
-                        type="button"
-                        onClick={onOpenMemory}
-                        className={clsx(
-                            HOVER_TOKENS.sidebarNavItem,
-                            HOVER_TOKENS.focusRing,
-                            isMemoryOpen
-                                ? HOVER_TOKENS.sidebarNavActive
-                                : HOVER_TOKENS.sidebarNavIdle
-                        )}
-                    >
+                    <button type="button" onClick={onOpenMemory} className={clsx(HOVER_TOKENS.sidebarNavItem, HOVER_TOKENS.focusRing, isMemoryOpen ? HOVER_TOKENS.sidebarNavActive : HOVER_TOKENS.sidebarNavIdle)}>
                         <Brain size={16} className="shrink-0" />
                         <span className="truncate">Memory</span>
                     </button>
                 )}
 
                 {onOpenAdmin && prefs.showAdmin && (
-                    <button
-                        type="button"
-                        onClick={onOpenAdmin}
-                        className={clsx(
-                            HOVER_TOKENS.sidebarNavItem,
-                            HOVER_TOKENS.focusRing,
-                            isAdminOpen
-                                ? HOVER_TOKENS.sidebarNavActive
-                                : HOVER_TOKENS.sidebarNavIdle
-                        )}
-                    >
+                    <button type="button" onClick={onOpenAdmin} className={clsx(HOVER_TOKENS.sidebarNavItem, HOVER_TOKENS.focusRing, isAdminOpen ? HOVER_TOKENS.sidebarNavActive : HOVER_TOKENS.sidebarNavIdle)}>
                         <ShieldCheck size={16} className="shrink-0" />
                         <span className="truncate">Admin &amp; Quotas</span>
                     </button>
                 )}
+
+                <div className="relative">
+                    <button
+                        type="button"
+                        ref={moreButtonRef}
+                        onClick={() => setIsMoreOpen((v) => !v)}
+                        aria-expanded={isMoreOpen}
+                        className={clsx(HOVER_TOKENS.sidebarNavItem, HOVER_TOKENS.focusRing, isMoreOpen ? HOVER_TOKENS.sidebarNavActive : HOVER_TOKENS.sidebarNavIdle)}
+                    >
+                        <MoreHorizontal size={16} className="shrink-0" />
+                        <span className="truncate">More</span>
+                    </button>
+                    {isMoreOpen && (
+                        <SidebarPopover isOpen={isMoreOpen} anchorRef={moreButtonRef} onClose={() => setIsMoreOpen(false)} placement="right">
+                            {onOpenTemplates && !prefs.showTemplates && <button type="button" onClick={() => { setIsMoreOpen(false); onOpenTemplates(); }} className={clsx(HOVER_TOKENS.sidebarNavItem, HOVER_TOKENS.focusRing, isTemplatesOpen ? HOVER_TOKENS.sidebarNavActive : HOVER_TOKENS.sidebarNavIdle)}><LayoutTemplate size={16} /><span>Templates</span></button>}
+                            {onOpenDecisions && !prefs.showDecisions && <button type="button" onClick={() => { setIsMoreOpen(false); onOpenDecisions(); }} className={clsx(HOVER_TOKENS.sidebarNavItem, HOVER_TOKENS.focusRing, isDecisionsOpen ? HOVER_TOKENS.sidebarNavActive : HOVER_TOKENS.sidebarNavIdle)}><Scale size={16} /><span>Sort &amp; Decide</span></button>}
+                            {onOpenMemory && !prefs.showMemory && <button type="button" onClick={() => { setIsMoreOpen(false); onOpenMemory(); }} className={clsx(HOVER_TOKENS.sidebarNavItem, HOVER_TOKENS.focusRing, isMemoryOpen ? HOVER_TOKENS.sidebarNavActive : HOVER_TOKENS.sidebarNavIdle)}><Brain size={16} /><span>Memory</span></button>}
+                            {onOpenAdmin && !prefs.showAdmin && <button type="button" onClick={() => { setIsMoreOpen(false); onOpenAdmin(); }} className={clsx(HOVER_TOKENS.sidebarNavItem, HOVER_TOKENS.focusRing, isAdminOpen ? HOVER_TOKENS.sidebarNavActive : HOVER_TOKENS.sidebarNavIdle)}><ShieldCheck size={16} /><span>Admin &amp; Quotas</span></button>}
+                            <button type="button" onClick={() => { setIsMoreOpen(false); onOpenCustomize(); }} className={clsx(HOVER_TOKENS.sidebarNavItem, HOVER_TOKENS.focusRing, HOVER_TOKENS.sidebarNavIdle)}><SlidersHorizontal size={16} /><span>Customize sidebar</span></button>
+                        </SidebarPopover>
+                    )}
+                </div>
             </nav>
 
-            {/* Search */}
-            {hasSessions && prefs.showSearch && (
+            {/* Search popover */}
+            {isSearchOpen && (
+                <SidebarPopover isOpen={isSearchOpen} anchorRef={searchButtonRef} onClose={() => setIsSearchOpen(false)} placement="right">
                 <div className="relative group">
                     <Search
                         size={14}
@@ -373,6 +282,7 @@ const SidebarHeader: React.FC<SidebarHeaderProps> = ({
                         type="text"
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
+                        autoFocus
                         placeholder="Search chats..."
                         aria-label="Search chats"
                         className="w-full bg-zinc-100/90 dark:bg-white/[0.05] border border-transparent focus:bg-white dark:focus:bg-[#1a1a1d] focus:border-zinc-300 dark:focus:border-white/15 rounded-lg pl-8 pr-7 py-1.5 text-[13px] text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none transition-colors"
@@ -388,6 +298,7 @@ const SidebarHeader: React.FC<SidebarHeaderProps> = ({
                         </button>
                     )}
                 </div>
+                </SidebarPopover>
             )}
         </div>
     );

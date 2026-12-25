@@ -238,7 +238,7 @@ const WelcomeTour: React.FC<WelcomeTourProps> = ({ onComplete, isOpen }) => {
                role="dialog"
                aria-modal="true"
                aria-labelledby="tour-step-title"
-               className="w-[min(320px,calc(100vw-2rem))] max-h-[calc(100dvh-2rem)] bg-white dark:bg-[#1a1a1a] rounded-2xl shadow-2xl border border-zinc-200 dark:border-white/10 overflow-hidden flex flex-col animate-in fade-in zoom-in-95 duration-300"
+               className="modal-surface w-[min(320px,calc(100vw-2rem))] max-h-[calc(100dvh-2rem)] overflow-hidden flex flex-col animate-in fade-in zoom-in-95 duration-300"
              >
                 
                 {/* Header Image/Icon Area */}

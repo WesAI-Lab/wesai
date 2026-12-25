@@ -189,18 +189,18 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   return createPortal(
     <>
       <div
-        className="fixed inset-0 z-[90] flex items-center justify-center p-3 sm:p-6"
+        className="fixed inset-0 z-[90] flex items-center justify-center overflow-y-auto p-3 sm:p-6"
         role="dialog"
         aria-modal="true"
         aria-label="Settings"
       >
         <div
-          className="absolute inset-0 bg-black/55 backdrop-blur-sm transition-opacity duration-200"
+          className="modal-backdrop absolute inset-0 transition-opacity duration-200"
           onClick={onClose}
           aria-hidden="true"
         />
 
-        <div className="relative w-full max-w-3xl h-[min(620px,88vh)] bg-white dark:bg-[#0e0e10] border border-zinc-200 dark:border-white/10 rounded-2xl shadow-2xl overflow-hidden flex flex-col md:flex-row animate-in fade-in zoom-in-95 duration-200">
+        <div className="modal-surface relative my-auto w-full max-w-3xl h-[min(620px,calc(100dvh-2rem))] max-h-[calc(100dvh-2rem)] overflow-hidden flex flex-col md:flex-row animate-in fade-in zoom-in-95 duration-200">
           {/* Sidebar Navigation (desktop) / Top Tab Bar (mobile) */}
           <aside className="md:w-52 shrink-0 bg-[#f8f9fb] dark:bg-[#141416] border-b md:border-b-0 md:border-r border-zinc-200/80 dark:border-white/[0.08] flex flex-col">
             <div className="flex items-center justify-between px-4 pt-4 pb-3 md:px-5 md:pt-5 md:pb-4">

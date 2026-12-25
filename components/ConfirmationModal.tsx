@@ -44,23 +44,23 @@ const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
   if (!isOpen || !mounted) return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto p-4" role="dialog" aria-modal="true" aria-labelledby="confirmation-modal-title">
       {/* Backdrop */}
       <div 
-        className="absolute inset-0 bg-black/60 backdrop-blur-sm transition-opacity animate-in fade-in duration-200"
+        className="modal-backdrop absolute inset-0 transition-opacity animate-in fade-in duration-200"
         onClick={onClose}
         aria-hidden="true"
       />
       
       {/* Modal Content */}
-      <div className="relative w-full max-w-sm bg-white dark:bg-[#1a1a1a] rounded-2xl shadow-2xl border border-zinc-200 dark:border-white/10 overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+      <div className="modal-surface relative my-auto w-full max-w-sm max-h-[calc(100dvh-2rem)] overflow-y-auto animate-in fade-in zoom-in-95 duration-200 custom-scrollbar">
         <div className="p-6">
           <div className="flex items-center gap-4 mb-4">
             <div className="flex-shrink-0 p-3 bg-red-100 dark:bg-red-900/30 rounded-full text-red-600 dark:text-red-400">
               <AlertTriangle size={24} />
             </div>
             <div>
-              <h3 className="text-lg font-bold text-zinc-900 dark:text-white leading-tight">
+              <h3 id="confirmation-modal-title" className="text-lg font-bold text-zinc-900 dark:text-white leading-tight">
                 {title}
               </h3>
             </div>

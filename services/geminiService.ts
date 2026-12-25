@@ -1,5 +1,10 @@
 import { Message, Attachment, AppMode, GroundingSource } from '../types';
 import { buildMemoryPromptContext } from './memoryService';
+import {
+  canUseLocalLlama,
+  getLocalLlamaPreference,
+  streamLocalLlamaResponse,
+} from './localLlamaService';
 
 export const streamChatResponse = async (
   history: Message[],
@@ -15,92 +20,127 @@ export const streamChatResponse = async (
   const memoryContext =
     typeof window !== 'undefined' ? buildMemoryPromptContext() : undefined;
 
-  const response = await fetch('/api/gemini/chat/stream', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
+  const preferLocal =
+    (typeof navigator !== 'undefined' && navigator.onLine === false) || getLocalLlamaPreference();
+  const shouldUseLocal = canUseLocalLlama(mode);
+
+  const useLocal = async () => {
+    const result = await streamLocalLlamaResponse({
       history,
       newMessage,
       attachments,
+      onChunk: (text) => onChunk(text, []),
       userName,
-      mode,
-      customInstruction: customInstruction || undefined,
+      customInstruction,
       memoryContext,
-    }),
-    signal,
-  });
+      signal,
+    });
+    return { text: result.text, metadata: [], toolCalls: [] };
+  };
 
-  if (!response.ok) {
-    let errorMessage = `Request failed (${response.status})`;
+  if (shouldUseLocal && preferLocal) {
     try {
-      const errData = await response.json();
-      if (errData?.error) errorMessage = errData.error;
-    } catch {
-      // Use fallback status message
+      return await useLocal();
+    } catch (localError) {
+      if (typeof navigator === 'undefined' || navigator.onLine === false) throw localError;
     }
-    throw new Error(errorMessage);
   }
-
-  if (!response.body) {
-    throw new Error('Streaming response unavailable.');
-  }
-
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = '';
-  let finalText = '';
-  let finalMetadata: GroundingSource[] = [];
-  let finalToolCalls: any[] = [];
 
   try {
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
+    const response = await fetch('/api/gemini/chat/stream', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        history,
+        newMessage,
+        attachments,
+        userName,
+        mode,
+        customInstruction: customInstruction || undefined,
+        memoryContext,
+      }),
+      signal,
+    });
 
-      const frames = buffer.split('\n\n');
-      buffer = frames.pop() ?? '';
+    if (!response.ok) {
+      let errorMessage = `Request failed (${response.status})`;
+      try {
+        const errData = await response.json();
+        if (errData?.error) errorMessage = errData.error;
+      } catch {
+        // Use fallback status message
+      }
+      throw new Error(errorMessage);
+    }
 
-      for (const frame of frames) {
-        const lines = frame.split('\n');
-        for (const line of lines) {
-          if (!line.startsWith('data:')) continue;
-          const payloadStr = line.slice(5).trim();
-          if (!payloadStr) continue;
+    if (!response.body) {
+      throw new Error('Streaming response unavailable.');
+    }
 
-          let event: any;
-          try {
-            event = JSON.parse(payloadStr);
-          } catch {
-            continue;
-          }
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let finalText = '';
+    let finalMetadata: GroundingSource[] = [];
+    let finalToolCalls: any[] = [];
 
-          if (event.type === 'chunk') {
-            finalText = event.text ?? finalText;
-            finalMetadata = Array.isArray(event.metadata) ? event.metadata : finalMetadata;
-            onChunk(finalText, finalMetadata);
-          } else if (event.type === 'done') {
-            finalText = event.text ?? finalText;
-            finalMetadata = Array.isArray(event.metadata) ? event.metadata : finalMetadata;
-            finalToolCalls = Array.isArray(event.toolCalls) ? event.toolCalls : [];
-            onChunk(finalText, finalMetadata);
-            return { text: finalText, metadata: finalMetadata, toolCalls: finalToolCalls };
-          } else if (event.type === 'error') {
-            throw new Error(event.error || 'Generation failed.');
+    try {
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+
+        const frames = buffer.split('\n\n');
+        buffer = frames.pop() ?? '';
+
+        for (const frame of frames) {
+          const lines = frame.split('\n');
+          for (const line of lines) {
+            if (!line.startsWith('data:')) continue;
+            const payloadStr = line.slice(5).trim();
+            if (!payloadStr) continue;
+
+            let event: any;
+            try {
+              event = JSON.parse(payloadStr);
+            } catch {
+              continue;
+            }
+
+            if (event.type === 'chunk') {
+              finalText = event.text ?? finalText;
+              finalMetadata = Array.isArray(event.metadata) ? event.metadata : finalMetadata;
+              onChunk(finalText, finalMetadata);
+            } else if (event.type === 'done') {
+              finalText = event.text ?? finalText;
+              finalMetadata = Array.isArray(event.metadata) ? event.metadata : finalMetadata;
+              finalToolCalls = Array.isArray(event.toolCalls) ? event.toolCalls : [];
+              onChunk(finalText, finalMetadata);
+              return { text: finalText, metadata: finalMetadata, toolCalls: finalToolCalls };
+            } else if (event.type === 'error') {
+              throw new Error(event.error || 'Generation failed.');
+            }
           }
         }
       }
+    } catch (err: any) {
+      if (err?.name === 'AbortError' || signal?.aborted) {
+        return { text: finalText, metadata: finalMetadata, toolCalls: finalToolCalls };
+      }
+      throw err;
+    } finally {
+      reader.releaseLock();
     }
-  } catch (err: any) {
-    if (err?.name === 'AbortError' || signal?.aborted) {
-      return { text: finalText, metadata: finalMetadata, toolCalls: finalToolCalls };
-    }
-    throw err;
-  } finally {
-    reader.releaseLock();
-  }
 
-  return { text: finalText, metadata: finalMetadata, toolCalls: finalToolCalls };
+    return { text: finalText, metadata: finalMetadata, toolCalls: finalToolCalls };
+  } catch (remoteError) {
+    if (!shouldUseLocal || signal?.aborted) throw remoteError;
+    try {
+      return await useLocal();
+    } catch {
+      throw remoteError;
+    }
+  }
 };
 
 export const generateImage = async (

@@ -15,11 +15,13 @@
     <meta name="apple-mobile-web-app-title" content="WesAI">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="theme-color" content="#020202">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="apple-touch-icon" href="/LOGO.png">
 
-    <title>WesAI - The Generalist Codex</title>
-    <meta name="description" content="Your AI-powered personal assistant and creative partner. Features persistent chat, intelligent assistance, and image generation powered by Gemini." />
-    <meta property="og:title" content="WesAI - The Generalist Codex" />
-    <meta property="og:description" content="Your AI-powered personal assistant and creative partner. Features persistent chat, intelligent assistance, and image generation powered by Gemini." />
+    <title>WesAI - GEN-X</title>
+    <meta name="description" content="GEN-X is WesAI's generalist AI workspace for reasoning, research, creation, and execution." />
+    <meta property="og:title" content="WesAI - GEN-X" />
+    <meta property="og:description" content="GEN-X is WesAI's generalist AI workspace for reasoning, research, creation, and execution." />
     <link rel="icon" type="image/svg+xml" href="/logo.svg">
     
     <!-- PrismJS Syntax Highlighting (Tomorrow Night Theme) -->
@@ -171,6 +173,25 @@
         background-color: rgba(18, 18, 18, 0.8);
         backdrop-filter: blur(12px);
         -webkit-backdrop-filter: blur(12px);
+      }
+
+      /* Shared overlay primitives: keep every modal/picker aligned and viewport-safe. */
+      .modal-backdrop {
+        background-color: rgba(0, 0, 0, 0.55);
+        backdrop-filter: blur(8px);
+        -webkit-backdrop-filter: blur(8px);
+      }
+
+      .modal-surface {
+        background-color: #fff;
+        border: 1px solid rgb(228 228 231);
+        border-radius: 0.75rem;
+        box-shadow: 0 25px 50px -12px rgb(0 0 0 / 0.25);
+      }
+
+      .dark .modal-surface {
+        background-color: #111114;
+        border-color: rgb(255 255 255 / 0.1);
       }
 
       /* Markdown specific tweaks */

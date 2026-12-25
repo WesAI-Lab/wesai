@@ -5,11 +5,11 @@ import clsx from 'clsx';
 
 // Consolidated Options
 export const MODE_OPTIONS = [
-    { m: AppMode.CHAT, label: 'Generalist Chat', icon: MessageSquare, color: 'text-blue-500', desc: 'Standard & Multimodal' },
-    { m: AppMode.SEARCH, label: 'Web Search', icon: Globe, color: 'text-orange-500', desc: 'Live web grounding' },
-    { m: AppMode.IMAGE, label: 'Create Image', icon: ImageIcon, color: 'text-purple-500', desc: 'Generate visuals' },
-    { m: AppMode.THINKING, label: 'Deep Reasoning', icon: Brain, color: 'text-teal-500', desc: 'Complex problem solving' },
-    { m: AppMode.LIVE, label: 'Live Voice', icon: Mic, color: 'text-red-500', desc: 'Real-time conversation' },
+    { m: AppMode.CHAT, label: 'Generalist Chat', icon: MessageSquare, color: 'text-zinc-500 dark:text-zinc-400', desc: 'Standard & Multimodal' },
+    { m: AppMode.SEARCH, label: 'Web Search', icon: Globe, color: 'text-zinc-500 dark:text-zinc-400', desc: 'Live web grounding' },
+    { m: AppMode.IMAGE, label: 'Create Image', icon: ImageIcon, color: 'text-zinc-500 dark:text-zinc-400', desc: 'Generate visuals' },
+    { m: AppMode.THINKING, label: 'Deep Reasoning', icon: Brain, color: 'text-zinc-500 dark:text-zinc-400', desc: 'Complex problem solving' },
+    { m: AppMode.LIVE, label: 'Live Voice', icon: Mic, color: 'text-zinc-500 dark:text-zinc-400', desc: 'Real-time conversation' },
 ];
 
 interface ModeSelectorProps {
@@ -36,13 +36,13 @@ const ModeSelector = memo(({
     return (
         <>
         <div className="fixed inset-0 z-40" onClick={onClose} aria-hidden="true" />
-        <div className="absolute bottom-full left-0 mb-4 w-64 bg-white dark:bg-[#1a1a1a]/95 backdrop-blur-md border border-zinc-200 dark:border-white/10 rounded-2xl shadow-xl z-50 p-2 overflow-hidden animate-in slide-in-from-bottom-2 fade-in duration-200 origin-bottom-left">
+        <div className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] left-1/2 z-50 w-[min(20rem,calc(100vw-2rem))] max-h-[calc(100dvh-8rem)] -translate-x-1/2 overflow-y-auto overscroll-contain modal-surface p-2 animate-in slide-in-from-bottom-2 fade-in duration-200 origin-bottom-center custom-scrollbar">
             
             <button
                 onClick={onUploadClick}
-                className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-zinc-100 dark:hover:bg-white/10 text-left transition-colors text-sm text-zinc-800 dark:text-zinc-200 group border border-transparent hover:border-zinc-200 dark:hover:border-white/5"
+                className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-zinc-100 dark:hover:bg-white/10 text-left transition-colors text-sm text-zinc-800 dark:text-zinc-200 group border border-transparent hover:border-zinc-200 dark:hover:border-white/5"
             >
-                <div className="p-2 rounded-lg bg-blue-500/10 text-blue-500 group-hover:bg-blue-500 group-hover:text-white transition-colors">
+                <div className="p-2 rounded-lg bg-zinc-100 text-zinc-500 group-hover:bg-zinc-900 group-hover:text-white dark:bg-white/5 dark:text-zinc-400 dark:group-hover:bg-[#34d399] dark:group-hover:text-[#020202] transition-colors">
                     <Upload size={16} />
                 </div>
                 <div>
@@ -57,9 +57,9 @@ const ModeSelector = memo(({
                         onClose();
                         onOpenTemplates();
                     }}
-                    className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-zinc-100 dark:hover:bg-white/10 text-left transition-colors text-sm text-zinc-800 dark:text-zinc-200 group border border-transparent hover:border-zinc-200 dark:hover:border-white/5"
+                    className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-zinc-100 dark:hover:bg-white/10 text-left transition-colors text-sm text-zinc-800 dark:text-zinc-200 group border border-transparent hover:border-zinc-200 dark:hover:border-white/5"
                 >
-                    <div className="p-2 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-[#34d399] group-hover:bg-emerald-500 group-hover:text-white transition-colors">
+                    <div className="p-2 rounded-lg bg-zinc-100 text-zinc-500 group-hover:bg-zinc-900 group-hover:text-white dark:bg-white/5 dark:text-zinc-400 dark:group-hover:bg-[#34d399] dark:group-hover:text-[#020202] transition-colors">
                         <LayoutTemplate size={16} />
                     </div>
                     <div>
@@ -75,9 +75,9 @@ const ModeSelector = memo(({
                         onClose();
                         onOpenDecisions();
                     }}
-                    className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-zinc-100 dark:hover:bg-white/10 text-left transition-colors text-sm text-zinc-800 dark:text-zinc-200 group mb-2 border border-transparent hover:border-zinc-200 dark:hover:border-white/5"
+                    className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-zinc-100 dark:hover:bg-white/10 text-left transition-colors text-sm text-zinc-800 dark:text-zinc-200 group mb-2 border border-transparent hover:border-zinc-200 dark:hover:border-white/5"
                 >
-                    <div className="p-2 rounded-lg bg-cyan-500/10 text-cyan-600 dark:text-[#22d3ee] group-hover:bg-cyan-500 group-hover:text-white transition-colors">
+                    <div className="p-2 rounded-lg bg-zinc-100 text-zinc-500 group-hover:bg-zinc-900 group-hover:text-white dark:bg-white/5 dark:text-zinc-400 dark:group-hover:bg-[#34d399] dark:group-hover:text-[#020202] transition-colors">
                         <Scale size={16} />
                     </div>
                     <div>
@@ -88,7 +88,7 @@ const ModeSelector = memo(({
             )}
 
             <div className="px-3 py-1.5 text-[10px] uppercase font-bold text-zinc-400 tracking-wider flex items-center gap-2">
-                <span className="text-[9px]">Select Protocol</span>
+                <span className="text-[9px]">Mode</span>
                 <div className="h-px bg-zinc-100 dark:bg-zinc-800 flex-1" />
             </div>
             
