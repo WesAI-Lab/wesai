@@ -533,41 +533,41 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               ))}
             </div>
           ) : activeTab === 'quotas' && overview ? (
-            <div role="tabpanel" id="admin-panel-quotas" aria-labelledby="admin-tab-quotas" tabIndex={0}>
+            <div role="tabpanel" id="admin-panel-quotas" aria-labelledby="admin-tab-quotas" tabIndex={0} className="space-y-6">
               {/* Top KPI Strip */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                <div className="p-4 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114]">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+                <div className="p-5 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114]">
                   <div className="text-xs text-zinc-500 dark:text-zinc-400">
                     Gemini API Calls (Uptime)
                   </div>
-                  <div className="text-2xl font-semibold tabular-nums font-mono mt-1.5 text-zinc-950 dark:text-white">
+                  <div className="text-2xl font-semibold tabular-nums font-mono mt-2 text-zinc-950 dark:text-white">
                     {formatNumber(overview.usage.totals.calls)}
                   </div>
-                  <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 tabular-nums">
+                  <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-1.5 tabular-nums">
                     {formatNumber(overview.usage.totals.successes)} succeeded
                   </div>
                 </div>
 
-                <div className="p-4 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114]">
+                <div className="p-5 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114]">
                   <div className="text-xs text-zinc-500 dark:text-zinc-400">
                     Tokens Processed (Uptime)
                   </div>
-                  <div className="text-2xl font-semibold tabular-nums font-mono mt-1.5 text-zinc-950 dark:text-white">
+                  <div className="text-2xl font-semibold tabular-nums font-mono mt-2 text-zinc-950 dark:text-white">
                     {formatNumber(overview.usage.totals.totalTokens)}
                   </div>
-                  <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 tabular-nums">
+                  <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-1.5 tabular-nums">
                     {formatNumber(overview.usage.totals.inputTokens)} in ·{' '}
                     {formatNumber(overview.usage.totals.outputTokens)} out
                   </div>
                 </div>
 
-                <div className="p-4 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114]">
+                <div className="p-5 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114]">
                   <div className="text-xs text-zinc-500 dark:text-zinc-400">
                     Quota / 429 Errors
                   </div>
                   <div
                     className={clsx(
-                      'text-2xl font-semibold tabular-nums font-mono mt-1.5',
+                      'text-2xl font-semibold tabular-nums font-mono mt-2',
                       overview.usage.totals.quotaErrors429 > 0
                         ? 'text-amber-600 dark:text-amber-400'
                         : 'text-zinc-950 dark:text-white'
@@ -575,22 +575,22 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   >
                     {formatNumber(overview.usage.totals.quotaErrors429)}
                   </div>
-                  <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 tabular-nums">
+                  <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-1.5 tabular-nums">
                     {formatNumber(overview.usage.totals.otherErrors)} other API errors
                   </div>
                 </div>
 
-                <div className="p-4 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114]">
+                <div className="p-5 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114]">
                   <div className="text-xs text-zinc-500 dark:text-zinc-400">
                     Browser Firestore Ops
                   </div>
-                  <div className="text-2xl font-semibold tabular-nums font-mono mt-1.5 text-zinc-950 dark:text-white">
+                  <div className="text-2xl font-semibold tabular-nums font-mono mt-2 text-zinc-950 dark:text-white">
                     {formatNumber(
                       workspaceInsights.firestoreMetrics.reads +
                         workspaceInsights.firestoreMetrics.writes
                     )}
                   </div>
-                  <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 tabular-nums">
+                  <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-1.5 tabular-nums">
                     {workspaceInsights.firestoreMetrics.reads} reads ·{' '}
                     {workspaceInsights.firestoreMetrics.writes} writes
                   </div>
@@ -602,7 +602,7 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 className="rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] overflow-hidden"
                 aria-labelledby="local-ai-heading"
               >
-                <div className="px-5 py-4 border-b border-zinc-200 dark:border-white/10 flex flex-wrap items-center justify-between gap-3">
+                <div className="px-6 py-4.5 border-b border-zinc-200 dark:border-white/10 flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <h2 id="local-ai-heading" className="text-sm font-semibold text-zinc-950 dark:text-white flex items-center gap-2">
                       <Cpu size={15} className="text-emerald-600 dark:text-[#34d399]" aria-hidden="true" />
@@ -623,8 +623,8 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   </button>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 px-5 py-4">
-                  <div className="md:col-span-2 space-y-3">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-6 px-6 py-5">
+                  <div className="md:col-span-2 space-y-4">
                     <div className="flex items-center gap-2 text-sm font-medium text-zinc-900 dark:text-zinc-100">
                       {localStatus?.available ? (
                         <CheckCircle2 size={16} className="text-emerald-600 dark:text-[#34d399]" aria-hidden="true" />
@@ -638,28 +638,28 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                         </span>
                       )}
                     </div>
-                    <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-2 text-xs">
+                    <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 text-xs">
                       <div>
                         <dt className="text-zinc-500 dark:text-zinc-400">Endpoint</dt>
-                        <dd className="font-mono text-zinc-800 dark:text-zinc-200 truncate">{localStatus?.endpoint || 'http://localhost:9931'}</dd>
+                        <dd className="font-mono text-zinc-800 dark:text-zinc-200 truncate mt-0.5">{localStatus?.endpoint || 'http://localhost:9931'}</dd>
                       </div>
                       <div>
                         <dt className="text-zinc-500 dark:text-zinc-400">Active model</dt>
-                        <dd className="font-mono text-zinc-800 dark:text-zinc-200 truncate">{localStatus?.activeModel || '—'}</dd>
+                        <dd className="font-mono text-zinc-800 dark:text-zinc-200 truncate mt-0.5">{localStatus?.activeModel || '—'}</dd>
                       </div>
                       <div>
                         <dt className="text-zinc-500 dark:text-zinc-400">Available models</dt>
-                        <dd className="font-mono tabular-nums text-zinc-800 dark:text-zinc-200">{localStatus?.models.length ?? 0}</dd>
+                        <dd className="font-mono tabular-nums text-zinc-800 dark:text-zinc-200 mt-0.5">{localStatus?.models.length ?? 0}</dd>
                       </div>
                       <div>
                         <dt className="text-zinc-500 dark:text-zinc-400">Last checked</dt>
-                        <dd className="text-zinc-800 dark:text-zinc-200">{localStatus ? new Date(localStatus.checkedAt).toLocaleTimeString() : '—'}</dd>
+                        <dd className="text-zinc-800 dark:text-zinc-200 mt-0.5">{localStatus ? new Date(localStatus.checkedAt).toLocaleTimeString() : '—'}</dd>
                       </div>
                     </dl>
                     <p className="text-xs text-zinc-500 dark:text-zinc-400">
                       {localStatus?.detail || 'Checking the local llama.cpp router…'}
                     </p>
-                    <div className="space-y-1.5">
+                    <div className="space-y-2">
                       <label htmlFor="local-ai-model" className="block text-xs font-semibold text-zinc-900 dark:text-zinc-100">
                         Local model
                       </label>
@@ -686,10 +686,10 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                     </div>
                   </div>
 
-                  <div className="rounded-lg border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-white/[0.03] p-3.5 flex flex-col justify-between gap-3">
+                  <div className="rounded-lg border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-white/[0.03] p-4 flex flex-col justify-between gap-4">
                     <div>
                       <p id="local-ai-preference-label" className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">Prefer local AI</p>
-                      <p id="local-ai-preference-help" className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 leading-relaxed">
+                      <p id="local-ai-preference-help" className="text-xs text-zinc-500 dark:text-zinc-400 mt-1.5 leading-relaxed">
                         Try llama.cpp first for Chat, Fast, and Think. Gemini remains the fallback.
                       </p>
                     </div>
@@ -701,7 +701,7 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       aria-describedby="local-ai-preference-help"
                       onClick={handleToggleLocalPreference}
                       className={clsx(
-                        'w-full inline-flex items-center justify-between gap-3 rounded-lg px-3 py-2 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500',
+                        'w-full inline-flex items-center justify-between gap-3 rounded-lg px-3.5 py-2.5 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500',
                         preferLocal
                           ? 'bg-emerald-500/10 text-emerald-700 dark:text-[#34d399]'
                           : 'bg-zinc-200/70 text-zinc-600 dark:bg-white/10 dark:text-zinc-300'
@@ -718,7 +718,7 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
 
               {/* Live Quota Probe Section */}
               <section className="rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] overflow-hidden">
-                <div className="px-5 py-4 border-b border-zinc-200 dark:border-white/10 flex flex-wrap items-center justify-between gap-3">
+                <div className="px-6 py-4.5 border-b border-zinc-200 dark:border-white/10 flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <h2 className="text-sm font-semibold text-zinc-950 dark:text-white">
                       Live Gemini Model &amp; Feature Quota Check
@@ -738,11 +738,11 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 </div>
 
                 {!probeSnapshot ? (
-                  <div className="px-5 py-10 text-center">
+                  <div className="px-6 py-12 text-center">
                     <p className="text-sm text-zinc-700 dark:text-zinc-300">
                       No live quota probe has been run during this server session.
                     </p>
-                    <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
+                    <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1.5">
                       Click <strong>Probe Live Quotas</strong> in the top bar whenever you want to verify free-tier availability without burning background quota.
                     </p>
                   </div>
@@ -751,11 +751,11 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                     <table className="w-full text-left border-collapse text-xs">
                       <thead>
                         <tr className="border-b border-zinc-200 dark:border-white/10 text-zinc-500 dark:text-zinc-400">
-                          <th className="py-2.5 px-5 font-medium">Capability</th>
-                          <th className="py-2.5 px-4 font-medium">Model</th>
-                          <th className="py-2.5 px-4 font-medium">Status</th>
-                          <th className="py-2.5 px-4 font-medium text-right">Latency</th>
-                          <th className="py-2.5 px-5 font-medium">Detail</th>
+                          <th className="py-3 px-6 font-medium">Capability</th>
+                          <th className="py-3 px-4 font-medium">Model</th>
+                          <th className="py-3 px-4 font-medium">Status</th>
+                          <th className="py-3 px-4 font-medium text-right">Latency</th>
+                          <th className="py-3 px-6 font-medium">Detail</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-zinc-200/70 dark:divide-white/[0.06]">
@@ -764,19 +764,19 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                             key={row.id}
                             className="hover:bg-zinc-50 dark:hover:bg-white/[0.03] transition-colors"
                           >
-                            <td className="py-2.5 px-5 font-medium text-zinc-900 dark:text-zinc-100 whitespace-nowrap">
+                            <td className="py-3 px-6 font-medium text-zinc-900 dark:text-zinc-100 whitespace-nowrap">
                               {row.label}
                             </td>
-                            <td className="py-2.5 px-4 font-mono text-zinc-600 dark:text-zinc-300 whitespace-nowrap">
+                            <td className="py-3 px-4 font-mono text-zinc-600 dark:text-zinc-300 whitespace-nowrap">
                               {row.model}
                             </td>
-                            <td className="py-2.5 px-4 whitespace-nowrap">
+                            <td className="py-3 px-4 whitespace-nowrap">
                               {renderProbeStatus(row.status)}
                             </td>
-                            <td className="py-2.5 px-4 text-right font-mono tabular-nums text-zinc-600 dark:text-zinc-300 whitespace-nowrap">
+                            <td className="py-3 px-4 text-right font-mono tabular-nums text-zinc-600 dark:text-zinc-300 whitespace-nowrap">
                               {row.latencyMs}ms
                             </td>
-                            <td className="py-2.5 px-5 text-zinc-500 dark:text-zinc-400">
+                            <td className="py-3 px-6 text-zinc-500 dark:text-zinc-400">
                               {row.detail}
                             </td>
                           </tr>
@@ -788,9 +788,9 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               </section>
 
               {/* Active Model Usage & Routing */}
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
                 <section className="lg:col-span-7 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] overflow-hidden">
-                  <div className="px-5 py-4 border-b border-zinc-200 dark:border-white/10">
+                  <div className="px-6 py-4.5 border-b border-zinc-200 dark:border-white/10">
                     <h2 className="text-sm font-semibold text-zinc-950 dark:text-white">
                       Runtime Token &amp; Call Ledger by Model
                     </h2>
@@ -800,7 +800,7 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   </div>
 
                   {overview.usage.byModel.length === 0 ? (
-                    <div className="px-5 py-8 text-center text-xs text-zinc-500 dark:text-zinc-400">
+                    <div className="px-6 py-10 text-center text-xs text-zinc-500 dark:text-zinc-400">
                       Send a chat message or run an evaluation to see live token and latency stats per model.
                     </div>
                   ) : (
@@ -808,29 +808,29 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       <table className="w-full text-left border-collapse text-xs">
                         <thead>
                           <tr className="border-b border-zinc-200 dark:border-white/10 text-zinc-500 dark:text-zinc-400">
-                            <th className="py-2.5 px-5 font-medium">Model</th>
-                            <th className="py-2.5 px-3 font-medium text-right">Calls</th>
-                            <th className="py-2.5 px-3 font-medium text-right">Tokens</th>
-                            <th className="py-2.5 px-3 font-medium text-right">429s</th>
-                            <th className="py-2.5 px-5 font-medium text-right">Avg Latency</th>
+                            <th className="py-3 px-6 font-medium">Model</th>
+                            <th className="py-3 px-3 font-medium text-right">Calls</th>
+                            <th className="py-3 px-3 font-medium text-right">Tokens</th>
+                            <th className="py-3 px-3 font-medium text-right">429s</th>
+                            <th className="py-3 px-6 font-medium text-right">Avg Latency</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-zinc-200/70 dark:divide-white/[0.06]">
                           {overview.usage.byModel.map((m) => (
                             <tr key={m.model} className="hover:bg-zinc-50 dark:hover:bg-white/[0.03]">
-                              <td className="py-2.5 px-5 font-mono text-zinc-900 dark:text-zinc-100">
+                              <td className="py-3 px-6 font-mono text-zinc-900 dark:text-zinc-100">
                                 {m.model}
                               </td>
-                              <td className="py-2.5 px-3 text-right font-mono tabular-nums">
+                              <td className="py-3 px-3 text-right font-mono tabular-nums">
                                 {formatNumber(m.calls)}
                               </td>
-                              <td className="py-2.5 px-3 text-right font-mono tabular-nums">
+                              <td className="py-3 px-3 text-right font-mono tabular-nums">
                                 {formatNumber(m.totalTokens)}
                               </td>
-                              <td className="py-2.5 px-3 text-right font-mono tabular-nums">
+                              <td className="py-3 px-3 text-right font-mono tabular-nums">
                                 {formatNumber(m.quotaErrors429)}
                               </td>
-                              <td className="py-2.5 px-5 text-right font-mono tabular-nums">
+                              <td className="py-3 px-6 text-right font-mono tabular-nums">
                                 {m.avgLatencyMs}ms
                               </td>
                             </tr>
@@ -842,7 +842,7 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 </section>
 
                 {/* Firestore Enterprise Daily Limits */}
-                <section className="lg:col-span-5 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] p-5 flex flex-col justify-between space-y-4">
+                <section className="lg:col-span-5 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] p-6 flex flex-col justify-between space-y-5">
                   <div>
                     <div className="flex items-center justify-between gap-2">
                       <h2 className="text-sm font-semibold text-zinc-950 dark:text-white flex items-center gap-2">
@@ -865,9 +865,9 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       Database <code className="font-mono text-[11px]">{overview.firebase.firestoreDatabaseId}</code> · Resets {overview.firebase.enterpriseFreeDailyLimits.resetSchedule}
                     </p>
 
-                    <div className="mt-4 space-y-3">
+                    <div className="mt-5 space-y-4">
                       <div>
-                        <div className="flex items-center justify-between text-xs mb-1">
+                        <div className="flex items-center justify-between text-xs mb-1.5">
                           <span className="text-zinc-600 dark:text-zinc-300">Session Reads vs Daily Cap</span>
                           <span className="font-mono tabular-nums text-zinc-800 dark:text-zinc-200">
                             {formatNumber(workspaceInsights.firestoreMetrics.reads)} /{' '}
@@ -893,7 +893,7 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       </div>
 
                       <div>
-                        <div className="flex items-center justify-between text-xs mb-1">
+                        <div className="flex items-center justify-between text-xs mb-1.5">
                           <span className="text-zinc-600 dark:text-zinc-300">Session Writes vs Daily Cap</span>
                           <span className="font-mono tabular-nums text-zinc-800 dark:text-zinc-200">
                             {formatNumber(workspaceInsights.firestoreMetrics.writes)} /{' '}
@@ -920,7 +920,7 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                     </div>
                   </div>
 
-                  <div className="pt-3 border-t border-zinc-200/70 dark:border-white/[0.06] text-xs text-zinc-500 dark:text-zinc-400">
+                  <div className="pt-4 border-t border-zinc-200/70 dark:border-white/[0.06] text-xs text-zinc-500 dark:text-zinc-400">
                     Real-time update cap: <span className="font-mono tabular-nums text-zinc-800 dark:text-zinc-200">50,000 / day</span>
                   </div>
                 </section>
@@ -928,7 +928,7 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
 
               {/* Active Routing Table */}
               <section className="rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] overflow-hidden">
-                <div className="px-5 py-4 border-b border-zinc-200 dark:border-white/10">
+                <div className="px-6 py-4.5 border-b border-zinc-200 dark:border-white/10">
                   <h2 className="text-sm font-semibold text-zinc-950 dark:text-white">
                     Configured Model Routing Policy
                   </h2>
@@ -937,29 +937,29 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
                       <tr className="border-b border-zinc-200 dark:border-white/10 text-zinc-500 dark:text-zinc-400">
-                        <th className="py-2.5 px-5 font-medium">Feature</th>
-                        <th className="py-2.5 px-4 font-medium">Assigned Model(s)</th>
-                        <th className="py-2.5 px-4 font-medium">Tier</th>
-                        <th className="py-2.5 px-5 font-medium">Notes</th>
+                        <th className="py-3 px-6 font-medium">Feature</th>
+                        <th className="py-3 px-4 font-medium">Assigned Model(s)</th>
+                        <th className="py-3 px-4 font-medium">Tier</th>
+                        <th className="py-3 px-6 font-medium">Notes</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-zinc-200/70 dark:divide-white/[0.06]">
                       {overview.routingTable.map((r) => (
                         <tr key={r.feature} className="hover:bg-zinc-50 dark:hover:bg-white/[0.03]">
-                          <td className="py-2.5 px-5 font-medium text-zinc-900 dark:text-zinc-100 whitespace-nowrap">
+                          <td className="py-3 px-6 font-medium text-zinc-900 dark:text-zinc-100 whitespace-nowrap">
                             {r.feature}
                           </td>
-                          <td className="py-2.5 px-4 font-mono text-zinc-700 dark:text-zinc-300">
+                          <td className="py-3 px-4 font-mono text-zinc-700 dark:text-zinc-300">
                             {r.model}
                           </td>
-                          <td className="py-2.5 px-4 whitespace-nowrap text-zinc-600 dark:text-zinc-300">
+                          <td className="py-3 px-4 whitespace-nowrap text-zinc-600 dark:text-zinc-300">
                             {r.tier === 'free'
                               ? 'Free Tier'
                               : r.tier === 'restricted'
                                 ? 'Restricted / Key-Dependent'
                                 : 'Paid API Required'}
                           </td>
-                          <td className="py-2.5 px-5 text-zinc-500 dark:text-zinc-400">
+                          <td className="py-3 px-6 text-zinc-500 dark:text-zinc-400">
                             {r.notes}
                           </td>
                         </tr>
