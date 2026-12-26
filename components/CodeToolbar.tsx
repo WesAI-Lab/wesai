@@ -1,5 +1,5 @@
 import React, { memo } from 'react';
-import { Check, Copy, Download, WrapText, FileCode, Eye, Code2, PanelRightOpen } from 'lucide-react';
+import { Check, Copy, Download, WrapText, FileCode, Eye, Code2, PanelRightOpen, ChevronDown, ChevronUp } from 'lucide-react';
 import Tooltip from './Tooltip';
 import clsx from 'clsx';
 
@@ -18,7 +18,20 @@ interface CodeToolbarProps {
     onViewChange?: (mode: 'code' | 'preview') => void;
     onOpenPanel?: (mode: 'code' | 'preview') => void;
     isActiveInPanel?: boolean;
+    isExpandable?: boolean;
+    isCollapsed?: boolean;
+    onToggleCollapse?: () => void;
+    contentId?: string;
+    lineCount?: number;
+    characterCount?: number;
 }
+
+const formatCodeSize = (characters: number): string => {
+    if (characters < 1000) return `${characters} chars`;
+    return `${(characters / 1000).toFixed(characters >= 10000 ? 0 : 1)}k chars`;
+};
+
+const FOCUS_RING_CLASSES = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#34d399]';
 
 const CodeToolbar: React.FC<CodeToolbarProps> = ({
     language,
@@ -35,8 +48,14 @@ const CodeToolbar: React.FC<CodeToolbarProps> = ({
     onViewChange,
     onOpenPanel,
     isActiveInPanel = false,
+    isExpandable = false,
+    isCollapsed = false,
+    onToggleCollapse,
+    contentId,
+    lineCount = 0,
+    characterCount = 0,
 }) => (
-    <div className="sticky top-0 z-20 relative flex items-center justify-between gap-3 px-3.5 py-2 bg-[#1f1f23] border-b border-white/[0.07] shadow-md select-none min-h-[36px]">
+    <div className="sticky top-0 z-20 relative flex items-center justify-between gap-3 px-3.5 py-2 bg-[#0a0a0a]/90 border-b border-white/[0.07] select-none min-h-[36px]">
         <div className="flex items-center gap-2 min-w-0">
             {fileName ? (
                 <div className="flex items-center gap-1.5 text-xs text-zinc-200 font-medium font-mono truncate">
@@ -48,6 +67,9 @@ const CodeToolbar: React.FC<CodeToolbarProps> = ({
                     {language ? language.toLowerCase() : 'text'}
                 </span>
             )}
+            <span className="hidden md:inline text-[10px] text-zinc-400 font-sans tabular-nums whitespace-nowrap" aria-label={`${lineCount} lines, ${characterCount} characters`}>
+                {lineCount} lines · {formatCodeSize(characterCount)}
+            </span>
         </div>
 
         {/* View Toggle Tabs (only for previewable artifacts) */}
@@ -56,8 +78,10 @@ const CodeToolbar: React.FC<CodeToolbarProps> = ({
                 <button
                     type="button"
                     onClick={() => onViewChange?.('code')}
+                    aria-pressed={viewMode === 'code' && !isActiveInPanel}
                     className={clsx(
-                        "flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium transition-colors whitespace-nowrap",
+                        "flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-medium transition-colors whitespace-nowrap",
+                        FOCUS_RING_CLASSES,
                         viewMode === 'code' && !isActiveInPanel
                             ? "bg-zinc-700/80 text-white"
                             : "text-zinc-400 hover:text-zinc-200"
@@ -69,8 +93,10 @@ const CodeToolbar: React.FC<CodeToolbarProps> = ({
                 <button
                     type="button"
                     onClick={() => onOpenPanel ? onOpenPanel('preview') : onViewChange?.('preview')}
+                    aria-pressed={viewMode === 'preview' || isActiveInPanel}
                     className={clsx(
-                        "flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium transition-colors whitespace-nowrap",
+                        "flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-medium transition-colors whitespace-nowrap",
+                        FOCUS_RING_CLASSES,
                         viewMode === 'preview' || isActiveInPanel
                             ? "bg-zinc-700/80 text-[#34d399]"
                             : "text-zinc-400 hover:text-zinc-200"
@@ -83,13 +109,30 @@ const CodeToolbar: React.FC<CodeToolbarProps> = ({
         )}
 
         <div className="flex items-center gap-0.5 shrink-0">
+            {isExpandable && onToggleCollapse && (
+                <Tooltip content={isCollapsed ? 'Expand code' : 'Collapse code'} side="left">
+                    <button
+                        type="button"
+                        onClick={onToggleCollapse}
+                        aria-expanded={!isCollapsed}
+                        aria-controls={contentId}
+                        aria-label={isCollapsed ? 'Expand code' : 'Collapse code'}
+                        className={clsx("inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-medium text-zinc-300 hover:text-white hover:bg-white/10 transition-colors whitespace-nowrap", FOCUS_RING_CLASSES)}
+                    >
+                        {isCollapsed ? <ChevronDown size={13} aria-hidden="true" /> : <ChevronUp size={13} aria-hidden="true" />}
+                        <span className="hidden sm:inline">{isCollapsed ? 'Expand' : 'Collapse'}</span>
+                    </button>
+                </Tooltip>
+            )}
+
             {canOpenPanel && onOpenPanel && (
                 <Tooltip content={isActiveInPanel ? "Viewing in panel" : "Open in side panel"} side="left">
                     <button
                         type="button"
                         onClick={() => onOpenPanel(isPreviewable ? 'preview' : 'code')}
                         className={clsx(
-                            "flex items-center gap-1 p-1.5 rounded-md transition-colors",
+                            "flex items-center gap-1 p-1.5 rounded-lg transition-colors",
+                            FOCUS_RING_CLASSES,
                             isActiveInPanel
                                 ? "bg-emerald-500/15 text-[#34d399]"
                                 : "hover:bg-white/10 text-zinc-400 hover:text-zinc-100"
@@ -106,13 +149,15 @@ const CodeToolbar: React.FC<CodeToolbarProps> = ({
                     <button
                         type="button"
                         onClick={onToggleWrap}
+                        aria-pressed={isWrapped}
                         className={clsx(
-                            "flex items-center gap-1 p-1.5 rounded-md transition-colors",
+                            "flex items-center gap-1 p-1.5 rounded-lg transition-colors",
+                            FOCUS_RING_CLASSES,
                             isWrapped
                                 ? "bg-white/15 text-zinc-100"
                                 : "hover:bg-white/10 text-zinc-400 hover:text-zinc-100"
                         )}
-                        aria-label="Toggle line wrap"
+                        aria-label={isWrapped ? 'Disable line wrap' : 'Enable line wrap'}
                     >
                         <WrapText size={13} />
                     </button>
@@ -124,7 +169,7 @@ const CodeToolbar: React.FC<CodeToolbarProps> = ({
                     <button
                         type="button"
                         onClick={onDownload}
-                        className="flex items-center gap-1 p-1.5 rounded-md hover:bg-white/10 text-zinc-400 hover:text-zinc-100 transition-colors"
+                        className={clsx("flex items-center gap-1 p-1.5 rounded-lg hover:bg-white/10 text-zinc-400 hover:text-zinc-100 transition-colors", FOCUS_RING_CLASSES)}
                         aria-label="Download file"
                     >
                         <Download size={13} />
@@ -135,18 +180,18 @@ const CodeToolbar: React.FC<CodeToolbarProps> = ({
             <button
                 type="button"
                 onClick={onCopy}
-                className="flex items-center gap-1 px-2 py-1 rounded-md hover:bg-white/10 text-zinc-300 hover:text-white transition-colors text-[11px] font-medium whitespace-nowrap"
+                className={clsx("flex items-center gap-1 px-2 py-1 rounded-lg hover:bg-white/10 text-zinc-300 hover:text-white transition-colors text-[11px] font-medium whitespace-nowrap", FOCUS_RING_CLASSES)}
                 aria-label="Copy code"
             >
                 {isCopied ? (
                     <>
                         <Check size={12} className="text-[#34d399]" />
-                        <span className="text-[#34d399]">Copied</span>
+                        <span aria-live="polite" aria-atomic="true" className="text-[#34d399]">Copied</span>
                     </>
                 ) : (
                     <>
                         <Copy size={12} />
-                        <span>Copy</span>
+                        <span aria-live="polite" aria-atomic="true">Copy</span>
                     </>
                 )}
             </button>

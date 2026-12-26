@@ -1,5 +1,9 @@
 import { AppMode, Attachment, Message, Role } from '../types';
-import { LOCAL_LLAMA_MODEL_PREFERENCE, LOCAL_LLAMA_URL } from '../constants';
+import {
+  LOCAL_LLAMA_MODEL_EXCLUSIONS,
+  LOCAL_LLAMA_MODEL_PREFERENCE,
+  LOCAL_LLAMA_URL,
+} from '../constants';
 
 interface LocalChatOptions {
   history: Message[];
@@ -26,6 +30,7 @@ interface LocalChatResult {
 
 const LOCAL_URL_STORAGE_KEY = 'wesai_local_llama_url';
 const LOCAL_PREFERENCE_STORAGE_KEY = 'wesai_local_llama_preferred';
+const LOCAL_MODEL_STORAGE_KEY = 'wesai_local_llama_model';
 let cachedModelId: string | null = null;
 
 const getLocalUrl = (): string => {
@@ -55,6 +60,25 @@ export const setLocalLlamaPreference = (enabled: boolean): void => {
   window.dispatchEvent(new CustomEvent('wesai-local-preference-change'));
 };
 
+export const getLocalLlamaModelSelection = (): string | null => {
+  if (typeof window === 'undefined') return null;
+  return window.localStorage.getItem(LOCAL_MODEL_STORAGE_KEY)?.trim() || null;
+};
+
+export const setLocalLlamaModelSelection = (modelId: string | null): void => {
+  if (typeof window === 'undefined') return;
+  const normalized = modelId?.trim() || null;
+  if (normalized) {
+    window.localStorage.setItem(LOCAL_MODEL_STORAGE_KEY, normalized);
+  } else {
+    window.localStorage.removeItem(LOCAL_MODEL_STORAGE_KEY);
+  }
+  cachedModelId = normalized;
+  window.dispatchEvent(new CustomEvent('wesai-local-model-change', {
+    detail: { modelId: normalized },
+  }));
+};
+
 const isLocalCapableMode = (mode: AppMode): boolean =>
   mode === AppMode.CHAT || mode === AppMode.FAST || mode === AppMode.THINKING;
 
@@ -72,18 +96,28 @@ const fetchLocalModels = async (signal?: AbortSignal): Promise<LocalModel[]> => 
   }
 
   const payload = await response.json().catch(() => ({}));
-  return Array.isArray(payload?.data) ? (payload.data as LocalModel[]) : [];
+  return Array.isArray(payload?.data)
+    ? (payload.data as LocalModel[]).filter(
+        (model) => model?.id && !LOCAL_LLAMA_MODEL_EXCLUSIONS.includes(model.id)
+      )
+    : [];
 };
 
 const selectLocalModel = (models: LocalModel[]): LocalModel | undefined => {
+  const selectedId = getLocalLlamaModelSelection();
   return (
+    (selectedId ? models.find((model) => model.id === selectedId) : undefined) ||
     LOCAL_LLAMA_MODEL_PREFERENCE.map((preferred) => models.find((model) => model?.id === preferred)).find(Boolean) ||
     models[0]
   );
 };
 
+export const getLocalLlamaDefaultModel = (modelIds: string[]): string | null =>
+  selectLocalModel(modelIds.map((id) => ({ id })))?.id || null;
+
 const getLocalModel = async (signal?: AbortSignal): Promise<LocalModel> => {
-  if (cachedModelId) return { id: cachedModelId };
+  const selectedId = getLocalLlamaModelSelection();
+  if (cachedModelId && (!selectedId || selectedId === cachedModelId)) return { id: cachedModelId };
 
   const models = await fetchLocalModels(signal);
   const selected =
