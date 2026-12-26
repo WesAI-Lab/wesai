@@ -56,8 +56,11 @@ service cloud.firestore {
     }
 
     function sessionExistsForUser(userId, sessionId) {
-      return exists(/databases/$(database)/documents/users/$(userId)/sessions/$(sessionId))
-        && get(/databases/$(database)/documents/users/$(userId)/sessions/$(sessionId)).data.userId == userId;
+      let sessionPath = /databases/$(database)/documents/users/$(userId)/sessions/$(sessionId);
+      return (
+        (exists(sessionPath) && get(sessionPath).data.userId == userId)
+        || (existsAfter(sessionPath) && getAfter(sessionPath).data.userId == userId)
+      );
     }
 
     // --- Entity Validation Blueprints ---
@@ -100,9 +103,13 @@ service cloud.firestore {
         && data.id is string && data.id == sessionId && isValidId(data.id)
         && data.userId is string && data.userId == userId && data.userId == request.auth.uid && isValidId(data.userId)
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
-        && isValidSessionMode(data.mode)
+        && isValidSessionMode(modeFromData(data))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
+    }
+
+    function modeFromData(data) {
+      return data.mode;
     }
 
     function isValidMessageRole(role) {
@@ -244,17 +251,13 @@ service cloud.firestore {
           && incoming().userId == existing().userId
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
-          && (
-            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'updatedAt'])
-            || incoming().diff(existing()).affectedKeys().hasOnly(['mode', 'updatedAt'])
-            || incoming().diff(existing()).affectedKeys().hasOnly(['updatedAt'])
-          );
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'mode', 'updatedAt']);
 
         allow delete: if isValidId(userId) && isValidId(sessionId)
           && isVerifiedOwner(userId)
           && existing().userId == request.auth.uid;
 
-        // Messages subcollection (Master Gate checks parent session ownership)
+        // Messages subcollection (Master Gate checks parent session ownership with existsAfter support)
         match /messages/{messageId} {
           allow get: if isValidId(userId) && isValidId(sessionId) && isValidId(messageId)
             && isOwner(userId)

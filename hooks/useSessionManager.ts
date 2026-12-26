@@ -1,7 +1,7 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { Session, AppMode, Message, UserProfile, Role, MessageType, GroundingSource } from '../types';
-import { loadSessions, saveSession, createNewSession, deleteSession, deleteAllSessions, updateSessionTitle } from '../services/storageService';
+import { loadSessions, loadSessionMessages, saveSession, createNewSession, deleteSession, deleteAllSessions, updateSessionTitle } from '../services/storageService';
 import { generateChatTitle } from '../services/geminiService';
 import { mapSessionModeToAppMode, mapAppModeToSessionMode, createMessage } from '../utils/appUtils';
 import { getInitialGreeting } from '../utils/promptUtils';
@@ -45,7 +45,7 @@ export const useSessionManager = (user: UserProfile | null) => {
             const localCacheExists = sessions.length > 0;
             if (!localCacheExists) setIsInitializing(true);
 
-            const loaded = await loadSessions();
+            const loaded = await loadSessions(false, currentSessionIdRef.current);
             
             if (loaded.length > 0) {
                 setSessions(loaded);
@@ -118,11 +118,19 @@ export const useSessionManager = (user: UserProfile | null) => {
         await createSession(userName, AppMode.CHAT);
     }, [createSession]);
 
-    const switchSession = useCallback((id: string) => {
+    const switchSession = useCallback(async (id: string) => {
         const session = sessionsRef.current.find(s => s.id === id);
         if (session) {
             setCurrentSessionId(id);
             setCurrentMode(mapSessionModeToAppMode(session.mode));
+            if (!session.messages || session.messages.length === 0) {
+                const msgs = await loadSessionMessages(id);
+                if (msgs && msgs.length > 0) {
+                    setSessions(prev =>
+                        prev.map(s => s.id === id ? { ...s, messages: msgs } : s)
+                    );
+                }
+            }
         }
     }, []);
 

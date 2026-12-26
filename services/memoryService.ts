@@ -11,6 +11,7 @@ import {
   where,
   orderBy,
   limit,
+  startAfter,
   serverTimestamp,
   Timestamp,
 } from 'firebase/firestore';
@@ -32,6 +33,7 @@ const LS_MEMORIES_KEY = 'wesai_memories_cache';
 const LS_MEMORY_ENABLED_KEY = 'wesai_memory_enabled';
 const LS_MEMORY_AUTO_EXTRACT_KEY = 'wesai_memory_auto_extract';
 const LS_MEMORY_SUMMARY_KEY = 'wesai_memory_summary';
+const DEFAULT_MEMORIES_PAGE_SIZE = 50;
 const MAX_MEMORIES = 100;
 const MAX_MEMORY_LEN = 2000;
 const MAX_SUMMARY_LEN = 4000;
@@ -167,7 +169,6 @@ export function parseImportedMemories(rawText: string): string[] {
       const item = bulletMatch[1].trim().slice(0, MAX_MEMORY_LEN);
       if (item.length >= 3) bulletItems.push(item);
     } else if (/^#{1,4}\s+/.test(trimmed)) {
-      // Skip section headings when list items are present
       continue;
     } else if (hasListFormat && bulletItems.length > 0 && trimmed.length < 180) {
       const merged = `${bulletItems[bulletItems.length - 1]} ${trimmed}`.slice(0, MAX_MEMORY_LEN);
@@ -186,6 +187,9 @@ export function parseImportedMemories(rawText: string): string[] {
   return Array.from(unique.values()).slice(0, 60);
 }
 
+/**
+ * Loads user memory preferences and a bounded page of recent memories.
+ */
 export async function loadMemoryState(): Promise<{
   memories: MemoryEntry[];
   enabled: boolean;
@@ -226,14 +230,14 @@ export async function loadMemoryState(): Promise<{
     handleFirestoreError(err, OperationType.GET, userPath);
   }
 
-  // Fetch memories subcollection
+  // Fetch bounded page of memories subcollection
   const memoriesPath = `users/${uid}/memories`;
   try {
     const q = query(
       collection(db, 'users', uid, 'memories'),
       where('userId', '==', uid),
       orderBy('updatedAt', 'desc'),
-      limit(MAX_MEMORIES)
+      limit(DEFAULT_MEMORIES_PAGE_SIZE)
     );
     const snap = await getDocs(q);
     trackFirestoreOps('read', Math.max(1, snap.size));
@@ -252,6 +256,61 @@ export async function loadMemoryState(): Promise<{
   } catch (err) {
     trackFirestoreOps('error', 1);
     handleFirestoreError(err, OperationType.LIST, memoriesPath);
+  }
+}
+
+/**
+ * Paginates older memories cursor-based using updatedAt.
+ */
+export async function loadMemoriesPage(options: {
+  pageSize?: number;
+  cursorUpdatedAt?: number;
+}): Promise<{ memories: MemoryEntry[]; hasMore: boolean }> {
+  await auth.authStateReady();
+  const fbUser = auth.currentUser;
+  if (!fbUser) return { memories: [], hasMore: false };
+
+  const uid = fbUser.uid;
+  const pageSize = Math.min(options.pageSize ?? DEFAULT_MEMORIES_PAGE_SIZE, MAX_MEMORIES);
+  const memoriesPath = `users/${uid}/memories`;
+
+  try {
+    const queryConstraints = [
+      where('userId', '==', uid),
+      orderBy('updatedAt', 'desc'),
+    ];
+
+    if (typeof options.cursorUpdatedAt === 'number') {
+      const cursorTimestamp = Timestamp.fromMillis(options.cursorUpdatedAt);
+      queryConstraints.push(startAfter(cursorTimestamp));
+    }
+
+    queryConstraints.push(limit(pageSize + 1));
+
+    const snap = await getDocs(
+      query(collection(db, 'users', uid, 'memories'), ...queryConstraints)
+    );
+
+    trackFirestoreOps('read', Math.max(1, snap.size));
+    const hasMore = snap.docs.length > pageSize;
+    const docs = snap.docs.slice(0, pageSize);
+
+    const memories: MemoryEntry[] = docs.map((mDoc) => {
+      const d = mDoc.data();
+      return {
+        id: mDoc.id,
+        content: typeof d.content === 'string' ? d.content : '',
+        source: (d.source === 'import' || d.source === 'chat' ? d.source : 'manual') as MemorySource,
+        createdAt: toMillis(d.createdAt),
+        updatedAt: toMillis(d.updatedAt),
+      };
+    });
+
+    return { memories, hasMore };
+  } catch (err) {
+    trackFirestoreOps('error', 1);
+    handleFirestoreError(err, OperationType.LIST, memoriesPath);
+    return { memories: [], hasMore: false };
   }
 }
 
@@ -427,6 +486,9 @@ export async function deleteMemory(id: string): Promise<void> {
   }
 }
 
+/**
+ * Atomically clears all memories and resets user memorySummary in a single unified writeBatch.
+ */
 export async function clearAllMemories(): Promise<void> {
   const fbUser = auth.currentUser;
   persistMemoryCache([], fbUser?.uid);
@@ -444,18 +506,20 @@ export async function clearAllMemories(): Promise<void> {
       )
     );
     trackFirestoreOps('read', Math.max(1, snap.size));
-    if (!snap.empty) {
-      const batch = writeBatch(db);
-      snap.docs.forEach((mDoc) => batch.delete(mDoc.ref));
-      trackFirestoreOps('delete', snap.size);
-      await batch.commit();
-    }
+
     await ensureUserProfileDoc(fbUser);
-    trackFirestoreOps('write', 1);
-    await updateDoc(doc(db, 'users', fbUser.uid), {
+
+    const batch = writeBatch(db);
+    snap.docs.forEach((mDoc) => batch.delete(mDoc.ref));
+    // Atomic batch includes user profile memorySummary reset
+    batch.update(doc(db, 'users', fbUser.uid), {
       memorySummary: '',
       updatedAt: serverTimestamp(),
     });
+
+    await batch.commit();
+    trackFirestoreOps('delete', snap.size);
+    trackFirestoreOps('write', 1);
   } catch (err) {
     trackFirestoreOps('error', 1);
     handleFirestoreError(err, OperationType.DELETE, memoriesPath);
