@@ -33,7 +33,10 @@ import {
 } from '../services/adminService';
 import {
   checkLocalLlamaStatus,
+  getLocalLlamaDefaultModel,
   getLocalLlamaPreference,
+  getLocalLlamaModelSelection,
+  setLocalLlamaModelSelection,
   setLocalLlamaPreference,
   type LocalLlamaStatus,
 } from '../services/localLlamaService';
@@ -82,6 +85,8 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   const [localStatus, setLocalStatus] = useState<LocalLlamaStatus | null>(null);
   const [isCheckingLocal, setIsCheckingLocal] = useState(false);
   const [preferLocal, setPreferLocal] = useState(() => getLocalLlamaPreference());
+  const [selectedLocalModel, setSelectedLocalModel] = useState(() => getLocalLlamaModelSelection() || '');
+  const [localAnnouncement, setLocalAnnouncement] = useState('');
 
   // Allowlist management state
   const [allowlistEmails, setAllowlistEmails] = useState<string[]>([PRIMARY_OWNER_EMAIL]);
@@ -119,8 +124,27 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
 
   const checkLocalAi = useCallback(async () => {
     setIsCheckingLocal(true);
+    setLocalAnnouncement('Checking local AI…');
     try {
-      setLocalStatus(await checkLocalLlamaStatus());
+      const status = await checkLocalLlamaStatus();
+      setLocalStatus(status);
+      const configuredModel = getLocalLlamaModelSelection();
+      const staleConfiguredModel = Boolean(
+        status.available && configuredModel && !status.models.includes(configuredModel)
+      );
+      if (staleConfiguredModel) {
+        setLocalLlamaModelSelection(null);
+      }
+      setSelectedLocalModel(
+        staleConfiguredModel ? '' : configuredModel || ''
+      );
+      setLocalAnnouncement(
+        staleConfiguredModel
+          ? `Selected local model ${configuredModel} is unavailable; using ${status.activeModel || 'automatic selection'}.`
+          : status.available
+            ? `Connected. ${status.models.length} local models available. Active model ${status.activeModel || 'automatic selection'}.`
+            : status.detail
+      );
     } finally {
       setIsCheckingLocal(false);
     }
@@ -130,11 +154,67 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
     checkLocalAi();
   }, [checkLocalAi]);
 
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const handlePreferenceChange = () => setPreferLocal(getLocalLlamaPreference());
+    const handleModelChange = (event: Event) => {
+      const modelId = (event as CustomEvent<{ modelId?: string | null }>).detail?.modelId || '';
+      setSelectedLocalModel(modelId);
+      setLocalStatus((current) => {
+        if (!current) return current;
+        return {
+          ...current,
+          activeModel: modelId || getLocalLlamaDefaultModel(current.models),
+        };
+      });
+      setLocalAnnouncement(
+        modelId ? `Local AI model changed to ${modelId}.` : 'Local AI returned to automatic model selection.'
+      );
+    };
+
+    window.addEventListener('wesai-local-preference-change', handlePreferenceChange);
+    window.addEventListener('wesai-local-model-change', handleModelChange);
+    return () => {
+      window.removeEventListener('wesai-local-preference-change', handlePreferenceChange);
+      window.removeEventListener('wesai-local-model-change', handleModelChange);
+    };
+  }, []);
+
   const handleToggleLocalPreference = () => {
     const next = !preferLocal;
     setPreferLocal(next);
     setLocalLlamaPreference(next);
     addToast(next ? 'Local AI preferred when available' : 'Automatic fallback restored', 'success');
+  };
+
+  const handleLocalModelChange = (event: React.ChangeEvent<HTMLSelectElement>) => {
+    const modelId = event.target.value || null;
+    setSelectedLocalModel(modelId || '');
+    setLocalLlamaModelSelection(modelId);
+    const activeModel = modelId || getLocalLlamaDefaultModel(localStatus?.models || []);
+    setLocalStatus((current) => (current ? { ...current, activeModel } : current));
+    setLocalAnnouncement(
+      modelId
+        ? `Local AI model changed to ${modelId}.`
+        : `Local AI returned to automatic model selection${activeModel ? ` using ${activeModel}` : ''}.`
+    );
+    addToast(modelId ? 'Local AI model changed' : 'Automatic local model selection restored', 'success');
+  };
+
+  const handleAdminTabKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
+    const tabIds: AdminTab[] = ['quotas', 'insights', 'access'];
+    const currentTab = event.currentTarget.dataset.tab as AdminTab;
+    const currentIndex = tabIds.indexOf(currentTab);
+    let nextIndex = currentIndex;
+    if (event.key === 'ArrowRight') nextIndex = (currentIndex + 1) % tabIds.length;
+    if (event.key === 'ArrowLeft') nextIndex = (currentIndex - 1 + tabIds.length) % tabIds.length;
+    if (event.key === 'Home') nextIndex = 0;
+    if (event.key === 'End') nextIndex = tabIds.length - 1;
+    if (nextIndex === currentIndex) return;
+    event.preventDefault();
+    const nextTab = tabIds[nextIndex];
+    setActiveTab(nextTab);
+    requestAnimationFrame(() => document.getElementById(`admin-tab-${nextTab}`)?.focus());
   };
 
   const handleRunLiveProbe = async () => {
@@ -395,8 +475,13 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   key={tab.id}
                   type="button"
                   role="tab"
+                  id={`admin-tab-${tab.id}`}
+                  data-tab={tab.id}
                   aria-selected={isActive}
+                  aria-controls={`admin-panel-${tab.id}`}
+                  tabIndex={isActive ? 0 : -1}
                   onClick={() => setActiveTab(tab.id)}
+                  onKeyDown={handleAdminTabKeyDown}
                   className={clsx(
                     'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors border shrink-0',
                     isActive
@@ -424,6 +509,13 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
       }
     >
       <div className="space-y-6">
+          <p className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+            {localAnnouncement || (!localStatus || isCheckingLocal
+              ? 'Checking local AI…'
+              : localStatus?.available
+                ? `Connected. Active model ${localStatus.activeModel || 'automatic selection'}.`
+                : localStatus?.detail || 'Local model server unavailable.')}
+          </p>
           {loadError && (
             <div className="p-4 rounded-xl border border-red-500/30 bg-red-500/10 text-xs text-red-700 dark:text-red-300 flex items-center gap-2.5">
               <AlertTriangle size={15} className="shrink-0" />
@@ -441,7 +533,7 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               ))}
             </div>
           ) : activeTab === 'quotas' && overview ? (
-            <>
+            <div role="tabpanel" id="admin-panel-quotas" aria-labelledby="admin-tab-quotas" tabIndex={0}>
               {/* Top KPI Strip */}
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 <div className="p-4 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114]">
@@ -525,7 +617,6 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                     onClick={checkLocalAi}
                     disabled={isCheckingLocal}
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.06] disabled:opacity-50 transition-colors"
-                    aria-label="Refresh local AI status"
                   >
                     <RefreshCw size={13} className={clsx(isCheckingLocal && 'animate-spin')} aria-hidden="true" />
                     <span>Check local server</span>
@@ -534,13 +625,13 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4 px-5 py-4">
                   <div className="md:col-span-2 space-y-3">
-                    <div className="flex items-center gap-2 text-sm font-medium text-zinc-900 dark:text-zinc-100" role="status" aria-live="polite">
+                    <div className="flex items-center gap-2 text-sm font-medium text-zinc-900 dark:text-zinc-100">
                       {localStatus?.available ? (
                         <CheckCircle2 size={16} className="text-emerald-600 dark:text-[#34d399]" aria-hidden="true" />
                       ) : (
                         <AlertTriangle size={16} className="text-amber-600 dark:text-amber-400" aria-hidden="true" />
                       )}
-                      <span>{localStatus?.available ? 'Connected' : isCheckingLocal ? 'Checking…' : 'Unavailable'}</span>
+                      <span>{isCheckingLocal ? 'Checking…' : localStatus?.available ? 'Connected' : 'Unavailable'}</span>
                       {localStatus && (
                         <span className="text-xs font-normal text-zinc-500 dark:text-zinc-400 tabular-nums">
                           {localStatus.latencyMs}ms
@@ -565,14 +656,39 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                         <dd className="text-zinc-800 dark:text-zinc-200">{localStatus ? new Date(localStatus.checkedAt).toLocaleTimeString() : '—'}</dd>
                       </div>
                     </dl>
-                    <p className="text-xs text-zinc-500 dark:text-zinc-400" role="status" aria-live="polite">
+                    <p className="text-xs text-zinc-500 dark:text-zinc-400">
                       {localStatus?.detail || 'Checking the local llama.cpp router…'}
                     </p>
+                    <div className="space-y-1.5">
+                      <label htmlFor="local-ai-model" className="block text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                        Local model
+                      </label>
+                      <select
+                        id="local-ai-model"
+                        value={selectedLocalModel}
+                        onChange={handleLocalModelChange}
+                        disabled={!localStatus?.available || isCheckingLocal || localStatus.models.length === 0}
+                        aria-describedby="local-ai-model-help"
+                        className="w-full rounded-lg border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] px-3 py-2 text-xs font-mono text-zinc-800 dark:text-zinc-200 focus:border-emerald-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 dark:focus:border-[#34d399] dark:focus-visible:outline-[#34d399] disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        <option value="">Automatic (preferred available model)</option>
+                        {localStatus?.models.length ? (
+                          localStatus.models.map((model) => (
+                            <option key={model} value={model}>{model}</option>
+                          ))
+                        ) : (
+                          <option value="">No local models discovered</option>
+                        )}
+                      </select>
+                      <p id="local-ai-model-help" className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
+                        Used for local Chat, Fast, and Think requests when local AI is enabled.
+                      </p>
+                    </div>
                   </div>
 
                   <div className="rounded-lg border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-white/[0.03] p-3.5 flex flex-col justify-between gap-3">
                     <div>
-                      <p className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">Prefer local AI</p>
+                      <p id="local-ai-preference-label" className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">Prefer local AI</p>
                       <p id="local-ai-preference-help" className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 leading-relaxed">
                         Try llama.cpp first for Chat, Fast, and Think. Gemini remains the fallback.
                       </p>
@@ -581,6 +697,7 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       type="button"
                       role="switch"
                       aria-checked={preferLocal}
+                      aria-labelledby="local-ai-preference-label"
                       aria-describedby="local-ai-preference-help"
                       onClick={handleToggleLocalPreference}
                       className={clsx(
@@ -851,9 +968,9 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   </table>
                 </div>
               </section>
-            </>
+            </div>
           ) : activeTab === 'insights' && overview ? (
-            <>
+            <div role="tabpanel" id="admin-panel-insights" aria-labelledby="admin-tab-insights" tabIndex={0}>
               {/* Workspace Insights KPI Row */}
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 <div className="p-4 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114]">
@@ -1039,7 +1156,7 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       No API calls logged during this server uptime.
                     </div>
                   ) : (
-                    <div className="divide-y divide-zinc-200/70 dark:divide-white/[0.06] max-h-72 overflow-y-auto custom-scrollbar">
+                    <div className="divide-y divide-zinc-200/70 dark:divide-white/[0.06] max-h-72 overflow-y-auto custom-scrollbar" tabIndex={0} role="region" aria-label="Recent API event list">
                       {overview.usage.recentEvents.slice(0, 15).map((evt) => (
                         <div
                           key={evt.id}
@@ -1075,10 +1192,10 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   )}
                 </section>
               </div>
-            </>
+            </div>
           ) : (
             /* Admin Access Allowlist Manager */
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            <div role="tabpanel" id="admin-panel-access" aria-labelledby="admin-tab-access" tabIndex={0} className="grid grid-cols-1 lg:grid-cols-12 gap-5">
               <section className="lg:col-span-7 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] p-5 space-y-5">
                 <div>
                   <h2 className="text-sm font-semibold text-zinc-950 dark:text-white">
@@ -1089,15 +1206,23 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   </p>
                 </div>
 
-                <form onSubmit={handleAddAllowlistEmail} className="flex flex-col sm:flex-row gap-2">
-                  <input
-                    type="email"
-                    value={newEmailInput}
-                    onChange={(e) => setNewEmailInput(e.target.value)}
-                    placeholder="Add another email (e.g. your.backup@gmail.com)"
-                    aria-label="Add secondary admin email"
-                    className="flex-1 px-3.5 py-2 rounded-lg bg-zinc-50 dark:bg-[#1a1a1f] border border-zinc-200 dark:border-white/10 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:border-[#34d399]"
-                  />
+                <form onSubmit={handleAddAllowlistEmail} className="flex flex-col sm:flex-row gap-2 sm:items-end">
+                  <div className="flex-1 space-y-1.5">
+                    <label htmlFor="admin-email" className="block text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                      Admin email address
+                    </label>
+                    <input
+                      id="admin-email"
+                      type="email"
+                      value={newEmailInput}
+                      onChange={(e) => setNewEmailInput(e.target.value)}
+                      placeholder="Add another email (e.g. your.backup@gmail.com)"
+                      autoComplete="email"
+                      aria-invalid={Boolean(allowlistError)}
+                      aria-describedby={allowlistError ? 'admin-email-error' : undefined}
+                      className="w-full px-3.5 py-2 rounded-lg bg-zinc-50 dark:bg-[#1a1a1f] border border-zinc-200 dark:border-white/10 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:border-[#34d399] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 dark:focus-visible:outline-[#34d399]"
+                    />
+                  </div>
                   <button
                     type="submit"
                     disabled={isSavingAllowlist}
@@ -1109,7 +1234,7 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 </form>
 
                 {allowlistError && (
-                  <p className="text-xs text-red-600 dark:text-red-400">{allowlistError}</p>
+                  <p id="admin-email-error" role="alert" className="text-xs text-red-600 dark:text-red-400">{allowlistError}</p>
                 )}
 
                 <div className="divide-y divide-zinc-200/70 dark:divide-white/[0.06] border-t border-zinc-200/70 dark:border-white/[0.06]">

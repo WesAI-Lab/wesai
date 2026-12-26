@@ -28,6 +28,10 @@ export const LOCAL_LLAMA_URL = 'http://localhost:9931';
 export const LOCAL_LLAMA_MODEL_PREFERENCE = [
   'ggml-org/Qwen2.5-Coder-1.5B-Instruct-Q8_0-GGUF:Q8_0',
   'ggml-org/LFM3-Omni-2B-GGUF:Q4_K_M',
+];
+
+// Keep the base Qwen checkpoint out of WesAI's selectable local-model list.
+export const LOCAL_LLAMA_MODEL_EXCLUSIONS = [
   'ggml-org/Qwen2.5-Coder-1.5B-Q8_0-GGUF:Q8_0',
 ];
 

@@ -1,4 +1,4 @@
-import React, { memo, useMemo, useRef, useEffect, useCallback } from 'react';
+import React, { memo, useMemo, useRef, useEffect, useCallback, useId, useState } from 'react';
 import clsx from 'clsx';
 import CodeToolbar from './CodeToolbar';
 import ArtifactPreview from './ArtifactPreview';
@@ -34,6 +34,8 @@ const SHELL_OR_TEXT_LANGS = new Set([
 
 const CodeBlock: React.FC<CodeBlockProps> = ({ className, children, ...props }) => {
     const codeRef = useRef<HTMLElement>(null);
+    const hasAutoCollapsedRef = useRef(false);
+    const contentId = `code-block-${useId().replace(/:/g, '')}`;
     const { activeArtifact, openArtifact } = useArtifact();
 
     const textContent = useMemo(() => String(children).replace(/\n$/, ''), [children]);
@@ -71,6 +73,19 @@ const CodeBlock: React.FC<CodeBlockProps> = ({ className, children, ...props }) 
 
     const isShellOrText = SHELL_OR_TEXT_LANGS.has(lowerLang) || !lowerLang;
     const isCompact = isShellOrText && nonEmptyLines <= 6 && !fileName;
+    const isExpandable = nonEmptyLines >= 12 || textContent.length >= 720 || Boolean(fileName && nonEmptyLines >= 8);
+    const [isCollapsed, setIsCollapsed] = useState(() => isExpandable);
+
+    useEffect(() => {
+        if (!isExpandable || hasAutoCollapsedRef.current) return;
+        const contentRegion = document.getElementById(contentId);
+        if (contentRegion?.contains(document.activeElement)) {
+            hasAutoCollapsedRef.current = true;
+            return;
+        }
+        hasAutoCollapsedRef.current = true;
+        setIsCollapsed(true);
+    }, [contentId, isExpandable]);
 
     // Only offer "Open in Side Panel" for previewable outputs or substantial code files
     const canOpenPanel =
@@ -120,6 +135,11 @@ const CodeBlock: React.FC<CodeBlockProps> = ({ className, children, ...props }) 
         handleDownload,
     } = useCodeBlock({ code: textContent, language, fileName });
 
+    const handleViewChange = useCallback((mode: 'code' | 'preview') => {
+        setIsCollapsed(false);
+        setViewMode(mode);
+    }, [setViewMode]);
+
     // Lightly debounce Prism highlighting so streaming code blocks stay calm without flickering
     useEffect(() => {
         if (viewMode !== 'code' || !codeRef.current || !(window as any).Prism) return;
@@ -134,7 +154,7 @@ const CodeBlock: React.FC<CodeBlockProps> = ({ className, children, ...props }) 
     return (
         <div
             className={clsx(
-                "relative w-full font-mono text-sm bg-[#141416] rounded-xl border my-4 group transition-colors",
+                "relative w-full font-mono text-sm bg-[#111114] rounded-xl border my-4 group transition-colors",
                 isActiveInPanel
                     ? "border-emerald-400/60 ring-1 ring-emerald-500/20"
                     : "border-zinc-200/80 dark:border-white/10"
@@ -152,32 +172,47 @@ const CodeBlock: React.FC<CodeBlockProps> = ({ className, children, ...props }) 
                 isCompact={isCompact}
                 canOpenPanel={canOpenPanel}
                 viewMode={viewMode}
-                onViewChange={setViewMode}
+                onViewChange={handleViewChange}
                 onOpenPanel={handleOpenPanel}
                 isActiveInPanel={isActiveInPanel}
+                isExpandable={isExpandable}
+                isCollapsed={isCollapsed}
+                onToggleCollapse={() => setIsCollapsed((previous) => !previous)}
+                contentId={contentId}
+                lineCount={nonEmptyLines}
+                characterCount={textContent.length}
             />
 
-            {viewMode === 'preview' && isPreviewable ? (
-                <div className="bg-white dark:bg-[#0e0e10] overflow-hidden rounded-b-xl">
-                    <ArtifactPreview code={textContent} language={language} />
-                </div>
-            ) : (
-                <div className="dark-code-surface overflow-x-auto custom-scrollbar bg-[#141416] rounded-b-xl">
-                    <pre className={clsx("!bg-transparent !m-0", isCompact ? "!px-3.5 !py-3" : "!p-4", !isWrapped && "overflow-x-auto")}>
-                        <code
-                            ref={codeRef}
-                            className={clsx(
-                                `language-${language || 'text'}`,
-                                "!bg-transparent !text-[13px] leading-relaxed font-mono text-zinc-100",
-                                isWrapped ? "whitespace-pre-wrap break-words" : "whitespace-pre"
-                            )}
-                            {...props}
+            <div
+                id={contentId}
+                hidden={isCollapsed}
+            >
+                {!isCollapsed && (viewMode === 'preview' && isPreviewable ? (
+                        <div className="bg-white dark:bg-[#0e0e10] overflow-hidden rounded-b-xl">
+                            <ArtifactPreview code={textContent} language={language} />
+                        </div>
+                    ) : (
+                        <div
+                            className="dark-code-surface overflow-x-auto custom-scrollbar bg-[#111114] rounded-b-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#34d399]"
+                            tabIndex={0}
+                            aria-label="Scrollable code content"
                         >
-                            {textContent}
-                        </code>
-                    </pre>
-                </div>
-            )}
+                            <pre className={clsx("!bg-transparent !m-0", isCompact ? "!px-3.5 !py-3" : "!p-4")}>
+                                <code
+                                    ref={codeRef}
+                                    className={clsx(
+                                        `language-${language || 'text'}`,
+                                        "!bg-transparent !text-[13px] leading-relaxed font-mono text-zinc-100",
+                                        isWrapped ? "whitespace-pre-wrap break-words" : "whitespace-pre"
+                                    )}
+                                    {...props}
+                                >
+                                    {textContent}
+                                </code>
+                            </pre>
+                        </div>
+                    ))}
+            </div>
         </div>
     );
 };
