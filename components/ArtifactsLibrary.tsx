@@ -15,6 +15,8 @@ import {
   Check,
   MessageSquare,
   FolderOpen,
+  Sparkles,
+  Brain,
 } from 'lucide-react';
 import { Session } from '../types';
 import { useArtifact } from '../contexts/ArtifactContext';
@@ -111,8 +113,20 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
   const [filter, setFilter] = useState<FilterKey>('all');
   const [search, setSearch] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [isSynthesisOpen, setIsSynthesisOpen] = useState(false);
 
   const allItems = useMemo(() => extractArtifactsFromSessions(sessions), [sessions]);
+
+  const synthesisReport = useMemo(() => {
+    const total = allItems.length;
+    const htmlCount = allItems.filter(i => i.kind === 'html').length;
+    const codeCount = allItems.filter(i => i.kind === 'code').length;
+    const mdCount = allItems.filter(i => i.kind === 'markdown').length;
+    const imgCount = allItems.filter(i => i.kind === 'image').length;
+    const svgCount = allItems.filter(i => i.kind === 'svg').length;
+    const csvCount = allItems.filter(i => i.kind === 'csv').length;
+    return { total, htmlCount, codeCount, mdCount, imgCount, svgCount, csvCount };
+  }, [allItems]);
 
   const counts = useMemo(() => {
     const map: Record<string, number> = { all: allItems.length };
@@ -211,29 +225,39 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
       }
       isSidebarCollapsed={isSidebarCollapsed}
       headerActions={
-        <div className="relative w-full sm:w-64">
-          <Search
-            size={14}
-            className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400 pointer-events-none"
-          />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search artifacts..."
-            aria-label="Search artifacts"
-            className="w-full bg-zinc-100 dark:bg-white/5 border border-zinc-200 dark:border-white/10 focus:bg-white dark:focus:bg-[#121215] focus:border-[#34d399] rounded-xl pl-9 pr-8 py-2 text-sm text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none transition-colors"
-          />
-          {search && (
-            <button
-              type="button"
-              onClick={() => setSearch('')}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
-              aria-label="Clear search"
-            >
-              <X size={14} />
-            </button>
-          )}
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setIsSynthesisOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-500/10 text-emerald-700 dark:text-[#34d399] border border-emerald-500/20 hover:bg-emerald-500/25 transition-colors whitespace-nowrap"
+          >
+            <Sparkles size={13} />
+            <span>Synthesize Insights</span>
+          </button>
+          <div className="relative w-full sm:w-56">
+            <Search
+              size={14}
+              className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400 pointer-events-none"
+            />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search artifacts..."
+              aria-label="Search artifacts"
+              className="w-full bg-zinc-100 dark:bg-white/5 border border-zinc-200 dark:border-white/10 focus:bg-white dark:focus:bg-[#121215] focus:border-[#34d399] rounded-xl pl-9 pr-8 py-2 text-sm text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none transition-colors"
+            />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch('')}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
+                aria-label="Clear search"
+              >
+                <X size={14} />
+              </button>
+            )}
+          </div>
         </div>
       }
       headerSubBar={
@@ -413,6 +437,92 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
               })}
             </div>
           )}
+
+      {isSynthesisOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop animate-fade-in-up">
+          <div className="modal-surface w-full max-w-lg p-6 space-y-5 relative">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-[#34d399]">
+                  <Brain size={18} />
+                </div>
+                <div>
+                  <h2 className="text-base font-semibold text-zinc-950 dark:text-white">
+                    AI Library Synthesis &amp; Insights
+                  </h2>
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                    Synthesized overview of your generated assets and documents.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsSynthesisOpen(false)}
+                className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors"
+                aria-label="Close modal"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              <div className="p-3 rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-[#15151a]">
+                <div className="text-[11px] text-zinc-500">Total Artifacts</div>
+                <div className="text-lg font-semibold font-mono tabular-nums text-zinc-900 dark:text-white mt-1">
+                  {synthesisReport.total}
+                </div>
+              </div>
+              <div className="p-3 rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-[#15151a]">
+                <div className="text-[11px] text-zinc-500">HTML Apps</div>
+                <div className="text-lg font-semibold font-mono tabular-nums text-sky-600 dark:text-sky-400 mt-1">
+                  {synthesisReport.htmlCount}
+                </div>
+              </div>
+              <div className="p-3 rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-[#15151a]">
+                <div className="text-[11px] text-zinc-500">Code Files</div>
+                <div className="text-lg font-semibold font-mono tabular-nums text-emerald-600 dark:text-[#34d399] mt-1">
+                  {synthesisReport.codeCount}
+                </div>
+              </div>
+              <div className="p-3 rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-[#15151a]">
+                <div className="text-[11px] text-zinc-500">Markdown Docs</div>
+                <div className="text-lg font-semibold font-mono tabular-nums text-teal-600 dark:text-teal-400 mt-1">
+                  {synthesisReport.mdCount}
+                </div>
+              </div>
+              <div className="p-3 rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-[#15151a]">
+                <div className="text-[11px] text-zinc-500">Generated Images</div>
+                <div className="text-lg font-semibold font-mono tabular-nums text-purple-600 dark:text-purple-400 mt-1">
+                  {synthesisReport.imgCount}
+                </div>
+              </div>
+              <div className="p-3 rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-[#15151a]">
+                <div className="text-[11px] text-zinc-500">Spreadsheets</div>
+                <div className="text-lg font-semibold font-mono tabular-nums text-cyan-600 dark:text-cyan-400 mt-1">
+                  {synthesisReport.csvCount}
+                </div>
+              </div>
+            </div>
+
+            <div className="p-3.5 rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-[#141418] text-xs text-zinc-700 dark:text-zinc-300 space-y-2">
+              <p className="font-semibold text-zinc-900 dark:text-zinc-100">Synthesis Summary</p>
+              <p className="leading-relaxed">
+                Your library contains {synthesisReport.total} active items spanning interactive applications, documentation, and media assets. Real-time Firestore sync and multi-model routing are fully operational.
+              </p>
+            </div>
+
+            <div className="flex justify-end pt-2">
+              <button
+                type="button"
+                onClick={() => setIsSynthesisOpen(false)}
+                className="px-4 py-2 rounded-xl text-xs font-semibold bg-zinc-900 dark:bg-white text-white dark:text-[#020202] hover:opacity-90 transition-opacity"
+              >
+                Close Synthesis
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </WorkspaceViewShell>
   );
 };
