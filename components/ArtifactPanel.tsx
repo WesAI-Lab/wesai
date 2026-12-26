@@ -153,11 +153,15 @@ const ArtifactPanel: React.FC = () => {
   // Drag-to-resize left handle on desktop
   useEffect(() => {
     if (!isResizing) return;
+    let animFrame: number | null = null;
 
     const handleMouseMove = (e: MouseEvent) => {
-      const maxWidth = Math.max(MIN_WIDTH, Math.round(window.innerWidth * MAX_WIDTH_RATIO));
-      const nextWidth = Math.min(maxWidth, Math.max(MIN_WIDTH, window.innerWidth - e.clientX));
-      setPanelWidth(nextWidth);
+      if (animFrame) cancelAnimationFrame(animFrame);
+      animFrame = requestAnimationFrame(() => {
+        const maxWidth = Math.max(MIN_WIDTH, Math.round(window.innerWidth * MAX_WIDTH_RATIO));
+        const nextWidth = Math.min(maxWidth, Math.max(MIN_WIDTH, window.innerWidth - e.clientX));
+        setPanelWidth(nextWidth);
+      });
     };
 
     const handleMouseUp = () => {
@@ -168,12 +172,17 @@ const ArtifactPanel: React.FC = () => {
     document.body.style.cursor = 'col-resize';
     window.addEventListener('mousemove', handleMouseMove);
     window.addEventListener('mouseup', handleMouseUp);
+    window.addEventListener('pointerup', handleMouseUp);
+    window.addEventListener('blur', handleMouseUp);
 
     return () => {
       document.body.style.userSelect = '';
       document.body.style.cursor = '';
+      if (animFrame) cancelAnimationFrame(animFrame);
       window.removeEventListener('mousemove', handleMouseMove);
       window.removeEventListener('mouseup', handleMouseUp);
+      window.removeEventListener('pointerup', handleMouseUp);
+      window.removeEventListener('blur', handleMouseUp);
     };
   }, [isResizing]);
 
@@ -337,7 +346,7 @@ const ArtifactPanel: React.FC = () => {
           </div>
         </div>
 
-        <div className="flex items-center gap-1 shrink-0">
+        <div className="flex items-center gap-1 shrink-0 overflow-x-auto no-scrollbar max-w-[calc(100vw-180px)] sm:max-w-none py-1">
           {isPreviewable && (
             <div className="flex items-center bg-zinc-200/70 dark:bg-white/5 p-0.5 rounded-lg border border-zinc-200 dark:border-white/10 mr-0.5">
               <button
@@ -455,7 +464,7 @@ const ArtifactPanel: React.FC = () => {
             <button
               type="button"
               onClick={closeArtifact}
-              className="p-1.5 rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-colors"
+              className="p-1.5 rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-colors shrink-0"
               aria-label="Close preview panel"
             >
               <X size={16} />
