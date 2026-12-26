@@ -1,7 +1,7 @@
 {
-  "name": "WesAI · GEN-X",
+  "name": "WesAI — The Generalist Codex",
   "short_name": "WesAI",
-  "description": "WesAI's generalist AI workspace for reasoning, research, creation, and execution.",
+  "description": "Your AI-powered personal assistant, strategic partner, and creative force multiplier.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

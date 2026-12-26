@@ -24,6 +24,7 @@ import { loadMemoryState } from '../services/memoryService';
 import { checkCurrentUserAdminAccess } from '../services/adminService';
 import type { ArtifactTemplate } from '../data/artifactTemplates';
 import type { ArtifactItem } from '../contexts/ArtifactContext';
+import GlobalSearchModal from './GlobalSearchModal';
 
 const ArtifactSessionSync: React.FC<{ sessionId: string | null }> = ({ sessionId }) => {
     const { closeArtifact } = useArtifact();
@@ -250,6 +251,19 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
         addToast('Decision result inserted into chat', 'success');
     }, [currentSessionId, currentMode, userName, sessionActions, ui, isAtBottomRef, addToast]);
 
+    const [isGlobalSearchOpen, setIsGlobalSearchOpen] = useState(false);
+
+    useEffect(() => {
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+                e.preventDefault();
+                setIsGlobalSearchOpen(prev => !prev);
+            }
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, []);
+
     // --- Keyboard Shortcuts ---
     useKeyboardShortcuts({
         onNewSession: controller.handleNewSession,
@@ -471,6 +485,21 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
                 <WelcomeTour 
                     isOpen={ui.isTourOpen} 
                     onComplete={ui.handleTourComplete} 
+                />
+
+                <GlobalSearchModal
+                    isOpen={isGlobalSearchOpen}
+                    onClose={() => setIsGlobalSearchOpen(false)}
+                    sessions={sessions}
+                    onSelectSession={(id) => {
+                        setActiveView('chat');
+                        controller.handleSelectSession(id);
+                    }}
+                    onOpenMemory={() => {
+                        setActiveView('memory');
+                        ui.closeMobileSidebar();
+                    }}
+                    userId={user.id}
                 />
 
                 {ui.isSettingsOpen && (

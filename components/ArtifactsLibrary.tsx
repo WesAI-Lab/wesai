@@ -285,7 +285,7 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
                 <button
                   type="button"
                   onClick={onNewSession}
-                  className="mt-5 px-4 py-2 rounded-xl text-sm font-medium bg-gradient-to-r from-[#34d399] to-[#22d3ee] text-[#020202] hover:opacity-90 transition-opacity"
+                  className="mt-5 px-4 py-2 rounded-lg text-sm font-medium bg-gradient-to-r from-[#34d399] to-[#22d3ee] text-[#020202] hover:opacity-90 transition-opacity"
                 >
                   Start a New Thread
                 </button>

@@ -18,10 +18,10 @@
     <link rel="manifest" href="/manifest.webmanifest">
     <link rel="apple-touch-icon" href="/LOGO.png">
 
-    <title>WesAI - GEN-X</title>
-    <meta name="description" content="GEN-X is WesAI's generalist AI workspace for reasoning, research, creation, and execution." />
-    <meta property="og:title" content="WesAI - GEN-X" />
-    <meta property="og:description" content="GEN-X is WesAI's generalist AI workspace for reasoning, research, creation, and execution." />
+    <title>WesAI — The Generalist Codex</title>
+    <meta name="description" content="Your AI-powered personal assistant, strategic partner, and creative force multiplier." />
+    <meta property="og:title" content="WesAI — The Generalist Codex" />
+    <meta property="og:description" content="Your AI-powered personal assistant, strategic partner, and creative force multiplier." />
     <link rel="icon" type="image/svg+xml" href="/logo.svg">
     
     <!-- PrismJS Syntax Highlighting (Tomorrow Night Theme) -->
@@ -50,9 +50,9 @@
             colors: {
               background: 'rgb(var(--background) / <alpha-value>)',
               surface: 'rgb(var(--surface) / <alpha-value>)',
-              primary: '#34d399', // Turquoise
-              'primary-hover': '#22d3ee', // Vivid Azure
-              accent: '#22d3ee', // Vivid Azure
+              primary: 'var(--accent-color)',
+              'primary-hover': 'var(--accent-color)',
+              accent: 'var(--accent-color)',
               secondary: 'rgb(var(--secondary) / <alpha-value>)',
             },
             fontFamily: {
@@ -86,6 +86,7 @@
         --surface: 255 255 255;
         --secondary: 234 236 241;
         --text-main: 2 2 2;        /* Obsidian Black #020202 */
+        --accent-color: #34d399;
       }
       
       .dark {
@@ -94,7 +95,16 @@
         --surface: 14 14 16;       /* Sidebar/Card */
         --secondary: 24 24 27;     /* Elements */
         --text-main: 243 244 247;  /* Cool Off-White #f3f4f7 */
+        --accent-color: #34d399;
       }
+
+      html[data-palette="turquoise"] { --accent-color: #34d399; }
+      html[data-palette="emerald"] { --accent-color: #10b981; }
+      html[data-palette="azure"] { --accent-color: #22d3ee; }
+      html[data-palette="cobalt"] { --accent-color: #3b82f6; }
+      html[data-palette="violet"] { --accent-color: #8b5cf6; }
+      html[data-palette="amber"] { --accent-color: #f59e0b; }
+      html[data-palette="rose"] { --accent-color: #f43f5e; }
 
       html {
         scroll-behavior: smooth;

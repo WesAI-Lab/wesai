@@ -219,7 +219,7 @@ const WelcomeTour: React.FC<WelcomeTourProps> = ({ onComplete, isOpen }) => {
              height={targetRect.height}
              rx="12"
              fill="none"
-             stroke="rgba(59, 130, 246, 0.5)"
+             stroke="rgba(52, 211, 153, 0.6)"
              strokeWidth="2"
              className="transition-all duration-300 ease-in-out"
            />
@@ -242,9 +242,9 @@ const WelcomeTour: React.FC<WelcomeTourProps> = ({ onComplete, isOpen }) => {
              >
                 
                 {/* Header Image/Icon Area */}
-                <div className="bg-gradient-to-r from-blue-500/10 to-purple-500/10 p-6 pb-4 border-b border-zinc-100 dark:border-white/5">
+                <div className="bg-gradient-to-r from-[#34d399]/15 to-[#22d3ee]/15 p-6 pb-4 border-b border-zinc-100 dark:border-white/5">
                     <div className="flex items-start justify-between">
-                        <div className="p-2 rounded-lg bg-white dark:bg-white/10 shadow-sm text-blue-600 dark:text-blue-400">
+                        <div className="p-2 rounded-lg bg-white dark:bg-white/10 shadow-sm text-emerald-700 dark:text-[#34d399]">
                              <Map size={20} />
                         </div>
                         <button 
@@ -276,7 +276,7 @@ const WelcomeTour: React.FC<WelcomeTourProps> = ({ onComplete, isOpen }) => {
                                 className={clsx(
                                     "w-1.5 h-1.5 rounded-full transition-all duration-300",
                                     idx === currentStep 
-                                        ? "bg-blue-500 w-3" 
+                                        ? "bg-gradient-to-r from-[#34d399] to-[#22d3ee] w-3" 
                                         : "bg-zinc-300 dark:bg-zinc-700"
                                 )}
                             />

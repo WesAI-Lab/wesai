@@ -1,5 +1,5 @@
 import React, { memo } from 'react';
-import { Check, Copy, Download, WrapText, FileCode, Eye, Code2, PanelRightOpen, ChevronDown, ChevronUp } from 'lucide-react';
+import { Check, Copy, Download, WrapText, FileCode, Eye, Code2, PanelRightOpen, ChevronDown, ChevronUp, Play } from 'lucide-react';
 import Tooltip from './Tooltip';
 import clsx from 'clsx';
 
@@ -143,6 +143,18 @@ const CodeToolbar: React.FC<CodeToolbarProps> = ({
                     </button>
                 </Tooltip>
             )}
+
+            <Tooltip content="Run in code sandbox" side="left">
+                <button
+                    type="button"
+                    onClick={() => (window as any).__openCodeSandbox?.()}
+                    className={clsx("flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-medium text-emerald-400 hover:bg-emerald-500/15 transition-colors whitespace-nowrap", FOCUS_RING_CLASSES)}
+                    aria-label="Run in code sandbox"
+                >
+                    <Play size={12} fill="currentColor" />
+                    <span>Run</span>
+                </button>
+            </Tooltip>
 
             {!isCompact && viewMode === 'code' && (
                 <Tooltip content={isWrapped ? "Disable wrapping" : "Wrap text"} side="left">

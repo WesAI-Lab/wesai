@@ -17,6 +17,9 @@ function registerServiceWorker() {
 
 registerServiceWorker();
 
+const savedPalette = localStorage.getItem('wesai_accent_palette') || 'turquoise';
+document.documentElement.setAttribute('data-palette', savedPalette);
+
 const rootElement = document.getElementById('root');
 if (!rootElement) {
   throw new Error("Could not find root element to mount to");

@@ -21,8 +21,8 @@ const GenerationErrorCard: React.FC<GenerationErrorCardProps> = ({ message, onRe
                     </div>
                 </div>
                 <div className="flex-1 max-w-[85%]">
-                    <div className="bg-white dark:bg-[#1a1a1a] border border-red-200 dark:border-red-900/30 rounded-2xl rounded-tl-none p-5 shadow-sm">
-                        <h3 className="text-red-600 dark:text-red-400 font-semibold mb-2 flex items-center gap-2 text-sm uppercase tracking-wide">
+                    <div className="bg-white dark:bg-[#111114] border border-red-200/80 dark:border-red-900/40 rounded-xl p-5 shadow-sm">
+                        <h3 className="text-red-600 dark:text-red-400 font-semibold mb-2 flex items-center gap-2 text-xs uppercase tracking-wider">
                             {isProtocolError ? 'Service Unavailable' : 'Generation Error'}
                         </h3>
                         <p className="text-zinc-700 dark:text-zinc-300 text-sm leading-relaxed mb-4">
@@ -33,10 +33,10 @@ const GenerationErrorCard: React.FC<GenerationErrorCardProps> = ({ message, onRe
                             {onRetry && (
                                 <button
                                     onClick={() => onRetry(message.id)}
-                                    className="flex items-center gap-2 px-4 py-2 bg-zinc-100 dark:bg-white/5 hover:bg-zinc-200 dark:hover:bg-white/10 text-zinc-900 dark:text-zinc-100 rounded-lg text-sm font-medium transition-colors border border-zinc-200 dark:border-white/5"
+                                    className="flex items-center gap-2 px-3.5 py-1.5 bg-zinc-100 dark:bg-white/5 hover:bg-zinc-200 dark:hover:bg-white/10 text-zinc-900 dark:text-zinc-100 rounded-lg text-xs font-medium transition-colors border border-zinc-200 dark:border-white/5 whitespace-nowrap"
                                 >
-                                    <RefreshCw size={14} />
-                                    Retry Operation
+                                    <RefreshCw size={13} />
+                                    <span>Retry Operation</span>
                                 </button>
                             )}
 
@@ -45,10 +45,10 @@ const GenerationErrorCard: React.FC<GenerationErrorCardProps> = ({ message, onRe
                                     href="https://ai.google.dev/gemini-api/docs/billing"
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="flex items-center gap-2 px-4 py-2 bg-blue-500/10 text-blue-600 dark:text-blue-400 rounded-lg text-sm font-medium hover:bg-blue-500/20 transition-colors"
+                                    className="flex items-center gap-2 px-3.5 py-1.5 bg-emerald-500/10 text-emerald-700 dark:text-[#34d399] rounded-lg text-xs font-medium hover:bg-emerald-500/20 transition-colors whitespace-nowrap"
                                 >
-                                    <ExternalLink size={14} />
-                                    Billing Setup
+                                    <ExternalLink size={13} />
+                                    <span>Billing Setup</span>
                                 </a>
                             )}
                         </div>

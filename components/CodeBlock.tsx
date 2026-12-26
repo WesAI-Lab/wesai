@@ -2,6 +2,7 @@ import React, { memo, useMemo, useRef, useEffect, useCallback, useId, useState }
 import clsx from 'clsx';
 import CodeToolbar from './CodeToolbar';
 import ArtifactPreview from './ArtifactPreview';
+import CodeSandboxRunner from './CodeSandboxRunner';
 import { useCodeBlock } from '../hooks/useCodeBlock';
 import { useArtifact, ArtifactKind } from '../contexts/ArtifactContext';
 
@@ -39,6 +40,16 @@ const CodeBlock: React.FC<CodeBlockProps> = ({ className, children, ...props }) 
     const { activeArtifact, openArtifact } = useArtifact();
 
     const textContent = useMemo(() => String(children).replace(/\n$/, ''), [children]);
+    const [showSandbox, setShowSandbox] = useState(false);
+
+    useEffect(() => {
+        (window as any).__openCodeSandbox = () => setShowSandbox(true);
+        return () => {
+            if ((window as any).__openCodeSandbox) {
+                delete (window as any).__openCodeSandbox;
+            }
+        };
+    }, []);
 
     const { language, fileName } = useMemo(() => {
         const rawClass = className?.replace('language-', '') || '';
@@ -213,6 +224,13 @@ const CodeBlock: React.FC<CodeBlockProps> = ({ className, children, ...props }) 
                         </div>
                     ))}
             </div>
+            <CodeSandboxRunner
+                isOpen={showSandbox}
+                onClose={() => setShowSandbox(false)}
+                code={textContent}
+                language={language}
+                fileName={fileName}
+            />
         </div>
     );
 };

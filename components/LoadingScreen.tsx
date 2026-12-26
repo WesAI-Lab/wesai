@@ -52,13 +52,13 @@ const LoadingScreen: React.FC<LoadingScreenProps> = ({ status = "Initializing Pr
             <span className="text-[10px] font-mono text-zinc-500 dark:text-zinc-400 uppercase tracking-widest animate-pulse">
                 {status}
             </span>
-            <span className="text-[10px] font-mono text-zinc-400 dark:text-zinc-600">
+            <span className="text-[10px] font-mono tabular-nums text-zinc-400 dark:text-zinc-500">
                 {Math.round(progress)}%
             </span>
         </div>
 
         {/* Progress Bar */}
-        <div className="h-0.5 w-full bg-zinc-100 dark:bg-zinc-800 rounded-full overflow-hidden">
+        <div className="h-0.5 w-full bg-zinc-200 dark:bg-white/10 rounded-full overflow-hidden">
             <div 
                 className="h-full bg-gradient-to-r from-[#34d399] to-[#22d3ee] transition-all duration-75 ease-linear shadow-[0_0_10px_rgba(34,211,238,0.45)]"
                 style={{ width: `${progress}%` }}
@@ -68,9 +68,8 @@ const LoadingScreen: React.FC<LoadingScreenProps> = ({ status = "Initializing Pr
 
       {/* Footer Branding */}
       <div className="absolute bottom-7 text-center animate-in fade-in duration-1000 delay-200">
-        <div className="flex items-center gap-2 justify-center text-[10px] text-zinc-400 dark:text-zinc-600 font-semibold tracking-widest opacity-70">
-            <div className="w-1.5 h-1.5 bg-green-500 rounded-full animate-ping" />
-            WesAI · GEN-X
+        <div className="flex items-center gap-1.5 justify-center text-[10px] text-zinc-400 dark:text-zinc-500 font-semibold tracking-widest">
+            WesAI · The Generalist Codex
         </div>
         <div
           className="mt-2 flex items-center justify-center gap-2.5 text-[9px] font-medium text-zinc-400 dark:text-zinc-600"

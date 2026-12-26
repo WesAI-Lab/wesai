@@ -96,12 +96,15 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   const [autoExtractMemories, setAutoExtractMemories] = useState<boolean>(() =>
     getCachedAutoExtractEnabled(user?.id)
   );
+  const [activePalette, setActivePalette] = useState(() => localStorage.getItem('wesai_accent_palette') || 'turquoise');
 
   useEffect(() => {
-    if (isOpen) {
-      setAutoExtractMemories(getCachedAutoExtractEnabled(user?.id));
-    }
-  }, [isOpen, user?.id]);
+    const handlePaletteChange = () => {
+      setActivePalette(localStorage.getItem('wesai_accent_palette') || 'turquoise');
+    };
+    window.addEventListener('palette-change', handlePaletteChange);
+    return () => window.removeEventListener('palette-change', handlePaletteChange);
+  }, []);
 
   const {
     customInstruction,
@@ -277,7 +280,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                     title="Appearance"
                     description="Choose how WesAI looks on this device."
                   >
-                    <div className="grid grid-cols-2 gap-3 max-w-sm">
+                    <div className="grid grid-cols-2 gap-3 max-w-sm mb-4">
                       <ThemeOptionCard
                         mode="light"
                         selected={theme === 'light'}
@@ -288,6 +291,45 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                         selected={theme === 'dark'}
                         onSelect={() => handleSelectTheme('dark')}
                       />
+                    </div>
+                  </SettingsRow>
+
+                  <SettingsRow
+                    title="Brand Accent Palette"
+                    description="Customize the primary interactive accent color across WesAI."
+                  >
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 max-w-md">
+                      {[
+                        { id: 'turquoise', name: 'Turquoise', hex: '#34d399' },
+                        { id: 'emerald', name: 'Emerald', hex: '#10b981' },
+                        { id: 'azure', name: 'Vivid Azure', hex: '#22d3ee' },
+                        { id: 'cobalt', name: 'Cobalt', hex: '#3b82f6' },
+                        { id: 'violet', name: 'Violet', hex: '#8b5cf6' },
+                        { id: 'amber', name: 'Amber', hex: '#f59e0b' },
+                        { id: 'rose', name: 'Rose', hex: '#f43f5e' },
+                      ].map((p) => {
+                        const isSelected = activePalette === p.id;
+                        return (
+                          <button
+                            key={p.id}
+                            type="button"
+                            onClick={() => {
+                              localStorage.setItem('wesai_accent_palette', p.id);
+                              document.documentElement.setAttribute('data-palette', p.id);
+                              window.dispatchEvent(new Event('palette-change'));
+                            }}
+                            className={clsx(
+                              "flex items-center gap-2 p-2 rounded-xl border text-xs font-medium transition-all text-left",
+                              isSelected
+                                ? "border-[#34d399] bg-emerald-500/10 text-zinc-950 dark:text-white ring-1 ring-[#34d399]/40"
+                                : "border-zinc-200 dark:border-white/10 hover:bg-zinc-50 dark:hover:bg-white/[0.04] text-zinc-700 dark:text-zinc-300"
+                            )}
+                          >
+                            <span className="w-4 h-4 rounded-full shrink-0 shadow-sm" style={{ backgroundColor: p.hex }} />
+                            <span className="truncate">{p.name}</span>
+                          </button>
+                        );
+                      })}
                     </div>
                   </SettingsRow>
 
