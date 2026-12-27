@@ -31,6 +31,40 @@ export interface Message {
   groundingMetadata?: GroundingSource[];
 }
 
+export type SkillCategory =
+  | 'coding'
+  | 'writing'
+  | 'research'
+  | 'analysis'
+  | 'productivity'
+  | 'custom';
+
+export type SkillModeHint = 'chat' | 'thinking' | 'search' | 'fast' | 'image' | 'video';
+
+export interface Skill {
+  id: string;
+  name: string;
+  description: string;
+  category: SkillCategory;
+  instructions: string;
+  starterPrompt?: string;
+  recommendedMode?: SkillModeHint;
+  sourceTemplateId?: string;
+  isBuiltIn?: boolean;
+  createdAt?: number;
+  updatedAt?: number;
+}
+
+export interface SkillDraftInput {
+  name: string;
+  description?: string;
+  category?: SkillCategory;
+  instructions: string;
+  starterPrompt?: string;
+  recommendedMode?: SkillModeHint | '';
+  sourceTemplateId?: string;
+}
+
 export interface Session {
   id: string;
   title: string;
@@ -41,6 +75,7 @@ export interface Session {
   pinned?: boolean;
   archived?: boolean;
   tags?: string[];
+  skillId?: string;
 }
 
 export interface UserSettings {

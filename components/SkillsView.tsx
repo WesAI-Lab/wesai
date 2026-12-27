@@ -1,0 +1,736 @@
+import React, { useState, useMemo, useCallback, useRef } from 'react';
+import clsx from 'clsx';
+import {
+  Sparkles,
+  Plus,
+  Search,
+  Check,
+  Edit3,
+  Trash2,
+  Bookmark,
+  Layers,
+  X,
+  Loader2,
+  Copy,
+  ChevronDown,
+  ChevronUp,
+} from 'lucide-react';
+import WorkspaceViewShell from './WorkspaceViewShell';
+import ConfirmationModal from './ConfirmationModal';
+import { useDialogFocus } from '../hooks/useDialogFocus';
+import { SKILL_CATEGORIES, SKILL_CATEGORY_LABELS, SKILL_TEMPLATES } from '../data/skills';
+import { Skill, SkillCategory, SkillModeHint } from '../types';
+import {
+  MAX_SKILL_NAME_LEN,
+  MAX_SKILL_DESC_LEN,
+  MAX_SKILL_INSTRUCTIONS_LEN,
+  MAX_SKILL_STARTER_LEN,
+  cloneTemplateToSkillDraft,
+  filterSkills,
+  SkillDraftInput,
+} from '../utils/skillUtils';
+import { useToast } from '../contexts/ToastContext';
+
+interface SkillsViewProps {
+  userId?: string;
+  customSkills: Skill[];
+  defaultSkillId: string;
+  onSaveDefaultSkill: (skillId: string | null) => Promise<string>;
+  onAddSkill: (draft: SkillDraftInput) => Promise<Skill>;
+  onEditSkill: (id: string, draft: SkillDraftInput) => Promise<Skill>;
+  onRemoveSkill: (id: string) => Promise<void>;
+  onUseSkillInChat: (skill: Skill) => void;
+  isSidebarCollapsed?: boolean;
+}
+
+export const SkillsView: React.FC<SkillsViewProps> = ({
+  customSkills,
+  defaultSkillId,
+  onSaveDefaultSkill,
+  onAddSkill,
+  onEditSkill,
+  onRemoveSkill,
+  onUseSkillInChat,
+  isSidebarCollapsed = false,
+}) => {
+  const { addToast } = useToast();
+  const [activeTab, setActiveTab] = useState<'templates' | 'custom'>('templates');
+  const [selectedCategory, setSelectedCategory] = useState<'all' | SkillCategory>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+
+  // Editor Modal State
+  const [isEditorOpen, setIsEditorOpen] = useState(false);
+  const [editingSkillId, setEditingSkillId] = useState<string | null>(null);
+  const [draftName, setDraftName] = useState('');
+  const [draftDesc, setDraftDesc] = useState('');
+  const [draftCategory, setDraftCategory] = useState<SkillCategory>('custom');
+  const [draftMode, setDraftMode] = useState<SkillModeHint | ''>('chat');
+  const [draftInstructions, setDraftInstructions] = useState('');
+  const [draftStarter, setDraftStarter] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
+  const [editorError, setEditorError] = useState<string | null>(null);
+
+  // Expanded card instructions preview
+  const [expandedSkillIds, setExpandedSkillIds] = useState<Record<string, boolean>>({});
+
+  // Delete Confirmation Modal State
+  const [skillToDelete, setSkillToDelete] = useState<Skill | null>(null);
+
+  const editorDialogRef = useRef<HTMLDivElement>(null);
+  useDialogFocus(isEditorOpen, editorDialogRef, () => setIsEditorOpen(false));
+
+  const filteredTemplates = useMemo(
+    () => filterSkills(SKILL_TEMPLATES, { category: selectedCategory, query: searchQuery }),
+    [selectedCategory, searchQuery]
+  );
+
+  const filteredCustom = useMemo(
+    () => filterSkills(customSkills, { category: selectedCategory, query: searchQuery }),
+    [customSkills, selectedCategory, searchQuery]
+  );
+
+  const handleOpenCreate = useCallback((templateToClone?: Skill) => {
+    if (templateToClone) {
+      const cloned = cloneTemplateToSkillDraft(templateToClone);
+      setDraftName(cloned.name);
+      setDraftDesc(cloned.description || '');
+      setDraftCategory(cloned.category || 'custom');
+      setDraftMode(cloned.recommendedMode || 'chat');
+      setDraftInstructions(cloned.instructions);
+      setDraftStarter(cloned.starterPrompt || '');
+    } else {
+      setDraftName('');
+      setDraftDesc('');
+      setDraftCategory('custom');
+      setDraftMode('chat');
+      setDraftInstructions('');
+      setDraftStarter('');
+    }
+    setEditingSkillId(null);
+    setEditorError(null);
+    setIsEditorOpen(true);
+  }, []);
+
+  const handleOpenEdit = useCallback((skill: Skill) => {
+    setEditingSkillId(skill.id);
+    setDraftName(skill.name);
+    setDraftDesc(skill.description || '');
+    setDraftCategory(skill.category || 'custom');
+    setDraftMode(skill.recommendedMode || '');
+    setDraftInstructions(skill.instructions);
+    setDraftStarter(skill.starterPrompt || '');
+    setEditorError(null);
+    setIsEditorOpen(true);
+  }, []);
+
+  const handleSaveSkill = useCallback(async () => {
+    const cleanName = draftName.trim();
+    const cleanInstructions = draftInstructions.trim();
+    if (!cleanName) {
+      setEditorError('Skill name is required.');
+      return;
+    }
+    if (!cleanInstructions) {
+      setEditorError('Skill instructions are required.');
+      return;
+    }
+
+    setIsSaving(true);
+    setEditorError(null);
+    try {
+      const input: SkillDraftInput = {
+        name: cleanName,
+        description: draftDesc.trim(),
+        category: draftCategory,
+        instructions: cleanInstructions,
+        starterPrompt: draftStarter.trim(),
+        recommendedMode: draftMode || undefined,
+      };
+
+      if (editingSkillId) {
+        await onEditSkill(editingSkillId, input);
+        addToast('Skill updated successfully', 'success');
+      } else {
+        await onAddSkill(input);
+        addToast('Custom skill created', 'success');
+      }
+      setIsEditorOpen(false);
+    } catch (err: any) {
+      setEditorError(err?.message || 'Could not save skill.');
+    } finally {
+      setIsSaving(false);
+    }
+  }, [
+    draftName,
+    draftInstructions,
+    draftDesc,
+    draftCategory,
+    draftStarter,
+    draftMode,
+    editingSkillId,
+    onEditSkill,
+    onAddSkill,
+    addToast,
+  ]);
+
+  const handleToggleDefault = useCallback(
+    async (skill: Skill) => {
+      const isCurrentDefault = defaultSkillId === skill.id;
+      const nextId = isCurrentDefault ? null : skill.id;
+      await onSaveDefaultSkill(nextId);
+      addToast(
+        isCurrentDefault ? 'Cleared default skill' : `Set "${skill.name}" as default for new chats`,
+        'success'
+      );
+    },
+    [defaultSkillId, onSaveDefaultSkill, addToast]
+  );
+
+  const toggleExpand = useCallback((id: string) => {
+    setExpandedSkillIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  }, []);
+
+  return (
+    <WorkspaceViewShell
+      title="WesAI Skills"
+      subtitle="Equip your AI workspace with ready-made expert templates or custom system workflows."
+      isSidebarCollapsed={isSidebarCollapsed}
+      headerActions={
+        <button
+          type="button"
+          onClick={() => handleOpenCreate()}
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold bg-zinc-900 dark:bg-white text-white dark:text-[#020202] hover:opacity-90 transition-opacity shadow-sm"
+        >
+          <Plus size={16} />
+          <span>New custom skill</span>
+        </button>
+      }
+      headerSubBar={
+        <div className="space-y-3">
+          {/* Tabs & Search */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div
+              className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar"
+              role="tablist"
+              aria-label="Skills sections"
+            >
+              {[
+                { id: 'templates', label: `Ready-made Templates (${SKILL_TEMPLATES.length})` },
+                { id: 'custom', label: `Custom Skills (${customSkills.length})` },
+              ].map((tab) => {
+                const isActive = activeTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={isActive}
+                    onClick={() => setActiveTab(tab.id as any)}
+                    className={clsx(
+                      'px-3.5 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors border shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#34d399]',
+                      isActive
+                        ? 'bg-zinc-900 dark:bg-white text-white dark:text-[#020202] border-transparent'
+                        : 'bg-transparent text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/5'
+                    )}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="relative w-full sm:w-64">
+              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search skills..."
+                aria-label="Search skills"
+                className="w-full bg-zinc-100 dark:bg-black/30 border border-zinc-200 dark:border-white/10 rounded-xl pl-9 pr-8 py-1.5 text-xs text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none focus:border-[#34d399]"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Clear skill search"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
+                >
+                  <X size={13} />
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Category Filter Chips */}
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+            {SKILL_CATEGORIES.map((cat) => {
+              const isSelected = selectedCategory === cat.id;
+              return (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => setSelectedCategory(cat.id)}
+                  className={clsx(
+                    'px-3 py-1 rounded-full text-xs font-medium whitespace-nowrap transition-colors border',
+                    isSelected
+                      ? 'border-emerald-600 bg-emerald-500/10 text-emerald-700 dark:text-[#34d399] dark:border-[#34d399]/40 font-semibold'
+                      : 'border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-white/5'
+                  )}
+                >
+                  {cat.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      }
+    >
+      <div className="max-w-6xl pb-12">
+        {activeTab === 'templates' && (
+          <div role="tabpanel" aria-label="Templates" className="outline-none">
+            {filteredTemplates.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-zinc-300 dark:border-white/15 py-16 px-6 text-center">
+                <Layers size={32} className="mx-auto text-zinc-400 mb-2 stroke-1" />
+                <p className="text-sm font-medium text-zinc-700 dark:text-zinc-300">No matching templates found</p>
+                <p className="text-xs text-zinc-400 mt-1">Try adjusting your search query or category filter.</p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {filteredTemplates.map((skill) => {
+                  const isDefault = defaultSkillId === skill.id;
+                  const isExpanded = Boolean(expandedSkillIds[skill.id]);
+                  return (
+                    <div
+                      key={skill.id}
+                      className={clsx(
+                        'rounded-2xl bg-white dark:bg-[#111114] border p-5 flex flex-col justify-between transition-all duration-200 hover:shadow-md',
+                        isDefault
+                          ? 'border-emerald-500/50 ring-1 ring-emerald-500/20 dark:border-[#34d399]/50'
+                          : 'border-zinc-200 dark:border-white/10 hover:border-zinc-300 dark:hover:border-white/20'
+                      )}
+                    >
+                      <div>
+                        {/* Header & Meta */}
+                        <div className="flex items-start justify-between gap-3 mb-2">
+                          <h3 className="text-base font-semibold text-zinc-950 dark:text-white tracking-tight">
+                            {skill.name}
+                          </h3>
+                          {isDefault && (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/10 text-emerald-700 dark:text-[#34d399]">
+                              <Check size={11} />
+                              Default
+                            </span>
+                          )}
+                        </div>
+
+                        {/* Unboxed clean metadata with · separator */}
+                        <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400 mb-3">
+                          <span className="font-medium text-zinc-700 dark:text-zinc-300">
+                            {SKILL_CATEGORY_LABELS[skill.category]}
+                          </span>
+                          {skill.recommendedMode && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span className="capitalize">{skill.recommendedMode} mode</span>
+                            </>
+                          )}
+                          <span aria-hidden="true">·</span>
+                          <span>Ready-made</span>
+                        </div>
+
+                        <p className="text-sm text-zinc-600 dark:text-zinc-300 leading-relaxed mb-4">
+                          {skill.description}
+                        </p>
+
+                        {/* Collapsible Instructions preview */}
+                        <div className="mb-4">
+                          <button
+                            type="button"
+                            onClick={() => toggleExpand(skill.id)}
+                            className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white transition-colors"
+                          >
+                            <span>{isExpanded ? 'Hide system instructions' : 'View instructions'}</span>
+                            {isExpanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+                          </button>
+                          {isExpanded && (
+                            <div className="mt-2.5 p-3 rounded-xl bg-zinc-50 dark:bg-black/40 border border-zinc-200 dark:border-white/10 text-xs font-mono text-zinc-700 dark:text-zinc-300 whitespace-pre-wrap leading-relaxed max-h-48 overflow-y-auto custom-scrollbar">
+                              {skill.instructions}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Action footer */}
+                      <div className="pt-3 border-t border-zinc-100 dark:border-white/[0.06] flex items-center justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleToggleDefault(skill)}
+                          className={clsx(
+                            'px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap',
+                            isDefault
+                              ? 'bg-emerald-500/10 text-emerald-700 dark:text-[#34d399] hover:bg-emerald-500/20'
+                              : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-white/5'
+                          )}
+                        >
+                          {isDefault ? 'Default active ✓' : 'Set as default'}
+                        </button>
+
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => handleOpenCreate(skill)}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap"
+                          >
+                            <Copy size={12} />
+                            <span>Customize</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onUseSkillInChat(skill)}
+                            className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-zinc-900 dark:bg-white text-white dark:text-[#020202] hover:opacity-90 transition-opacity whitespace-nowrap"
+                          >
+                            <span>Use in chat</span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {activeTab === 'custom' && (
+          <div role="tabpanel" aria-label="Custom Skills" className="outline-none">
+            {filteredCustom.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-zinc-300 dark:border-white/15 py-16 px-6 text-center">
+                <Sparkles size={32} className="mx-auto text-zinc-400 mb-2 stroke-1" />
+                <p className="text-sm font-medium text-zinc-700 dark:text-zinc-300">No custom skills created yet</p>
+                <p className="text-xs text-zinc-400 mt-1 mb-5">
+                  Create custom workflows or clone any ready-made template to tailor instructions to your stack.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => handleOpenCreate()}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold bg-zinc-900 dark:bg-white text-white dark:text-[#020202] hover:opacity-90 transition-opacity"
+                >
+                  <Plus size={15} />
+                  <span>Create custom skill</span>
+                </button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {filteredCustom.map((skill) => {
+                  const isDefault = defaultSkillId === skill.id;
+                  const isExpanded = Boolean(expandedSkillIds[skill.id]);
+                  return (
+                    <div
+                      key={skill.id}
+                      className={clsx(
+                        'rounded-2xl bg-white dark:bg-[#111114] border p-5 flex flex-col justify-between transition-all duration-200 hover:shadow-md',
+                        isDefault
+                          ? 'border-emerald-500/50 ring-1 ring-emerald-500/20 dark:border-[#34d399]/50'
+                          : 'border-zinc-200 dark:border-white/10 hover:border-zinc-300 dark:hover:border-white/20'
+                      )}
+                    >
+                      <div>
+                        {/* Header & Meta */}
+                        <div className="flex items-start justify-between gap-3 mb-2">
+                          <h3 className="text-base font-semibold text-zinc-950 dark:text-white tracking-tight">
+                            {skill.name}
+                          </h3>
+                          {isDefault && (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/10 text-emerald-700 dark:text-[#34d399]">
+                              <Check size={11} />
+                              Default
+                            </span>
+                          )}
+                        </div>
+
+                        {/* Unboxed clean metadata with · separator */}
+                        <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400 mb-3">
+                          <span className="font-medium text-zinc-700 dark:text-zinc-300">
+                            {SKILL_CATEGORY_LABELS[skill.category]}
+                          </span>
+                          {skill.recommendedMode && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span className="capitalize">{skill.recommendedMode} mode</span>
+                            </>
+                          )}
+                          <span aria-hidden="true">·</span>
+                          <span>Custom</span>
+                        </div>
+
+                        <p className="text-sm text-zinc-600 dark:text-zinc-300 leading-relaxed mb-4">
+                          {skill.description || 'No description provided.'}
+                        </p>
+
+                        {/* Collapsible Instructions preview */}
+                        <div className="mb-4">
+                          <button
+                            type="button"
+                            onClick={() => toggleExpand(skill.id)}
+                            className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white transition-colors"
+                          >
+                            <span>{isExpanded ? 'Hide system instructions' : 'View instructions'}</span>
+                            {isExpanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+                          </button>
+                          {isExpanded && (
+                            <div className="mt-2.5 p-3 rounded-xl bg-zinc-50 dark:bg-black/40 border border-zinc-200 dark:border-white/10 text-xs font-mono text-zinc-700 dark:text-zinc-300 whitespace-pre-wrap leading-relaxed max-h-48 overflow-y-auto custom-scrollbar">
+                              {skill.instructions}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Action footer */}
+                      <div className="pt-3 border-t border-zinc-100 dark:border-white/[0.06] flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => handleToggleDefault(skill)}
+                            className={clsx(
+                              'px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap',
+                              isDefault
+                                ? 'bg-emerald-500/10 text-emerald-700 dark:text-[#34d399] hover:bg-emerald-500/20'
+                                : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-white/5'
+                            )}
+                          >
+                            {isDefault ? 'Default active ✓' : 'Set as default'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleOpenEdit(skill)}
+                            aria-label={`Edit skill ${skill.name}`}
+                            className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/5 transition-colors"
+                          >
+                            <Edit3 size={15} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setSkillToDelete(skill)}
+                            aria-label={`Delete skill ${skill.name}`}
+                            className="p-1.5 rounded-lg text-zinc-400 hover:text-red-500 hover:bg-red-500/10 transition-colors"
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => onUseSkillInChat(skill)}
+                          className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-zinc-900 dark:bg-white text-white dark:text-[#020202] hover:opacity-90 transition-opacity whitespace-nowrap"
+                        >
+                          <span>Use in chat</span>
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Skill Editor Modal */}
+      {isEditorOpen && (
+        <div
+          ref={editorDialogRef}
+          tabIndex={-1}
+          className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto p-4 outline-none"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="skill-editor-title"
+        >
+          <div
+            className="modal-backdrop absolute inset-0 transition-opacity animate-in fade-in duration-200"
+            onClick={() => setIsEditorOpen(false)}
+            aria-hidden="true"
+          />
+
+          <div className="modal-surface relative my-auto w-full max-w-2xl max-h-[calc(100dvh-2rem)] overflow-y-auto animate-in fade-in zoom-in-95 duration-200 custom-scrollbar p-6">
+            <div className="flex items-center justify-between pb-4 mb-5 border-b border-zinc-200 dark:border-white/10">
+              <h2 id="skill-editor-title" className="text-lg font-bold text-zinc-950 dark:text-white">
+                {editingSkillId ? 'Edit custom skill' : 'Create custom skill'}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setIsEditorOpen(false)}
+                className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors"
+                aria-label="Close skill editor"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {editorError && (
+              <div role="alert" className="mb-4 p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-xs text-red-600 dark:text-red-400">
+                {editorError}
+              </div>
+            )}
+
+            <div className="space-y-4">
+              <div>
+                <label htmlFor="skill-name-input" className="block text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 mb-1.5">
+                  Skill Name <span className="text-red-500">*</span>
+                </label>
+                <input
+                  id="skill-name-input"
+                  type="text"
+                  value={draftName}
+                  onChange={(e) => setDraftName(e.target.value)}
+                  maxLength={MAX_SKILL_NAME_LEN}
+                  placeholder="e.g., Code Auditor & Security Guard"
+                  className="w-full bg-zinc-50 dark:bg-black/40 border border-zinc-200 dark:border-white/10 rounded-xl px-3.5 py-2.5 text-sm text-zinc-900 dark:text-white focus:outline-none focus:border-[#34d399]"
+                />
+                <div className="mt-1 text-[11px] text-zinc-400 text-right tabular-nums">
+                  {draftName.length} / {MAX_SKILL_NAME_LEN}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label htmlFor="skill-category-select" className="block text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 mb-1.5">
+                    Category
+                  </label>
+                  <select
+                    id="skill-category-select"
+                    value={draftCategory}
+                    onChange={(e) => setDraftCategory(e.target.value as SkillCategory)}
+                    className="w-full bg-zinc-50 dark:bg-black/40 border border-zinc-200 dark:border-white/10 rounded-xl px-3 py-2.5 text-sm text-zinc-900 dark:text-white focus:outline-none focus:border-[#34d399]"
+                  >
+                    <option value="coding">Coding</option>
+                    <option value="writing">Writing</option>
+                    <option value="research">Research</option>
+                    <option value="analysis">Analysis</option>
+                    <option value="productivity">Productivity</option>
+                    <option value="custom">Custom</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label htmlFor="skill-mode-select" className="block text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 mb-1.5">
+                    Recommended Chat Mode
+                  </label>
+                  <select
+                    id="skill-mode-select"
+                    value={draftMode}
+                    onChange={(e) => setDraftMode(e.target.value as any)}
+                    className="w-full bg-zinc-50 dark:bg-black/40 border border-zinc-200 dark:border-white/10 rounded-xl px-3 py-2.5 text-sm text-zinc-900 dark:text-white focus:outline-none focus:border-[#34d399]"
+                  >
+                    <option value="chat">Standard Chat</option>
+                    <option value="thinking">Deep Reasoning (Thinking)</option>
+                    <option value="search">Web Search</option>
+                    <option value="fast">Fast Response</option>
+                    <option value="image">Image Generation</option>
+                    <option value="video">Video Processing</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="skill-desc-input" className="block text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 mb-1.5">
+                  Description
+                </label>
+                <input
+                  id="skill-desc-input"
+                  type="text"
+                  value={draftDesc}
+                  onChange={(e) => setDraftDesc(e.target.value)}
+                  maxLength={MAX_SKILL_DESC_LEN}
+                  placeholder="Briefly describe what this skill helps accomplish..."
+                  className="w-full bg-zinc-50 dark:bg-black/40 border border-zinc-200 dark:border-white/10 rounded-xl px-3.5 py-2.5 text-sm text-zinc-900 dark:text-white focus:outline-none focus:border-[#34d399]"
+                />
+                <div className="mt-1 text-[11px] text-zinc-400 text-right tabular-nums">
+                  {draftDesc.length} / {MAX_SKILL_DESC_LEN}
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="skill-instructions-input" className="block text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 mb-1.5">
+                  System Instructions <span className="text-red-500">*</span>
+                </label>
+                <textarea
+                  id="skill-instructions-input"
+                  value={draftInstructions}
+                  onChange={(e) => setDraftInstructions(e.target.value)}
+                  maxLength={MAX_SKILL_INSTRUCTIONS_LEN}
+                  rows={6}
+                  placeholder="Detailed behavior rules, formatting constraints, and steps injected into the system prompt when this skill is active..."
+                  className="w-full bg-zinc-50 dark:bg-black/40 border border-zinc-200 dark:border-white/10 rounded-xl p-3 text-xs font-mono text-zinc-900 dark:text-white focus:outline-none focus:border-[#34d399] resize-none custom-scrollbar"
+                />
+                <div className="mt-1 text-[11px] text-zinc-400 text-right tabular-nums">
+                  {draftInstructions.length.toLocaleString()} / {MAX_SKILL_INSTRUCTIONS_LEN.toLocaleString()}
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="skill-starter-input" className="block text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 mb-1.5">
+                  Optional Starter Prompt
+                </label>
+                <input
+                  id="skill-starter-input"
+                  type="text"
+                  value={draftStarter}
+                  onChange={(e) => setDraftStarter(e.target.value)}
+                  maxLength={MAX_SKILL_STARTER_LEN}
+                  placeholder="Prefix pre-filled into message input when activating this skill..."
+                  className="w-full bg-zinc-50 dark:bg-black/40 border border-zinc-200 dark:border-white/10 rounded-xl px-3.5 py-2.5 text-sm text-zinc-900 dark:text-white focus:outline-none focus:border-[#34d399]"
+                />
+                <div className="mt-1 text-[11px] text-zinc-400 text-right tabular-nums">
+                  {draftStarter.length} / {MAX_SKILL_STARTER_LEN}
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-6 pt-4 border-t border-zinc-200 dark:border-white/10 flex items-center justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setIsEditorOpen(false)}
+                className="px-4 py-2 rounded-xl text-sm font-medium text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/5 transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveSkill}
+                disabled={isSaving || !draftName.trim() || !draftInstructions.trim()}
+                className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl text-sm font-semibold bg-zinc-900 dark:bg-white text-white dark:text-[#020202] hover:opacity-90 disabled:opacity-40 transition-opacity shadow-sm"
+              >
+                {isSaving && <Loader2 size={14} className="animate-spin" />}
+                <span>{editingSkillId ? 'Save changes' : 'Create skill'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Confirmation Modal */}
+      <ConfirmationModal
+        isOpen={Boolean(skillToDelete)}
+        onClose={() => setSkillToDelete(null)}
+        onConfirm={async () => {
+          if (!skillToDelete) return;
+          const id = skillToDelete.id;
+          setSkillToDelete(null);
+          try {
+            await onRemoveSkill(id);
+            addToast('Custom skill deleted', 'success');
+          } catch {
+            addToast('Could not delete skill', 'error');
+          }
+        }}
+        title={`Delete "${skillToDelete?.name}"?`}
+        message="This permanently removes this custom skill from your account. Existing conversation threads using this skill will revert to the default setting."
+        confirmLabel="Delete skill"
+        variant="danger"
+      />
+    </WorkspaceViewShell>
+  );
+};
+
+export default SkillsView;

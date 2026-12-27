@@ -16,14 +16,16 @@ import {
   Download,
   Trash2,
   RotateCcw,
+  Sparkles,
 } from 'lucide-react';
 import UserAvatar from './UserAvatar';
 import ConfirmationModal from './ConfirmationModal';
 import { SettingsRow, ThemeOptionCard, ShortcutRow } from './SettingsComponents';
-import { UserProfile, Session } from '../types';
+import { UserProfile, Session, Skill } from '../types';
 import { useUserSettings } from '../hooks/useUserSettings';
 import { useArtifact } from '../contexts/ArtifactContext';
 import { useDialogFocus } from '../hooks/useDialogFocus';
+import { useSkills } from '../hooks/useSkills';
 import {
   getCachedAutoExtractEnabled,
   setAutoExtractEnabled,
@@ -45,6 +47,7 @@ interface SettingsModalProps {
   onUpdateAvatar: (avatar: string | null) => void;
   onRestartTour?: () => void;
   onOpenMemory?: () => void;
+  onOpenSkills?: () => void;
   sessions?: Session[];
 }
 
@@ -590,6 +593,55 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                       </button>
                     }
                   />
+
+                  {onOpenSkills && (
+                    <SettingsRow
+                      title="Skills &amp; templates"
+                      description="Configure default skill applied automatically to new conversation threads."
+                    >
+                      <div className="flex flex-col sm:flex-row sm:items-center gap-3 max-w-md">
+                        <select
+                          id="settings-default-skill-select"
+                          value={defaultSkillId}
+                          onChange={async (e) => {
+                            const val = e.target.value;
+                            await saveDefaultSkill(val ? val : null);
+                          }}
+                          aria-label="Default skill for new chats"
+                          className="flex-1 bg-[#f8f9fb] dark:bg-black/30 border border-zinc-200 dark:border-white/10 rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-[#34d399]"
+                        >
+                          <option value="">None (Standard chat)</option>
+                          {customSkills.length > 0 && (
+                            <optgroup label="Custom Skills">
+                              {customSkills.map((s) => (
+                                <option key={s.id} value={s.id}>
+                                  {s.name}
+                                </option>
+                              ))}
+                            </optgroup>
+                          )}
+                          <optgroup label="Ready-made Templates">
+                            {builtInSkills.map((s) => (
+                              <option key={s.id} value={s.id}>
+                                {s.name}
+                              </option>
+                            ))}
+                          </optgroup>
+                        </select>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onClose();
+                            onOpenSkills();
+                          }}
+                          className="inline-flex items-center gap-1 px-3.5 py-2 rounded-xl text-xs font-medium text-zinc-800 dark:text-zinc-200 border border-zinc-200 dark:border-white/10 hover:bg-zinc-50 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0"
+                        >
+                          <span>Manage skills</span>
+                          <ArrowUpRight size={14} />
+                        </button>
+                      </div>
+                    </SettingsRow>
+                  )}
 
                   {onOpenMemory && (
                     <SettingsRow

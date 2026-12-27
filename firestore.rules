@@ -70,12 +70,13 @@ service cloud.firestore {
     // --- Entity Validation Blueprints ---
     function isValidUser(data, userId) {
       return data.keys().hasAll(['userId', 'email', 'displayName', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['userId', 'email', 'displayName', 'photoURL', 'customInstruction', 'memoryEnabled', 'memorySummary', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'email', 'displayName', 'photoURL', 'customInstruction', 'defaultSkillId', 'memoryEnabled', 'memorySummary', 'createdAt', 'updatedAt'])
         && data.userId is string && data.userId == userId && data.userId == request.auth.uid && isValidId(data.userId)
         && data.email is string && data.email.size() >= 3 && data.email.size() <= 320
         && data.displayName is string && data.displayName.size() <= 120
         && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 2048))
         && (!('customInstruction' in data) || (data.customInstruction is string && data.customInstruction.size() <= 8000))
+        && (!('defaultSkillId' in data) || (data.defaultSkillId is string && data.defaultSkillId.size() <= 128 && (data.defaultSkillId == '' || isValidId(data.defaultSkillId))))
         && (!('memoryEnabled' in data) || data.memoryEnabled is bool)
         && (!('memorySummary' in data) || (data.memorySummary is string && data.memorySummary.size() <= 4000))
         && data.createdAt is timestamp
@@ -97,13 +98,37 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidSkillCategory(category) {
+      return category is string && category in ['coding', 'writing', 'research', 'analysis', 'productivity', 'custom'];
+    }
+
+    function isValidSkillRecommendedMode(mode) {
+      return mode is string && (mode == '' || mode in ['chat', 'thinking', 'search', 'fast', 'image', 'video']);
+    }
+
+    function isValidSkill(data, userId, skillId) {
+      return data.keys().hasAll(['id', 'userId', 'name', 'description', 'category', 'instructions', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'name', 'description', 'category', 'instructions', 'starterPrompt', 'recommendedMode', 'sourceTemplateId', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id == skillId && isValidId(data.id)
+        && data.userId is string && data.userId == userId && data.userId == request.auth.uid && isValidId(data.userId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.description is string && data.description.size() <= 240
+        && isValidSkillCategory(data.category)
+        && data.instructions is string && data.instructions.size() >= 1 && data.instructions.size() <= 4000
+        && (!('starterPrompt' in data) || (data.starterPrompt is string && data.starterPrompt.size() <= 1000))
+        && (!('recommendedMode' in data) || isValidSkillRecommendedMode(data.recommendedMode))
+        && (!('sourceTemplateId' in data) || (data.sourceTemplateId is string && data.sourceTemplateId.size() <= 128 && (data.sourceTemplateId == '' || isValidId(data.sourceTemplateId))))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     function isValidSessionMode(mode) {
       return mode is string && mode in ['chat', 'image', 'video', 'thinking', 'search', 'fast', 'live'];
     }
 
     function isValidSession(data, userId, sessionId) {
       return data.keys().hasAll(['id', 'userId', 'title', 'mode', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['id', 'userId', 'title', 'mode', 'pinned', 'archived', 'tags', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'title', 'mode', 'pinned', 'archived', 'tags', 'skillId', 'createdAt', 'updatedAt'])
         && data.id is string && data.id == sessionId && isValidId(data.id)
         && data.userId is string && data.userId == userId && data.userId == request.auth.uid && isValidId(data.userId)
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
@@ -115,6 +140,7 @@ service cloud.firestore {
           && data.tags.size() <= 5
           && (data.tags.size() == 0 || (data.tags[0] is string && data.tags[0].size() >= 1 && data.tags[0].size() <= 24))
         ))
+        && (!('skillId' in data) || (data.skillId is string && data.skillId.size() <= 128 && (data.skillId == '' || isValidId(data.skillId))))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -311,7 +337,7 @@ service cloud.firestore {
         && incoming().userId == existing().userId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'customInstruction', 'memoryEnabled', 'memorySummary', 'updatedAt']);
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'customInstruction', 'defaultSkillId', 'memoryEnabled', 'memorySummary', 'updatedAt']);
 
       allow delete: if isValidId(userId) && isVerifiedOwner(userId);
 
@@ -336,6 +362,31 @@ service cloud.firestore {
           && incoming().diff(existing()).affectedKeys().hasOnly(['content', 'updatedAt']);
 
         allow delete: if isValidId(userId) && isValidId(memoryId)
+          && isVerifiedOwner(userId)
+          && existing().userId == request.auth.uid;
+      }
+
+      // User-owned custom reusable skills
+      match /skills/{skillId} {
+        allow get: if isValidId(userId) && isValidId(skillId) && isOwner(userId) && existing().userId == request.auth.uid;
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+
+        allow create: if isValidId(userId) && isValidId(skillId)
+          && isVerifiedOwner(userId)
+          && isValidSkill(incoming(), userId, skillId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isValidId(userId) && isValidId(skillId)
+          && isVerifiedOwner(userId)
+          && isValidSkill(incoming(), userId, skillId)
+          && incoming().id == existing().id
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'category', 'instructions', 'starterPrompt', 'recommendedMode', 'updatedAt']);
+
+        allow delete: if isValidId(userId) && isValidId(skillId)
           && isVerifiedOwner(userId)
           && existing().userId == request.auth.uid;
       }
@@ -384,7 +435,7 @@ service cloud.firestore {
           && incoming().userId == existing().userId
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
-          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'mode', 'pinned', 'archived', 'tags', 'updatedAt']);
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'mode', 'pinned', 'archived', 'tags', 'skillId', 'updatedAt']);
 
         allow delete: if isValidId(userId) && isValidId(sessionId)
           && isVerifiedOwner(userId)

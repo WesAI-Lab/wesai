@@ -12,6 +12,7 @@ import {
     Scale,
     ShieldCheck,
     SlidersHorizontal,
+    Sparkles,
 } from 'lucide-react';
 import clsx from 'clsx';
 import WesAILogo from './WesAILogo';
@@ -35,6 +36,8 @@ interface SidebarHeaderProps {
     isDecisionsOpen?: boolean;
     onOpenMemory?: () => void;
     isMemoryOpen?: boolean;
+    onOpenSkills?: () => void;
+    isSkillsOpen?: boolean;
     onOpenAdmin?: () => void;
     isAdminOpen?: boolean;
     prefs: SidebarPreferences;
@@ -249,6 +252,13 @@ const SidebarHeader: React.FC<SidebarHeaderProps> = ({
                     </button>
                 )}
 
+                {onOpenSkills && prefs.showSkills && (
+                    <button type="button" onClick={onOpenSkills} className={clsx(HOVER_TOKENS.sidebarNavItem, HOVER_TOKENS.focusRing, isSkillsOpen ? HOVER_TOKENS.sidebarNavActive : HOVER_TOKENS.sidebarNavIdle)}>
+                        <Sparkles size={16} className="shrink-0 text-[#34d399]" />
+                        <span className="truncate">Skills &amp; Templates</span>
+                    </button>
+                )}
+
                 {onOpenAdmin && prefs.showAdmin && (
                     <button type="button" onClick={onOpenAdmin} className={clsx(HOVER_TOKENS.sidebarNavItem, HOVER_TOKENS.focusRing, isAdminOpen ? HOVER_TOKENS.sidebarNavActive : HOVER_TOKENS.sidebarNavIdle)}>
                         <ShieldCheck size={16} className="shrink-0" />
@@ -272,6 +282,7 @@ const SidebarHeader: React.FC<SidebarHeaderProps> = ({
                             {onOpenTemplates && !prefs.showTemplates && <button type="button" onClick={() => { setIsMoreOpen(false); onOpenTemplates(); }} className={clsx(HOVER_TOKENS.sidebarNavItem, HOVER_TOKENS.focusRing, isTemplatesOpen ? HOVER_TOKENS.sidebarNavActive : HOVER_TOKENS.sidebarNavIdle)}><LayoutTemplate size={16} /><span>Templates</span></button>}
                             {onOpenDecisions && !prefs.showDecisions && <button type="button" onClick={() => { setIsMoreOpen(false); onOpenDecisions(); }} className={clsx(HOVER_TOKENS.sidebarNavItem, HOVER_TOKENS.focusRing, isDecisionsOpen ? HOVER_TOKENS.sidebarNavActive : HOVER_TOKENS.sidebarNavIdle)}><Scale size={16} /><span>Sort &amp; Decide</span></button>}
                             {onOpenMemory && !prefs.showMemory && <button type="button" onClick={() => { setIsMoreOpen(false); onOpenMemory(); }} className={clsx(HOVER_TOKENS.sidebarNavItem, HOVER_TOKENS.focusRing, isMemoryOpen ? HOVER_TOKENS.sidebarNavActive : HOVER_TOKENS.sidebarNavIdle)}><Brain size={16} /><span>Memory</span></button>}
+                            {onOpenSkills && !prefs.showSkills && <button type="button" onClick={() => { setIsMoreOpen(false); onOpenSkills(); }} className={clsx(HOVER_TOKENS.sidebarNavItem, HOVER_TOKENS.focusRing, isSkillsOpen ? HOVER_TOKENS.sidebarNavActive : HOVER_TOKENS.sidebarNavIdle)}><Sparkles size={16} className="text-[#34d399]" /><span>Skills &amp; Templates</span></button>}
                             {onOpenAdmin && !prefs.showAdmin && <button type="button" onClick={() => { setIsMoreOpen(false); onOpenAdmin(); }} className={clsx(HOVER_TOKENS.sidebarNavItem, HOVER_TOKENS.focusRing, isAdminOpen ? HOVER_TOKENS.sidebarNavActive : HOVER_TOKENS.sidebarNavIdle)}><ShieldCheck size={16} /><span>Admin &amp; Quotas</span></button>}
                             <button type="button" onClick={() => { setIsMoreOpen(false); onOpenCustomize(); }} className={clsx(HOVER_TOKENS.sidebarNavItem, HOVER_TOKENS.focusRing, HOVER_TOKENS.sidebarNavIdle)}><SlidersHorizontal size={16} /><span>Customize sidebar</span></button>
                         </SidebarPopover>

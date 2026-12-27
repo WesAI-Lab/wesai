@@ -6,6 +6,8 @@ import { generateChatTitle } from '../services/geminiService';
 import { mapSessionModeToAppMode, mapAppModeToSessionMode, createMessage } from '../utils/appUtils';
 import { getInitialGreeting } from '../utils/promptUtils';
 import { isSessionEmpty, normalizeSessionTags } from '../utils/sessionUtils';
+import { getCachedDefaultSkillId } from '../services/skillsService';
+import { sanitizeSkillId } from '../utils/skillUtils';
 
 export interface AutoRenameOptions {
     userMessage?: string;
@@ -57,7 +59,8 @@ export const useSessionManager = (user: UserProfile | null) => {
             } else if (!localCacheExists) {
                 // Only create new if we didn't just find some in a background refresh
                 const userName = user.user_metadata?.full_name || 'Partner';
-                const newSession = createNewSession('chat');
+                const defaultSkillId = getCachedDefaultSkillId(user.id);
+                const newSession = createNewSession('chat', defaultSkillId);
                 newSession.messages.push(createMessage(Role.MODEL, getInitialGreeting(userName)));
 
                 setSessions([newSession]);
@@ -82,8 +85,9 @@ export const useSessionManager = (user: UserProfile | null) => {
     const createSession = useCallback(async (userName: string = 'Partner', mode?: AppMode) => {
         const targetMode = mode || currentModeRef.current;
         const modeStr = mapAppModeToSessionMode(targetMode);
+        const defaultSkillId = getCachedDefaultSkillId(userRef.current?.id);
         
-        const newSession = createNewSession(modeStr as any);
+        const newSession = createNewSession(modeStr as any, defaultSkillId);
         newSession.messages.push(createMessage(Role.MODEL, getInitialGreeting(userName)));
         
         sessionsRef.current = [newSession, ...sessionsRef.current];
@@ -250,6 +254,21 @@ export const useSessionManager = (user: UserProfile | null) => {
         return cleanTags;
     }, [getSession]);
 
+    const updateSessionSkill = useCallback(async (id: string, skillId: string | null): Promise<string> => {
+        const session = getSession(id);
+        if (!session) return '';
+        const cleanSkillId = sanitizeSkillId(skillId);
+        const updatedSession: Session = {
+            ...session,
+            skillId: cleanSkillId || undefined,
+            updatedAt: session.updatedAt,
+        };
+        sessionsRef.current = sessionsRef.current.map(s => s.id === id ? updatedSession : s);
+        setSessions(prev => prev.map(s => s.id === id ? updatedSession : s));
+        await saveSession(updatedSession, userRef.current?.id);
+        return cleanSkillId;
+    }, [getSession]);
+
     const addMessage = useCallback(async (sessionId: string, message: Message, updateTitle: boolean = false) => {
         const session = getSession(sessionId);
         if (!session) return;
@@ -381,6 +400,7 @@ export const useSessionManager = (user: UserProfile | null) => {
             togglePinSession,
             toggleArchiveSession,
             updateSessionTags,
+            updateSessionSkill,
             autoRenameSession,
             addMessage,
             updateMessageContent,

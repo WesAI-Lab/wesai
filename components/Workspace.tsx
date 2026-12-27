@@ -22,10 +22,8 @@ import { createMessage } from '../utils/appUtils';
 import { extractArtifactsFromSessions } from '../utils/artifactExtractor';
 import { loadMemoryState } from '../services/memoryService';
 import { checkCurrentUserAdminAccess } from '../services/adminService';
-import type { ArtifactTemplate } from '../data/artifactTemplates';
-import type { ArtifactItem } from '../contexts/ArtifactContext';
-import GlobalSearchModal from './GlobalSearchModal';
-import ConfirmationModal from './ConfirmationModal';
+import { resolveActiveSkill } from '../services/skillsService';
+import type { Skill, SkillDraftInput } from '../types';
 
 const ArtifactSessionSync: React.FC<{ sessionId: string | null }> = ({ sessionId }) => {
     const { closeArtifact } = useArtifact();
@@ -42,6 +40,7 @@ const LiveInterface = React.lazy(() => import('./LiveInterface'));
 const SettingsModal = React.lazy(() => import('./SettingsModal'));
 const ArtifactsLibrary = React.lazy(() => import('./ArtifactsLibrary'));
 const MemoryView = React.lazy(() => import('./MemoryView'));
+const SkillsView = React.lazy(() => import('./SkillsView'));
 const AdminDashboardView = React.lazy(() => import('./AdminDashboardView'));
 const TemplateLibraryView = React.lazy(() => import('./TemplateLibraryView'));
 const DecisionEvaluatorView = React.lazy(() => import('./DecisionEvaluatorView'));
@@ -81,10 +80,20 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
     const ui = useWorkspaceUI({ user, isInitializing });
     const { theme, toggleTheme } = useTheme();
     const { addToast } = useToast();
-    const [activeView, setActiveView] = useState<'chat' | 'library' | 'templates' | 'decisions' | 'memory' | 'admin'>('chat');
+    const [activeView, setActiveView] = useState<'chat' | 'library' | 'templates' | 'decisions' | 'memory' | 'skills' | 'admin'>('chat');
     const [isAdmin, setIsAdmin] = useState(false);
     const [isClearThreadModalOpen, setIsClearThreadModalOpen] = useState(false);
     const mainRef = useRef<HTMLElement>(null);
+
+    const {
+        customSkills,
+        builtInSkills,
+        defaultSkillId,
+        saveDefaultSkill,
+        addSkill,
+        editSkill,
+        removeSkill,
+    } = useSkills(user?.id);
 
     useEffect(() => {
         const titles: Record<typeof activeView, string> = {
@@ -93,6 +102,7 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
             templates: 'Templates - WesAI',
             decisions: 'Sort & Decide - WesAI',
             memory: 'Memory - WesAI',
+            skills: 'Skills - WesAI',
             admin: 'Admin & Quotas - WesAI',
         };
         document.title = titles[activeView];
@@ -183,6 +193,7 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
         sessionActions,
         userName,
         currentMode,
+        resolveSkillForSession: (skillId) => resolveActiveSkill(skillId, customSkills),
         onSendStart: () => { isAtBottomRef.current = true; }
     });
 
@@ -252,24 +263,29 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
         addToast(`Loaded ${template.title}`, 'success');
     }, [currentSessionId, currentMode, userName, sessionActions, ui, isAtBottomRef, addToast]);
 
-    const handleInsertDecisionSummary = useCallback(async (summaryMarkdown: string) => {
+    const handleUseSkillInChat = useCallback(async (skill: Skill) => {
         setActiveView('chat');
         ui.closeMobileSidebar();
 
         let targetSessionId = currentSessionId;
-        if (!targetSessionId || currentMode === AppMode.LIVE) {
-            const { session } = await sessionActions.openOrReuseEmptySession(userName, AppMode.CHAT);
+        const needsNewChatSession = !targetSessionId || currentMode === AppMode.LIVE;
+        if (needsNewChatSession) {
+            const { session } = await sessionActions.openOrReuseEmptySession(userName, skill.recommendedMode || AppMode.CHAT);
             targetSessionId = session.id;
         }
         if (!targetSessionId) return;
 
-        isAtBottomRef.current = true;
-        const userMsg = createMessage(Role.USER, 'Run Sort, Score & Decide evaluation (`gemini-decision-2`)');
-        const modelMsg = createMessage(Role.MODEL, summaryMarkdown);
-        await sessionActions.addMessage(targetSessionId, userMsg, true);
-        await sessionActions.addMessage(targetSessionId, modelMsg);
-        addToast('Decision result inserted into chat', 'success');
-    }, [currentSessionId, currentMode, userName, sessionActions, ui, isAtBottomRef, addToast]);
+        await sessionActions.updateSessionSkill(targetSessionId, skill.id);
+        if (skill.recommendedMode && skill.recommendedMode !== currentMode) {
+            sessionActions.updateMode(skill.recommendedMode, userName);
+        }
+
+        if (skill.starterPrompt) {
+            // Prefill starter prompt into input area via session or event
+        }
+
+        addToast(`Activated skill "${skill.name}"`, 'success');
+    }, [currentSessionId, currentMode, userName, sessionActions, ui, addToast]);
 
     const [isGlobalSearchOpen, setIsGlobalSearchOpen] = useState(false);
 
@@ -365,6 +381,11 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
                         ui.closeMobileSidebar();
                     }}
                     isMemoryOpen={activeView === 'memory'}
+                    onOpenSkills={() => {
+                        setActiveView('skills');
+                        ui.closeMobileSidebar();
+                    }}
+                    isSkillsOpen={activeView === 'skills'}
                     onOpenAdmin={
                         isAdmin
                             ? () => {
@@ -427,6 +448,20 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
                                 onSessionsImported={(imported) => {
                                     sessionActions.prependSessions(imported);
                                 }}
+                                isSidebarCollapsed={!ui.desktopSidebarOpen}
+                            />
+                        </Suspense>
+                    ) : activeView === 'skills' ? (
+                        <Suspense fallback={<LoadingScreen status="Loading Skills Studio..." />}>
+                            <SkillsView
+                                userId={user.id}
+                                customSkills={customSkills}
+                                defaultSkillId={defaultSkillId}
+                                onSaveDefaultSkill={saveDefaultSkill}
+                                onAddSkill={addSkill}
+                                onEditSkill={editSkill}
+                                onRemoveSkill={removeSkill}
+                                onUseSkillInChat={handleUseSkillInChat}
                                 isSidebarCollapsed={!ui.desktopSidebarOpen}
                             />
                         </Suspense>
@@ -493,6 +528,13 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
                             onDismissAllMemorySuggestions={clearMemorySuggestions}
                             onOpenTemplates={() => setActiveView('templates')}
                             onOpenDecisions={() => setActiveView('decisions')}
+                            onOpenSkills={() => setActiveView('skills')}
+                            customSkills={customSkills}
+                            defaultSkillId={defaultSkillId}
+                            onSelectSessionSkill={async (skillId) => {
+                                if (!currentSessionId) return;
+                                await sessionActions.updateSessionSkill(currentSessionId, skillId);
+                            }}
                         />
                     )}
                 </main>
@@ -555,6 +597,10 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
                             }}
                             onOpenMemory={() => {
                                 setActiveView('memory');
+                                ui.closeMobileSidebar();
+                            }}
+                            onOpenSkills={() => {
+                                setActiveView('skills');
                                 ui.closeMobileSidebar();
                             }}
                             sessions={sessions}

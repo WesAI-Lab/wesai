@@ -1,12 +1,13 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { v4 as uuidv4 } from 'uuid';
-import { AppMode, Message, Role, MessageType, Attachment, GroundingSource } from '../types';
+import { AppMode, Message, Role, MessageType, Attachment, GroundingSource, Skill } from '../types';
 import { streamChatResponse } from '../services/geminiService';
 import {
     extractChatMemorySuggestions,
     addMemory,
     addMemoriesBulk,
 } from '../services/memoryService';
+import { resolveActiveSkill } from '../services/skillsService';
 import { STREAMING_UPDATE_INTERVAL_MS } from '../constants';
 import { createMessage } from '../utils/appUtils';
 import { useToolHandler } from './useToolHandler';
@@ -24,6 +25,7 @@ interface UseChatHandlerProps {
     sessionActions: SessionActions;
     userName: string;
     currentMode: AppMode;
+    resolveSkillForSession?: (skillId?: string) => Skill | null;
     onSendStart?: () => void;
 }
 
@@ -37,6 +39,7 @@ export const useChatHandler = ({
     sessionActions,
     userName,
     currentMode,
+    resolveSkillForSession,
     onSendStart
 }: UseChatHandlerProps) => {
     const [isLoading, setIsLoading] = useState(false);
@@ -101,7 +104,8 @@ export const useChatHandler = ({
         text: string, 
         attachments: Attachment[], 
         updatedSessionId: string,
-        currentMessages: Message[]
+        currentMessages: Message[],
+        activeSkill?: Skill | null
     ) => {
         const aiMsgId = uuidv4();
         // Use Factory for Placeholder
@@ -126,7 +130,8 @@ export const useChatHandler = ({
             },
             userName,
             currentModeRef.current,
-            abortControllerRef.current?.signal
+            abortControllerRef.current?.signal,
+            activeSkill
         );
 
         // Final save with complete text and metadata
@@ -164,12 +169,18 @@ export const useChatHandler = ({
         if (!updatedSession) return;
 
         try {
+            const sessionSkillId = updatedSession.skillId || session.skillId;
+            const activeSkill = sessionSkillId
+                ? (resolveSkillForSession ? resolveSkillForSession(sessionSkillId) : resolveActiveSkill(sessionSkillId))
+                : null;
+
             // For chat streaming, we use the updated session state
             const fullResponseText = await processChatStream(
                 text,
                 attachments,
                 updatedSession.id,
-                updatedSession.messages
+                updatedSession.messages,
+                activeSkill
             );
 
             // Auto-rename with a smart concise title after the first exchange
@@ -219,7 +230,7 @@ export const useChatHandler = ({
             abortControllerRef.current = null;
         }
 
-    }, [sessionActions, userName, onSendStart, executeToolCalls]);
+    }, [sessionActions, userName, resolveSkillForSession, onSendStart, executeToolCalls]);
 
     const retryMessage = useCallback(async (msgId: string) => {
         const session = sessionActions.getCurrentSession();

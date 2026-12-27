@@ -40,6 +40,10 @@ import {
   runStreamWithFallback,
   runWithConcurrency,
 } from './utils/runtimeReliability';
+import {
+  MAX_SKILL_INSTRUCTIONS_LEN,
+  MAX_SKILL_NAME_LEN,
+} from './utils/skillUtils';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -245,13 +249,31 @@ function getModelConfiguration(mode: string, hasVideo: boolean, currentMessage: 
   }
 }
 
+interface IncomingSkillContext {
+  name: string;
+  instructions: string;
+}
+
+function sanitizeSkillContext(raw: unknown): IncomingSkillContext | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const candidate = raw as Record<string, unknown>;
+  if (typeof candidate.name !== 'string' || typeof candidate.instructions !== 'string') {
+    return undefined;
+  }
+  const name = candidate.name.trim().slice(0, MAX_SKILL_NAME_LEN);
+  const instructions = candidate.instructions.trim().slice(0, MAX_SKILL_INSTRUCTIONS_LEN);
+  if (!name || !instructions) return undefined;
+  return { name, instructions };
+}
+
 function constructChatConfig(
   mode: string,
   hasVideo: boolean,
   userName: string,
   currentMessage: string,
   customInstruction?: string,
-  memoryContext?: string
+  memoryContext?: string,
+  skillContext?: IncomingSkillContext
 ) {
   const { model, config: baseConfig } = getModelConfiguration(mode, hasVideo, currentMessage);
   let finalSystemInstruction = getSystemInstruction(userName, currentMessage);
@@ -260,6 +282,10 @@ function constructChatConfig(
     typeof memoryContext === 'string' ? memoryContext.trim().slice(0, 8000) : '';
   if (trimmedMemory) {
     finalSystemInstruction += `\n\n**Personal Intelligence Memory (facts and preferences about this user):**\n${trimmedMemory}\nUse this context naturally when helpful without explicitly reciting it unless asked.`;
+  }
+
+  if (skillContext) {
+    finalSystemInstruction += `\n\n**Active Skill (${skillContext.name}):**\n${skillContext.instructions}`;
   }
 
   const trimmedCustom =
@@ -521,6 +547,7 @@ app.post('/api/gemini/chat/stream', async (req, res) => {
     typeof body.customInstruction === 'string' ? body.customInstruction : undefined;
   const memoryContext =
     typeof body.memoryContext === 'string' ? body.memoryContext : undefined;
+  const skillContext = sanitizeSkillContext(body.skillContext);
   const attachments = sanitizeAttachments(body.attachments);
   const rawHistory = Array.isArray(body.history) ? body.history : [];
 
@@ -565,7 +592,8 @@ app.post('/api/gemini/chat/stream', async (req, res) => {
       userName,
       newMessage,
       customInstruction,
-      memoryContext
+      memoryContext,
+      skillContext
     );
     const parts = prepareContentParts(newMessage, attachments);
 

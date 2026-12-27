@@ -1,4 +1,4 @@
-import { Message, Attachment, AppMode, GroundingSource } from '../types';
+import { Message, Attachment, AppMode, GroundingSource, Skill } from '../types';
 import { buildMemoryPromptContext } from './memoryService';
 import {
   canUseLocalLlama,
@@ -13,12 +13,20 @@ export const streamChatResponse = async (
   onChunk: (text: string, metadata?: GroundingSource[]) => void,
   userName: string = 'Partner',
   mode: AppMode = AppMode.CHAT,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  activeSkill?: Pick<Skill, 'name' | 'instructions'> | null
 ): Promise<{ text: string; metadata: GroundingSource[]; toolCalls: any[] }> => {
   const customInstruction =
     typeof window !== 'undefined' ? localStorage.getItem('wesai_custom_instruction') : null;
   const memoryContext =
     typeof window !== 'undefined' ? buildMemoryPromptContext() : undefined;
+  const skillContext =
+    activeSkill?.name?.trim() && activeSkill?.instructions?.trim()
+      ? {
+          name: activeSkill.name.trim(),
+          instructions: activeSkill.instructions.trim(),
+        }
+      : undefined;
 
   const preferLocal =
     (typeof navigator !== 'undefined' && navigator.onLine === false) || getLocalLlamaPreference();
@@ -33,6 +41,7 @@ export const streamChatResponse = async (
       userName,
       customInstruction,
       memoryContext,
+      skillContext,
       signal,
     });
     return { text: result.text, metadata: [], toolCalls: [] };
@@ -58,6 +67,7 @@ export const streamChatResponse = async (
         mode,
         customInstruction: customInstruction || undefined,
         memoryContext,
+        skillContext,
       }),
       signal,
     });

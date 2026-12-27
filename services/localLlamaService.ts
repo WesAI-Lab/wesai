@@ -1,9 +1,10 @@
-import { AppMode, Attachment, Message, Role } from '../types';
+import { AppMode, Attachment, Message, Role, Skill } from '../types';
 import {
   LOCAL_LLAMA_MODEL_EXCLUSIONS,
   LOCAL_LLAMA_MODEL_PREFERENCE,
   LOCAL_LLAMA_URL,
 } from '../constants';
+import { composeSkillInstructionBlock } from '../utils/skillUtils';
 
 interface LocalChatOptions {
   history: Message[];
@@ -13,6 +14,7 @@ interface LocalChatOptions {
   userName: string;
   customInstruction?: string | null;
   memoryContext?: string;
+  skillContext?: Pick<Skill, 'name' | 'instructions'> | null;
   signal?: AbortSignal;
 }
 
@@ -193,10 +195,13 @@ const buildLocalMessages = ({
   userName,
   customInstruction,
   memoryContext,
+  skillContext,
 }: Omit<LocalChatOptions, 'onChunk' | 'signal'>) => {
+  const skillBlock = composeSkillInstructionBlock(skillContext);
   const systemParts = [
     `You are WesAI, a helpful generalist AI workspace partner. Address the user as ${userName || 'Partner'}.`,
     'You are running locally in offline mode. Be concise, honest about limitations, and do not claim to have used tools or current web data.',
+    skillBlock,
     customInstruction?.trim() ? `User custom instruction:\n${customInstruction.trim().slice(0, 8000)}` : '',
     memoryContext?.trim() ? `Relevant user memory:\n${memoryContext.trim().slice(0, 8000)}` : '',
   ].filter(Boolean);
@@ -219,6 +224,7 @@ export const streamLocalLlamaResponse = async ({
   userName,
   customInstruction,
   memoryContext,
+  skillContext,
   signal,
 }: LocalChatOptions): Promise<LocalChatResult> => {
   const model = await getLocalModel(signal);
@@ -234,6 +240,7 @@ export const streamLocalLlamaResponse = async ({
         userName,
         customInstruction,
         memoryContext,
+        skillContext,
       }),
       stream: true,
       temperature: 0.7,

@@ -64,6 +64,7 @@ const SidebarCustomizeModal: React.FC<SidebarCustomizeModalProps> = ({
     { key: 'showTemplates', label: 'Templates' },
     { key: 'showDecisions', label: 'Sort & Decide' },
     { key: 'showMemory', label: 'Memory' },
+    { key: 'showSkills', label: 'Skills & Templates' },
     { key: 'showAdmin', label: 'Admin & Quotas' },
     { key: 'showChats', label: 'Chat history' },
   ];

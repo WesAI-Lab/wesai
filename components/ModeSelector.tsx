@@ -21,6 +21,7 @@ interface ModeSelectorProps {
     onUploadClick: () => void;
     onOpenTemplates?: () => void;
     onOpenDecisions?: () => void;
+    onOpenSkills?: () => void;
 }
 
 const ModeSelector = memo(({ 
@@ -31,6 +32,7 @@ const ModeSelector = memo(({
     onUploadClick,
     onOpenTemplates,
     onOpenDecisions,
+    onOpenSkills,
 }: ModeSelectorProps) => {
     const dialogRef = useRef<HTMLDivElement>(null);
 
@@ -87,7 +89,7 @@ const ModeSelector = memo(({
                         onClose();
                         onOpenDecisions();
                     }}
-                    className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-zinc-100 dark:hover:bg-white/10 text-left transition-colors text-sm text-zinc-800 dark:text-zinc-200 group mb-2 border border-transparent hover:border-zinc-200 dark:hover:border-white/5"
+                    className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-zinc-100 dark:hover:bg-white/10 text-left transition-colors text-sm text-zinc-800 dark:text-zinc-200 group border border-transparent hover:border-zinc-200 dark:hover:border-white/5"
                 >
                     <div className="p-2 rounded-lg bg-zinc-100 text-zinc-500 group-hover:bg-zinc-900 group-hover:text-white dark:bg-white/5 dark:text-zinc-400 dark:group-hover:bg-[#34d399] dark:group-hover:text-[#020202] transition-colors">
                         <Scale size={16} />
@@ -95,6 +97,24 @@ const ModeSelector = memo(({
                     <div>
                         <div className="font-medium">Sort, Score &amp; Decide</div>
                         <div className="text-[10px] text-zinc-400">Yes/No, classify &amp; rubric</div>
+                    </div>
+                </button>
+            )}
+
+            {onOpenSkills && (
+                <button
+                    onClick={() => {
+                        onClose();
+                        onOpenSkills();
+                    }}
+                    className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-zinc-100 dark:hover:bg-white/10 text-left transition-colors text-sm text-zinc-800 dark:text-zinc-200 group mb-2 border border-transparent hover:border-zinc-200 dark:hover:border-white/5"
+                >
+                    <div className="p-2 rounded-lg bg-zinc-100 text-zinc-500 group-hover:bg-zinc-900 group-hover:text-white dark:bg-white/5 dark:text-zinc-400 dark:group-hover:bg-[#34d399] dark:group-hover:text-[#020202] transition-colors">
+                        <Sparkles size={16} className="text-[#34d399]" />
+                    </div>
+                    <div>
+                        <div className="font-medium">WesAI Skills &amp; Templates</div>
+                        <div className="text-[10px] text-zinc-400">Custom instructions & workflows</div>
                     </div>
                 </button>
             )}

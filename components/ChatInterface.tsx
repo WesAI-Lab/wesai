@@ -6,7 +6,7 @@ import MemorySuggestionBar from './MemorySuggestionBar';
 import ScrollToBottomButton from './ScrollToBottomButton';
 import Tooltip from './Tooltip';
 import { RotateCcw } from 'lucide-react';
-import { Message, AppMode, Attachment } from '../types';
+import { Message, AppMode, Attachment, Skill } from '../types';
 
 interface ChatInterfaceProps {
   // Stream Props
@@ -46,6 +46,13 @@ interface ChatInterfaceProps {
   // Built-in Template Library & Decisions Evaluator
   onOpenTemplates?: () => void;
   onOpenDecisions?: () => void;
+  onOpenSkills?: () => void;
+
+  // WesAI Skills
+  customSkills?: Skill[];
+  defaultSkillId?: string | null;
+  activeSkillId?: string | null;
+  onSelectSessionSkill?: (skillId: string | null) => Promise<void>;
 }
 
 const ChatInterface: React.FC<ChatInterfaceProps> = ({
@@ -75,6 +82,11 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
   onDismissAllMemorySuggestions,
   onOpenTemplates,
   onOpenDecisions,
+  onOpenSkills,
+  customSkills,
+  defaultSkillId,
+  activeSkillId,
+  onSelectSessionSkill,
 }) => {
   const [prefill, setPrefill] = useState<{ text: string; seq: number } | null>(null);
   const handlePrefill = useCallback((text: string) => {
@@ -161,6 +173,11 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
               prefill={prefill}
               onOpenTemplates={onOpenTemplates}
               onOpenDecisions={onOpenDecisions}
+              onOpenSkills={onOpenSkills}
+              customSkills={customSkills}
+              defaultSkillId={defaultSkillId}
+              activeSkillId={activeSkillId}
+              onSelectSkill={onSelectSessionSkill}
             />
           </div>
         </>

@@ -7,6 +7,7 @@ import {
 import { doc, runTransaction, updateDoc, serverTimestamp } from 'firebase/firestore';
 import { auth, db, googleProvider, OperationType, handleFirestoreError } from './firebase';
 import { UserProfile } from '../types';
+import { clearSkillsLocalCache, persistDefaultSkillCache } from './skillsService';
 
 const LS_CUSTOM_INSTRUCTION_KEY = 'wesai_custom_instruction';
 const LS_CACHE_KEY = 'wesai_sessions_cache';
@@ -72,6 +73,7 @@ export async function ensureUserProfileDoc(fbUser: User): Promise<void> {
     let opType: OperationType = OperationType.GET;
     try {
       let cachedInstruction: string | null = null;
+      let cachedDefaultSkillId: string | null = null;
       await runTransaction(db, async (transaction) => {
         opType = OperationType.GET;
         const snap = await transaction.get(userRef);
@@ -91,6 +93,9 @@ export async function ensureUserProfileDoc(fbUser: User): Promise<void> {
           if (typeof data.customInstruction === 'string' && data.customInstruction.trim()) {
             cachedInstruction = data.customInstruction.trim();
           }
+          if (typeof data.defaultSkillId === 'string') {
+            cachedDefaultSkillId = data.defaultSkillId.trim();
+          }
           const needsUpdate =
             data.displayName !== displayName ||
             (photoURL !== undefined && data.photoURL !== photoURL);
@@ -107,6 +112,9 @@ export async function ensureUserProfileDoc(fbUser: User): Promise<void> {
 
       if (cachedInstruction && typeof window !== 'undefined') {
         localStorage.setItem(LS_CUSTOM_INSTRUCTION_KEY, cachedInstruction);
+      }
+      if (cachedDefaultSkillId !== null && typeof window !== 'undefined') {
+        persistDefaultSkillCache(cachedDefaultSkillId, fbUser.uid);
       }
       syncedProfileUids.add(fbUser.uid);
     } catch (error) {
@@ -176,6 +184,7 @@ export async function signOut(): Promise<void> {
       localStorage.removeItem(`wesai_memory_enabled_${uid}`);
       localStorage.removeItem(`wesai_memory_summary_${uid}`);
     }
+    clearSkillsLocalCache(uid);
   }
 }
 

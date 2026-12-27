@@ -33,6 +33,12 @@
           "maxLength": 8000,
           "description": "Custom Neural Imprinting system instructions."
         },
+        "defaultSkillId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]*$",
+          "description": "Optional default skill ID applied automatically to new chats."
+        },
         "memoryEnabled": {
           "type": "boolean",
           "description": "Whether Personal Intelligence memory context is injected into chats."
@@ -106,6 +112,12 @@
         "tags": {
           "type": "array",
           "description": "Bounded list (max 5) of short lowercase tag labels (1 to 24 chars each)."
+        },
+        "skillId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]*$",
+          "description": "Optional active skill ID bound to this conversation thread."
         }
       },
       "required": ["id", "userId", "title", "mode", "createdAt", "updatedAt"]
@@ -218,6 +230,76 @@
         }
       },
       "required": ["id", "userId", "content", "source", "createdAt", "updatedAt"]
+    },
+    "Skill": {
+      "title": "Skill",
+      "description": "A reusable custom AI workflow skill created or customized by a user.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique skill identifier."
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase Auth UID."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Short display name for the skill."
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 240,
+          "description": "Brief summary of what the skill helps accomplish."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["coding", "writing", "research", "analysis", "productivity", "custom"],
+          "description": "Workflow category."
+        },
+        "instructions": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000,
+          "description": "Focused behavior and output rules injected into the chat prompt."
+        },
+        "starterPrompt": {
+          "type": "string",
+          "maxLength": 1000,
+          "description": "Optional starter prompt template pre-filled into the composer."
+        },
+        "recommendedMode": {
+          "type": "string",
+          "enum": ["chat", "thinking", "search", "fast", "image", "video"],
+          "description": "Optional preferred WesAI chat mode when activating this skill."
+        },
+        "sourceTemplateId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]*$",
+          "description": "Optional built-in template ID this skill was customized from."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when skill was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when skill was last updated."
+        }
+      },
+      "required": ["id", "userId", "name", "description", "category", "instructions", "createdAt", "updatedAt"]
     },
     "AdminAllowlist": {
       "title": "AdminAllowlist",
@@ -432,6 +514,12 @@
         "$ref": "#/entities/ArtifactVersion"
       },
       "description": "Owner-only saved edit versions for interactive HTML artifacts."
+    },
+    "/users/{userId}/skills/{skillId}": {
+      "schema": {
+        "$ref": "#/entities/Skill"
+      },
+      "description": "Owner-only custom reusable AI workflow skills."
     },
     "/adminConfig/{configId}": {
       "schema": {

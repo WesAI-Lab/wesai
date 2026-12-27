@@ -49,6 +49,8 @@ interface SidebarProps {
   isDecisionsOpen?: boolean;
   onOpenMemory?: () => void;
   isMemoryOpen?: boolean;
+  onOpenSkills?: () => void;
+  isSkillsOpen?: boolean;
   onOpenAdmin?: () => void;
   isAdminOpen?: boolean;
 }
@@ -81,6 +83,8 @@ const Sidebar: React.FC<SidebarProps> = ({
   isDecisionsOpen,
   onOpenMemory,
   isMemoryOpen,
+  onOpenSkills,
+  isSkillsOpen,
   onOpenAdmin,
   isAdminOpen
 }) => {
@@ -164,6 +168,8 @@ const Sidebar: React.FC<SidebarProps> = ({
                 isDecisionsOpen={isDecisionsOpen}
                 onOpenMemory={onOpenMemory}
                 isMemoryOpen={isMemoryOpen}
+                onOpenSkills={onOpenSkills}
+                isSkillsOpen={isSkillsOpen}
                 onOpenAdmin={onOpenAdmin}
                 isAdminOpen={isAdminOpen}
                 prefs={prefs}
@@ -229,6 +235,7 @@ const Sidebar: React.FC<SidebarProps> = ({
           showTemplates: Boolean(onOpenTemplates),
           showDecisions: Boolean(onOpenDecisions),
           showMemory: Boolean(onOpenMemory),
+          showSkills: Boolean(onOpenSkills),
           showAdmin: Boolean(onOpenAdmin),
           showChats: true,
         }}
@@ -265,7 +272,9 @@ function areSidebarPropsEqual(prev: SidebarProps, next: SidebarProps) {
       prev.isTemplatesOpen !== next.isTemplatesOpen ||
       prev.isDecisionsOpen !== next.isDecisionsOpen ||
       prev.isMemoryOpen !== next.isMemoryOpen ||
+      prev.isSkillsOpen !== next.isSkillsOpen ||
       prev.isAdminOpen !== next.isAdminOpen ||
+      Boolean(prev.onOpenSkills) !== Boolean(next.onOpenSkills) ||
       Boolean(prev.onOpenAdmin) !== Boolean(next.onOpenAdmin) ||
       prev.artifactCount !== next.artifactCount ||
       prev.renamingSessionIds !== next.renamingSessionIds

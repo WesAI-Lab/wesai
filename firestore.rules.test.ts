@@ -23,4 +23,7 @@ export const DIRTY_DOZEN_SCENARIOS = [
   { name: '16. Cross-User ArtifactVersion Read', expected: 'PERMISSION_DENIED', path: 'users/bob/artifactVersions/v1', op: 'get' },
   { name: '17. Unbounded Tags Array on Session Update', expected: 'PERMISSION_DENIED', path: 'users/alice/sessions/s1', op: 'update' },
   { name: '18. Non-Admin Read/Write on AdminMetrics', expected: 'PERMISSION_DENIED', path: 'adminMetrics/2026-12-26', op: 'get' },
+  { name: '19. Cross-User Skill Read & List', expected: 'PERMISSION_DENIED', path: 'users/bob/skills/sk1', op: 'get' },
+  { name: '20. Oversized Instructions on Skill Create', expected: 'PERMISSION_DENIED', path: 'users/alice/skills/sk1', op: 'create' },
+  { name: '21. Shadow Field on Skill Update', expected: 'PERMISSION_DENIED', path: 'users/alice/skills/sk1', op: 'update' },
 ] as const;

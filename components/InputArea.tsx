@@ -1,13 +1,15 @@
-import React, { memo, useEffect } from 'react';
-import { ArrowUp, X, Square, Plus, Brain, Mic } from 'lucide-react';
-import { Attachment, AppMode } from '../types';
+import React, { memo, useEffect, useRef, useState } from 'react';
+import { ArrowUp, X, Square, Plus, Brain, Mic, Sparkles } from 'lucide-react';
+import { Attachment, AppMode, Skill } from '../types';
 import Tooltip from './Tooltip';
 import clsx from 'clsx';
 import ModeSelector from './ModeSelector';
 import AttachmentPreviewList from './AttachmentPreviewList';
 import DragOverlay from './DragOverlay';
+import SkillPickerPopover from './SkillPickerPopover';
 import { MODE_ICONS, MODE_COLORS, getPlaceholderForMode, getAcceptTypesForMode } from '../utils/uiConstants';
 import { useInputController } from '../hooks/useInputController';
+import { resolveSkillById } from '../utils/skillUtils';
 
 interface InputAreaProps {
   onSend: (text: string, attachments: Attachment[]) => void;
@@ -20,6 +22,11 @@ interface InputAreaProps {
   prefill?: { text: string; seq: number } | null;
   onOpenTemplates?: () => void;
   onOpenDecisions?: () => void;
+  onOpenSkills?: () => void;
+  customSkills?: Skill[];
+  defaultSkillId?: string | null;
+  activeSkillId?: string | null;
+  onSelectSkill?: (skillId: string | null) => void;
 }
 
 const InputArea: React.FC<InputAreaProps> = ({
@@ -33,6 +40,11 @@ const InputArea: React.FC<InputAreaProps> = ({
   prefill = null,
   onOpenTemplates,
   onOpenDecisions,
+  onOpenSkills,
+  customSkills = [],
+  defaultSkillId = null,
+  activeSkillId = null,
+  onSelectSkill,
 }) => {
   const {
     text,
@@ -77,6 +89,10 @@ const InputArea: React.FC<InputAreaProps> = ({
 
   const ModeIcon = MODE_ICONS[mode];
   const activeModeColor = MODE_COLORS[mode];
+
+  const activeSkill = resolveSkillById(activeSkillId || defaultSkillId, customSkills);
+  const [isSkillPickerOpen, setIsSkillPickerOpen] = useState(false);
+  const skillButtonRef = useRef<HTMLButtonElement>(null);
 
   const handleToggleThink = () => {
     onSetMode(isThinking ? AppMode.CHAT : AppMode.THINKING);
@@ -173,6 +189,7 @@ const InputArea: React.FC<InputAreaProps> = ({
                 onUploadClick={handleUploadClick}
                 onOpenTemplates={onOpenTemplates}
                 onOpenDecisions={onOpenDecisions}
+                onOpenSkills={onOpenSkills}
               />
             </div>
 
@@ -230,8 +247,60 @@ const InputArea: React.FC<InputAreaProps> = ({
               aria-label="Message input"
             />
 
-            {/* Right Controls: Think toggle, Mic (Live), Send / Stop */}
+            {/* Right Controls: Skill picker, Think toggle, Mic (Live), Send / Stop */}
             <div className="shrink-0 flex items-center gap-1">
+              <div className="relative shrink-0">
+                <Tooltip content={activeSkill ? `Active Skill: ${activeSkill.name}` : 'Select WesAI Skill'} side="top">
+                  <button
+                    ref={skillButtonRef}
+                    type="button"
+                    onClick={() => setIsSkillPickerOpen((prev) => !prev)}
+                    className={clsx(
+                      'flex items-center gap-1.5 px-2.5 h-8 rounded-full text-[13px] font-medium transition-colors whitespace-nowrap',
+                      activeSkill
+                        ? 'bg-emerald-500/15 text-emerald-700 dark:text-[#34d399] border border-emerald-500/30'
+                        : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-white/10 hover:text-zinc-800 dark:hover:text-zinc-200'
+                    )}
+                    aria-label="Select WesAI skill"
+                    aria-expanded={isSkillPickerOpen}
+                  >
+                    <Sparkles size={14} className={activeSkill ? 'text-emerald-700 dark:text-[#34d399]' : ''} />
+                    <span className="hidden md:inline truncate max-w-[110px]">
+                      {activeSkill ? activeSkill.name : 'Skills'}
+                    </span>
+                    {activeSkill && onSelectSkill && (
+                      <span
+                        role="button"
+                        tabIndex={0}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onSelectSkill(null);
+                        }}
+                        className="ml-0.5 hover:bg-black/10 dark:hover:bg-white/20 rounded-full p-0.5 transition-colors cursor-pointer"
+                        aria-label="Clear active skill"
+                      >
+                        <X size={11} />
+                      </span>
+                    )}
+                  </button>
+                </Tooltip>
+
+                <SkillPickerPopover
+                  isOpen={isSkillPickerOpen}
+                  anchorRef={skillButtonRef}
+                  onClose={() => setIsSkillPickerOpen(false)}
+                  customSkills={customSkills}
+                  activeSkillId={activeSkillId}
+                  onSelectSkill={(skillId) => {
+                    if (onSelectSkill) onSelectSkill(skillId);
+                  }}
+                  onOpenSkillsManager={() => {
+                    setIsSkillPickerOpen(false);
+                    if (onOpenSkills) onOpenSkills();
+                  }}
+                />
+              </div>
+
               <button
                 type="button"
                 onClick={handleToggleThink}

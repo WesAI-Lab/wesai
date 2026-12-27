@@ -6,6 +6,7 @@ export interface SidebarPreferences {
   showTemplates: boolean;
   showDecisions: boolean;
   showMemory: boolean;
+  showSkills: boolean;
   showAdmin: boolean;
   showSearch: boolean;
   showChats: boolean;
@@ -19,6 +20,7 @@ export type SidebarVisibilityKey =
   | 'showTemplates'
   | 'showDecisions'
   | 'showMemory'
+  | 'showSkills'
   | 'showAdmin'
   | 'showSearch'
   | 'showChats';
@@ -28,6 +30,7 @@ export const DEFAULT_SIDEBAR_PREFERENCES: SidebarPreferences = {
   showTemplates: false,
   showDecisions: false,
   showMemory: false,
+  showSkills: false,
   showAdmin: false,
   showSearch: true,
   showChats: true,
@@ -65,6 +68,7 @@ function loadPreferences(userId?: string | null): SidebarPreferences {
       showTemplates: typeof parsed.showTemplates === 'boolean' ? parsed.showTemplates : false,
       showDecisions: typeof parsed.showDecisions === 'boolean' ? parsed.showDecisions : false,
       showMemory: typeof parsed.showMemory === 'boolean' ? parsed.showMemory : false,
+      showSkills: typeof parsed.showSkills === 'boolean' ? parsed.showSkills : false,
       showAdmin: typeof parsed.showAdmin === 'boolean' ? parsed.showAdmin : false,
       showSearch: typeof parsed.showSearch === 'boolean' ? parsed.showSearch : true,
       showChats: typeof parsed.showChats === 'boolean' ? parsed.showChats : true,
@@ -151,6 +155,7 @@ export function useSidebarPreferences(userId?: string | null) {
       prefs.showTemplates !== DEFAULT_SIDEBAR_PREFERENCES.showTemplates ||
       prefs.showDecisions !== DEFAULT_SIDEBAR_PREFERENCES.showDecisions ||
       prefs.showMemory !== DEFAULT_SIDEBAR_PREFERENCES.showMemory ||
+      prefs.showSkills !== DEFAULT_SIDEBAR_PREFERENCES.showSkills ||
       prefs.showAdmin !== DEFAULT_SIDEBAR_PREFERENCES.showAdmin ||
       prefs.showSearch !== DEFAULT_SIDEBAR_PREFERENCES.showSearch ||
       prefs.showChats !== DEFAULT_SIDEBAR_PREFERENCES.showChats ||
