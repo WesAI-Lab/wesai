@@ -57,6 +57,15 @@ const SessionItem: React.FC<SessionItemProps> = ({
     const [isTagEditorOpen, setIsTagEditorOpen] = useState(false);
     const [tagInput, setTagInput] = useState('');
     const tagInputRef = useRef<HTMLInputElement>(null);
+    const titleButtonRef = useRef<HTMLButtonElement>(null);
+    const wasEditingRef = useRef(false);
+
+    useEffect(() => {
+        if (wasEditingRef.current && !isEditing) {
+            requestAnimationFrame(() => titleButtonRef.current?.focus());
+        }
+        wasEditingRef.current = isEditing;
+    }, [isEditing]);
 
     const tags = normalizeSessionTags(session.tags);
 
@@ -87,25 +96,13 @@ const SessionItem: React.FC<SessionItemProps> = ({
     return (
         <div className="min-w-0">
             <div
-                role="button"
-                tabIndex={0}
                 className={clsx(
-                    "group relative flex items-center gap-1.5 min-w-0 overflow-hidden px-2.5 py-2 rounded-lg text-[13px] cursor-pointer transition-colors duration-150",
-                    HOVER_TOKENS.focusRing,
+                    "group relative flex items-center gap-1.5 min-w-0 overflow-hidden px-2.5 py-1.5 rounded-lg text-[13px] transition-colors duration-150",
                     isActive
                         ? HOVER_TOKENS.sidebarRowActive
                         : clsx("text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100", HOVER_TOKENS.sidebarRow),
                     session.archived && "opacity-75"
                 )}
-                onClick={() => {
-                    if (!isEditing) onSelect(session.id);
-                }}
-                onKeyDown={(e) => {
-                    if (!isEditing && (e.key === 'Enter' || e.key === ' ')) {
-                        e.preventDefault();
-                        onSelect(session.id);
-                    }
-                }}
                 title={tags.length > 0 ? `${session.title} · #${tags.join(' #')}` : session.title}
             >
                 {isEditing ? (
@@ -138,31 +135,41 @@ const SessionItem: React.FC<SessionItemProps> = ({
                     />
                 ) : (
                     <>
-                        {session.pinned && (
-                            <Pin
-                                size={11}
-                                className="shrink-0 text-emerald-600 dark:text-[#34d399] rotate-45"
-                                aria-label="Pinned"
-                            />
-                        )}
-                        <span
+                        <button
+                            ref={titleButtonRef}
+                            type="button"
+                            onClick={() => onSelect(session.id)}
                             className={clsx(
-                                "truncate min-w-0 flex-1 transition-opacity duration-150",
-                                isRenaming && "opacity-60"
+                                "flex items-center gap-1.5 min-w-0 flex-1 py-0.5 text-left rounded cursor-pointer",
+                                HOVER_TOKENS.focusRing
                             )}
                         >
-                            {session.title}
-                        </span>
-
-                        {tags.length > 0 && !isRenaming && (
+                            {session.pinned && (
+                                <Pin
+                                    size={11}
+                                    className="shrink-0 text-emerald-600 dark:text-[#34d399] rotate-45"
+                                    aria-label="Pinned"
+                                />
+                            )}
                             <span
-                                className="shrink-0 inline-flex items-center px-1.5 py-0.5 rounded bg-zinc-200/70 dark:bg-white/[0.08] text-[10px] font-medium text-zinc-600 dark:text-zinc-300 group-hover:hidden max-w-[68px] truncate"
-                                aria-label={`Tags: ${tags.join(', ')}`}
+                                className={clsx(
+                                    "truncate min-w-0 flex-1 transition-opacity duration-150",
+                                    isRenaming && "opacity-60"
+                                )}
                             >
-                                #{tags[0]}
-                                {tags.length > 1 ? ` +${tags.length - 1}` : ''}
+                                {session.title}
                             </span>
-                        )}
+
+                            {tags.length > 0 && !isRenaming && (
+                                <span
+                                    className="shrink-0 inline-flex items-center px-1.5 py-0.5 rounded bg-zinc-200/70 dark:bg-white/[0.08] text-[10px] font-medium text-zinc-600 dark:text-zinc-300 group-hover:hidden max-w-[68px] truncate"
+                                >
+                                    <span className="sr-only">Tags: {tags.join(', ')}. </span>
+                                    #{tags[0]}
+                                    {tags.length > 1 ? ` +${tags.length - 1}` : ''}
+                                </span>
+                            )}
+                        </button>
 
                         {isRenaming ? (
                             <Loader2

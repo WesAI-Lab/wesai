@@ -68,9 +68,9 @@ const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
               <AlertTriangle size={24} />
             </div>
             <div>
-              <h3 id="confirmation-modal-title" className="text-lg font-bold text-zinc-900 dark:text-white leading-tight">
+              <h2 id="confirmation-modal-title" className="text-lg font-bold text-zinc-900 dark:text-white leading-tight">
                 {title}
-              </h3>
+              </h2>
             </div>
           </div>
           

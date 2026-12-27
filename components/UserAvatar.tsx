@@ -33,39 +33,47 @@ const UserAvatar: React.FC<UserAvatarProps> = ({
   const initial = trimmedName ? trimmedName[0].toUpperCase() : 'U';
   const showImage = Boolean(src) && !imgFailed;
 
+  const avatarContent = showImage ? (
+    <img 
+      src={src!} 
+      alt={`${trimmedName} profile photo`}
+      className="w-full h-full object-cover"
+      referrerPolicy="no-referrer"
+      loading="lazy"
+      onError={() => setImgFailed(true)}
+    />
+  ) : (
+    <div className="w-full h-full bg-gradient-to-br from-[#047857] to-[#0e7490] flex items-center justify-center text-white font-semibold select-none">
+      {initial}
+    </div>
+  );
+
+  if (onClick) {
+    return (
+      <button
+        type="button"
+        onClick={onClick}
+        aria-label={`Open ${trimmedName}'s profile`}
+        className={clsx(
+          "relative block shrink-0 rounded-full overflow-hidden border border-zinc-200 dark:border-white/10 transition-all cursor-pointer group hover:brightness-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#34d399]",
+          sizeClasses[size],
+          className
+        )}
+      >
+        {avatarContent}
+      </button>
+    );
+  }
+
   return (
     <div 
-        className={clsx(
-            "relative shrink-0 rounded-full overflow-hidden border border-zinc-200 dark:border-white/10 transition-all",
-            sizeClasses[size],
-            onClick && "cursor-pointer group hover:brightness-95",
-            className
-        )}
-        onClick={onClick}
-        role={onClick ? 'button' : undefined}
-        tabIndex={onClick ? 0 : undefined}
-        aria-label={onClick ? `Open ${trimmedName}'s profile` : undefined}
-        onKeyDown={onClick ? (event) => {
-          if (event.key === 'Enter' || event.key === ' ') {
-            event.preventDefault();
-            onClick();
-          }
-        } : undefined}
-    >
-      {showImage ? (
-        <img 
-          src={src!} 
-          alt={`${trimmedName} profile photo`}
-          className="w-full h-full object-cover"
-          referrerPolicy="no-referrer"
-          loading="lazy"
-          onError={() => setImgFailed(true)}
-        />
-      ) : (
-        <div className="w-full h-full bg-gradient-to-br from-[#047857] to-[#0e7490] flex items-center justify-center text-white font-semibold select-none">
-            {initial}
-        </div>
+      className={clsx(
+        "relative shrink-0 rounded-full overflow-hidden border border-zinc-200 dark:border-white/10 transition-all",
+        sizeClasses[size],
+        className
       )}
+    >
+      {avatarContent}
     </div>
   );
 };

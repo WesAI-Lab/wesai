@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useCallback } from 'react';
+import React, { useMemo, useState, useCallback, useRef } from 'react';
 import clsx from 'clsx';
 import {
   Search,
@@ -28,6 +28,7 @@ import {
 import { getFileExtensionForLanguage } from '../utils/fileUtils';
 import Tooltip from './Tooltip';
 import WorkspaceViewShell from './WorkspaceViewShell';
+import { useDialogFocus } from '../hooks/useDialogFocus';
 
 interface ArtifactsLibraryProps {
   sessions: Session[];
@@ -114,6 +115,11 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
   const [search, setSearch] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [isSynthesisOpen, setIsSynthesisOpen] = useState(false);
+  const synthesisDialogRef = useRef<HTMLDivElement>(null);
+  const synthesisCloseRef = useRef<HTMLButtonElement>(null);
+  const closeSynthesis = useCallback(() => setIsSynthesisOpen(false), []);
+
+  useDialogFocus(isSynthesisOpen, synthesisDialogRef, closeSynthesis, synthesisCloseRef);
 
   const allItems = useMemo(() => extractArtifactsFromSessions(sessions), [sessions]);
 
@@ -258,6 +264,11 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
               </button>
             )}
           </div>
+          <span role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+            {search.trim() || filter !== 'all'
+              ? `Showing ${filteredItems.length} ${filteredItems.length === 1 ? 'artifact' : 'artifacts'}`
+              : ''}
+          </span>
         </div>
       }
       headerSubBar={
@@ -439,7 +450,17 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
           )}
 
       {isSynthesisOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop animate-fade-in-up">
+        <div
+          ref={synthesisDialogRef}
+          tabIndex={-1}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="synthesis-modal-title"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop animate-fade-in-up outline-none"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) closeSynthesis();
+          }}
+        >
           <div className="modal-surface w-full max-w-lg p-6 space-y-5 relative">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2.5">
@@ -447,7 +468,7 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
                   <Brain size={18} />
                 </div>
                 <div>
-                  <h2 className="text-base font-semibold text-zinc-950 dark:text-white">
+                  <h2 id="synthesis-modal-title" className="text-base font-semibold text-zinc-950 dark:text-white">
                     AI Library Synthesis &amp; Insights
                   </h2>
                   <p className="text-xs text-zinc-500 dark:text-zinc-400">
@@ -456,9 +477,10 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
                 </div>
               </div>
               <button
+                ref={synthesisCloseRef}
                 type="button"
-                onClick={() => setIsSynthesisOpen(false)}
-                className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors"
+                onClick={closeSynthesis}
+                className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#34d399]"
                 aria-label="Close modal"
               >
                 <X size={16} />

@@ -3,6 +3,7 @@ import React, { useState, useEffect, useLayoutEffect, useCallback, useRef } from
 import { createPortal } from 'react-dom';
 import { X, ChevronRight, ChevronLeft, Map, Check } from 'lucide-react';
 import clsx from 'clsx';
+import { useDialogFocus } from '../hooks/useDialogFocus';
 
 interface Step {
   targetId?: string;
@@ -108,14 +109,7 @@ const WelcomeTour: React.FC<WelcomeTourProps> = ({ onComplete, isOpen }) => {
     return () => window.removeEventListener('resize', updateTooltipSize);
   }, [currentStep, isOpen, windowSize]);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onComplete();
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onComplete]);
+  useDialogFocus(isOpen, tooltipRef, onComplete);
 
   if (!isOpen) return null;
 
@@ -185,7 +179,7 @@ const WelcomeTour: React.FC<WelcomeTourProps> = ({ onComplete, isOpen }) => {
   return createPortal(
     <div className="fixed inset-0 z-[100] overflow-hidden">
       {/* SVG Spotlight Overlay */}
-      <svg className="absolute inset-0 w-full h-full pointer-events-none transition-all duration-500 ease-in-out">
+      <svg aria-hidden="true" focusable="false" className="absolute inset-0 w-full h-full pointer-events-none transition-all duration-500 ease-in-out">
         <defs>
           <mask id="tour-mask">
             <rect x="0" y="0" width="100%" height="100%" fill="white" />
@@ -235,10 +229,11 @@ const WelcomeTour: React.FC<WelcomeTourProps> = ({ onComplete, isOpen }) => {
           >
              <div
                ref={tooltipRef}
+               tabIndex={-1}
                role="dialog"
                aria-modal="true"
                aria-labelledby="tour-step-title"
-               className="modal-surface w-[min(320px,calc(100vw-2rem))] max-h-[calc(100dvh-2rem)] overflow-hidden flex flex-col animate-in fade-in zoom-in-95 duration-300"
+               className="modal-surface w-[min(320px,calc(100vw-2rem))] max-h-[calc(100dvh-2rem)] overflow-hidden flex flex-col animate-in fade-in zoom-in-95 duration-300 outline-none"
              >
                 
                 {/* Header Image/Icon Area */}
@@ -255,13 +250,14 @@ const WelcomeTour: React.FC<WelcomeTourProps> = ({ onComplete, isOpen }) => {
                             <X size={16} />
                         </button>
                     </div>
-                    <h3 id="tour-step-title" className="mt-4 text-lg font-bold text-zinc-900 dark:text-white leading-tight">
+                    <h2 id="tour-step-title" className="mt-4 text-lg font-bold text-zinc-900 dark:text-white leading-tight">
                         {step.title}
-                    </h3>
+                    </h2>
                 </div>
 
                 {/* Content */}
-                <div className="p-6 pt-4 overflow-y-auto min-h-0 custom-scrollbar">
+                <div className="p-6 pt-4 overflow-y-auto min-h-0 custom-scrollbar" aria-live="polite" aria-atomic="true">
+                    <span className="sr-only">Step {currentStep + 1} of {TOUR_STEPS.length}: {step.title}. </span>
                     <p className="text-sm text-zinc-600 dark:text-zinc-300 leading-relaxed">
                         {step.content}
                     </p>

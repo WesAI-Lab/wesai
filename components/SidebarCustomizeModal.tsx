@@ -1,8 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, RotateCcw, X } from 'lucide-react';
 import clsx from 'clsx';
 import { HOVER_TOKENS } from './HoverActions';
+import { useDialogFocus } from '../hooks/useDialogFocus';
 import type { SidebarPreferences, SidebarVisibilityKey } from '../hooks/useSidebarPreferences';
 import type { SessionSortMode } from '../utils/sessionUtils';
 
@@ -32,6 +33,10 @@ const SidebarCustomizeModal: React.FC<SidebarCustomizeModalProps> = ({
   onResetDefault,
 }) => {
   const [position, setPosition] = useState({ top: 72, left: 268 });
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+
+  useDialogFocus(isOpen, dialogRef, onClose, closeButtonRef);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -64,7 +69,7 @@ const SidebarCustomizeModal: React.FC<SidebarCustomizeModalProps> = ({
   ];
 
   return createPortal(
-    <div className="fixed inset-0 z-[90]" role="dialog" aria-modal="true" aria-labelledby="customize-sidebar-title">
+    <div ref={dialogRef} tabIndex={-1} className="fixed inset-0 z-[90] outline-none" role="dialog" aria-modal="true" aria-labelledby="customize-sidebar-title">
       <button type="button" className="absolute inset-0 cursor-default bg-transparent" onClick={onClose} aria-label="Close customize sidebar" />
       <div className="modal-surface fixed max-h-[calc(100dvh-2rem)] w-[min(20rem,calc(100vw-2rem))] overflow-y-auto p-4 custom-scrollbar" style={{ top: position.top, left: position.left }}>
         <div className="mb-3 flex items-center justify-between gap-3">
@@ -79,7 +84,7 @@ const SidebarCustomizeModal: React.FC<SidebarCustomizeModalProps> = ({
               <RotateCcw size={11} />
               Default
             </button>
-            <button type="button" onClick={onClose} className={clsx('rounded-md p-1.5', HOVER_TOKENS.focusRing, HOVER_TOKENS.iconNeutral)} aria-label="Close customize sidebar">
+            <button ref={closeButtonRef} type="button" onClick={onClose} className={clsx('rounded-md p-1.5', HOVER_TOKENS.focusRing, HOVER_TOKENS.iconNeutral)} aria-label="Close customize sidebar">
               <X size={15} />
             </button>
           </div>

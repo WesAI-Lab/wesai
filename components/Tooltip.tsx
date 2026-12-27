@@ -1,4 +1,4 @@
-import React, { ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { ReactNode, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import clsx from 'clsx';
 
@@ -28,9 +28,11 @@ const Tooltip: React.FC<TooltipProps> = ({
   className,
   delay = 300,
 }) => {
+  const tooltipId = useId();
   const triggerRef = useRef<HTMLDivElement>(null);
   const tooltipRef = useRef<HTMLDivElement>(null);
   const timerRef = useRef<number | null>(null);
+  const hideTimerRef = useRef<number | null>(null);
   const [isOpen, setIsOpen] = useState(false);
   const [coords, setCoords] = useState<TooltipCoords | null>(null);
 
@@ -38,6 +40,10 @@ const Tooltip: React.FC<TooltipProps> = ({
     if (timerRef.current !== null) {
       window.clearTimeout(timerRef.current);
       timerRef.current = null;
+    }
+    if (hideTimerRef.current !== null) {
+      window.clearTimeout(hideTimerRef.current);
+      hideTimerRef.current = null;
     }
   }, []);
 
@@ -58,7 +64,25 @@ const Tooltip: React.FC<TooltipProps> = ({
     setIsOpen(false);
   }, [clearTimer]);
 
+  const scheduleHide = useCallback(() => {
+    clearTimer();
+    hideTimerRef.current = window.setTimeout(() => {
+      setIsOpen(false);
+    }, 100);
+  }, [clearTimer]);
+
   useEffect(() => clearTimer, [clearTimer]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        hide();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, hide]);
 
   const updatePosition = useCallback(() => {
     const triggerEl = triggerRef.current;
@@ -134,8 +158,9 @@ const Tooltip: React.FC<TooltipProps> = ({
   return (
     <div
       ref={triggerRef}
+      aria-describedby={isOpen && content ? tooltipId : undefined}
       onMouseEnter={show}
-      onMouseLeave={hide}
+      onMouseLeave={scheduleHide}
       onFocus={show}
       onBlur={hide}
       onMouseDown={hide}
@@ -148,14 +173,17 @@ const Tooltip: React.FC<TooltipProps> = ({
         createPortal(
           <div
             ref={tooltipRef}
+            id={tooltipId}
             role="tooltip"
+            onMouseEnter={clearTimer}
+            onMouseLeave={scheduleHide}
             style={{
               position: 'fixed',
               top: coords ? `${coords.top}px` : '-9999px',
               left: coords ? `${coords.left}px` : '-9999px',
             }}
             className={clsx(
-              'z-[200] px-2.5 py-1.5 text-[11px] font-medium leading-none rounded-md shadow-lg whitespace-nowrap pointer-events-none border transition-opacity duration-150',
+              'z-[200] px-2.5 py-1.5 text-[11px] font-medium leading-none rounded-md shadow-lg whitespace-nowrap border transition-opacity duration-150',
               'text-zinc-100 bg-zinc-900 dark:bg-zinc-800 border-zinc-700/60 dark:border-white/10',
               coords ? 'opacity-100' : 'opacity-0'
             )}

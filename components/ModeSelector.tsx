@@ -1,7 +1,8 @@
-import React, { memo } from 'react';
+import React, { memo, useRef } from 'react';
 import { MessageSquare, Brain, Mic, Upload, Sparkles, Globe, Image as ImageIcon, LayoutTemplate, Scale } from 'lucide-react';
 import { AppMode } from '../types';
 import clsx from 'clsx';
+import { useDialogFocus } from '../hooks/useDialogFocus';
 
 // Consolidated Options
 export const MODE_OPTIONS = [
@@ -31,12 +32,23 @@ const ModeSelector = memo(({
     onOpenTemplates,
     onOpenDecisions,
 }: ModeSelectorProps) => {
+    const dialogRef = useRef<HTMLDivElement>(null);
+
+    useDialogFocus(isOpen, dialogRef, onClose);
+
     if (!isOpen) return null;
 
     return (
         <>
         <div className="fixed inset-0 z-40" onClick={onClose} aria-hidden="true" />
-        <div className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] left-1/2 z-50 w-[min(20rem,calc(100vw-2rem))] max-h-[calc(100dvh-8rem)] -translate-x-1/2 overflow-y-auto overscroll-contain modal-surface p-2 animate-in slide-in-from-bottom-2 fade-in duration-200 origin-bottom-center custom-scrollbar">
+        <div
+            ref={dialogRef}
+            tabIndex={-1}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Tools and chat modes"
+            className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] left-1/2 z-50 w-[min(20rem,calc(100vw-2rem))] max-h-[calc(100dvh-8rem)] -translate-x-1/2 overflow-y-auto overscroll-contain modal-surface p-2 animate-in slide-in-from-bottom-2 fade-in duration-200 origin-bottom-center custom-scrollbar outline-none"
+        >
             
             <button
                 onClick={onUploadClick}

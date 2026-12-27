@@ -40,19 +40,21 @@ const GroundingSources: React.FC<GroundingSourcesProps> = ({ sources }) => {
                         >
                             <div className="text-[11px] font-medium text-zinc-800 dark:text-zinc-200 line-clamp-2 leading-snug group-hover:text-orange-600 dark:group-hover:text-orange-400 transition-colors">
                                 {source.title}
+                                <span className="sr-only"> (opens in a new tab)</span>
                             </div>
                             
                             <div className="flex items-center gap-2 mt-2">
                                 <img 
                                     src={`https://www.google.com/s2/favicons?domain=${domain}&sz=32`} 
-                                    alt="favicon" 
+                                    alt="" 
+                                    aria-hidden="true"
                                     className="w-3.5 h-3.5 rounded-sm opacity-70 group-hover:opacity-100"
                                     loading="lazy"
                                 />
                                 <div className="text-[10px] text-zinc-400 truncate flex-1">
                                     {domain}
                                 </div>
-                                <ExternalLink size={10} className="text-zinc-300 group-hover:text-orange-500 opacity-0 group-hover:opacity-100 transition-all" />
+                                <ExternalLink size={10} aria-hidden="true" className="text-zinc-300 group-hover:text-orange-500 opacity-0 group-hover:opacity-100 transition-all" />
                             </div>
                         </a>
                     );

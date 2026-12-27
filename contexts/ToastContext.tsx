@@ -1,5 +1,5 @@
 
-import React, { createContext, useContext, useState, useCallback, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useCallback, useRef, ReactNode } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 
 export type ToastType = 'success' | 'error' | 'info' | 'warning';
@@ -14,32 +14,67 @@ interface ToastContextType {
   toasts: Toast[];
   addToast: (message: string, type?: ToastType, duration?: number) => void;
   removeToast: (id: string) => void;
+  pauseToast: (id: string) => void;
+  resumeToast: (id: string) => void;
 }
 
 const ToastContext = createContext<ToastContextType | undefined>(undefined);
 
 export const ToastProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [toasts, setToasts] = useState<Toast[]>([]);
+  const timersRef = useRef<Map<string, { timeoutId: ReturnType<typeof setTimeout>; remaining: number; startedAt: number }>>(new Map());
 
-  const removeToast = useCallback((id: string) => {
-    setToasts((prev) => prev.filter((t) => t.id !== id));
+  const clearTimer = useCallback((id: string) => {
+    const entry = timersRef.current.get(id);
+    if (entry) {
+      clearTimeout(entry.timeoutId);
+      timersRef.current.delete(id);
+    }
   }, []);
 
-  const addToast = useCallback((message: string, type: ToastType = 'info', duration = 3000) => {
+  const removeToast = useCallback((id: string) => {
+    clearTimer(id);
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, [clearTimer]);
+
+  const scheduleRemoval = useCallback((id: string, ms: number) => {
+    clearTimer(id);
+    if (ms <= 0) return;
+    const timeoutId = setTimeout(() => {
+      removeToast(id);
+    }, ms);
+    timersRef.current.set(id, { timeoutId, remaining: ms, startedAt: Date.now() });
+  }, [clearTimer, removeToast]);
+
+  const pauseToast = useCallback((id: string) => {
+    const entry = timersRef.current.get(id);
+    if (!entry) return;
+    clearTimeout(entry.timeoutId);
+    const elapsed = Date.now() - entry.startedAt;
+    entry.remaining = Math.max(1500, entry.remaining - elapsed);
+    entry.timeoutId = 0 as unknown as ReturnType<typeof setTimeout>;
+  }, []);
+
+  const resumeToast = useCallback((id: string) => {
+    const entry = timersRef.current.get(id);
+    if (!entry) return;
+    scheduleRemoval(id, entry.remaining);
+  }, [scheduleRemoval]);
+
+  const addToast = useCallback((message: string, type: ToastType = 'info', duration?: number) => {
     const id = uuidv4();
+    const effectiveDuration = duration ?? (type === 'error' || type === 'warning' ? 7000 : 5000);
     const newToast: Toast = { id, message, type };
-    
+
     setToasts((prev) => [...prev, newToast]);
 
-    if (duration > 0) {
-      setTimeout(() => {
-        removeToast(id);
-      }, duration);
+    if (effectiveDuration > 0) {
+      scheduleRemoval(id, effectiveDuration);
     }
-  }, [removeToast]);
+  }, [scheduleRemoval]);
 
   return (
-    <ToastContext.Provider value={{ toasts, addToast, removeToast }}>
+    <ToastContext.Provider value={{ toasts, addToast, removeToast, pauseToast, resumeToast }}>
       {children}
     </ToastContext.Provider>
   );

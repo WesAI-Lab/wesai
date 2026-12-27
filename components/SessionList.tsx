@@ -171,6 +171,11 @@ const SessionList: React.FC<SessionListProps> = ({
 
     return (
         <div className="mt-1 pb-2">
+            <span role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+                {isSearching || effectiveTag
+                    ? `${totalMatches} ${totalMatches === 1 ? 'chat matches' : 'chats match'} current filter`
+                    : ''}
+            </span>
             {/* Compact Chats Sort & Collapse Toolbar */}
             <div className="group flex min-w-0 items-center justify-between gap-2 px-2 pb-1.5">
                 <span className="text-[11px] font-medium text-zinc-400 dark:text-zinc-500 tabular-nums truncate">

@@ -125,15 +125,26 @@ const CsvPreview = memo(({ content }: { content: string }) => {
                         </tr>
                     </thead>
                     <tbody className="divide-y divide-zinc-100 dark:divide-white/5 font-mono text-[13px]">
-                        {body.map((row, i) => (
-                            <tr key={i} className="hover:bg-zinc-50/50 dark:hover:bg-white/5 transition-colors">
-                                {row.map((cell, j) => (
-                                    <td key={j} className="px-4 py-2 text-zinc-600 dark:text-zinc-400 border-r border-zinc-100 dark:border-white/5 last:border-0">
-                                        {cell}
-                                    </td>
-                                ))}
+                        {body.length === 0 ? (
+                            <tr>
+                                <td
+                                    colSpan={Math.max(1, headers.length)}
+                                    className="px-4 py-6 text-center font-sans text-xs text-zinc-500 dark:text-zinc-400"
+                                >
+                                    No data rows to display.
+                                </td>
                             </tr>
-                        ))}
+                        ) : (
+                            body.map((row, i) => (
+                                <tr key={i} className="hover:bg-zinc-50/50 dark:hover:bg-white/5 transition-colors">
+                                    {row.map((cell, j) => (
+                                        <td key={j} className="px-4 py-2 text-zinc-600 dark:text-zinc-400 border-r border-zinc-100 dark:border-white/5 last:border-0">
+                                            {cell}
+                                        </td>
+                                    ))}
+                                </tr>
+                            ))
+                        )}
                     </tbody>
                 </table>
             </div>

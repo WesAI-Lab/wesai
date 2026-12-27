@@ -128,7 +128,7 @@ const EmptyState: React.FC<EmptyStateProps> = ({
         </div>
 
         <div className="w-full mt-5">
-          <div className="flex flex-wrap items-center justify-center gap-2" aria-label="Capability categories">
+          <div role="group" className="flex flex-wrap items-center justify-center gap-2" aria-label="Capability categories">
             {(Object.keys(CATEGORY_LABELS) as CapabilityCategory[]).map((category) => {
               const isActive = activeCategory === category;
               return (
@@ -136,7 +136,7 @@ const EmptyState: React.FC<EmptyStateProps> = ({
                   key={category}
                   type="button"
                   aria-expanded={isActive}
-                  aria-controls="empty-state-capabilities"
+                  aria-controls={isActive ? 'empty-state-capabilities' : undefined}
                   onClick={() => setActiveCategory(isActive ? null : category)}
                   className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#34d399] sm:text-sm ${
                     isActive
@@ -151,7 +151,7 @@ const EmptyState: React.FC<EmptyStateProps> = ({
           </div>
 
           {activeCategory && (
-          <div id="empty-state-capabilities" className="mt-5 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3" aria-label={`${CATEGORY_LABELS[activeCategory]} capabilities`}>
+          <div id="empty-state-capabilities" role="region" className="mt-5 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3" aria-label={`${CATEGORY_LABELS[activeCategory]} capabilities`}>
           {activeCapabilities.map((item) => {
             const Icon = item.icon;
             return (

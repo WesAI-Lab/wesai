@@ -41,26 +41,19 @@ const AttachmentPreviewList = memo(({
 
                             {/* Image Preview */}
                             {isImage && (
-                                <div 
-                                    className="absolute inset-0 cursor-zoom-in"
+                                <button 
+                                    type="button"
+                                    className="absolute inset-0 cursor-zoom-in focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#34d399]"
                                     onClick={() => onPreview(`data:${att.mimeType};base64,${att.data}`)}
-                                    role="button"
-                                    tabIndex={0}
-                                    aria-label="Preview attachment"
-                                    onKeyDown={(e) => {
-                                        if (e.key === 'Enter' || e.key === ' ') {
-                                            e.preventDefault();
-                                            onPreview(`data:${att.mimeType};base64,${att.data}`);
-                                        }
-                                    }}
+                                    aria-label={att.fileName ? `Preview attachment ${att.fileName}` : `Preview attachment ${idx + 1}`}
                                 >
                                     <img 
                                         src={`data:${att.mimeType};base64,${att.data}`} 
-                                        alt="preview" 
+                                        alt={att.fileName ? `Pending attachment: ${att.fileName}` : `Pending image attachment ${idx + 1}`}
                                         className="w-full h-full object-cover opacity-90 group-hover:opacity-100 transition-opacity"
                                         decoding="async"
                                     />
-                                </div>
+                                </button>
                             )}
 
                             {/* Document Preview */}

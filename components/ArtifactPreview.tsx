@@ -13,8 +13,10 @@ const ArtifactPreview: React.FC<ArtifactPreviewProps> = ({ code, language, fullH
     if (language === 'svg' || (language === 'xml' && code.trim().startsWith('<svg'))) {
       return `
         <!DOCTYPE html>
-        <html>
+        <html lang="en">
           <head>
+            <meta charset="utf-8" />
+            <title>SVG Artifact Preview</title>
             <style>
               body { 
                 margin: 0; 
@@ -51,10 +53,11 @@ const ArtifactPreview: React.FC<ArtifactPreviewProps> = ({ code, language, fullH
     // Otherwise, wrap in a minimal standard boilerplate
     return `
       <!DOCTYPE html>
-      <html>
+      <html lang="en">
         <head>
           <meta charset="utf-8">
           <meta name="viewport" content="width=device-width, initial-scale=1">
+          <title>HTML Artifact Preview</title>
           <style>
             body { 
               font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;

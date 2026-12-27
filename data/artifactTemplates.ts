@@ -90,7 +90,10 @@ const KPI_DASHBOARD_HTML = `<!DOCTYPE html>
     .table-wrap { overflow-x: auto; }
     table { width: 100%; border-collapse: collapse; font-size: 13px; }
     th, td { padding: 9px 10px; border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; }
-    th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); cursor: pointer; user-select: none; }
+    th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); user-select: none; }
+    th button.sort-btn { border: 0; background: transparent; color: inherit; font: inherit; text-transform: inherit; letter-spacing: inherit; padding: 0; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
+    th button.sort-btn:focus-visible, label.btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
     td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
     tr:last-child td { border-bottom: 0; }
     .search-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
@@ -111,7 +114,7 @@ const KPI_DASHBOARD_HTML = `<!DOCTYPE html>
           <option value="EMEA">EMEA</option>
           <option value="APAC">APAC</option>
         </select>
-        <label class="btn">
+        <label class="btn" for="fileInput" role="button" tabindex="0" data-file-trigger="fileInput">
           Import CSV/JSON
           <input id="fileInput" type="file" accept=".csv,.json" hidden />
         </label>
@@ -135,16 +138,17 @@ const KPI_DASHBOARD_HTML = `<!DOCTYPE html>
         <span class="chart-title">Account Breakdown</span>
         <input id="searchInput" type="search" placeholder="Filter account or plan..." aria-label="Filter accounts" />
       </div>
-      <div class="table-wrap">
+      <div class="table-wrap" role="region" aria-label="Scrollable account breakdown table" tabindex="0">
         <table>
+          <caption class="sr-only">Account breakdown metrics (click column headers to sort)</caption>
           <thead>
             <tr>
-              <th data-key="account">Account</th>
-              <th data-key="region">Region</th>
-              <th data-key="plan">Plan</th>
-              <th data-key="mrr" class="num">MRR ($)</th>
-              <th data-key="growth" class="num">MoM %</th>
-              <th data-key="nrr" class="num">NRR %</th>
+              <th scope="col" aria-sort="none"><button type="button" class="sort-btn" data-key="account">Account</button></th>
+              <th scope="col" aria-sort="none"><button type="button" class="sort-btn" data-key="region">Region</button></th>
+              <th scope="col" aria-sort="none"><button type="button" class="sort-btn" data-key="plan">Plan</button></th>
+              <th scope="col" class="num" aria-sort="descending"><button type="button" class="sort-btn" data-key="mrr">MRR ($)</button></th>
+              <th scope="col" class="num" aria-sort="none"><button type="button" class="sort-btn" data-key="growth">MoM %</button></th>
+              <th scope="col" class="num" aria-sort="none"><button type="button" class="sort-btn" data-key="nrr">NRR %</button></th>
             </tr>
           </thead>
           <tbody id="tableBody"></tbody>
@@ -300,14 +304,30 @@ const KPI_DASHBOARD_HTML = `<!DOCTYPE html>
           '<td class="num">' + r.nrr + '%</td>' +
         '</tr>'
       ).join("") || '<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:20px;">No matching accounts</td></tr>';
+      document.querySelectorAll("th[scope='col']").forEach(th => {
+        const btn = th.querySelector("button[data-key]");
+        if (!btn) return;
+        const key = btn.getAttribute("data-key");
+        th.setAttribute("aria-sort", key === sortKey ? (sortDir === 1 ? "ascending" : "descending") : "none");
+      });
     }
 
-    document.querySelectorAll("th[data-key]").forEach(th => {
-      th.addEventListener("click", () => {
-        const key = th.getAttribute("data-key");
+    document.querySelectorAll("button[data-key]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const key = btn.getAttribute("data-key");
         if (sortKey === key) sortDir *= -1;
         else { sortKey = key; sortDir = key === "account" || key === "region" || key === "plan" ? 1 : -1; }
         render();
+      });
+    });
+
+    document.querySelectorAll("[data-file-trigger]").forEach(lbl => {
+      lbl.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          const input = document.getElementById(lbl.getAttribute("data-file-trigger"));
+          if (input) input.click();
+        }
       });
     });
 
@@ -394,7 +414,7 @@ const JSON_EXPLORER_HTML = `<!DOCTYPE html>
         <span class="meta" id="stats">Ready · Paste JSON or upload a .json file</span>
       </div>
       <div class="actions">
-        <label class="btn">Upload JSON<input id="fileInput" type="file" accept=".json,application/json" hidden /></label>
+        <label class="btn" for="fileInput" role="button" tabindex="0" data-file-trigger="fileInput">Upload JSON<input id="fileInput" type="file" accept=".json,application/json" hidden /></label>
         <button id="formatBtn" type="button">Prettify</button>
         <button id="minifyBtn" type="button">Minify</button>
         <button id="downloadJsonBtn" type="button">Download JSON</button>
@@ -409,8 +429,8 @@ const JSON_EXPLORER_HTML = `<!DOCTYPE html>
           <span>Raw JSON Input</span>
           <button id="sampleBtn" type="button">Reset sample</button>
         </div>
-        <textarea id="rawInput" spellcheck="false" aria-label="Raw JSON input"></textarea>
-        <div id="errorBox" class="err" hidden></div>
+        <textarea id="rawInput" spellcheck="false" aria-label="Raw JSON input" aria-describedby="errorBox"></textarea>
+        <div id="errorBox" class="err" role="alert" aria-live="assertive" hidden></div>
       </div>
 
       <div class="panel">
@@ -470,11 +490,13 @@ const JSON_EXPLORER_HTML = `<!DOCTYPE html>
       try {
         parsedData = JSON.parse(input.value);
         errorBox.hidden = true;
+        input.setAttribute("aria-invalid", "false");
         const sizeKb = (new Blob([input.value]).size / 1024).toFixed(1);
         stats.textContent = "Valid JSON · " + sizeKb + " KB";
         tree.innerHTML = renderValue(parsedData, null, query, 0) || '<span class="meta">No matching keys or values</span>';
       } catch (err) {
         errorBox.hidden = false;
+        input.setAttribute("aria-invalid", "true");
         errorBox.textContent = "Parse error: " + err.message;
         stats.textContent = "Invalid JSON";
       }
@@ -486,6 +508,15 @@ const JSON_EXPLORER_HTML = `<!DOCTYPE html>
       const r = new FileReader();
       r.onload = () => { input.value = String(r.result || ""); updateTree(); };
       r.readAsText(f);
+    });
+    document.querySelectorAll("[data-file-trigger]").forEach(lbl => {
+      lbl.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          const el = document.getElementById(lbl.getAttribute("data-file-trigger"));
+          if (el) el.click();
+        }
+      });
     });
     document.getElementById("formatBtn").addEventListener("click", () => {
       try { input.value = JSON.stringify(JSON.parse(input.value), null, 2); updateTree(); } catch {}
@@ -551,6 +582,8 @@ const CSV_CLEANER_HTML = `<!DOCTYPE html>
       background: var(--bg); color: var(--text); font-family: ui-monospace, monospace; font-size: 12px; resize: vertical;
     }
     .table-wrap { overflow-x: auto; max-height: 330px; }
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+    label.btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
     th, td { padding: 8px 10px; border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; font-variant-numeric: tabular-nums; }
     th { position: sticky; top: 0; background: var(--surface); font-size: 11px; text-transform: uppercase; color: var(--muted); }
@@ -564,7 +597,7 @@ const CSV_CLEANER_HTML = `<!DOCTYPE html>
         <span class="meta" id="rowMeta">0 rows</span>
       </div>
       <div class="bar">
-        <label class="btn">Upload CSV<input id="fileInput" type="file" accept=".csv,.tsv,.txt" hidden /></label>
+        <label class="btn" for="fileInput" role="button" tabindex="0" data-file-trigger="fileInput">Upload CSV<input id="fileInput" type="file" accept=".csv,.tsv,.txt" hidden /></label>
         <button id="trimBtn" type="button">Trim Spaces</button>
         <button id="dedupeBtn" type="button">Remove Duplicates</button>
         <button id="exportBtn" class="primary" type="button">Download Clean CSV</button>
@@ -585,8 +618,9 @@ const CSV_CLEANER_HTML = `<!DOCTYPE html>
         <strong style="font-size:13px;">Normalized Table Preview</strong>
         <input id="searchInput" type="search" placeholder="Filter rows..." style="cursor:text" aria-label="Filter table rows" />
       </div>
-      <div class="table-wrap">
+      <div class="table-wrap" role="region" aria-label="Scrollable normalized table preview" tabindex="0">
         <table>
+          <caption class="sr-only">Normalized CSV table preview</caption>
           <thead id="thead"></thead>
           <tbody id="tbody"></tbody>
         </table>
@@ -613,8 +647,10 @@ const CSV_CLEANER_HTML = `<!DOCTYPE html>
       const headers = matrix[0] || [];
       const body = matrix.slice(1).filter(r => !q || r.join(" ").toLowerCase().includes(q));
       document.getElementById("rowMeta").textContent = headers.length + " columns · " + body.length + " rows";
-      document.getElementById("thead").innerHTML = headers.length ? "<tr>" + headers.map(h => "<th>" + h.trim() + "</th>").join("") + "</tr>" : "";
-      document.getElementById("tbody").innerHTML = body.map(r => "<tr>" + headers.map((_, i) => "<td>" + (r[i] ?? "") + "</td>").join("") + "</tr>").join("");
+      document.getElementById("thead").innerHTML = headers.length ? "<tr>" + headers.map(h => "<th scope=\\"col\\">" + h.trim() + "</th>").join("") + "</tr>" : "";
+      document.getElementById("tbody").innerHTML = body.length
+        ? body.map(r => "<tr>" + headers.map((_, i) => "<td>" + (r[i] ?? "") + "</td>").join("") + "</tr>").join("")
+        : '<tr><td colspan="' + Math.max(1, headers.length) + '" style="text-align:center;color:var(--muted);padding:18px;">No rows match this filter</td></tr>';
     }
 
     document.getElementById("trimBtn").addEventListener("click", () => {
@@ -640,6 +676,15 @@ const CSV_CLEANER_HTML = `<!DOCTYPE html>
       const reader = new FileReader();
       reader.onload = () => { csvInput.value = String(reader.result || ""); render(); };
       reader.readAsText(f);
+    });
+    document.querySelectorAll("[data-file-trigger]").forEach(lbl => {
+      lbl.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          const el = document.getElementById(lbl.getAttribute("data-file-trigger"));
+          if (el) el.click();
+        }
+      });
     });
     document.getElementById("exportBtn").addEventListener("click", () => {
       const blob = new Blob([csvInput.value], { type: "text/csv;charset=utf-8;" });
@@ -709,9 +754,9 @@ const API_WORKBENCH_HTML = `<!DOCTYPE html>
           <strong style="font-size:13px;">Headers &amp; JSON Body</strong>
           <button id="prettyBtn" type="button" style="font-size:11px;padding:4px 8px;cursor:pointer;">Prettify</button>
         </div>
-        <label class="meta">Headers JSON</label>
+        <label class="meta" for="headersBox">Headers JSON</label>
         <textarea id="headersBox" style="min-height:80px;">{"Content-Type": "application/json"}</textarea>
-        <label class="meta">Request Body</label>
+        <label class="meta" for="bodyBox">Request Body</label>
         <textarea id="bodyBox" style="min-height:140px;">{\n  "title": "Ship template library",\n  "completed": true\n}</textarea>
       </div>
 
@@ -810,13 +855,16 @@ const RUNWAY_CALC_HTML = `<!DOCTYPE html>
 
     <div class="grid">
       <section class="card">
-        <div class="field"><label>Cash on Hand ($)</label><input id="cash" type="number" value="480000" step="10000" /></div>
-        <div class="field"><label>Monthly Operating Cost ($)</label><input id="burn" type="number" value="38000" step="1000" /></div>
-        <div class="field"><label>Current MRR ($)</label><input id="mrr" type="number" value="18500" step="500" /></div>
-        <div class="field"><label>Monthly Revenue Growth (%) <span id="growthLbl">9%</span></label><input id="growth" type="range" min="0" max="25" value="9" /></div>
-        <div class="field"><label>Gross Margin (%) <span id="marginLbl">82%</span></label><input id="margin" type="range" min="30" max="98" value="82" /></div>
-        <div class="field"><label>Customer Acquisition Cost ($)</label><input id="cac" type="number" value="650" step="50" /></div>
-        <div class="field"><label>Monthly Churn (%)</label><input id="churn" type="number" value="2.5" step="0.5" min="0.2" /></div>
+        <fieldset style="border:0;padding:0;margin:0;">
+          <legend style="font-size:13px;font-weight:600;margin-bottom:12px;">Financial Assumptions</legend>
+          <div class="field"><label for="cash">Cash on Hand ($)</label><input id="cash" type="number" value="480000" step="10000" /></div>
+          <div class="field"><label for="burn">Monthly Operating Cost ($)</label><input id="burn" type="number" value="38000" step="1000" /></div>
+          <div class="field"><label for="mrr">Current MRR ($)</label><input id="mrr" type="number" value="18500" step="500" /></div>
+          <div class="field"><label for="growth">Monthly Revenue Growth (%) <span id="growthLbl">9%</span></label><input id="growth" type="range" min="0" max="25" value="9" /></div>
+          <div class="field"><label for="margin">Gross Margin (%) <span id="marginLbl">82%</span></label><input id="margin" type="range" min="30" max="98" value="82" /></div>
+          <div class="field"><label for="cac">Customer Acquisition Cost ($)</label><input id="cac" type="number" value="650" step="50" /></div>
+          <div class="field"><label for="churn">Monthly Churn (%)</label><input id="churn" type="number" value="2.5" step="0.5" min="0.2" /></div>
+        </fieldset>
       </section>
 
       <section class="card">
@@ -942,7 +990,8 @@ const SPRINT_PLANNER_HTML = `<!DOCTYPE html>
 
     <section class="card">
       <form class="add" id="addForm">
-        <input id="newTitle" class="title" placeholder="Add sprint task or launch item..." required />
+        <label for="newTitle" class="sr-only" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);">Task title (required)</label>
+        <input id="newTitle" class="title" placeholder="Add sprint task or launch item... *" required aria-required="true" />
         <select id="newPriority" aria-label="Priority">
           <option value="P0">P0</option>
           <option value="P1" selected>P1</option>
@@ -986,7 +1035,7 @@ const SPRINT_PLANNER_HTML = `<!DOCTYPE html>
             '<div class="meta">' + t.priority + ' · ' + t.pts + ' pts</div>' +
           '</div>' +
           '<div style="display:flex;gap:6px;align-items:center;">' +
-            '<select data-id="' + t.id + '" class="status-sel">' +
+            '<select data-id="' + t.id + '" class="status-sel" aria-label="Status for ' + t.title.replace(/"/g, '&quot;') + '">' +
               '<option value="todo" ' + (t.status === "todo" ? "selected" : "") + '>Todo</option>' +
               '<option value="in-progress" ' + (t.status === "in-progress" ? "selected" : "") + '>In Progress</option>' +
               '<option value="done" ' + (t.status === "done" ? "selected" : "") + '>Done</option>' +

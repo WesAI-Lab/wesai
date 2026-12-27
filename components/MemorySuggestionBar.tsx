@@ -19,7 +19,11 @@ const MemorySuggestionBar: React.FC<MemorySuggestionBarProps> = ({
   if (suggestions.length === 0) return null;
 
   return (
-    <div className="w-full px-4 mb-2 animate-in fade-in slide-in-from-bottom-2 duration-200">
+    <div
+      role="status"
+      aria-live="polite"
+      className="w-full px-4 mb-2 animate-in fade-in slide-in-from-bottom-2 duration-200"
+    >
       <div className="max-w-3xl mx-auto rounded-2xl bg-white/95 dark:bg-[#111113]/95 backdrop-blur-md border border-zinc-200/90 dark:border-white/10 shadow-sm px-3.5 py-2.5">
         <div className="flex items-center justify-between gap-3 pb-2 border-b border-zinc-200/70 dark:border-white/[0.06]">
           <div className="flex items-center gap-2 min-w-0">

@@ -85,6 +85,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
 
   return (
     <>
+      <h1 className="sr-only">WesAI Chat</h1>
       {/* Header / Thread Actions */}
       <div className="absolute top-4 right-4 z-20 flex items-center gap-2">
         {messages.length > 1 && !isLoading && onClearThread && (

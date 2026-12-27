@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import clsx from 'clsx';
 import {
   Activity,
@@ -107,6 +107,7 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   const [newEmailInput, setNewEmailInput] = useState('');
   const [isSavingAllowlist, setIsSavingAllowlist] = useState(false);
   const [allowlistError, setAllowlistError] = useState<string | null>(null);
+  const adminEmailInputRef = useRef<HTMLInputElement>(null);
 
   // Persisted daily telemetry rollup state
   const [dailyMetrics, setDailyMetrics] = useState<AdminDailyMetricRecord[]>(() =>
@@ -291,14 +292,17 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
     const candidate = newEmailInput.trim().toLowerCase();
     if (!EMAIL_PATTERN.test(candidate)) {
       setAllowlistError('Enter a valid email address.');
+      adminEmailInputRef.current?.focus();
       return;
     }
     if (allowlistEmails.includes(candidate)) {
       setAllowlistError('This email is already on the admin allowlist.');
+      adminEmailInputRef.current?.focus();
       return;
     }
     if (allowlistEmails.length >= 25) {
       setAllowlistError('Maximum of 25 admin emails reached.');
+      adminEmailInputRef.current?.focus();
       return;
     }
 
@@ -534,7 +538,7 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   id={`admin-tab-${tab.id}`}
                   data-tab={tab.id}
                   aria-selected={isActive}
-                  aria-controls={`admin-panel-${tab.id}`}
+                  aria-controls={isActive ? `admin-panel-${tab.id}` : undefined}
                   tabIndex={isActive ? 0 : -1}
                   onClick={() => setActiveTab(tab.id)}
                   onKeyDown={handleAdminTabKeyDown}
@@ -667,8 +671,8 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               )}
 
               {/* Top KPI Strip */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-                <div className="p-5 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114]">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5" role="list" aria-label="System usage key metrics">
+                <div role="listitem" className="p-5 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114]">
                   <div className="text-xs text-zinc-500 dark:text-zinc-400">
                     Gemini API Calls (Uptime)
                   </div>
@@ -680,7 +684,7 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   </div>
                 </div>
 
-                <div className="p-5 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114]">
+                <div role="listitem" className="p-5 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114]">
                   <div className="text-xs text-zinc-500 dark:text-zinc-400">
                     Tokens Processed (Uptime)
                   </div>
@@ -693,7 +697,7 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   </div>
                 </div>
 
-                <div className="p-5 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114]">
+                <div role="listitem" className="p-5 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114]">
                   <div className="text-xs text-zinc-500 dark:text-zinc-400">
                     Quota / 429 Errors
                   </div>
@@ -712,7 +716,7 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   </div>
                 </div>
 
-                <div className="p-5 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114]">
+                <div role="listitem" className="p-5 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114]">
                   <div className="text-xs text-zinc-500 dark:text-zinc-400">
                     Browser Firestore Ops
                   </div>
@@ -805,20 +809,20 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                     </div>
 
                     <div className="px-6 py-5 space-y-5">
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-                        <div className="rounded-lg bg-zinc-50 dark:bg-white/[0.03] border border-zinc-200/70 dark:border-white/[0.06] px-3.5 py-2.5">
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4" role="list" aria-label="Persisted 14-day usage totals">
+                        <div role="listitem" className="rounded-lg bg-zinc-50 dark:bg-white/[0.03] border border-zinc-200/70 dark:border-white/[0.06] px-3.5 py-2.5">
                           <div className="text-[11px] text-zinc-500 dark:text-zinc-400">Persisted Calls</div>
                           <div className="text-base font-semibold font-mono tabular-nums text-zinc-950 dark:text-white mt-0.5">
                             {formatNumber(lifetime.calls)}
                           </div>
                         </div>
-                        <div className="rounded-lg bg-zinc-50 dark:bg-white/[0.03] border border-zinc-200/70 dark:border-white/[0.06] px-3.5 py-2.5">
+                        <div role="listitem" className="rounded-lg bg-zinc-50 dark:bg-white/[0.03] border border-zinc-200/70 dark:border-white/[0.06] px-3.5 py-2.5">
                           <div className="text-[11px] text-zinc-500 dark:text-zinc-400">Persisted Tokens</div>
                           <div className="text-base font-semibold font-mono tabular-nums text-zinc-950 dark:text-white mt-0.5">
                             {formatNumber(lifetime.totalTokens)}
                           </div>
                         </div>
-                        <div className="rounded-lg bg-zinc-50 dark:bg-white/[0.03] border border-zinc-200/70 dark:border-white/[0.06] px-3.5 py-2.5">
+                        <div role="listitem" className="rounded-lg bg-zinc-50 dark:bg-white/[0.03] border border-zinc-200/70 dark:border-white/[0.06] px-3.5 py-2.5">
                           <div className="text-[11px] text-zinc-500 dark:text-zinc-400">Persisted 429s</div>
                           <div
                             className={clsx(
@@ -831,7 +835,7 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                             {formatNumber(lifetime.quotaErrors429)}
                           </div>
                         </div>
-                        <div className="rounded-lg bg-zinc-50 dark:bg-white/[0.03] border border-zinc-200/70 dark:border-white/[0.06] px-3.5 py-2.5">
+                        <div role="listitem" className="rounded-lg bg-zinc-50 dark:bg-white/[0.03] border border-zinc-200/70 dark:border-white/[0.06] px-3.5 py-2.5">
                           <div className="text-[11px] text-zinc-500 dark:text-zinc-400">Days Tracked</div>
                           <div className="text-base font-semibold font-mono tabular-nums text-zinc-950 dark:text-white mt-0.5">
                             {lifetime.daysTracked}
@@ -1041,15 +1045,16 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                     </p>
                   </div>
                 ) : (
-                  <div className="overflow-x-auto">
+                  <div className="overflow-x-auto" role="region" aria-label="Live Gemini quota check results" tabIndex={0}>
                     <table className="w-full text-left border-collapse text-xs">
+                      <caption className="sr-only">Live Gemini model and feature quota check results</caption>
                       <thead>
                         <tr className="border-b border-zinc-200 dark:border-white/10 text-zinc-500 dark:text-zinc-400">
-                          <th className="py-3 px-6 font-medium">Capability</th>
-                          <th className="py-3 px-4 font-medium">Model</th>
-                          <th className="py-3 px-4 font-medium">Status</th>
-                          <th className="py-3 px-4 font-medium text-right">Latency</th>
-                          <th className="py-3 px-6 font-medium">Detail</th>
+                          <th scope="col" className="py-3 px-6 font-medium">Capability</th>
+                          <th scope="col" className="py-3 px-4 font-medium">Model</th>
+                          <th scope="col" className="py-3 px-4 font-medium">Status</th>
+                          <th scope="col" className="py-3 px-4 font-medium text-right">Latency</th>
+                          <th scope="col" className="py-3 px-6 font-medium">Detail</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-zinc-200/70 dark:divide-white/[0.06]">
@@ -1099,15 +1104,16 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                         Send a chat message or run an evaluation to see live token and latency stats per model.
                       </div>
                     ) : (
-                      <div className="overflow-x-auto">
+                      <div className="overflow-x-auto" role="region" aria-label="Runtime token and call ledger by model" tabIndex={0}>
                         <table className="w-full text-left border-collapse text-xs">
+                          <caption className="sr-only">Runtime token and call ledger grouped by model</caption>
                           <thead>
                             <tr className="border-b border-zinc-200 dark:border-white/10 text-zinc-500 dark:text-zinc-400">
-                              <th className="py-3 px-6 font-medium">Model</th>
-                              <th className="py-3 px-3 font-medium text-right">Calls</th>
-                              <th className="py-3 px-3 font-medium text-right">Tokens</th>
-                              <th className="py-3 px-3 font-medium text-right">429s</th>
-                              <th className="py-3 px-6 font-medium text-right">Avg Latency</th>
+                              <th scope="col" className="py-3 px-6 font-medium">Model</th>
+                              <th scope="col" className="py-3 px-3 font-medium text-right">Calls</th>
+                              <th scope="col" className="py-3 px-3 font-medium text-right">Tokens</th>
+                              <th scope="col" className="py-3 px-3 font-medium text-right">429s</th>
+                              <th scope="col" className="py-3 px-6 font-medium text-right">Avg Latency</th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-zinc-200/70 dark:divide-white/[0.06]">
@@ -1153,7 +1159,8 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                           className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 dark:text-[#34d399] hover:underline"
                         >
                           <span>Console</span>
-                          <ExternalLink size={12} />
+                          <span className="sr-only"> (opens in a new tab)</span>
+                          <ExternalLink size={12} aria-hidden="true" />
                         </a>
                       )}
                     </div>
@@ -1229,14 +1236,15 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                     Configured Model Routing Policy
                   </h2>
                 </div>
-                <div className="overflow-x-auto">
+                <div className="overflow-x-auto" role="region" aria-label="Configured model routing policy" tabIndex={0}>
                   <table className="w-full text-left border-collapse text-xs">
+                    <caption className="sr-only">Configured model routing policy</caption>
                     <thead>
                       <tr className="border-b border-zinc-200 dark:border-white/10 text-zinc-500 dark:text-zinc-400">
-                        <th className="py-3 px-6 font-medium">Feature</th>
-                        <th className="py-3 px-4 font-medium">Assigned Model(s)</th>
-                        <th className="py-3 px-4 font-medium">Tier</th>
-                        <th className="py-3 px-6 font-medium">Notes</th>
+                        <th scope="col" className="py-3 px-6 font-medium">Feature</th>
+                        <th scope="col" className="py-3 px-4 font-medium">Assigned Model(s)</th>
+                        <th scope="col" className="py-3 px-4 font-medium">Tier</th>
+                        <th scope="col" className="py-3 px-6 font-medium">Notes</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-zinc-200/70 dark:divide-white/[0.06]">
@@ -1268,8 +1276,8 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
           ) : activeTab === 'insights' && overview ? (
             <div role="tabpanel" id="admin-panel-insights" aria-labelledby="admin-tab-insights" tabIndex={0} className="space-y-6">
               {/* Workspace Insights KPI Row */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-                <div className="p-5 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114]">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5" role="list" aria-label="Workspace insights key metrics">
+                <div role="listitem" className="p-5 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114]">
                   <div className="text-xs text-zinc-500 dark:text-zinc-400">Conversations</div>
                   <div className="text-2xl font-semibold tabular-nums font-mono mt-2 text-zinc-950 dark:text-white">
                     {formatNumber(workspaceInsights.sessionCount)}
@@ -1279,7 +1287,7 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   </div>
                 </div>
 
-                <div className="p-5 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114]">
+                <div role="listitem" className="p-5 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114]">
                   <div className="text-xs text-zinc-500 dark:text-zinc-400">
                     Interactive Artifacts
                   </div>
@@ -1292,7 +1300,7 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   </div>
                 </div>
 
-                <div className="p-5 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114]">
+                <div role="listitem" className="p-5 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114]">
                   <div className="text-xs text-zinc-500 dark:text-zinc-400">
                     Personal Intelligence Memories
                   </div>
@@ -1305,7 +1313,7 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   </div>
                 </div>
 
-                <div className="p-5 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114]">
+                <div role="listitem" className="p-5 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114]">
                   <div className="text-xs text-zinc-500 dark:text-zinc-400">
                     Prompt / Reply Volume
                   </div>
@@ -1516,8 +1524,11 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       Admin email address
                     </label>
                     <input
+                      ref={adminEmailInputRef}
                       id="admin-email"
                       type="email"
+                      required
+                      aria-required="true"
                       value={newEmailInput}
                       onChange={(e) => setNewEmailInput(e.target.value)}
                       placeholder="Add another email (e.g. your.backup@gmail.com)"

@@ -1,5 +1,56 @@
 import { useEffect, type RefObject } from 'react';
 
+const inertRefCounts = new WeakMap<HTMLElement, number>();
+const previousAriaHidden = new WeakMap<HTMLElement, string | null>();
+const previousInert = new WeakMap<HTMLElement, boolean>();
+
+function acquireBackgroundInert(dialog: HTMLElement): HTMLElement[] {
+  const modified: HTMLElement[] = [];
+  let node: HTMLElement | null = dialog;
+  while (node && node !== document.body) {
+    const parent = node.parentElement;
+    if (!parent) break;
+    for (const child of Array.from(parent.children)) {
+      if (!(child instanceof HTMLElement)) continue;
+      if (child === node) continue;
+      if (child.tagName === 'SCRIPT' || child.tagName === 'STYLE') continue;
+      if (child.hasAttribute('data-dialog-keep-alive')) continue;
+      const count = inertRefCounts.get(child) ?? 0;
+      if (count === 0) {
+        previousAriaHidden.set(child, child.getAttribute('aria-hidden'));
+        previousInert.set(child, child.inert);
+        child.inert = true;
+        child.setAttribute('aria-hidden', 'true');
+      }
+      inertRefCounts.set(child, count + 1);
+      modified.push(child);
+    }
+    node = parent;
+  }
+  return modified;
+}
+
+function releaseBackgroundInert(elements: HTMLElement[]) {
+  for (const el of elements) {
+    const count = (inertRefCounts.get(el) ?? 1) - 1;
+    if (count <= 0) {
+      inertRefCounts.delete(el);
+      const prevInert = previousInert.get(el) ?? false;
+      const prevHidden = previousAriaHidden.get(el) ?? null;
+      el.inert = prevInert;
+      if (prevHidden === null) {
+        el.removeAttribute('aria-hidden');
+      } else {
+        el.setAttribute('aria-hidden', prevHidden);
+      }
+      previousInert.delete(el);
+      previousAriaHidden.delete(el);
+    } else {
+      inertRefCounts.set(el, count);
+    }
+  }
+}
+
 export const useDialogFocus = (
   isOpen: boolean,
   dialogRef: RefObject<HTMLElement | null>,
@@ -12,6 +63,8 @@ export const useDialogFocus = (
     const trigger = document.activeElement as HTMLElement | null;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
+
+    const inertedElements = dialogRef.current ? acquireBackgroundInert(dialogRef.current) : [];
 
     const focusInitialControl = () => {
       const dialog = dialogRef.current;
@@ -65,6 +118,7 @@ export const useDialogFocus = (
       cancelAnimationFrame(frame);
       window.removeEventListener('keydown', handleKeyDown);
       document.body.style.overflow = previousOverflow;
+      releaseBackgroundInert(inertedElements);
       if (trigger?.isConnected) trigger.focus();
     };
   }, [dialogRef, initialFocusRef, isOpen, onClose]);

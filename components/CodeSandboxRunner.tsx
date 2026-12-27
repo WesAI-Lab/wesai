@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import clsx from 'clsx';
 import { X, Play, RefreshCw, Terminal, CheckCircle2, AlertTriangle, Sparkles, Loader2 } from 'lucide-react';
+import { useDialogFocus } from '../hooks/useDialogFocus';
 
 interface CodeSandboxRunnerProps {
   isOpen: boolean;
@@ -24,6 +25,8 @@ export const CodeSandboxRunner: React.FC<CodeSandboxRunnerProps> = ({
   const [isRunning, setIsRunning] = useState(false);
   const [isFixing, setIsFixing] = useState(false);
   const iframeRef = useRef<HTMLIFrameElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     setMounted(true);
@@ -34,13 +37,7 @@ export const CodeSandboxRunner: React.FC<CodeSandboxRunnerProps> = ({
     setEditableCode(initialCode);
   }, [initialCode]);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = '';
-    };
-  }, [isOpen]);
+  useDialogFocus(isOpen && mounted, dialogRef, onClose, closeButtonRef);
 
   const runCode = useCallback(() => {
     setIsRunning(true);
@@ -58,9 +55,10 @@ export const CodeSandboxRunner: React.FC<CodeSandboxRunnerProps> = ({
           doc.open();
           doc.write(`
             <!DOCTYPE html>
-            <html>
+            <html lang="en">
               <head>
                 <meta charset="utf-8" />
+                <title>HTML Sandbox Preview</title>
                 <style>
                   body { font-family: Inter, system-ui, sans-serif; padding: 1rem; color: #111; background: #fff; }
                 </style>
@@ -190,7 +188,9 @@ export const CodeSandboxRunner: React.FC<CodeSandboxRunnerProps> = ({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[95] flex items-center justify-center p-3 sm:p-6"
+      ref={dialogRef}
+      tabIndex={-1}
+      className="fixed inset-0 z-[95] flex items-center justify-center p-3 sm:p-6 outline-none"
       role="dialog"
       aria-modal="true"
       aria-label="Code Sandbox"
@@ -209,9 +209,9 @@ export const CodeSandboxRunner: React.FC<CodeSandboxRunnerProps> = ({
               <Terminal size={16} />
             </div>
             <div>
-              <h3 className="text-sm font-semibold text-white">
+              <h2 className="text-sm font-semibold text-white">
                 {fileName ? `Sandbox: ${fileName}` : `Interactive Code Sandbox (${language})`}
-              </h3>
+              </h2>
               <p className="text-xs text-zinc-400">Live code editing, execution &amp; self-healing AI fixes</p>
             </div>
           </div>
@@ -237,9 +237,10 @@ export const CodeSandboxRunner: React.FC<CodeSandboxRunnerProps> = ({
               <span>Rerun &amp; Preview</span>
             </button>
             <button
+              ref={closeButtonRef}
               type="button"
               onClick={onClose}
-              className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-white/10 transition-colors"
+              className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-white/10 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#34d399]"
               aria-label="Close Sandbox"
             >
               <X size={18} />
@@ -259,7 +260,7 @@ export const CodeSandboxRunner: React.FC<CodeSandboxRunnerProps> = ({
               aria-label="Live source editor"
               value={editableCode}
               onChange={(e) => setEditableCode(e.target.value)}
-              className="flex-1 w-full bg-transparent p-4 font-mono text-xs text-zinc-200 resize-none focus:outline-none custom-scrollbar leading-relaxed"
+              className="flex-1 w-full bg-transparent p-4 font-mono text-xs text-zinc-200 resize-none focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#34d399] custom-scrollbar leading-relaxed"
               spellCheck={false}
             />
           </div>
@@ -284,7 +285,13 @@ export const CodeSandboxRunner: React.FC<CodeSandboxRunnerProps> = ({
                 />
               </div>
             ) : (
-              <div className="flex-1 overflow-auto p-4 font-mono text-xs space-y-2 custom-scrollbar">
+              <div
+                role="log"
+                aria-live="polite"
+                aria-relevant="additions text"
+                aria-label="Sandbox execution output"
+                className="flex-1 overflow-auto p-4 font-mono text-xs space-y-2 custom-scrollbar"
+              >
                 {outputLogs.map((log, idx) => (
                   <div
                     key={idx}

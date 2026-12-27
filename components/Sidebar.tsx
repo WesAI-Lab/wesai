@@ -3,6 +3,8 @@ import { Session, AppMode, UserProfile } from '../types';
 import { useResizable } from '../hooks/useResizable';
 import { useSidebarLogic } from '../hooks/useSidebarLogic';
 import { useSidebarPreferences } from '../hooks/useSidebarPreferences';
+import { useDialogFocus } from '../hooks/useDialogFocus';
+import { useIsMobile } from '../hooks/useIsMobile';
 import ConfirmationModal from './ConfirmationModal';
 import SessionList from './SessionList';
 import SidebarHeader from './SidebarHeader';
@@ -102,6 +104,10 @@ const Sidebar: React.FC<SidebarProps> = ({
       handleConfirmDelete
   } = useSidebarLogic({ onUpdateSessionTitle, onDeleteSession });
 
+  const isMobile = useIsMobile();
+  const isMobileDrawerActive = isMobile && isOpen && !isCustomizeOpen && !sessionToDelete;
+  useDialogFocus(isMobileDrawerActive, sidebarRef, onCloseMobile);
+
   const {
       prefs,
       isCustomized,
@@ -126,8 +132,12 @@ const Sidebar: React.FC<SidebarProps> = ({
       <div 
         id="tour-sidebar"
         ref={sidebarRef}
+        tabIndex={isMobile && isOpen ? -1 : undefined}
+        role={isMobile && isOpen ? 'dialog' : undefined}
+        aria-modal={isMobile && isOpen ? 'true' : undefined}
+        aria-label={isMobile && isOpen ? 'Navigation sidebar' : undefined}
         className={clsx(
-            "relative h-full bg-[#fcfcfc] dark:bg-[#121212] flex flex-col transition-[width,opacity] ease-in-out shrink-0 z-40 border-r border-zinc-200 dark:border-white/5 overflow-hidden",
+            "relative h-full bg-[#fcfcfc] dark:bg-[#121212] flex flex-col transition-[width,opacity] ease-in-out shrink-0 z-40 border-r border-zinc-200 dark:border-white/5 overflow-hidden outline-none",
             isOpen ? "w-[260px] opacity-100" : "w-0 opacity-0",
             isDesktopOpen 
                 ? "md:w-[var(--sidebar-width)] md:opacity-100" 

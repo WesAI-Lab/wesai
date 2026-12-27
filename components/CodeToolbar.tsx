@@ -67,8 +67,9 @@ const CodeToolbar: React.FC<CodeToolbarProps> = ({
                     {language ? language.toLowerCase() : 'text'}
                 </span>
             )}
-            <span className="hidden md:inline text-[10px] text-zinc-400 font-sans tabular-nums whitespace-nowrap" aria-label={`${lineCount} lines, ${characterCount} characters`}>
-                {lineCount} lines · {formatCodeSize(characterCount)}
+            <span className="hidden md:inline text-[10px] text-zinc-400 font-sans tabular-nums whitespace-nowrap">
+                <span aria-hidden="true">{lineCount} lines · {formatCodeSize(characterCount)}</span>
+                <span className="sr-only">{`${lineCount} lines, ${characterCount} characters`}</span>
             </span>
         </div>
 

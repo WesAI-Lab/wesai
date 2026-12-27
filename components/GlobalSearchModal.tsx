@@ -103,7 +103,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search across all conversations and saved memories..."
             aria-label="Search conversations and saved memories"
-            className="flex-1 bg-transparent text-sm text-white placeholder-zinc-400 focus:outline-none"
+            className="flex-1 bg-transparent text-sm text-white placeholder-zinc-400 rounded-md px-1 -mx-1 py-0.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#34d399]"
           />
           {query && (
             <button
@@ -121,6 +121,11 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
         </div>
 
         {/* Results List */}
+        <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+          {query.trim()
+            ? `${results.sessions.length} ${results.sessions.length === 1 ? 'conversation' : 'conversations'} and ${results.memories.length} ${results.memories.length === 1 ? 'memory' : 'memories'} found`
+            : ''}
+        </div>
         <div className="max-h-[60vh] overflow-y-auto p-3 space-y-4 custom-scrollbar bg-[#0b0b0e]">
           {/* Sessions */}
           <div>
@@ -146,9 +151,9 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
                         <MessageSquare size={14} />
                       </div>
                       <div className="min-w-0">
-                        <h4 className="text-xs font-semibold text-zinc-200 group-hover:text-white truncate">
+                        <p className="text-xs font-semibold text-zinc-200 group-hover:text-white truncate">
                           {session.title}
-                        </h4>
+                        </p>
                         <p className="text-[11px] text-zinc-400 truncate mt-0.5">
                           {session.messages[session.messages.length - 1]?.content.slice(0, 80) || 'Empty session'}
                         </p>

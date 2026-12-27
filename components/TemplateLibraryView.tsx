@@ -130,7 +130,7 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
           role="tablist"
           aria-label="Template categories"
         >
-          {TEMPLATE_CATEGORIES.map((cat) => {
+          {TEMPLATE_CATEGORIES.map((cat, index) => {
             const count =
               cat.id === 'all'
                 ? ARTIFACT_TEMPLATES.length
@@ -139,12 +139,27 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
             return (
               <button
                 key={cat.id}
+                id={`template-tab-${cat.id}`}
                 type="button"
                 role="tab"
                 aria-selected={isActive}
+                aria-controls={`template-panel-${cat.id}`}
+                tabIndex={isActive ? 0 : -1}
                 onClick={() => setCategory(cat.id)}
+                onKeyDown={(e) => {
+                  let nextIndex: number | null = null;
+                  if (e.key === 'ArrowRight') nextIndex = (index + 1) % TEMPLATE_CATEGORIES.length;
+                  else if (e.key === 'ArrowLeft') nextIndex = (index - 1 + TEMPLATE_CATEGORIES.length) % TEMPLATE_CATEGORIES.length;
+                  else if (e.key === 'Home') nextIndex = 0;
+                  else if (e.key === 'End') nextIndex = TEMPLATE_CATEGORIES.length - 1;
+                  if (nextIndex === null) return;
+                  e.preventDefault();
+                  const nextCat = TEMPLATE_CATEGORIES[nextIndex];
+                  setCategory(nextCat.id);
+                  requestAnimationFrame(() => document.getElementById(`template-tab-${nextCat.id}`)?.focus());
+                }}
                 className={clsx(
-                  'flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors border shrink-0',
+                  'flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors border shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#34d399]',
                   isActive
                     ? 'bg-zinc-900 dark:bg-white text-white dark:text-[#020202] border-transparent'
                     : 'bg-transparent text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/5'
@@ -165,6 +180,16 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
         </div>
       }
     >
+      <div
+        role="tabpanel"
+        id={`template-panel-${category}`}
+        aria-labelledby={`template-tab-${category}`}
+        tabIndex={0}
+        className="outline-none"
+      >
+        <span role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+          {`Showing ${filteredTemplates.length} ${filteredTemplates.length === 1 ? 'template' : 'templates'}${searchQuery.trim() ? ` for ${searchQuery.trim()}` : ''}`}
+        </span>
       {filteredTemplates.length === 0 ? (
         <div className="flex flex-col items-center justify-center text-center py-20 px-4">
           <p className="text-sm font-medium text-zinc-800 dark:text-zinc-200">
@@ -233,6 +258,10 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
           })}
         </div>
       )}
+      </div>
+      {TEMPLATE_CATEGORIES.filter((cat) => cat.id !== category).map((cat) => (
+        <div key={cat.id} role="tabpanel" id={`template-panel-${cat.id}`} aria-labelledby={`template-tab-${cat.id}`} hidden />
+      ))}
     </WorkspaceViewShell>
   );
 };

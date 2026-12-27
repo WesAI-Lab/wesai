@@ -279,7 +279,7 @@ export function printHtmlAsPdf(title: string, bodyHtml: string, isFullDocument =
   const html = isFullDocument
     ? bodyHtml
     : `<!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
   <meta charset="utf-8" />
   <title>${escapedTitle}</title>

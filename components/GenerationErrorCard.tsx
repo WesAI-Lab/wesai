@@ -13,7 +13,7 @@ const GenerationErrorCard: React.FC<GenerationErrorCardProps> = ({ message, onRe
     const isBillingError = content.includes('BILLING_ERROR');
 
     return (
-        <div className="w-full py-4 animate-in fade-in slide-in-from-bottom-2">
+        <div role="alert" aria-live="assertive" className="w-full py-4 animate-in fade-in slide-in-from-bottom-2">
             <div className="max-w-3xl mx-auto px-4 flex gap-4">
                 <div className="flex-shrink-0 mt-1 text-red-500 dark:text-red-400">
                     <div className="p-2 bg-red-50 dark:bg-red-900/20 rounded-full border border-red-100 dark:border-red-900/30">
@@ -47,8 +47,9 @@ const GenerationErrorCard: React.FC<GenerationErrorCardProps> = ({ message, onRe
                                     rel="noopener noreferrer"
                                     className="flex items-center gap-2 px-3.5 py-1.5 bg-emerald-500/10 text-emerald-700 dark:text-[#34d399] rounded-lg text-xs font-medium hover:bg-emerald-500/20 transition-colors whitespace-nowrap"
                                 >
-                                    <ExternalLink size={13} />
+                                    <ExternalLink size={13} aria-hidden="true" />
                                     <span>Billing Setup</span>
+                                    <span className="sr-only"> (opens in a new tab)</span>
                                 </a>
                             )}
                         </div>

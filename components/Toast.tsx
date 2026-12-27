@@ -25,11 +25,20 @@ const ICON_COLORS = {
     info: "text-blue-500"
 };
 
-const ToastItem: React.FC<{ toast: ToastType; onDismiss: (id: string) => void }> = memo(({ toast, onDismiss }) => {
+const ToastItem: React.FC<{
+    toast: ToastType;
+    onDismiss: (id: string) => void;
+    onPause: (id: string) => void;
+    onResume: (id: string) => void;
+}> = memo(({ toast, onDismiss, onPause, onResume }) => {
     const Icon = ICONS[toast.type];
     
     return (
         <div 
+            onMouseEnter={() => onPause(toast.id)}
+            onMouseLeave={() => onResume(toast.id)}
+            onFocus={() => onPause(toast.id)}
+            onBlur={() => onResume(toast.id)}
             className={clsx(
                 "pointer-events-auto w-full max-w-sm overflow-hidden rounded-lg border shadow-lg ring-1 ring-black/5 transition-all duration-300 animate-in slide-in-from-top-2 fade-in",
                 STYLES[toast.type]
@@ -38,7 +47,7 @@ const ToastItem: React.FC<{ toast: ToastType; onDismiss: (id: string) => void }>
             <div className="p-4">
                 <div className="flex items-start gap-3">
                     <div className="flex-shrink-0">
-                        <Icon className={clsx("h-5 w-5", ICON_COLORS[toast.type])} />
+                        <Icon className={clsx("h-5 w-5", ICON_COLORS[toast.type])} aria-hidden="true" />
                     </div>
                     <div className="ml-3 w-0 flex-1 pt-0.5">
                         <p className="text-sm font-medium">{toast.message}</p>
@@ -46,11 +55,11 @@ const ToastItem: React.FC<{ toast: ToastType; onDismiss: (id: string) => void }>
                     <div className="ml-4 flex flex-shrink-0">
                         <button
                             type="button"
-                            className="inline-flex rounded-md p-1.5 hover:bg-black/5 dark:hover:bg-white/10 focus:outline-none focus:ring-2 focus:ring-offset-2"
+                            className="inline-flex rounded-md p-1.5 hover:bg-black/5 dark:hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2"
                             onClick={() => onDismiss(toast.id)}
                         >
-                            <span className="sr-only">Close</span>
-                            <X className="h-4 w-4 opacity-60" />
+                            <span className="sr-only">Close notification</span>
+                            <X className="h-4 w-4 opacity-60" aria-hidden="true" />
                         </button>
                     </div>
                 </div>
@@ -60,17 +69,26 @@ const ToastItem: React.FC<{ toast: ToastType; onDismiss: (id: string) => void }>
 });
 
 export const ToastContainer: React.FC = () => {
-    const { toasts, removeToast } = useToast();
+    const { toasts, removeToast, pauseToast, resumeToast } = useToast();
 
     return (
         <>
-            <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
-                {toasts[0]?.message ?? ''}
+            <div data-dialog-keep-alive="true" role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+                {toasts.filter((t) => t.type !== 'error').slice(-1)[0]?.message ?? ''}
+            </div>
+            <div data-dialog-keep-alive="true" role="alert" aria-live="assertive" aria-atomic="true" className="sr-only">
+                {toasts.filter((t) => t.type === 'error').slice(-1)[0]?.message ?? ''}
             </div>
             {toasts.length > 0 && (
-                <div className="fixed inset-0 z-[100] flex flex-col items-center gap-2 px-4 py-6 pointer-events-none sm:items-end sm:p-6">
+                <div data-dialog-keep-alive="true" className="fixed inset-0 z-[100] flex flex-col items-center gap-2 px-4 py-6 pointer-events-none sm:items-end sm:p-6">
                     {toasts.map((toast) => (
-                        <ToastItem key={toast.id} toast={toast} onDismiss={removeToast} />
+                        <ToastItem
+                            key={toast.id}
+                            toast={toast}
+                            onDismiss={removeToast}
+                            onPause={pauseToast}
+                            onResume={resumeToast}
+                        />
                     ))}
                 </div>
             )}

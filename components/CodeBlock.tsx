@@ -205,6 +205,7 @@ const CodeBlock: React.FC<CodeBlockProps> = ({ className, children, ...props }) 
                     ) : (
                         <div
                             className="dark-code-surface overflow-x-auto custom-scrollbar bg-[#111114] rounded-b-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#34d399]"
+                            role="region"
                             tabIndex={0}
                             aria-label="Scrollable code content"
                         >

@@ -96,9 +96,14 @@ const LegalPage: React.FC<LegalPageProps> = ({ document: initialDoc }) => {
           {/* Tab Switcher & Utilities */}
           <div className="flex items-center gap-2 sm:gap-3">
             <nav aria-label="Legal documents navigation" className="flex items-center rounded-lg border border-zinc-200 bg-zinc-100 p-0.5 dark:border-white/10 dark:bg-white/5">
-              <button
-                type="button"
-                onClick={() => handleSwitchTab('privacy')}
+              <a
+                href="/privacy"
+                aria-current={activeDocKey === 'privacy' ? 'page' : undefined}
+                onClick={(e) => {
+                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                  e.preventDefault();
+                  handleSwitchTab('privacy');
+                }}
                 className={`rounded-md px-3 py-1.5 text-xs font-medium transition-all ${
                   activeDocKey === 'privacy'
                     ? 'bg-white text-zinc-950 shadow-sm dark:bg-[#111114] dark:text-[#34d399]'
@@ -106,10 +111,15 @@ const LegalPage: React.FC<LegalPageProps> = ({ document: initialDoc }) => {
                 }`}
               >
                 Privacy Policy
-              </button>
-              <button
-                type="button"
-                onClick={() => handleSwitchTab('terms')}
+              </a>
+              <a
+                href="/terms"
+                aria-current={activeDocKey === 'terms' ? 'page' : undefined}
+                onClick={(e) => {
+                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                  e.preventDefault();
+                  handleSwitchTab('terms');
+                }}
                 className={`rounded-md px-3 py-1.5 text-xs font-medium transition-all ${
                   activeDocKey === 'terms'
                     ? 'bg-white text-zinc-950 shadow-sm dark:bg-[#111114] dark:text-[#34d399]'
@@ -117,7 +127,7 @@ const LegalPage: React.FC<LegalPageProps> = ({ document: initialDoc }) => {
                 }`}
               >
                 Terms of Service
-              </button>
+              </a>
             </nav>
 
             <button
@@ -229,6 +239,11 @@ const LegalPage: React.FC<LegalPageProps> = ({ document: initialDoc }) => {
                   Clear
                 </button>
               )}
+              <span role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+                {searchQuery.trim()
+                  ? `${filteredSections.length} ${filteredSections.length === 1 ? 'section matches' : 'sections match'} ${searchQuery.trim()}`
+                  : ''}
+              </span>
             </div>
           </div>
 
@@ -315,13 +330,17 @@ const LegalPage: React.FC<LegalPageProps> = ({ document: initialDoc }) => {
             </span>
           </div>
 
-          <button
-            type="button"
-            onClick={() => handleSwitchTab(activeDocKey === 'privacy' ? 'terms' : 'privacy')}
+          <a
+            href={activeDocKey === 'privacy' ? '/terms' : '/privacy'}
+            onClick={(e) => {
+              if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+              e.preventDefault();
+              handleSwitchTab(activeDocKey === 'privacy' ? 'terms' : 'privacy');
+            }}
             className="text-emerald-700 hover:underline dark:text-[#34d399]"
           >
             Switch to {activeDocKey === 'privacy' ? 'Terms of Service' : 'Privacy Policy'} &rarr;
-          </button>
+          </a>
         </div>
       </main>
     </div>

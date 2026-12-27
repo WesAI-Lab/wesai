@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { Save } from 'lucide-react';
 import { useTextareaAutoHeight } from '../hooks/useTextareaAutoHeight';
 
@@ -15,7 +15,18 @@ const EditMessageForm: React.FC<EditMessageFormProps> = ({
 }) => {
     const [val, setVal] = useState(initialContent);
     const textareaRef = useRef<HTMLTextAreaElement>(null);
+    const triggerRef = useRef<HTMLElement | null>(null);
     useTextareaAutoHeight(textareaRef, val);
+
+    useEffect(() => {
+        triggerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        return () => {
+            const target = triggerRef.current;
+            if (target && target.isConnected) {
+                requestAnimationFrame(() => target.focus());
+            }
+        };
+    }, []);
 
     return (
         <div className="w-full bg-white dark:bg-[#1a1a1a] rounded-xl border border-primary/50 ring-2 ring-primary/10 p-3 animate-in fade-in zoom-in-95 duration-200">

@@ -132,7 +132,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
                     onClick={handleGoogleSignIn}
                     className="group relative w-full flex items-center justify-center gap-3 py-2.5 px-4 rounded-lg text-zinc-900 dark:text-white bg-zinc-50 dark:bg-white/5 hover:bg-zinc-100 dark:hover:bg-white/10 border border-zinc-200 dark:border-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#34d399] transition-all duration-150"
                 >
-                    <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
+                    <svg aria-hidden="true" focusable="false" className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
                     <path
                         d="M22.46 12.21c0-.75-.06-1.5-.18-2.2H12v4.18h5.92a5.05 5.05 0 0 1-2.19 3.32v2.7h3.48c2.04-1.88 3.22-4.7 3.22-8.08z"
                         fill="#4285F4"

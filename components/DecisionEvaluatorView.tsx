@@ -1141,12 +1141,15 @@ const DecisionEvaluatorView: React.FC<DecisionEvaluatorViewProps> = ({
                     type="file"
                     multiple
                     accept="image/*,application/pdf,.docx,.xlsx,.pptx,.csv,.json,.md,.txt"
+                    aria-label="Attach files for evaluation"
                     onChange={handleFileUpload}
+                    aria-describedby={errorMsg ? 'decision-evaluator-error' : undefined}
                     className="hidden"
                   />
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
+                    aria-describedby={errorMsg ? 'decision-evaluator-error' : undefined}
                     className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap"
                   >
                     <Paperclip size={12} />
@@ -1266,6 +1269,8 @@ const DecisionEvaluatorView: React.FC<DecisionEvaluatorViewProps> = ({
                 {batchItems.map((item, idx) => (
                   <div
                     key={item.id}
+                    role="group"
+                    aria-label={`Batch item ${idx + 1}${item.label ? `: ${item.label}` : ''}`}
                     className="p-3 rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-white/10 space-y-2"
                   >
                     <div className="flex items-center gap-2">
@@ -1585,8 +1590,13 @@ const DecisionEvaluatorView: React.FC<DecisionEvaluatorViewProps> = ({
           </div>
 
           {errorMsg && (
-            <div className="mb-4 p-3.5 rounded-xl bg-red-500/10 border border-red-500/25 flex items-start gap-2.5 text-xs text-red-700 dark:text-red-300">
-              <AlertCircle size={15} className="shrink-0 mt-0.5" />
+            <div
+              id="decision-evaluator-error"
+              role="alert"
+              aria-live="assertive"
+              className="mb-4 p-3.5 rounded-xl bg-red-500/10 border border-red-500/25 flex items-start gap-2.5 text-xs text-red-700 dark:text-red-300"
+            >
+              <AlertCircle size={15} className="shrink-0 mt-0.5" aria-hidden="true" />
               <div className="leading-relaxed">{errorMsg}</div>
             </div>
           )}
@@ -1714,6 +1724,11 @@ const DecisionEvaluatorView: React.FC<DecisionEvaluatorViewProps> = ({
                 </button>
               </div>
 
+              <span role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+                {batchFilterQuery.trim()
+                  ? `Showing ${sortedBatchRows.length} ranked ${sortedBatchRows.length === 1 ? 'item' : 'items'}`
+                  : ''}
+              </span>
               <div className="space-y-2">
                 {sortedBatchRows.map((row, idx) => {
                   const isExpanded = Boolean(expandedBatchIds[row.id]);

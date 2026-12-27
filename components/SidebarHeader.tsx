@@ -16,6 +16,7 @@ import {
 import clsx from 'clsx';
 import WesAILogo from './WesAILogo';
 import { HOVER_TOKENS, HoverIconButton } from './HoverActions';
+import { useDialogFocus } from '../hooks/useDialogFocus';
 import type { SidebarPreferences } from '../hooks/useSidebarPreferences';
 
 interface SidebarHeaderProps {
@@ -44,6 +45,7 @@ interface SidebarPopoverProps {
     isOpen: boolean;
     anchorRef: React.RefObject<HTMLButtonElement | null>;
     onClose: () => void;
+    label: string;
     placement?: 'left' | 'right';
     children: React.ReactNode;
 }
@@ -52,10 +54,14 @@ const SidebarPopover: React.FC<SidebarPopoverProps> = ({
     isOpen,
     anchorRef,
     onClose,
+    label,
     placement = 'left',
     children,
 }) => {
     const [position, setPosition] = useState({ top: 0, left: 0 });
+    const popoverRef = useRef<HTMLDivElement>(null);
+
+    useDialogFocus(isOpen, popoverRef, onClose);
 
     useEffect(() => {
         if (!isOpen) return;
@@ -86,10 +92,13 @@ const SidebarPopover: React.FC<SidebarPopoverProps> = ({
 
     return createPortal(
         <>
-            <button type="button" className="fixed inset-0 z-[70] cursor-default" onClick={onClose} aria-label="Close sidebar popover" />
+            <button type="button" className="fixed inset-0 z-[70] cursor-default" onClick={onClose} aria-label={`Close ${label}`} />
             <div
+                ref={popoverRef}
+                tabIndex={-1}
                 role="dialog"
-                className="fixed z-[80] max-h-[calc(100dvh-1rem)] w-64 overflow-y-auto rounded-xl border border-zinc-200 bg-white p-2 shadow-xl dark:border-white/10 dark:bg-[#111114] custom-scrollbar"
+                aria-label={label}
+                className="fixed z-[80] max-h-[calc(100dvh-1rem)] w-64 overflow-y-auto rounded-xl border border-zinc-200 bg-white p-2 shadow-xl dark:border-white/10 dark:bg-[#111114] custom-scrollbar outline-none"
                 style={{ top: position.top, left: position.left }}
             >
                 {children}
@@ -259,7 +268,7 @@ const SidebarHeader: React.FC<SidebarHeaderProps> = ({
                         <span className="truncate">More</span>
                     </button>
                     {isMoreOpen && (
-                        <SidebarPopover isOpen={isMoreOpen} anchorRef={moreButtonRef} onClose={() => setIsMoreOpen(false)} placement="right">
+                        <SidebarPopover isOpen={isMoreOpen} anchorRef={moreButtonRef} onClose={() => setIsMoreOpen(false)} label="More navigation options" placement="right">
                             {onOpenTemplates && !prefs.showTemplates && <button type="button" onClick={() => { setIsMoreOpen(false); onOpenTemplates(); }} className={clsx(HOVER_TOKENS.sidebarNavItem, HOVER_TOKENS.focusRing, isTemplatesOpen ? HOVER_TOKENS.sidebarNavActive : HOVER_TOKENS.sidebarNavIdle)}><LayoutTemplate size={16} /><span>Templates</span></button>}
                             {onOpenDecisions && !prefs.showDecisions && <button type="button" onClick={() => { setIsMoreOpen(false); onOpenDecisions(); }} className={clsx(HOVER_TOKENS.sidebarNavItem, HOVER_TOKENS.focusRing, isDecisionsOpen ? HOVER_TOKENS.sidebarNavActive : HOVER_TOKENS.sidebarNavIdle)}><Scale size={16} /><span>Sort &amp; Decide</span></button>}
                             {onOpenMemory && !prefs.showMemory && <button type="button" onClick={() => { setIsMoreOpen(false); onOpenMemory(); }} className={clsx(HOVER_TOKENS.sidebarNavItem, HOVER_TOKENS.focusRing, isMemoryOpen ? HOVER_TOKENS.sidebarNavActive : HOVER_TOKENS.sidebarNavIdle)}><Brain size={16} /><span>Memory</span></button>}
@@ -272,7 +281,7 @@ const SidebarHeader: React.FC<SidebarHeaderProps> = ({
 
             {/* Search popover */}
             {isSearchOpen && (
-                <SidebarPopover isOpen={isSearchOpen} anchorRef={searchButtonRef} onClose={() => setIsSearchOpen(false)} placement="right">
+                <SidebarPopover isOpen={isSearchOpen} anchorRef={searchButtonRef} onClose={() => setIsSearchOpen(false)} label="Search chats" placement="right">
                 <div className="relative group">
                     <Search
                         size={14}

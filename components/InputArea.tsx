@@ -89,6 +89,8 @@ const InputArea: React.FC<InputAreaProps> = ({
         type="file"
         ref={fileInputRef}
         onChange={handleFileChange}
+        aria-label="Attach files to message"
+        aria-describedby={errorMsg ? 'attachment-upload-error' : undefined}
         className="hidden"
         accept={acceptTypes}
         multiple
@@ -102,11 +104,18 @@ const InputArea: React.FC<InputAreaProps> = ({
       >
         <div className={clsx('mx-auto w-full relative', isHero ? 'max-w-[680px]' : 'max-w-3xl')}>
           {errorMsg && (
-            <div className="absolute -top-14 left-0 right-0 mx-auto w-fit mb-3 p-2.5 rounded-lg bg-red-100 dark:bg-red-900/50 text-red-600 dark:text-red-200 text-xs border border-red-500/20 flex items-center gap-2 animate-in fade-in slide-in-from-bottom-2 shadow-sm z-10">
-              <div className="w-1.5 h-1.5 rounded-full bg-red-500" />
-              {errorMsg}
+            <div
+              id="attachment-upload-error"
+              role="alert"
+              aria-live="assertive"
+              className="absolute -top-14 left-0 right-0 mx-auto w-fit mb-3 p-2.5 rounded-lg bg-red-100 dark:bg-red-900/50 text-red-600 dark:text-red-200 text-xs border border-red-500/20 flex items-center gap-2 animate-in fade-in slide-in-from-bottom-2 shadow-sm z-10"
+            >
+              <div className="w-1.5 h-1.5 rounded-full bg-red-500" aria-hidden="true" />
+              <span>{errorMsg}</span>
               <button
+                type="button"
                 onClick={() => setErrorMsg(null)}
+                aria-label="Dismiss error"
                 className="ml-1 text-red-500/70 hover:text-red-500"
               >
                 <X size={10} />

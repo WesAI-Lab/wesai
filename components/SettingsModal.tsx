@@ -300,20 +300,22 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                           <button
                             key={p.id}
                             type="button"
+                            aria-pressed={isSelected}
                             onClick={() => {
                               localStorage.setItem('wesai_accent_palette', p.id);
                               document.documentElement.setAttribute('data-palette', p.id);
                               window.dispatchEvent(new Event('palette-change'));
                             }}
                             className={clsx(
-                              "flex items-center gap-2 p-2 rounded-xl border text-xs font-medium transition-all text-left",
+                              "flex items-center gap-2 p-2 rounded-xl border text-xs font-medium transition-all text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#34d399]",
                               isSelected
                                 ? "border-[#34d399] bg-emerald-500/10 text-zinc-950 dark:text-white ring-1 ring-[#34d399]/40"
                                 : "border-zinc-200 dark:border-white/10 hover:bg-zinc-50 dark:hover:bg-white/[0.04] text-zinc-700 dark:text-zinc-300"
                             )}
                           >
-                            <span className="w-4 h-4 rounded-full shrink-0 shadow-sm" style={{ backgroundColor: p.hex }} />
-                            <span className="truncate">{p.name}</span>
+                            <span className="w-4 h-4 rounded-full shrink-0 shadow-sm" style={{ backgroundColor: p.hex }} aria-hidden="true" />
+                            <span className="truncate flex-1">{p.name}</span>
+                            {isSelected && <Check size={13} className="shrink-0 text-emerald-700 dark:text-[#34d399]" aria-hidden="true" />}
                           </button>
                         );
                       })}
@@ -378,6 +380,8 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                           ref={fileInputRef}
                           onChange={handleAvatarSelect}
                           accept="image/png,image/jpeg,image/webp,image/gif"
+                          aria-label="Upload profile photo"
+                          aria-describedby={avatarError ? 'avatar-upload-error' : undefined}
                           className="hidden"
                           disabled={isAvatarUploading}
                         />
@@ -415,6 +419,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                             type="button"
                             onClick={triggerAvatarUpload}
                             disabled={isAvatarUploading}
+                            aria-describedby={avatarError ? 'avatar-upload-error' : undefined}
                             className="px-3 py-1.5 rounded-lg text-xs font-medium bg-zinc-900 dark:bg-white text-white dark:text-zinc-950 hover:opacity-90 transition-opacity disabled:opacity-50 whitespace-nowrap"
                           >
                             {isAvatarUploading ? 'Uploading…' : 'Upload photo'}
@@ -431,7 +436,12 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                           )}
                         </div>
                         {avatarError && (
-                          <p className="text-xs text-red-600 dark:text-red-400 mt-2">
+                          <p
+                            id="avatar-upload-error"
+                            role="alert"
+                            aria-live="assertive"
+                            className="text-xs text-red-600 dark:text-red-400 mt-2"
+                          >
                             {avatarError}
                           </p>
                         )}
@@ -667,9 +677,11 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                 <nav aria-label="Legal information" className="flex flex-wrap gap-x-3 gap-y-1">
                   <a href="/privacy" target="_blank" rel="noreferrer" className="underline-offset-4 hover:text-zinc-950 hover:underline dark:hover:text-white">
                     Privacy Policy
+                    <span className="sr-only"> (opens in a new tab)</span>
                   </a>
                   <a href="/terms" target="_blank" rel="noreferrer" className="underline-offset-4 hover:text-zinc-950 hover:underline dark:hover:text-white">
                     Terms of Service
+                    <span className="sr-only"> (opens in a new tab)</span>
                   </a>
                 </nav>
               </footer>

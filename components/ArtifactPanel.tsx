@@ -34,6 +34,8 @@ import { useClipboard } from '../hooks/useClipboard';
 import { getFileExtensionForLanguage } from '../utils/fileUtils';
 import { parseCSV } from '../utils/textUtils';
 import { printHtmlAsPdf } from '../utils/artifactExtractor';
+import { useDialogFocus } from '../hooks/useDialogFocus';
+import { useIsMobile } from '../hooks/useIsMobile';
 import {
   computeArtifactKey,
   deleteArtifactVersion,
@@ -89,6 +91,26 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
   const originalContentRef = useRef<string>('');
   const markdownContainerRef = useRef<HTMLDivElement>(null);
   const hydratedArtifactKeyRef = useRef<string | null>(null);
+  const panelRef = useRef<HTMLElement>(null);
+  const triggerRef = useRef<HTMLElement | null>(null);
+  const wasOpenRef = useRef(false);
+  const isMobile = useIsMobile();
+  const isModalOverlay = Boolean(activeArtifact) && (isMobile || isMaximized);
+
+  // Remember the triggering element when opening on desktop and restore focus on close (KB-019)
+  useEffect(() => {
+    const isOpen = Boolean(activeArtifact);
+    if (isOpen && !wasOpenRef.current) {
+      triggerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    } else if (!isOpen && wasOpenRef.current) {
+      const target = triggerRef.current;
+      triggerRef.current = null;
+      if (target && target.isConnected) {
+        requestAnimationFrame(() => target.focus());
+      }
+    }
+    wasOpenRef.current = isOpen;
+  }, [activeArtifact]);
 
   const isHtmlArtifact = activeArtifact?.kind === 'html';
   const artifactKey = useMemo(() => {
@@ -316,6 +338,18 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
     }
   }, [activeArtifact, isHtmlArtifact, isEditing]);
 
+  const handleDialogEscape = useCallback(() => {
+    if (isVersionsOpen) {
+      setIsVersionsOpen(false);
+    } else if (isMaximized) {
+      setIsMaximized(false);
+    } else {
+      closeArtifact();
+    }
+  }, [closeArtifact, isMaximized, isVersionsOpen]);
+
+  useDialogFocus(isModalOverlay && !versionToDelete, panelRef, handleDialogEscape);
+
   // Close on Escape key & Save version on Cmd/Ctrl+S while editing
   useEffect(() => {
     if (!activeArtifact) return;
@@ -325,19 +359,13 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
         handleSaveVersion();
         return;
       }
-      if (e.key === 'Escape') {
-        if (isVersionsOpen) {
-          setIsVersionsOpen(false);
-        } else if (isMaximized) {
-          setIsMaximized(false);
-        } else {
-          closeArtifact();
-        }
+      if (e.key === 'Escape' && !isModalOverlay && !versionToDelete) {
+        handleDialogEscape();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [activeArtifact, closeArtifact, isMaximized, isVersionsOpen, isEditing, isHtmlArtifact, handleSaveVersion]);
+  }, [activeArtifact, handleDialogEscape, isEditing, isHtmlArtifact, isModalOverlay, versionToDelete, handleSaveVersion]);
 
   // Drag-to-resize left handle on desktop
   useEffect(() => {
@@ -398,13 +426,15 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
     }
 
     if (activeArtifact.kind === 'csv') {
-      const headHtml = `<tr>${csvHeaders.map((h) => `<th>${escapeHtml(h)}</th>`).join('')}</tr>`;
-      const bodyHtml = csvBody
-        .map((row) => `<tr>${row.map((c) => `<td>${escapeHtml(c)}</td>`).join('')}</tr>`)
-        .join('');
+      const headHtml = `<tr>${csvHeaders.map((h) => `<th scope="col">${escapeHtml(h)}</th>`).join('')}</tr>`;
+      const bodyHtml = csvBody.length === 0
+        ? `<tr><td colspan="${Math.max(1, csvHeaders.length)}">No data rows to display.</td></tr>`
+        : csvBody
+            .map((row) => `<tr>${row.map((c) => `<td>${escapeHtml(c)}</td>`).join('')}</tr>`)
+            .join('');
       printHtmlAsPdf(
         activeArtifact.title,
-        `<h1>${escapeHtml(activeArtifact.title)}</h1><table><thead>${headHtml}</thead><tbody>${bodyHtml}</tbody></table>`
+        `<h1>${escapeHtml(activeArtifact.title)}</h1><table><caption>${escapeHtml(activeArtifact.title)}</caption><thead>${headHtml}</thead><tbody>${bodyHtml}</tbody></table>`
       );
       return;
     }
@@ -495,8 +525,12 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
 
   return (
     <aside
+      ref={panelRef}
+      tabIndex={isModalOverlay ? -1 : undefined}
+      role={isModalOverlay ? 'dialog' : undefined}
+      aria-modal={isModalOverlay ? 'true' : undefined}
       className={clsx(
-        'flex flex-col bg-white dark:bg-[#0b0b0b] border-l border-zinc-200 dark:border-white/10 shadow-xl z-40 shrink-0',
+        'flex flex-col bg-white dark:bg-[#0b0b0b] border-l border-zinc-200 dark:border-white/10 shadow-xl z-40 shrink-0 outline-none',
         'fixed inset-0 md:relative md:inset-auto',
         isMaximized ? 'md:fixed md:inset-0 md:w-full' : 'md:w-[var(--artifact-panel-w)]',
         !isResizing && 'transition-[width] duration-200 ease-out'
@@ -510,10 +544,31 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
         <div
           onMouseDown={() => setIsResizing(true)}
           role="separator"
+          tabIndex={0}
           aria-orientation="vertical"
           aria-label="Resize preview panel"
+          aria-valuemin={MIN_WIDTH}
+          aria-valuemax={typeof window === 'undefined' ? 960 : Math.round(window.innerWidth * MAX_WIDTH_RATIO)}
+          aria-valuenow={Math.round(panelWidth)}
+          onKeyDown={(e) => {
+            const maxWidth = typeof window === 'undefined' ? 960 : Math.round(window.innerWidth * MAX_WIDTH_RATIO);
+            const step = e.shiftKey ? 64 : 24;
+            if (e.key === 'ArrowLeft') {
+              e.preventDefault();
+              setPanelWidth((prev) => Math.min(maxWidth, prev + step));
+            } else if (e.key === 'ArrowRight') {
+              e.preventDefault();
+              setPanelWidth((prev) => Math.max(MIN_WIDTH, prev - step));
+            } else if (e.key === 'Home') {
+              e.preventDefault();
+              setPanelWidth(MIN_WIDTH);
+            } else if (e.key === 'End') {
+              e.preventDefault();
+              setPanelWidth(maxWidth);
+            }
+          }}
           className={clsx(
-            'hidden md:block absolute top-0 bottom-0 -left-1 w-2 cursor-col-resize z-50',
+            'hidden md:block absolute top-0 bottom-0 -left-1 w-2 cursor-col-resize z-50 focus:outline-none focus-visible:bg-[#34d399]',
             isResizing ? 'bg-[#34d399]/60' : 'hover:bg-[#34d399]/40 transition-colors'
           )}
         />
@@ -866,18 +921,29 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-100 dark:divide-white/5 font-mono text-[13px]">
-                {csvBody.map((row, i) => (
-                  <tr key={i} className="hover:bg-zinc-50 dark:hover:bg-white/5 transition-colors">
-                    {row.map((cell, j) => (
-                      <td
-                        key={j}
-                        className="px-4 py-2 text-zinc-700 dark:text-zinc-300 border-r border-zinc-100 dark:border-white/5 last:border-r-0"
-                      >
-                        {cell}
-                      </td>
-                    ))}
+                {csvBody.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={Math.max(1, csvHeaders.length)}
+                      className="px-4 py-8 text-center font-sans text-xs text-zinc-500 dark:text-zinc-400"
+                    >
+                      No data rows to display.
+                    </td>
                   </tr>
-                ))}
+                ) : (
+                  csvBody.map((row, i) => (
+                    <tr key={i} className="hover:bg-zinc-50 dark:hover:bg-white/5 transition-colors">
+                      {row.map((cell, j) => (
+                        <td
+                          key={j}
+                          className="px-4 py-2 text-zinc-700 dark:text-zinc-300 border-r border-zinc-100 dark:border-white/5 last:border-r-0"
+                        >
+                          {cell}
+                        </td>
+                      ))}
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>
@@ -936,10 +1002,16 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
                       className="text-emerald-600 dark:text-[#34d399] font-medium hover:underline underline-offset-2"
                     >
                       {children}
+                      <span className="sr-only"> (opens in a new tab)</span>
                     </a>
                   ),
                   table: ({ children }) => (
-                    <div className="my-5 overflow-x-auto rounded-lg border border-zinc-200 dark:border-white/10">
+                    <div
+                      className="my-5 overflow-x-auto rounded-lg border border-zinc-200 dark:border-white/10"
+                      role="region"
+                      aria-label="Scrollable Markdown table"
+                      tabIndex={0}
+                    >
                       <table className="min-w-full text-left text-sm border-collapse">
                         <caption className="sr-only">Markdown table</caption>
                         {children}
@@ -1002,7 +1074,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
             }}
             spellCheck={false}
             aria-label="HTML artifact source editor"
-            className="dark-code-surface w-full h-full resize-none bg-[#141416] text-zinc-100 p-4 sm:p-5 font-mono text-[13px] leading-relaxed focus:outline-none custom-scrollbar"
+            className="dark-code-surface w-full h-full resize-none bg-[#141416] text-zinc-100 p-4 sm:p-5 font-mono text-[13px] leading-relaxed focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#34d399] custom-scrollbar"
           />
         ) : (
           <div className="dark-code-surface w-full h-full overflow-auto custom-scrollbar bg-[#141416] text-zinc-100">

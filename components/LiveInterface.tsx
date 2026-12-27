@@ -21,7 +21,12 @@ const LiveInterface: React.FC<LiveInterfaceProps> = ({ onClose }) => {
             {/* Header */}
             <div className="relative z-10 flex justify-center pt-8">
                 <div className="flex flex-col items-center gap-2">
-                    <span className="text-[10px] font-mono text-zinc-500 uppercase tracking-[0.2em] animate-pulse">
+                    <span
+                        role="status"
+                        aria-live="polite"
+                        aria-atomic="true"
+                        className="text-[10px] font-mono text-zinc-500 uppercase tracking-[0.2em] animate-pulse"
+                    >
                         {status === 'connecting' ? 'Establishing Handshake...' : 
                          status === 'connected' ? 'Secure Voice Line Active' : 
                          'Signal Lost'}
@@ -31,9 +36,13 @@ const LiveInterface: React.FC<LiveInterfaceProps> = ({ onClose }) => {
 
             {/* Error Toast */}
             {errorMsg && (
-                <div className="absolute top-20 left-1/2 -translate-x-1/2 z-50 bg-red-500/10 border border-red-500/20 text-red-500 px-4 py-2 rounded-lg flex items-center gap-2 text-sm shadow-xl backdrop-blur-md">
-                    <AlertTriangle size={16} />
-                    {errorMsg}
+                <div
+                    role="alert"
+                    aria-live="assertive"
+                    className="absolute top-20 left-1/2 -translate-x-1/2 z-50 bg-red-500/10 border border-red-500/20 text-red-500 px-4 py-2 rounded-lg flex items-center gap-2 text-sm shadow-xl backdrop-blur-md"
+                >
+                    <AlertTriangle size={16} aria-hidden="true" />
+                    <span>{errorMsg}</span>
                 </div>
             )}
 

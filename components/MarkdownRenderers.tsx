@@ -82,13 +82,16 @@ export const MarkdownRenderers = {
     p: ({ node, ...props }: MarkdownComponentProps<'p'>) => (
         <p className="leading-7 mb-4 last:mb-0 text-zinc-800 dark:text-zinc-300" {...props} />
     ),
-    a: ({ node, ...props }: MarkdownComponentProps<'a'>) => (
+    a: ({ node, children, ...props }: MarkdownComponentProps<'a'>) => (
         <a
             className="font-medium text-emerald-700 dark:text-[#34d399] hover:underline underline-offset-2 decoration-emerald-400/60 transition-colors"
             target="_blank"
             rel="noopener noreferrer"
             {...props}
-        />
+        >
+            {children}
+            <span className="sr-only"> (opens in a new tab)</span>
+        </a>
     ),
     ul: ({ node, ...props }: MarkdownComponentProps<'ul'>) => (
         <ul className="list-disc pl-6 mb-4 space-y-1 text-zinc-800 dark:text-zinc-300 marker:text-zinc-400 dark:marker:text-zinc-500" {...props} />
@@ -106,16 +109,16 @@ export const MarkdownRenderers = {
         <hr className="my-7 border-zinc-200 dark:border-white/10" {...props} />
     ),
     h1: ({ node, ...props }: MarkdownComponentProps<'h1'>) => (
-        <h1 className="text-2xl font-bold mt-7 mb-3 text-zinc-900 dark:text-white tracking-tight" {...props} />
+        <h2 className="text-2xl font-bold mt-7 mb-3 text-zinc-900 dark:text-white tracking-tight" {...props} />
     ),
     h2: ({ node, ...props }: MarkdownComponentProps<'h2'>) => (
-        <h2 className="text-xl font-semibold mt-7 mb-3 text-zinc-900 dark:text-white tracking-tight border-b border-zinc-200/70 dark:border-white/5 pb-2" {...props} />
+        <h3 className="text-xl font-semibold mt-7 mb-3 text-zinc-900 dark:text-white tracking-tight border-b border-zinc-200/70 dark:border-white/5 pb-2" {...props} />
     ),
     h3: ({ node, ...props }: MarkdownComponentProps<'h3'>) => (
-        <h3 className="text-lg font-semibold mt-5 mb-2 text-zinc-900 dark:text-white" {...props} />
+        <h4 className="text-lg font-semibold mt-5 mb-2 text-zinc-900 dark:text-white" {...props} />
     ),
     h4: ({ node, ...props }: MarkdownComponentProps<'h4'>) => (
-        <h4 className="text-base font-semibold mt-4 mb-2 text-zinc-900 dark:text-white" {...props} />
+        <h5 className="text-base font-semibold mt-4 mb-2 text-zinc-900 dark:text-white" {...props} />
     ),
 
     // Media

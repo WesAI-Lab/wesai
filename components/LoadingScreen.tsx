@@ -49,10 +49,15 @@ const LoadingScreen: React.FC<LoadingScreenProps> = ({ status = "Initializing Pr
         
         {/* Status Text & Percentage */}
         <div className="flex justify-between items-end">
-            <span className="text-[10px] font-mono text-zinc-500 dark:text-zinc-400 uppercase tracking-widest animate-pulse">
+            <span
+                role="status"
+                aria-live="polite"
+                aria-atomic="true"
+                className="text-[10px] font-mono text-zinc-500 dark:text-zinc-400 uppercase tracking-widest animate-pulse"
+            >
                 {status}
             </span>
-            <span className="text-[10px] font-mono tabular-nums text-zinc-400 dark:text-zinc-500">
+            <span className="text-[10px] font-mono tabular-nums text-zinc-400 dark:text-zinc-500" aria-hidden="true">
                 {Math.round(progress)}%
             </span>
         </div>

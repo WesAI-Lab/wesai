@@ -406,17 +406,32 @@ const MemoryView: React.FC<MemoryViewProps> = ({
             { id: 'manage', label: `Memories (${memories.length})` },
             { id: 'import', label: 'Import' },
             { id: 'instructions', label: 'Instructions' },
-          ] as const).map((tab) => {
+          ] as const).map((tab, index, tabs) => {
             const isActive = subView === tab.id;
             return (
               <button
                 key={tab.id}
+                id={`memory-tab-${tab.id}`}
                 type="button"
                 role="tab"
                 aria-selected={isActive}
+                aria-controls={`memory-panel-${tab.id}`}
+                tabIndex={isActive ? 0 : -1}
                 onClick={() => setSubView(tab.id)}
+                onKeyDown={(e) => {
+                  let nextIndex: number | null = null;
+                  if (e.key === 'ArrowRight') nextIndex = (index + 1) % tabs.length;
+                  else if (e.key === 'ArrowLeft') nextIndex = (index - 1 + tabs.length) % tabs.length;
+                  else if (e.key === 'Home') nextIndex = 0;
+                  else if (e.key === 'End') nextIndex = tabs.length - 1;
+                  if (nextIndex === null) return;
+                  e.preventDefault();
+                  const nextTab = tabs[nextIndex];
+                  setSubView(nextTab.id);
+                  requestAnimationFrame(() => document.getElementById(`memory-tab-${nextTab.id}`)?.focus());
+                }}
                 className={clsx(
-                  'px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors border shrink-0',
+                  'px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors border shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#34d399]',
                   isActive
                     ? 'bg-zinc-900 dark:bg-white text-white dark:text-[#020202] border-transparent'
                     : 'bg-transparent text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/5'
@@ -431,7 +446,7 @@ const MemoryView: React.FC<MemoryViewProps> = ({
     >
       <div className="max-w-4xl">
         {subView === 'hub' && (
-          <>
+          <div role="tabpanel" id="memory-panel-hub" aria-labelledby="memory-tab-hub" tabIndex={0} className="outline-none">
 
             <section className="space-y-3.5">
               <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 px-1">
@@ -587,7 +602,7 @@ const MemoryView: React.FC<MemoryViewProps> = ({
                       Memory summary
                     </h3>
                     {isLoading ? (
-                      <p className="text-sm text-zinc-400">Syncing your memories...</p>
+                      <p role="status" aria-live="polite" className="text-sm text-zinc-400">Syncing your memories...</p>
                     ) : summary ? (
                       <p className="text-sm text-zinc-600 dark:text-zinc-300 leading-relaxed whitespace-pre-wrap">
                         {summary}
@@ -617,11 +632,11 @@ const MemoryView: React.FC<MemoryViewProps> = ({
                 </div>
               </div>
             </section>
-          </>
+          </div>
         )}
 
         {subView === 'import' && (
-          <div>
+          <div role="tabpanel" id="memory-panel-import" aria-labelledby="memory-tab-import" tabIndex={0} className="outline-none">
             {renderBackHeader('Import memory to WesAI')}
 
             {/* Step 1: Copy prompt */}
@@ -711,6 +726,7 @@ const MemoryView: React.FC<MemoryViewProps> = ({
                 ref={fileInputRef}
                 type="file"
                 accept=".json,application/json"
+                aria-label="Import chat history JSON file"
                 onChange={handleImportChatsFile}
                 className="hidden"
               />
@@ -732,7 +748,7 @@ const MemoryView: React.FC<MemoryViewProps> = ({
         )}
 
         {subView === 'manage' && (
-          <div>
+          <div role="tabpanel" id="memory-panel-manage" aria-labelledby="memory-tab-manage" tabIndex={0} className="outline-none">
             {renderBackHeader(
               'Saved memories',
               `${memories.length} ${memories.length === 1 ? 'memory' : 'memories'} stored securely in your account.`
@@ -782,6 +798,7 @@ const MemoryView: React.FC<MemoryViewProps> = ({
                     <button
                       type="button"
                       onClick={() => setSearchQuery('')}
+                      aria-label="Clear memory search"
                       className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
                     >
                       <X size={14} />
@@ -800,6 +817,11 @@ const MemoryView: React.FC<MemoryViewProps> = ({
             )}
 
             {/* Memories List */}
+            <span role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+              {searchQuery.trim()
+                ? `${filteredMemories.length} ${filteredMemories.length === 1 ? 'memory matches' : 'memories match'} ${searchQuery.trim()}`
+                : ''}
+            </span>
             {filteredMemories.length === 0 ? (
               <div className="rounded-xl border border-dashed border-zinc-300 dark:border-white/15 py-14 px-6 text-center">
                 <p className="text-sm text-zinc-500 dark:text-zinc-400">
@@ -821,6 +843,7 @@ const MemoryView: React.FC<MemoryViewProps> = ({
                           value={editingText}
                           onChange={(e) => setEditingText(e.target.value)}
                           rows={2}
+                          aria-label="Edit memory"
                           className="w-full rounded-lg bg-zinc-50 dark:bg-black/40 border border-zinc-200 dark:border-white/10 p-2 text-sm text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-[#34d399]"
                         />
                         <div className="flex items-center gap-2">
@@ -885,7 +908,7 @@ const MemoryView: React.FC<MemoryViewProps> = ({
         )}
 
         {subView === 'instructions' && (
-          <div>
+          <div role="tabpanel" id="memory-panel-instructions" aria-labelledby="memory-tab-instructions" tabIndex={0} className="outline-none">
             {renderBackHeader(
               'Instructions for WesAI',
               'Tell WesAI how you want it to think, format, and respond across every conversation.'
@@ -921,6 +944,11 @@ const MemoryView: React.FC<MemoryViewProps> = ({
             </div>
           </div>
         )}
+        {(['hub', 'manage', 'import', 'instructions'] as const)
+          .filter((id) => id !== subView)
+          .map((id) => (
+            <div key={id} role="tabpanel" id={`memory-panel-${id}`} aria-labelledby={`memory-tab-${id}`} hidden />
+          ))}
       </div>
 
       <ConfirmationModal
