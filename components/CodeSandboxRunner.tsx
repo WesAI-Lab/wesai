@@ -23,7 +23,7 @@ export const CodeSandboxRunner: React.FC<CodeSandboxRunnerProps> = ({
   const [outputLogs, setOutputLogs] = useState<{ type: 'log' | 'error' | 'success'; text: string; time: string }[]>([]);
   const [isRunning, setIsRunning] = useState(false);
   const [isFixing, setIsFixing] = useState(false);
-  const iframeRef = useRef<HTMLInFrameElement>(null);
+  const iframeRef = useRef<HTMLIFrameElement>(null);
 
   useEffect(() => {
     setMounted(true);

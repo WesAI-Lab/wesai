@@ -14,6 +14,7 @@ import {
   startAfter,
   serverTimestamp,
   Timestamp,
+  type QueryConstraint,
 } from 'firebase/firestore';
 import { v4 as uuidv4 } from 'uuid';
 import { auth, db, OperationType, handleFirestoreError, trackFirestoreOps } from './firebase';
@@ -275,7 +276,7 @@ export async function loadMemoriesPage(options: {
   const memoriesPath = `users/${uid}/memories`;
 
   try {
-    const queryConstraints = [
+    const queryConstraints: QueryConstraint[] = [
       where('userId', '==', uid),
       orderBy('updatedAt', 'desc'),
     ];

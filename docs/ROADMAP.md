@@ -17,6 +17,13 @@ This roadmap tracks outcomes across product, reliability, and deployment milesto
 
 ### Observability & Admin Controls
 - Server-side telemetry ring buffer (`utils/adminTelemetry.ts`), live model quota probing (`POST /api/admin/probe-quotas`), and allowlisted **Admin & Quotas** dashboard (`components/AdminDashboardView.tsx`) backed by Firebase ID token verification and `firestore.rules`.
+- Persisted 14-day admin daily usage rollups under Firestore `/adminMetrics/{dateKey}` with idempotent restart-safe delta merging (`utils/adminRollup.ts`) and local caching.
+- Structured JSON request logging middleware (`utils/requestLogger.ts`) with validated `x-request-id` correlation IDs and automatic sensitive-field redaction.
+
+### Workspace Polish & Safety
+- Thread pinning, tagging (up to 5 tags), and archiving synced to Firestore with local caching (`utils/sessionUtils.ts`).
+- In-panel HTML artifact editor with version history, restore, and delete controls (`services/artifactVersionService.ts`).
+- Replaced browser `confirm`/`alert` dialogs with styled in-app confirmation modals and inline status feedback.
 
 ---
 
@@ -24,7 +31,7 @@ This roadmap tracks outcomes across product, reliability, and deployment milesto
 
 Status: in progress
 
-- Keep the `main` branch protected by CI for lint, typecheck, smoke tests, and production build.
+- Keep the `main` branch protected by CI for lint, typecheck, unit/smoke tests, and production build.
 - Deploy the full-stack service to Render with a server-only `GEMINI_API_KEY` (and optional `ADMIN_EMAILS`).
 - Verify `/healthz`, chat streaming, Sort & Decide, HTML artifacts, Firebase sign-in, Admin & Quotas, and Live audio in production.
 
@@ -34,11 +41,10 @@ Definition of done:
 - Render reports a healthy service.
 - Core Gemini and Firebase flows work in the deployed environment.
 
-## Next: reliability & persistent telemetry
+## Next: reliability & deep integration coverage
 
-- Persist admin telemetry rollups beyond process restarts (e.g., periodic snapshots for allowlisted admins).
-- Expand integration test coverage for SSE cancellation, `gemini-decision-2` batch concurrency/retries, and Live session cleanup.
-- Add structured request logging with correlation IDs and sensitive-field redaction.
+- Expand integration test coverage with mocked Gemini upstream for mid-stream SSE cancellation, `gemini-decision-2` batch concurrency/retries, and Live WebSocket cleanup.
+- Add log shipping/retention guidance and dashboard alerts for elevated 429 error rates.
 
 ## Later: collaboration & scale
 

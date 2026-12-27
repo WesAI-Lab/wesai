@@ -28,6 +28,10 @@ import {
   getTelemetryOverview,
   type QuotaProbeModelResult,
 } from './utils/adminTelemetry';
+import {
+  createRequestLoggerMiddleware,
+  redactStringSecrets,
+} from './utils/requestLogger';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -526,6 +530,7 @@ function isSameOriginUpgrade(req: http.IncomingMessage): boolean {
 // ---------------------------------------------------------------------------
 const app = express();
 app.disable('x-powered-by');
+app.use(createRequestLoggerMiddleware());
 app.use(express.json({ limit: '50mb' }));
 
 // Platform health check. This intentionally reports configuration state only;
@@ -1879,11 +1884,27 @@ async function startServer() {
   }
 
   httpServer.listen(PORT, HOST, () => {
-    console.log(`WesAI server running at http://${HOST}:${PORT}`);
+    console.log(
+      JSON.stringify({
+        ts: new Date().toISOString(),
+        level: 'info',
+        event: 'server_started',
+        host: HOST,
+        port: PORT,
+        nodeEnv: process.env.NODE_ENV || 'development',
+      })
+    );
   });
 }
 
 startServer().catch((err) => {
-  console.error('Failed to start server:', err);
+  console.error(
+    JSON.stringify({
+      ts: new Date().toISOString(),
+      level: 'error',
+      event: 'server_start_failed',
+      error: redactStringSecrets(String(err?.message || err)),
+    })
+  );
   process.exit(1);
 });

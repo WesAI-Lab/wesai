@@ -10,6 +10,7 @@ import {
   startAfter,
   serverTimestamp,
   Timestamp,
+  type QueryConstraint,
 } from 'firebase/firestore';
 import { v4 as uuidv4 } from 'uuid';
 import { Session, Message, Role, MessageType, GroundingSource } from '../types';
@@ -192,7 +193,7 @@ export const loadSessionMessages = async (
   }
 
   try {
-    const queryConstraints = [
+    const queryConstraints: QueryConstraint[] = [
       where('userId', '==', uid),
       orderBy('timestamp', 'asc'),
     ];
@@ -393,7 +394,7 @@ export const loadSessionsPage = async (options: {
   const sessionsPath = `users/${uid}/sessions`;
 
   try {
-    const queryConstraints = [
+    const queryConstraints: QueryConstraint[] = [
       where('userId', '==', uid),
       orderBy('updatedAt', 'desc'),
     ];
