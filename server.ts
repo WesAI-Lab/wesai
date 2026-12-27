@@ -32,6 +32,14 @@ import {
   createRequestLoggerMiddleware,
   redactStringSecrets,
 } from './utils/requestLogger';
+import {
+  attachLiveBridge,
+  isAbortError,
+  isTransientGeminiError,
+  retryWithBackoff,
+  runStreamWithFallback,
+  runWithConcurrency,
+} from './utils/runtimeReliability';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -378,49 +386,6 @@ function parseGeminiError(e: any): string {
   return msg;
 }
 
-function sleep(ms: number, signal?: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (signal?.aborted) {
-      reject(new Error('Aborted by user'));
-      return;
-    }
-    const timer = setTimeout(resolve, ms);
-    signal?.addEventListener(
-      'abort',
-      () => {
-        clearTimeout(timer);
-        reject(new Error('Aborted by user'));
-      },
-      { once: true }
-    );
-  });
-}
-
-async function retryOperation<T>(
-  operation: () => Promise<T>,
-  options: {
-    maxRetries: number;
-    baseDelay: number;
-    signal?: AbortSignal;
-    isRetryable: (err: any) => boolean;
-  }
-): Promise<T> {
-  let attempt = 0;
-  while (true) {
-    if (options.signal?.aborted) throw new Error('Aborted by user');
-    try {
-      return await operation();
-    } catch (err: any) {
-      attempt++;
-      if (attempt > options.maxRetries || !options.isRetryable(err) || options.signal?.aborted) {
-        throw err;
-      }
-      const delay = options.baseDelay * Math.pow(2, attempt - 1);
-      await sleep(delay, options.signal);
-    }
-  }
-}
-
 async function establishChatStream(
   ai: GoogleGenAI,
   model: string,
@@ -610,66 +575,36 @@ app.post('/api/gemini/chat/stream', async (req, res) => {
     );
 
     const aggregator = new StreamAggregator();
-    let lastError: any = null;
-    let completed = false;
+    let lastChunkEmitTime = 0;
 
-    for (const currentModel of uniqueModels) {
-      const attemptStartedAt = Date.now();
-      try {
-        const responseStream = await retryOperation(
-          () => establishChatStream(ai, currentModel, historyParts, chatConfig, parts),
-          {
-            maxRetries: MAX_RETRIES,
-            baseDelay: BASE_RETRY_DELAY_MS,
-            signal: abortController.signal,
-            isRetryable: (e: any) => {
-              const msg = String(e?.message || '').toLowerCase();
-              if (
-                msg.includes('protocol_error') ||
-                msg.includes('project_error') ||
-                msg.includes('billing_error')
-              ) {
-                return false;
-              }
-              return (
-                msg.includes('network') ||
-                msg.includes('fetch failed') ||
-                msg.includes('timeout') ||
-                msg.includes('429') ||
-                msg.includes('quota') ||
-                msg.includes('overloaded') ||
-                e?.status === 503 ||
-                e?.status === 429
-              );
-            },
-          }
-        );
-
-        let lastChunkEmitTime = 0;
-        for await (const chunk of responseStream) {
-          if (abortController.signal.aborted) break;
-          try {
-            aggregator.append(chunk as GenerateContentResponse);
-            const now = Date.now();
-            if (now - lastChunkEmitTime > STREAMING_UPDATE_INTERVAL_MS) {
-              sendEvent({
-                type: 'chunk',
-                text: aggregator.text,
-                metadata: aggregator.metadata,
-              });
-              lastChunkEmitTime = now;
-            }
-          } catch {
-            // Skip malformed chunks without killing the stream
-          }
+    await runStreamWithFallback({
+      models: uniqueModels,
+      signal: abortController.signal,
+      retry: {
+        maxRetries: MAX_RETRIES,
+        baseDelayMs: BASE_RETRY_DELAY_MS,
+      },
+      openStream: (currentModel) =>
+        establishChatStream(ai, currentModel, historyParts, chatConfig, parts),
+      onChunk: (chunk) => {
+        aggregator.append(chunk as GenerateContentResponse);
+        const now = Date.now();
+        if (now - lastChunkEmitTime > STREAMING_UPDATE_INTERVAL_MS) {
+          sendEvent({
+            type: 'chunk',
+            text: aggregator.text,
+            metadata: aggregator.metadata,
+          });
+          lastChunkEmitTime = now;
         }
-
+      },
+      onComplete: (currentModel, latencyMs) => {
         recordGeminiCall({
           endpoint: `chat:${mode}`,
           model: currentModel,
           ok: true,
           statusCode: 200,
-          latencyMs: Date.now() - attemptStartedAt,
+          latencyMs,
           inputTokens: aggregator.usage.inputTokens,
           outputTokens: aggregator.usage.outputTokens,
           totalTokens: aggregator.usage.totalTokens,
@@ -681,44 +616,35 @@ app.post('/api/gemini/chat/stream', async (req, res) => {
           metadata: aggregator.metadata,
           toolCalls: aggregator.toolCalls,
         });
-        completed = true;
-        break;
-      } catch (err: any) {
-        lastError = err;
-        if (!abortController.signal.aborted) {
-          const parsedMsg = parseGeminiError(err);
-          const isQuota =
-            err?.status === 429 ||
-            parsedMsg.startsWith('QUOTA_ERROR') ||
-            String(err?.message || '').toLowerCase().includes('resource_exhausted');
-          recordGeminiCall({
-            endpoint: `chat:${mode}`,
-            model: currentModel,
-            ok: false,
-            statusCode: typeof err?.status === 'number' ? err.status : isQuota ? 429 : 500,
-            latencyMs: Date.now() - attemptStartedAt,
-            isQuotaError: isQuota,
-            errorSummary: parsedMsg,
-          });
-        }
-        if (abortController.signal.aborted) {
-          completed = true;
-          break;
-        }
+      },
+      onError: (currentModel, err: any, latencyMs) => {
+        const parsedMsg = parseGeminiError(err);
+        const isQuota =
+          err?.status === 429 ||
+          parsedMsg.startsWith('QUOTA_ERROR') ||
+          String(err?.message || '').toLowerCase().includes('resource_exhausted');
+        recordGeminiCall({
+          endpoint: `chat:${mode}`,
+          model: currentModel,
+          ok: false,
+          statusCode: typeof err?.status === 'number' ? err.status : isQuota ? 429 : 500,
+          latencyMs,
+          isQuotaError: isQuota,
+          errorSummary: parsedMsg,
+        });
+      },
+      onFatalError: (lastError) => {
+        sendEvent({ type: 'error', error: parseGeminiError(lastError) });
+      },
+      isNonFallbackError: (err: any) => {
         const msg = String(err?.message || '').toLowerCase();
-        if (
+        return (
           msg.includes('protocol_error') ||
           msg.includes('project_error') ||
           msg.includes('billing_error')
-        ) {
-          break;
-        }
-      }
-    }
-
-    if (!completed) {
-      sendEvent({ type: 'error', error: parseGeminiError(lastError) });
-    }
+        );
+      },
+    });
   } catch (err: any) {
     if (!abortController.signal.aborted) {
       sendEvent({ type: 'error', error: parseGeminiError(err) });
@@ -1385,103 +1311,131 @@ app.post('/api/gemini/decide/batch', async (req, res) => {
   }
 
   const batchStartedAt = Date.now();
-  const itemResults: Array<{
-    id: string;
-    label: string;
-    ok: boolean;
-    decisions?: Record<string, any>;
-    latencyMs: number;
-    statusCode?: number;
-    error?: string;
-  }> = new Array(normalizedItems.length);
-
-  let cursor = 0;
-  const workerCount = Math.min(4, normalizedItems.length);
-
-  const worker = async () => {
-    while (true) {
-      const idx = cursor;
-      cursor += 1;
-      if (idx >= normalizedItems.length) return;
-
-      const item = normalizedItems[idx];
-      const itemStart = Date.now();
-      try {
-        const result = await createDecisionEvaluation(ai, item.input, normalizedQuestions);
-
-        const usage = (result as any)?.usage;
-        const latencyMs = Date.now() - itemStart;
-        recordGeminiCall({
-          endpoint: 'decide_batch',
-          model: DECISION_MODEL,
-          ok: true,
-          statusCode: 200,
-          latencyMs,
-          inputTokens: Number(usage?.total_input_tokens) || 0,
-          outputTokens: Number(usage?.total_output_tokens) || 0,
-          totalTokens: Number(usage?.total_tokens) || 0,
-        });
-
-        const answers =
-          result && typeof result === 'object' && 'answers' in result && (result as any).answers
-            ? (result as any).answers
-            : result;
-
-        itemResults[idx] = {
-          id: item.id,
-          label: item.label,
-          ok: true,
-          decisions: answers,
-          latencyMs,
-        };
-      } catch (err: any) {
-        const parsedMsg = parseGeminiError(err);
-        const isQuota = err?.status === 429 || parsedMsg.startsWith('QUOTA_ERROR');
-        const statusCode =
-          typeof err?.status === 'number' && err.status >= 400 && err.status < 600
-            ? err.status
-            : isQuota
-              ? 429
-              : 500;
-        const latencyMs = Date.now() - itemStart;
-        recordGeminiCall({
-          endpoint: 'decide_batch',
-          model: DECISION_MODEL,
-          ok: false,
-          statusCode,
-          latencyMs,
-          isQuotaError: isQuota,
-          errorSummary: parsedMsg,
-        });
-
-        itemResults[idx] = {
-          id: item.id,
-          label: item.label,
-          ok: false,
-          latencyMs,
-          statusCode,
-          error: parsedMsg,
-        };
-      }
+  const batchAbortController = new AbortController();
+  const handleBatchClose = () => {
+    if (!res.writableEnded) {
+      batchAbortController.abort();
     }
   };
+  res.on('close', handleBatchClose);
 
-  await Promise.all(Array.from({ length: workerCount }, () => worker()));
+  try {
+    const itemResults = await runWithConcurrency(
+      normalizedItems,
+      4,
+      async (item) => {
+        const itemStart = Date.now();
+        try {
+          const { value: result, attempts } = await retryWithBackoff(
+            () => createDecisionEvaluation(ai, item.input, normalizedQuestions),
+            {
+              maxRetries: 2,
+              baseDelayMs: 250,
+              maxDelayMs: 2000,
+              jitterRatio: 0.25,
+              signal: batchAbortController.signal,
+              isRetryable: isTransientGeminiError,
+            }
+          );
 
-  if (itemResults.every((r) => !r.ok)) {
-    const firstErr = itemResults[0];
-    res.status(firstErr?.statusCode || 500).json({
-      error: firstErr?.error || 'Batch evaluation failed.',
-      results: itemResults,
+          const usage = (result as any)?.usage;
+          const latencyMs = Date.now() - itemStart;
+          recordGeminiCall({
+            endpoint: 'decide_batch',
+            model: DECISION_MODEL,
+            ok: true,
+            statusCode: 200,
+            latencyMs,
+            inputTokens: Number(usage?.total_input_tokens) || 0,
+            outputTokens: Number(usage?.total_output_tokens) || 0,
+            totalTokens: Number(usage?.total_tokens) || 0,
+          });
+
+          const answers =
+            result && typeof result === 'object' && 'answers' in result && (result as any).answers
+              ? (result as any).answers
+              : result;
+
+          return {
+            id: item.id,
+            label: item.label,
+            ok: true as const,
+            decisions: answers,
+            latencyMs,
+            attempts,
+          };
+        } catch (err: any) {
+          if (batchAbortController.signal.aborted || isAbortError(err)) {
+            return {
+              id: item.id,
+              label: item.label,
+              ok: false as const,
+              latencyMs: Date.now() - itemStart,
+              statusCode: 499,
+              error: 'Request cancelled by client.',
+            };
+          }
+
+          const parsedMsg = parseGeminiError(err);
+          const isQuota = err?.status === 429 || parsedMsg.startsWith('QUOTA_ERROR');
+          const statusCode =
+            typeof err?.status === 'number' && err.status >= 400 && err.status < 600
+              ? err.status
+              : isQuota
+                ? 429
+                : 500;
+          const latencyMs = Date.now() - itemStart;
+          recordGeminiCall({
+            endpoint: 'decide_batch',
+            model: DECISION_MODEL,
+            ok: false,
+            statusCode,
+            latencyMs,
+            isQuotaError: isQuota,
+            errorSummary: parsedMsg,
+          });
+
+          return {
+            id: item.id,
+            label: item.label,
+            ok: false as const,
+            latencyMs,
+            statusCode,
+            error: parsedMsg,
+          };
+        }
+      },
+      batchAbortController.signal
+    );
+
+    if (batchAbortController.signal.aborted || res.writableEnded) {
+      return;
+    }
+
+    const completedResults = itemResults.filter(Boolean);
+    if (completedResults.every((r) => !r.ok)) {
+      const firstErr = completedResults[0];
+      res.status((firstErr && 'statusCode' in firstErr && firstErr.statusCode) || 500).json({
+        error: firstErr?.error || 'Batch evaluation failed.',
+        results: completedResults,
+      });
+      return;
+    }
+
+    res.json({
+      model: DECISION_MODEL,
+      totalLatencyMs: Date.now() - batchStartedAt,
+      results: completedResults.map((row) => {
+        if ('statusCode' in row) {
+          const { statusCode: _statusCode, ...rest } = row;
+          return rest;
+        }
+        return row;
+      }),
     });
-    return;
+  } finally {
+    res.off('close', handleBatchClose);
   }
-
-  res.json({
-    model: DECISION_MODEL,
-    totalLatencyMs: Date.now() - batchStartedAt,
-    results: itemResults.map(({ statusCode: _statusCode, ...rest }) => rest),
-  });
 });
 
 // ---------------------------------------------------------------------------
@@ -1763,105 +1717,40 @@ async function startServer() {
   });
 
   wss.on('connection', async (clientWs: WebSocket) => {
-    const sendToClient = (payload: Record<string, any>) => {
-      if (clientWs.readyState === WebSocket.OPEN) {
-        clientWs.send(JSON.stringify(payload));
-      }
-    };
-
-    let liveSession: any = null;
-    let closed = false;
-
-    const cleanup = () => {
-      if (closed) return;
-      closed = true;
-      try {
-        liveSession?.close();
-      } catch {
-        // Ignore errors while tearing down upstream session
-      }
-      liveSession = null;
-    };
-
-    clientWs.on('close', cleanup);
-    clientWs.on('error', cleanup);
-
-    try {
-      const { liveAi } = ensureClients();
-
-      const session = await liveAi.live.connect({
-        model: LIVE_MODEL,
-        config: {
-          responseModalities: [Modality.AUDIO],
-          speechConfig: {
-            voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Zephyr' } },
+    await attachLiveBridge({
+      clientWs,
+      connectUpstream: (callbacks) => {
+        const { liveAi } = ensureClients();
+        return liveAi.live.connect({
+          model: LIVE_MODEL,
+          config: {
+            responseModalities: [Modality.AUDIO],
+            speechConfig: {
+              voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Zephyr' } },
+            },
+            systemInstruction:
+              'You are WesAI, a helpful and strategic AI partner. Keep responses concise and conversational.',
           },
-          systemInstruction:
-            'You are WesAI, a helpful and strategic AI partner. Keep responses concise and conversational.',
-        },
-        callbacks: {
-          onopen: () => {
-            sendToClient({ type: 'status', status: 'connected' });
+          callbacks: {
+            onopen: callbacks.onopen,
+            onmessage: (msg: LiveServerMessage) => callbacks.onmessage?.(msg),
+            onclose: callbacks.onclose,
+            onerror: callbacks.onerror,
           },
-          onmessage: (msg: LiveServerMessage) => {
-            const parts = msg.serverContent?.modelTurn?.parts ?? [];
-            for (const part of parts) {
-              if (part.inlineData?.data) {
-                sendToClient({ type: 'audio', audio: part.inlineData.data });
-              }
-            }
-            if (msg.serverContent?.interrupted) {
-              sendToClient({ type: 'interrupted' });
-            }
-          },
-          onclose: () => {
-            sendToClient({ type: 'status', status: 'disconnected' });
-            cleanup();
-          },
-          onerror: (err: any) => {
-            console.error('Gemini Live upstream error:', err?.message || err);
-            sendToClient({ type: 'error', error: 'Connection error occurred' });
-            cleanup();
-          },
-        },
-      });
-
-      if (closed) {
-        try {
-          session.close();
-        } catch {
-          // Ignore close errors
-        }
-        return;
-      }
-
-      liveSession = session;
-      sendToClient({ type: 'status', status: 'connected' });
-
-      clientWs.on('message', (rawData) => {
-        if (closed || !liveSession) return;
-        try {
-          const parsed = JSON.parse(rawData.toString());
-          if (typeof parsed?.audio === 'string' && parsed.audio.length > 0) {
-            liveSession.sendRealtimeInput({
-              audio: { data: parsed.audio, mimeType: 'audio/pcm;rate=16000' },
-            });
-          } else if (typeof parsed?.video === 'string' && parsed.video.length > 0) {
-            liveSession.sendRealtimeInput({
-              video: { data: parsed.video, mimeType: 'image/jpeg' },
-            });
-          }
-        } catch {
-          // Ignore malformed client audio frames
-        }
-      });
-    } catch (err: any) {
-      sendToClient({ type: 'error', error: parseGeminiError(err) });
-      cleanup();
-      if (clientWs.readyState === WebSocket.OPEN) {
-        clientWs.close();
-      }
-    }
+        });
+      },
+      onUpstreamError: (err: any) => {
+        console.error(
+          JSON.stringify({
+            ts: new Date().toISOString(),
+            level: 'error',
+            event: 'gemini_live_upstream_error',
+            error: redactStringSecrets(String(err?.message || err)),
+          })
+        );
+      },
+      formatError: (err) => parseGeminiError(err),
+    });
   });
 
   if (!isProduction) {

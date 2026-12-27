@@ -28,11 +28,11 @@ npm test
 npm run build
 ```
 
-The smoke test starts the production server with a test key and verifies `GET /healthz`. It does not make a paid Gemini request.
+The test suite runs unit tests, mocked-upstream reliability integration tests (SSE cancellation, batch decision concurrency/retries, Live WebSocket cleanup, and 429 alert thresholds), and production server smoke tests using a test key. It never makes paid Gemini requests.
 
 ## CI
 
-[.github/workflows/ci.yml](../.github/workflows/ci.yml) runs on pushes to `main` and on pull requests. It installs dependencies, runs lint and typecheck, executes the server smoke test, and builds the production bundle.
+[.github/workflows/ci.yml](../.github/workflows/ci.yml) runs on pushes to `main` and on pull requests. It installs dependencies, runs lint and typecheck, executes unit and server integration tests, and builds the production bundle.
 
 ## Admin & Quota Verification
 
@@ -42,6 +42,42 @@ The smoke test starts the production server with a test key and verifies `GET /h
 - **Live Quota Probes (`POST /api/admin/probe-quotas`)**:
   - Manually triggered from the Admin & Quotas view to test real API reachability across `gemini-helium`, `gemini-decision-2`, `gemini-3.5-flash-lite`, `gemini-4-hydrogen`, and `gemini-2.5-flash-image`.
   - On free-tier developer keys, `gemini-helium`, `gemini-decision-2`, `gemini-3.5-flash-lite`, and `gemini-4-hydrogen` operate within free-tier quotas, whereas `gemini-2.5-flash-image` may return quota `0` unless billing is enabled on the API key's Google Cloud project.
+
+## Structured Logging, Log Shipping & Retention
+
+The server emits single-line JSON logs to `stdout`/`stderr` via [utils/requestLogger.ts](../utils/requestLogger.ts) and startup/Live error handlers:
+
+| Field | Example | Notes |
+| --- | --- | --- |
+| `ts` | `2026-12-27T14:00:00.000Z` | ISO-8601 UTC timestamp |
+| `level` | `info` / `warn` / `error` | `warn` for 4xx or aborted streams, `error` for 5xx/failures |
+| `event` | `http_request` | Also `server_started`, `server_start_failed`, `gemini_live_upstream_error` |
+| `requestId` | `62931f9b-...` | Echoed in `x-request-id` response header; incoming IDs validated against `/^[a-zA-Z0-9._\-]{1,64}$/` |
+| `method` / `path` | `POST` / `/api/gemini/chat/stream` | Query strings and hashes are stripped automatically |
+| `status` / `durationMs` | `200` / `142` | Response status code and total handling duration |
+| `aborted` | `true` | Present only when the client disconnected before completion |
+
+- **Secret redaction**: Authorization headers, cookies, API keys, `Bearer ...` values, and `AIza...` tokens are automatically redacted before output.
+- **Shipping on Render**: Configure a Render Log Stream (Syslog/HTTPS drain) to forward JSON lines to your preferred sink (e.g., Axiom, Better Stack, Grafana Loki, or Datadog) and filter by `event="http_request"` or `requestId`.
+- **Recommended retention**:
+  - **7–14 days** for `info` HTTP request logs.
+  - **30–90 days** for `warn`/`error` events, `server_started` events, and Firestore `/adminMetrics/{dateKey}` daily rollups.
+  - **Never** log full prompt bodies, user memories, or raw attachment payloads.
+
+## 429 Quota Spike Playbook
+
+The **Admin & Quotas** console automatically evaluates both the current server session and today's persisted UTC rollup ([utils/quotaAlerts.ts](../utils/quotaAlerts.ts)):
+
+- **Warning banner**: 429 error rate `>= 5%` (minimum 5 calls) **or** `>= 2` rate-limit hits.
+- **Critical banner**: 429 error rate `>= 20%` (minimum 5 calls) **or** `>= 10` rate-limit hits. Dismissing a warning automatically re-arms the banner if severity escalates to critical.
+
+When an alert banner appears:
+
+1. Click **Probe Live Quotas** to identify which specific model(s) are rate-limited vs. billing-restricted.
+2. Check Render JSON logs for elevated `status=429` or `aborted=true` bursts using `requestId` to correlate client retries.
+3. For batch evaluations (`/api/gemini/decide/batch`), the server already caps concurrency at 4 workers and retries transient `429`/`503` responses up to 2 times with exponential backoff (`250ms` → `500ms` + jitter). If errors persist, pause large batch runs for a few minutes.
+4. Check the **Persisted 14-Day Usage Rollup** chart to confirm whether spikes correlate with daily quota exhaustion or short burst RPM limits.
+5. Escalate to paid tier / quota increase in Google AI Studio if critical 429s recur across multiple days.
 
 ## Render deployment
 
@@ -56,10 +92,10 @@ The supported deployment is defined by [render.yaml](../render.yaml):
 
 After deployment:
 
-1. Request `/healthz` and confirm `status` is `ok` and `geminiConfigured` is `true`.
+1. Request `/healthz` and confirm `status` is `ok`, `geminiConfigured` is `true`, and `x-request-id` is present.
 2. Sign in with Google and confirm the deployed domain is an authorized Firebase domain.
 3. Test a streamed chat response and an HTML artifact preview.
-4. Test Sort & Decide (`gemini-decision-2`) and, if signed in as an admin, open **Admin & Quotas** to run a quota probe.
+4. Test Sort & Decide (`gemini-decision-2`) and, if signed in as an admin, open **Admin & Quotas** to run a quota probe and confirm daily rollup sync.
 5. Test image generation and Live audio separately.
 6. Check browser and Render logs for errors or leaked secrets.
 
@@ -69,7 +105,7 @@ When modifying [firestore.rules](../firestore.rules), validate syntax/security l
 
 ## Rollback
 
-If a deployment is unhealthy, stop user testing and roll back to the last known-good Render deploy. Preserve logs and the failing commit SHA, then open an issue with reproduction steps before retrying.
+If a deployment is unhealthy, stop user testing and roll back to the last known-good Render deploy. Preserve logs (with `requestId`s) and the failing commit SHA, then open an issue with reproduction steps before retrying.
 
 ## Secret handling
 

@@ -16,6 +16,7 @@ import {
   BarChart3,
   Clock,
   ArrowUpRight,
+  X,
 } from 'lucide-react';
 import type { Session } from '../types';
 import { Role } from '../types';
@@ -39,6 +40,11 @@ import {
   summarizeLifetimeRollup,
   type AdminDailyMetricRecord,
 } from '../utils/adminRollup';
+import {
+  evaluateQuotaAlert,
+  shouldShowAlertBanner,
+  type QuotaAlertSeverity,
+} from '../utils/quotaAlerts';
 import {
   checkLocalLlamaStatus,
   getLocalLlamaDefaultModel,
@@ -108,6 +114,18 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   );
   const [rollupMetric, setRollupMetric] = useState<'calls' | 'tokens' | 'quotaErrors'>('calls');
   const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null);
+  const [dismissedAlertSeverity, setDismissedAlertSeverity] =
+    useState<QuotaAlertSeverity>('none');
+
+  const quotaAlert = useMemo(
+    () =>
+      evaluateQuotaAlert({
+        uptimeTotals: overview?.usage.totals ?? null,
+        uptimeByModel: overview?.usage.byModel ?? [],
+        dailyMetrics,
+      }),
+    [overview, dailyMetrics]
+  );
 
   const loadDashboard = useCallback(async () => {
     setIsLoading(true);
@@ -572,6 +590,82 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
             </div>
            ) : activeTab === 'quotas' && overview ? (
             <div role="tabpanel" id="admin-panel-quotas" aria-labelledby="admin-tab-quotas" tabIndex={0} className="space-y-6">
+              {shouldShowAlertBanner(quotaAlert, dismissedAlertSeverity) && (
+                <div
+                  role="alert"
+                  aria-live="polite"
+                  className={clsx(
+                    'rounded-xl border px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4',
+                    quotaAlert.severity === 'critical'
+                      ? 'border-red-500/35 bg-red-500/10 text-red-900 dark:text-red-100'
+                      : 'border-amber-500/35 bg-amber-500/10 text-amber-950 dark:text-amber-100'
+                  )}
+                >
+                  <div className="flex items-start gap-3 min-w-0">
+                    <AlertTriangle
+                      size={18}
+                      aria-hidden="true"
+                      className={clsx(
+                        'shrink-0 mt-0.5',
+                        quotaAlert.severity === 'critical'
+                          ? 'text-red-600 dark:text-red-400'
+                          : 'text-amber-600 dark:text-amber-400'
+                      )}
+                    />
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold leading-snug">
+                        {quotaAlert.severity === 'critical'
+                          ? 'Critical 429 rate-limit spike detected'
+                          : 'Elevated 429 rate-limit errors'}
+                      </p>
+                      <p className="text-xs opacity-90 mt-1 tabular-nums">
+                        <span className="font-mono font-medium">
+                          {formatNumber(quotaAlert.quotaErrors429)} / {formatNumber(quotaAlert.calls)}
+                        </span>{' '}
+                        calls ({quotaAlert.ratePercent}%)
+                        {quotaAlert.topAffectedModel ? (
+                          <>
+                            <span aria-hidden="true"> · </span>
+                            <span>
+                              Top model: <span className="font-mono">{quotaAlert.topAffectedModel}</span>
+                            </span>
+                          </>
+                        ) : null}
+                        <span aria-hidden="true"> · </span>
+                        <span>
+                          Source: {quotaAlert.source === 'uptime' ? 'Current session' : 'Today UTC rollup'}
+                        </span>
+                      </p>
+                      <p className="text-xs opacity-80 mt-1">{quotaAlert.recommendation}</p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0 sm:self-center">
+                    <button
+                      type="button"
+                      onClick={handleRunLiveProbe}
+                      disabled={isProbing}
+                      className={clsx(
+                        'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-opacity hover:opacity-90 disabled:opacity-50 whitespace-nowrap focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2',
+                        quotaAlert.severity === 'critical'
+                          ? 'bg-red-600 text-white focus-visible:outline-red-500'
+                          : 'bg-amber-600 text-white focus-visible:outline-amber-500'
+                      )}
+                    >
+                      <Activity size={13} className={clsx(isProbing && 'animate-spin')} aria-hidden="true" />
+                      <span>{isProbing ? 'Probing…' : 'Probe Live Quotas'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDismissedAlertSeverity(quotaAlert.severity)}
+                      aria-label="Dismiss quota alert for this session"
+                      className="p-2 rounded-lg opacity-75 hover:opacity-100 hover:bg-black/5 dark:hover:bg-white/10 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current"
+                    >
+                      <X size={15} aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
+              )}
+
               {/* Top KPI Strip */}
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
                 <div className="p-5 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114]">

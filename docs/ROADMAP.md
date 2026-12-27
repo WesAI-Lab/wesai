@@ -19,6 +19,8 @@ This roadmap tracks outcomes across product, reliability, and deployment milesto
 - Server-side telemetry ring buffer (`utils/adminTelemetry.ts`), live model quota probing (`POST /api/admin/probe-quotas`), and allowlisted **Admin & Quotas** dashboard (`components/AdminDashboardView.tsx`) backed by Firebase ID token verification and `firestore.rules`.
 - Persisted 14-day admin daily usage rollups under Firestore `/adminMetrics/{dateKey}` with idempotent restart-safe delta merging (`utils/adminRollup.ts`) and local caching.
 - Structured JSON request logging middleware (`utils/requestLogger.ts`) with validated `x-request-id` correlation IDs and automatic sensitive-field redaction.
+- Shared reliability helpers (`utils/runtimeReliability.ts`) for SSE abort/fallback, bounded batch decision retries (`429`/`503` backoff, max 4 workers), and idempotent Live WebSocket teardown, covered by mocked-upstream integration tests.
+- Threshold-driven elevated 429 alert banner (`utils/quotaAlerts.ts`) in **Admin & Quotas** plus log shipping, retention, and incident-response playbooks in `docs/OPERATIONS.md`.
 
 ### Workspace Polish & Safety
 - Thread pinning, tagging (up to 5 tags), and archiving synced to Firestore with local caching (`utils/sessionUtils.ts`).
@@ -40,11 +42,6 @@ Definition of done:
 - CI is green on the merge commit.
 - Render reports a healthy service.
 - Core Gemini and Firebase flows work in the deployed environment.
-
-## Next: reliability & deep integration coverage
-
-- Expand integration test coverage with mocked Gemini upstream for mid-stream SSE cancellation, `gemini-decision-2` batch concurrency/retries, and Live WebSocket cleanup.
-- Add log shipping/retention guidance and dashboard alerts for elevated 429 error rates.
 
 ## Later: collaboration & scale
 
