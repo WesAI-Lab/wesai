@@ -57,7 +57,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
   }
 
   return (
-    <div className="min-h-screen w-full flex flex-col md:flex-row bg-[#f3f4f7] dark:bg-[#020202] font-sans text-zinc-900 dark:text-zinc-100 transition-colors duration-200">
+    <main id="main" tabIndex={-1} className="min-h-screen w-full flex flex-col md:flex-row bg-[#f3f4f7] dark:bg-[#020202] font-sans text-zinc-900 dark:text-zinc-100 transition-colors duration-200">
       
       {/* Left: Editorial / Brand */}
       <div className="md:w-1/2 lg:w-[48%] bg-white/80 dark:bg-[#0a0a0c] flex flex-col justify-between p-8 md:p-12 lg:p-16 border-r border-zinc-200/80 dark:border-white/5 relative overflow-hidden">
@@ -166,6 +166,6 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
             </div>
         </div>
       </div>
-    </div>
+    </main>
   );
 };

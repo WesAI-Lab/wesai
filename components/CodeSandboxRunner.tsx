@@ -256,6 +256,7 @@ export const CodeSandboxRunner: React.FC<CodeSandboxRunnerProps> = ({
               <span className="font-mono text-[11px] text-zinc-500">{editableCode.length} chars</span>
             </div>
             <textarea
+              aria-label="Live source editor"
               value={editableCode}
               onChange={(e) => setEditableCode(e.target.value)}
               className="flex-1 w-full bg-transparent p-4 font-mono text-xs text-zinc-200 resize-none focus:outline-none custom-scrollbar leading-relaxed"

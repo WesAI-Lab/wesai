@@ -42,6 +42,15 @@ const UserAvatar: React.FC<UserAvatarProps> = ({
             className
         )}
         onClick={onClick}
+        role={onClick ? 'button' : undefined}
+        tabIndex={onClick ? 0 : undefined}
+        aria-label={onClick ? `Open ${trimmedName}'s profile` : undefined}
+        onKeyDown={onClick ? (event) => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            onClick();
+          }
+        } : undefined}
     >
       {showImage ? (
         <img 

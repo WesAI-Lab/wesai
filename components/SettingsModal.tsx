@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import clsx from 'clsx';
 import {
@@ -23,6 +23,7 @@ import { SettingsRow, ThemeOptionCard, ShortcutRow } from './SettingsComponents'
 import { UserProfile, Session } from '../types';
 import { useUserSettings } from '../hooks/useUserSettings';
 import { useArtifact } from '../contexts/ArtifactContext';
+import { useDialogFocus } from '../hooks/useDialogFocus';
 import {
   getCachedAutoExtractEnabled,
   setAutoExtractEnabled,
@@ -92,6 +93,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   const [mounted, setMounted] = useState(false);
   const [activeTab, setActiveTab] = useState<SettingsTab>('general');
   const [showClearConfirm, setShowClearConfirm] = useState(false);
+  const dialogRef = useRef<HTMLDivElement>(null);
   const { autoOpenArtifacts, setAutoOpenArtifacts } = useArtifact();
   const [autoExtractMemories, setAutoExtractMemories] = useState<boolean>(() =>
     getCachedAutoExtractEnabled(user?.id)
@@ -126,24 +128,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
     return () => setMounted(false);
   }, []);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = '';
-    };
-  }, [isOpen]);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !showClearConfirm) {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, showClearConfirm, onClose]);
+  useDialogFocus(isOpen && !showClearConfirm, dialogRef, onClose);
 
   const handleSelectTheme = useCallback(
     (target: 'light' | 'dark') => {
@@ -192,6 +177,8 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   return createPortal(
     <>
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         className="fixed inset-0 z-[90] flex items-center justify-center overflow-y-auto p-3 sm:p-6"
         role="dialog"
         aria-modal="true"
@@ -511,21 +498,24 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                     description="Share preferences, tone, or formatting rules you want WesAI to follow in every chat."
                   >
                     <textarea
+                      id="custom-instructions"
                       value={customInstruction}
                       onChange={(e) => setCustomInstruction(e.target.value)}
                       maxLength={MAX_INSTRUCTION_CHARS}
                       placeholder="For example: Be concise, use bullet points for long answers, and prefer TypeScript examples."
+                      aria-label="Custom instructions"
+                      aria-describedby="custom-instructions-count"
                       className="w-full h-36 rounded-xl bg-[#f8f9fb] dark:bg-black/30 border border-zinc-200 dark:border-white/10 px-3.5 py-3 text-sm text-zinc-900 dark:text-[#f3f4f7] placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-[#34d399] focus:ring-1 focus:ring-[#34d399] resize-none custom-scrollbar transition-colors"
                     />
                     <div className="mt-2.5 flex items-center justify-between gap-3">
-                      <div className="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400 tabular-nums">
+                      <div id="custom-instructions-count" className="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400 tabular-nums">
                         <span>
                           {customInstruction.length.toLocaleString()} / {MAX_INSTRUCTION_CHARS.toLocaleString()}
                         </span>
                         {isInstructionSaved && !hasUnsavedInstructionChanges && (
                           <>
                             <span aria-hidden="true">·</span>
-                            <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-[#34d399] font-medium">
+                            <span role="status" aria-live="polite" className="inline-flex items-center gap-1 text-emerald-600 dark:text-[#34d399] font-medium">
                               <Check size={12} />
                               Saved
                             </span>

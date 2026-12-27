@@ -1,5 +1,5 @@
 
-import React, { useMemo, Suspense, useCallback, useEffect, useState } from 'react';
+import React, { useMemo, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Menu, PanelLeft } from 'lucide-react';
 import LoadingScreen from './LoadingScreen';
 import ErrorBoundary from './ErrorBoundary';
@@ -84,6 +84,20 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
     const [activeView, setActiveView] = useState<'chat' | 'library' | 'templates' | 'decisions' | 'memory' | 'admin'>('chat');
     const [isAdmin, setIsAdmin] = useState(false);
     const [isClearThreadModalOpen, setIsClearThreadModalOpen] = useState(false);
+    const mainRef = useRef<HTMLElement>(null);
+
+    useEffect(() => {
+        const titles: Record<typeof activeView, string> = {
+            chat: 'Chat - WesAI',
+            library: 'Library - WesAI',
+            templates: 'Templates - WesAI',
+            decisions: 'Sort & Decide - WesAI',
+            memory: 'Memory - WesAI',
+            admin: 'Admin & Quotas - WesAI',
+        };
+        document.title = titles[activeView];
+        mainRef.current?.focus();
+    }, [activeView]);
 
     // Silently hydrate Personal Intelligence memory and verify admin allowlist on sign-in
     useEffect(() => {
@@ -370,7 +384,7 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
                     />
                 )}
 
-                <div className="flex-1 flex flex-col h-full relative min-w-0 transition-all duration-300">
+                <main id="main" ref={mainRef} tabIndex={-1} className="flex-1 flex flex-col h-full relative min-w-0 transition-all duration-300 outline-none">
                     {!ui.desktopSidebarOpen && (
                         <div className="absolute top-3 left-3 z-30 hidden md:block">
                             <button 
@@ -481,7 +495,7 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
                             onOpenDecisions={() => setActiveView('decisions')}
                         />
                     )}
-                </div>
+                </main>
 
                 {(activeView === 'library' || (activeView === 'chat' && currentMode !== AppMode.LIVE)) && <ArtifactPanel userId={user.id} />}
 

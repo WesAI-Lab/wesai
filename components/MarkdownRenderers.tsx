@@ -72,7 +72,7 @@ export const MarkdownRenderers = {
         <tr className="group transition-colors hover:bg-zinc-50/50 dark:hover:bg-white/5" {...props} />
     ),
     th: ({ node, ...props }: MarkdownComponentProps<'th'>) => (
-        <th className="px-4 py-3 text-left text-xs font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider" {...props} />
+        <th scope="col" className="px-4 py-3 text-left text-xs font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider" {...props} />
     ),
     td: ({ node, ...props }: MarkdownComponentProps<'td'>) => (
         <td className="px-4 py-3 text-sm text-zinc-700 dark:text-zinc-300 whitespace-nowrap" {...props} />

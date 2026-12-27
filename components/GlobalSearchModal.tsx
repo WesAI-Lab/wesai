@@ -4,6 +4,7 @@ import clsx from 'clsx';
 import { Search, X, MessageSquare, Brain, ArrowRight } from 'lucide-react';
 import { Session } from '../types';
 import { getCachedMemories } from '../services/memoryService';
+import { useDialogFocus } from '../hooks/useDialogFocus';
 
 interface GlobalSearchModalProps {
   isOpen: boolean;
@@ -25,20 +26,14 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
   const [mounted, setMounted] = useState(false);
   const [query, setQuery] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setMounted(true);
     return () => setMounted(false);
   }, []);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    document.body.style.overflow = 'hidden';
-    setTimeout(() => inputRef.current?.focus(), 50);
-    return () => {
-      document.body.style.overflow = '';
-    };
-  }, [isOpen]);
+  useDialogFocus(isOpen, dialogRef, onClose, inputRef);
 
   // Global shortcut Cmd+K / Ctrl+K
   useEffect(() => {
@@ -46,9 +41,6 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         if (isOpen) onClose();
-      }
-      if (e.key === 'Escape' && isOpen) {
-        onClose();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -87,6 +79,8 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
 
   return createPortal(
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       className="fixed inset-0 z-[100] flex items-start justify-center pt-20 px-4"
       role="dialog"
       aria-modal="true"
@@ -108,6 +102,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search across all conversations and saved memories..."
+            aria-label="Search conversations and saved memories"
             className="flex-1 bg-transparent text-sm text-white placeholder-zinc-400 focus:outline-none"
           />
           {query && (

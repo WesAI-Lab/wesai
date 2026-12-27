@@ -11,7 +11,7 @@ const ThinkingIndicator = () => (
             <div className="w-1.5 h-1.5 bg-gradient-to-tr from-[#34d399] to-[#22d3ee] rounded-full animate-[bounce_1.2s_infinite] shadow-[0_0_8px_rgba(52,211,153,0.5)]" />
         </div>
     </div>
-    <span className="text-[10px] font-mono text-zinc-400 dark:text-zinc-500 uppercase tracking-widest ml-1">Analyzing Codex...</span>
+    <span className="text-[10px] font-mono text-zinc-600 dark:text-zinc-400 uppercase tracking-widest ml-1">Analyzing Codex...</span>
   </div>
 );
 

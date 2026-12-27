@@ -44,6 +44,15 @@ const AttachmentPreviewList = memo(({
                                 <div 
                                     className="absolute inset-0 cursor-zoom-in"
                                     onClick={() => onPreview(`data:${att.mimeType};base64,${att.data}`)}
+                                    role="button"
+                                    tabIndex={0}
+                                    aria-label="Preview attachment"
+                                    onKeyDown={(e) => {
+                                        if (e.key === 'Enter' || e.key === ' ') {
+                                            e.preventDefault();
+                                            onPreview(`data:${att.mimeType};base64,${att.data}`);
+                                        }
+                                    }}
                                 >
                                     <img 
                                         src={`data:${att.mimeType};base64,${att.data}`} 

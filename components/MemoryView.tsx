@@ -670,6 +670,7 @@ const MemoryView: React.FC<MemoryViewProps> = ({
                   value={importText}
                   onChange={(e) => setImportText(e.target.value)}
                   placeholder="Paste your info here..."
+                  aria-label="Import chat data"
                   rows={5}
                   className="w-full resize-none bg-transparent text-sm text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none leading-relaxed"
                 />
@@ -747,6 +748,7 @@ const MemoryView: React.FC<MemoryViewProps> = ({
                   if (e.key === 'Enter' && newMemoryText.trim()) handleAddSingleMemory();
                 }}
                 placeholder="Add a fact, goal, or preference for WesAI to remember..."
+                aria-label="New memory"
                 className="flex-1 bg-transparent px-2 py-1.5 text-sm text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none"
               />
               <button
@@ -773,6 +775,7 @@ const MemoryView: React.FC<MemoryViewProps> = ({
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Search saved memories..."
+                    aria-label="Search saved memories"
                     className="w-full bg-white dark:bg-[#111114] border border-zinc-200 dark:border-white/10 rounded-xl pl-9 pr-8 py-2 text-sm text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none focus:border-[#34d399]"
                   />
                   {searchQuery && (
@@ -894,6 +897,7 @@ const MemoryView: React.FC<MemoryViewProps> = ({
                 onChange={(e) => setCustomInstruction(e.target.value)}
                 rows={7}
                 placeholder='E.g., "Use concise bullet points for long explanations. Prefer TypeScript and Tailwind examples. Be direct and skip fluff."'
+                aria-label="Personal instructions"
                 className="w-full resize-none bg-transparent text-sm text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none leading-relaxed"
               />
               <div className="flex items-center justify-between pt-3 border-t border-zinc-100 dark:border-white/5 mt-3">

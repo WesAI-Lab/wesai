@@ -245,7 +245,7 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search artifacts..."
               aria-label="Search artifacts"
-              className="w-full bg-zinc-100 dark:bg-white/5 border border-zinc-200 dark:border-white/10 focus:bg-white dark:focus:bg-[#121215] focus:border-[#34d399] rounded-xl pl-9 pr-8 py-2 text-sm text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none transition-colors"
+              className="w-full bg-zinc-100 dark:bg-white/5 border border-zinc-500 dark:border-zinc-400 focus:bg-white dark:focus:bg-[#121215] focus:border-[#34d399] rounded-xl pl-9 pr-8 py-2 text-sm text-zinc-900 dark:text-zinc-100 placeholder-zinc-600 dark:placeholder-zinc-400 focus:outline-none transition-colors"
             />
             {search && (
               <button

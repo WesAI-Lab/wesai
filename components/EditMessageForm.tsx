@@ -20,6 +20,7 @@ const EditMessageForm: React.FC<EditMessageFormProps> = ({
     return (
         <div className="w-full bg-white dark:bg-[#1a1a1a] rounded-xl border border-primary/50 ring-2 ring-primary/10 p-3 animate-in fade-in zoom-in-95 duration-200">
             <textarea
+                aria-label="Edit message"
                 ref={textareaRef}
                 value={val}
                 onChange={(e) => setVal(e.target.value)}

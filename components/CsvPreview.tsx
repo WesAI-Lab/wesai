@@ -112,12 +112,13 @@ const CsvPreview = memo(({ content }: { content: string }) => {
             </div>
 
             {/* Table Container */}
-            <div className="overflow-x-auto custom-scrollbar max-h-[400px]">
+            <div className="overflow-x-auto custom-scrollbar max-h-[400px]" role="region" aria-label="Scrollable CSV preview" tabIndex={0}>
                 <table className="min-w-full text-left text-sm whitespace-nowrap">
+                    <caption className="sr-only">CSV data preview</caption>
                     <thead className="bg-zinc-50 dark:bg-white/5 sticky top-0 z-10 shadow-sm">
                         <tr>
                             {headers.map((header, i) => (
-                                <th key={i} className="px-4 py-2 font-semibold text-zinc-900 dark:text-zinc-100 text-xs uppercase tracking-wide border-b border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-[#1a1a1a]">
+                                <th key={i} scope="col" className="px-4 py-2 font-semibold text-zinc-900 dark:text-zinc-100 text-xs uppercase tracking-wide border-b border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-[#1a1a1a]">
                                     {header}
                                 </th>
                             ))}

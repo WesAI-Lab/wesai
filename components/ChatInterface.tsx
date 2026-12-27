@@ -91,6 +91,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
           <Tooltip content="Reset Thread Context" side="left">
             <button
               onClick={onClearThread}
+              aria-label="Reset thread context"
               className="p-2 rounded-lg bg-white/50 dark:bg-zinc-800/50 backdrop-blur-md border border-zinc-200 dark:border-white/5 text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 transition-all shadow-sm"
             >
               <RotateCcw size={16} />

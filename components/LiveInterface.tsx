@@ -47,7 +47,7 @@ const LiveInterface: React.FC<LiveInterfaceProps> = ({ onClose }) => {
                 
                 {/* Mute Button (Visual Only for now, implies listening state) */}
                 <div className="flex flex-col items-center gap-2">
-                     <button className="p-4 rounded-full bg-zinc-800 text-zinc-400 hover:bg-zinc-700 hover:text-white transition-colors border border-zinc-700">
+                     <button aria-label={isConnected ? 'Mute microphone' : 'Microphone unavailable'} className="p-4 rounded-full bg-zinc-800 text-zinc-400 hover:bg-zinc-700 hover:text-white transition-colors border border-zinc-700">
                         {isConnected ? <Mic size={24} /> : <MicOff size={24} />}
                      </button>
                      <span className="text-[10px] text-zinc-500 uppercase tracking-wider">Mic</span>
@@ -58,6 +58,7 @@ const LiveInterface: React.FC<LiveInterfaceProps> = ({ onClose }) => {
                      <Tooltip content="End Session" side="top">
                         <button 
                             onClick={disconnect}
+                            aria-label="End session"
                             className="p-6 rounded-full bg-red-500/20 text-red-500 hover:bg-red-500 hover:text-white transition-all border border-red-500/50 shadow-[0_0_30px_rgba(239,68,68,0.3)] hover:shadow-[0_0_50px_rgba(239,68,68,0.6)] hover:scale-105"
                         >
                             <PhoneOff size={32} fill="currentColor" />

@@ -46,7 +46,7 @@ const MessageContent: React.FC<MessageContentProps> = ({
     
     if (isImage) {
         return (
-            <div className="mt-2 group relative inline-block cursor-zoom-in" onClick={() => onPreviewImage(content)}>
+            <button type="button" aria-label="Preview generated image" className="mt-2 group relative inline-block cursor-zoom-in" onClick={() => onPreviewImage(content)}>
                 <img 
                     src={content} 
                     alt="Generated content" 
@@ -54,7 +54,7 @@ const MessageContent: React.FC<MessageContentProps> = ({
                     loading="lazy"
                     decoding="async"
                 />
-            </div>
+            </button>
         );
     }
 

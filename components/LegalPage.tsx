@@ -217,6 +217,7 @@ const LegalPage: React.FC<LegalPageProps> = ({ document: initialDoc }) => {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search topics in this document..."
+                aria-label="Search topics in this document"
                 className="w-full rounded-lg border border-zinc-200 bg-zinc-50 py-1.5 pl-9 pr-3 text-xs text-zinc-900 placeholder-zinc-400 transition-colors focus:border-[#34d399] focus:bg-white focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white dark:focus:bg-[#121215]"
               />
               {searchQuery && (
