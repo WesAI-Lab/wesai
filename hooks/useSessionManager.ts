@@ -5,7 +5,7 @@ import { loadSessions, loadSessionMessages, saveSession, createNewSession, delet
 import { generateChatTitle } from '../services/geminiService';
 import { mapSessionModeToAppMode, mapAppModeToSessionMode, createMessage } from '../utils/appUtils';
 import { getInitialGreeting } from '../utils/promptUtils';
-import { isSessionEmpty } from '../utils/sessionUtils';
+import { isSessionEmpty, normalizeSessionTags } from '../utils/sessionUtils';
 
 export interface AutoRenameOptions {
     userMessage?: string;
@@ -197,8 +197,57 @@ export const useSessionManager = (user: UserProfile | null) => {
         if (!session || !newTitle.trim()) return;
         
         const updatedSession = { ...session, title: newTitle.trim() };
+        sessionsRef.current = sessionsRef.current.map(s => s.id === id ? updatedSession : s);
         setSessions(prev => prev.map(s => s.id === id ? updatedSession : s));
         await updateSessionTitle(id, newTitle.trim(), updatedSession, userRef.current?.id);
+    }, [getSession]);
+
+    const togglePinSession = useCallback(async (id: string): Promise<boolean> => {
+        const session = getSession(id);
+        if (!session) return false;
+        const nextPinned = !session.pinned;
+        const updatedSession: Session = {
+            ...session,
+            pinned: nextPinned,
+            // Unarchive automatically if pinning an archived thread
+            ...(nextPinned ? { archived: false } : {}),
+            updatedAt: session.updatedAt,
+        };
+        sessionsRef.current = sessionsRef.current.map(s => s.id === id ? updatedSession : s);
+        setSessions(prev => prev.map(s => s.id === id ? updatedSession : s));
+        await saveSession(updatedSession, userRef.current?.id);
+        return nextPinned;
+    }, [getSession]);
+
+    const toggleArchiveSession = useCallback(async (id: string): Promise<boolean> => {
+        const session = getSession(id);
+        if (!session) return false;
+        const nextArchived = !session.archived;
+        const updatedSession: Session = {
+            ...session,
+            archived: nextArchived,
+            ...(nextArchived ? { pinned: false } : {}),
+            updatedAt: session.updatedAt,
+        };
+        sessionsRef.current = sessionsRef.current.map(s => s.id === id ? updatedSession : s);
+        setSessions(prev => prev.map(s => s.id === id ? updatedSession : s));
+        await saveSession(updatedSession, userRef.current?.id);
+        return nextArchived;
+    }, [getSession]);
+
+    const updateSessionTags = useCallback(async (id: string, tags: string[]): Promise<string[]> => {
+        const session = getSession(id);
+        if (!session) return [];
+        const cleanTags = normalizeSessionTags(tags);
+        const updatedSession: Session = {
+            ...session,
+            tags: cleanTags,
+            updatedAt: session.updatedAt,
+        };
+        sessionsRef.current = sessionsRef.current.map(s => s.id === id ? updatedSession : s);
+        setSessions(prev => prev.map(s => s.id === id ? updatedSession : s));
+        await saveSession(updatedSession, userRef.current?.id);
+        return cleanTags;
     }, [getSession]);
 
     const addMessage = useCallback(async (sessionId: string, message: Message, updateTitle: boolean = false) => {
@@ -329,6 +378,9 @@ export const useSessionManager = (user: UserProfile | null) => {
             switchSession,
             updateMode,
             renameSession,
+            togglePinSession,
+            toggleArchiveSession,
+            updateSessionTags,
             autoRenameSession,
             addMessage,
             updateMessageContent,

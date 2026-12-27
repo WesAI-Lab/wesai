@@ -43,6 +43,7 @@ import { saveCustomInstructionToCloud } from '../services/authService';
 import { saveSession } from '../services/storageService';
 import { useToast } from '../contexts/ToastContext';
 import WorkspaceViewShell from './WorkspaceViewShell';
+import ConfirmationModal from './ConfirmationModal';
 
 type MemorySubView = 'hub' | 'manage' | 'import' | 'instructions';
 
@@ -167,6 +168,7 @@ const MemoryView: React.FC<MemoryViewProps> = ({
     typeof window !== 'undefined' ? localStorage.getItem('wesai_custom_instruction') || '' : ''
   );
   const [isInstructionSaving, setIsInstructionSaving] = useState(false);
+  const [isClearMemoriesModalOpen, setIsClearMemoriesModalOpen] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -276,8 +278,12 @@ const MemoryView: React.FC<MemoryViewProps> = ({
     }
   }, [addToast]);
 
-  const handleClearAll = useCallback(async () => {
-    if (!window.confirm('Delete all saved memories? This cannot be undone.')) return;
+  const handleClearAll = useCallback(() => {
+    setIsClearMemoriesModalOpen(true);
+  }, []);
+
+  const handleConfirmClearAll = useCallback(async () => {
+    setIsClearMemoriesModalOpen(false);
     try {
       await clearAllMemories();
       setMemories([]);
@@ -912,6 +918,16 @@ const MemoryView: React.FC<MemoryViewProps> = ({
           </div>
         )}
       </div>
+
+      <ConfirmationModal
+        isOpen={isClearMemoriesModalOpen}
+        onClose={() => setIsClearMemoriesModalOpen(false)}
+        onConfirm={handleConfirmClearAll}
+        title="Delete all saved memories?"
+        message="This permanently removes every saved memory from Personal Intelligence across your synced workspace. This cannot be undone."
+        confirmLabel="Clear All Memories"
+        variant="danger"
+      />
     </WorkspaceViewShell>
   );
 };

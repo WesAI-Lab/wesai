@@ -11,6 +11,10 @@ service cloud.firestore {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isValidDateKey(key) {
+      return key is string && key.size() == 10 && key.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
     function incoming() {
       return request.resource.data;
     }
@@ -99,11 +103,18 @@ service cloud.firestore {
 
     function isValidSession(data, userId, sessionId) {
       return data.keys().hasAll(['id', 'userId', 'title', 'mode', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['id', 'userId', 'title', 'mode', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'title', 'mode', 'pinned', 'archived', 'tags', 'createdAt', 'updatedAt'])
         && data.id is string && data.id == sessionId && isValidId(data.id)
         && data.userId is string && data.userId == userId && data.userId == request.auth.uid && isValidId(data.userId)
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
         && isValidSessionMode(modeFromData(data))
+        && (!('pinned' in data) || data.pinned is bool)
+        && (!('archived' in data) || data.archived is bool)
+        && (!('tags' in data) || (
+          data.tags is list
+          && data.tags.size() <= 5
+          && (data.tags.size() == 0 || (data.tags[0] is string && data.tags[0].size() >= 1 && data.tags[0].size() <= 24))
+        ))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -144,6 +155,21 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidArtifactVersion(data, userId, versionId) {
+      return data.keys().hasAll(['id', 'userId', 'artifactKey', 'title', 'language', 'versionNumber', 'content', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'artifactKey', 'title', 'language', 'versionNumber', 'label', 'content', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id == versionId && isValidId(data.id)
+        && data.userId is string && data.userId == userId && data.userId == request.auth.uid && isValidId(data.userId)
+        && data.artifactKey is string && isValidId(data.artifactKey)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.language is string && data.language.size() >= 1 && data.language.size() <= 32
+        && data.versionNumber is number && data.versionNumber >= 1 && data.versionNumber <= 10000
+        && (!('label' in data) || (data.label is string && data.label.size() <= 120))
+        && data.content is string && data.content.size() <= 100000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     function isValidAdminAllowlist(data, configId) {
       return data.keys().hasAll(['id', 'emails', 'updatedByUid', 'updatedByEmail', 'createdAt', 'updatedAt'])
         && data.keys().hasOnly(['id', 'emails', 'updatedByUid', 'updatedByEmail', 'createdAt', 'updatedAt'])
@@ -157,6 +183,57 @@ service cloud.firestore {
         && 'tsumikageno@gmail.com' in data.emails
         && data.updatedByUid is string && data.updatedByUid == request.auth.uid && isValidId(data.updatedByUid)
         && data.updatedByEmail is string && data.updatedByEmail.size() >= 3 && data.updatedByEmail.size() <= 320
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isNonNegNumber(val) {
+      return val is number && val >= 0;
+    }
+
+    function isValidAdminDailyMetric(data, dateKey) {
+      return data.keys().hasAll([
+          'dateKey', 'calls', 'successes', 'quotaErrors429', 'otherErrors',
+          'inputTokens', 'outputTokens', 'totalTokens',
+          'firestoreReads', 'firestoreWrites',
+          'lastServerStartedAt', 'lastServerCalls', 'lastServerSuccesses',
+          'lastServerQuotaErrors', 'lastServerOtherErrors',
+          'lastServerInputTokens', 'lastServerOutputTokens', 'lastServerTokens',
+          'updatedByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'dateKey', 'calls', 'successes', 'quotaErrors429', 'otherErrors',
+          'inputTokens', 'outputTokens', 'totalTokens',
+          'firestoreReads', 'firestoreWrites',
+          'lastServerStartedAt', 'lastServerCalls', 'lastServerSuccesses',
+          'lastServerQuotaErrors', 'lastServerOtherErrors',
+          'lastServerInputTokens', 'lastServerOutputTokens', 'lastServerTokens',
+          'modelSummary', 'updatedByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.dateKey is string && data.dateKey == dateKey && isValidDateKey(data.dateKey)
+        && isNonNegNumber(data.calls)
+        && isNonNegNumber(data.successes)
+        && isNonNegNumber(data.quotaErrors429)
+        && isNonNegNumber(data.otherErrors)
+        && isNonNegNumber(data.inputTokens)
+        && isNonNegNumber(data.outputTokens)
+        && isNonNegNumber(data.totalTokens)
+        && isNonNegNumber(data.firestoreReads)
+        && isNonNegNumber(data.firestoreWrites)
+        && isNonNegNumber(data.lastServerStartedAt)
+        && isNonNegNumber(data.lastServerCalls)
+        && isNonNegNumber(data.lastServerSuccesses)
+        && isNonNegNumber(data.lastServerQuotaErrors)
+        && isNonNegNumber(data.lastServerOtherErrors)
+        && isNonNegNumber(data.lastServerInputTokens)
+        && isNonNegNumber(data.lastServerOutputTokens)
+        && isNonNegNumber(data.lastServerTokens)
+        && (!('modelSummary' in data) || (
+          data.modelSummary is list
+          && data.modelSummary.size() <= 20
+          && (data.modelSummary.size() == 0 || data.modelSummary[0] is map)
+        ))
+        && data.updatedByUid is string && data.updatedByUid == request.auth.uid && isValidId(data.updatedByUid)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -183,6 +260,36 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly(['emails', 'updatedByUid', 'updatedByEmail', 'updatedAt'])
         && isAdmin();
+
+      allow delete: if false;
+    }
+
+    // Admin-only persisted daily telemetry rollups (survive server restarts)
+    match /adminMetrics/{dateKey} {
+      allow get: if isValidDateKey(dateKey) && isAdmin();
+      allow list: if isAdmin() && isValidDateKey(resource.data.dateKey);
+
+      allow create: if isValidDateKey(dateKey)
+        && isAdmin()
+        && isValidAdminDailyMetric(incoming(), dateKey)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidDateKey(dateKey)
+        && isAdmin()
+        && isValidAdminDailyMetric(incoming(), dateKey)
+        && incoming().dateKey == existing().dateKey
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'calls', 'successes', 'quotaErrors429', 'otherErrors',
+          'inputTokens', 'outputTokens', 'totalTokens',
+          'firestoreReads', 'firestoreWrites',
+          'lastServerStartedAt', 'lastServerCalls', 'lastServerSuccesses',
+          'lastServerQuotaErrors', 'lastServerOtherErrors',
+          'lastServerInputTokens', 'lastServerOutputTokens', 'lastServerTokens',
+          'modelSummary', 'updatedByUid', 'updatedAt'
+        ]);
 
       allow delete: if false;
     }
@@ -233,6 +340,32 @@ service cloud.firestore {
           && existing().userId == request.auth.uid;
       }
 
+      // User-owned HTML artifact edit versions
+      match /artifactVersions/{versionId} {
+        allow get: if isValidId(userId) && isValidId(versionId) && isOwner(userId) && existing().userId == request.auth.uid;
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+
+        allow create: if isValidId(userId) && isValidId(versionId)
+          && isVerifiedOwner(userId)
+          && isValidArtifactVersion(incoming(), userId, versionId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isValidId(userId) && isValidId(versionId)
+          && isVerifiedOwner(userId)
+          && isValidArtifactVersion(incoming(), userId, versionId)
+          && incoming().id == existing().id
+          && incoming().userId == existing().userId
+          && incoming().artifactKey == existing().artifactKey
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['label', 'content', 'updatedAt']);
+
+        allow delete: if isValidId(userId) && isValidId(versionId)
+          && isVerifiedOwner(userId)
+          && existing().userId == request.auth.uid;
+      }
+
       // User-owned conversation sessions
       match /sessions/{sessionId} {
         allow get: if isValidId(userId) && isValidId(sessionId) && isOwner(userId) && existing().userId == request.auth.uid;
@@ -251,7 +384,7 @@ service cloud.firestore {
           && incoming().userId == existing().userId
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
-          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'mode', 'updatedAt']);
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'mode', 'pinned', 'archived', 'tags', 'updatedAt']);
 
         allow delete: if isValidId(userId) && isValidId(sessionId)
           && isVerifiedOwner(userId)

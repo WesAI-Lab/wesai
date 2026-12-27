@@ -26,6 +26,7 @@ function readInitialAutoOpen(): boolean {
 interface ArtifactContextValue {
   activeArtifact: ArtifactItem | null;
   openArtifact: (item: ArtifactItem) => void;
+  updateActiveArtifactContent: (content: string) => void;
   closeArtifact: () => void;
   autoOpenArtifacts: boolean;
   setAutoOpenArtifacts: (enabled: boolean) => void;
@@ -39,6 +40,10 @@ export const ArtifactProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const openArtifact = useCallback((item: ArtifactItem) => {
     setActiveArtifact(item);
+  }, []);
+
+  const updateActiveArtifactContent = useCallback((content: string) => {
+    setActiveArtifact((prev) => (prev ? { ...prev, content } : prev));
   }, []);
 
   const closeArtifact = useCallback(() => {
@@ -56,11 +61,12 @@ export const ArtifactProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     () => ({
       activeArtifact,
       openArtifact,
+      updateActiveArtifactContent,
       closeArtifact,
       autoOpenArtifacts,
       setAutoOpenArtifacts,
     }),
-    [activeArtifact, openArtifact, closeArtifact, autoOpenArtifacts, setAutoOpenArtifacts]
+    [activeArtifact, openArtifact, updateActiveArtifactContent, closeArtifact, autoOpenArtifacts, setAutoOpenArtifacts]
   );
 
   return <ArtifactContext.Provider value={value}>{children}</ArtifactContext.Provider>;

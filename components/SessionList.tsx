@@ -1,16 +1,23 @@
 import React, { memo, useMemo, useState } from 'react';
 import {
+    Archive,
     ChevronDown,
     ChevronRight,
     ChevronsDownUp,
     ChevronsUpDown,
+    Pin,
     Settings2,
 } from 'lucide-react';
 import clsx from 'clsx';
 import SessionItem from './SessionItem';
 import { HOVER_TOKENS, HoverIconButton } from './HoverActions';
 import { Session } from '../types';
-import { groupSessions, type SessionSortMode } from '../utils/sessionUtils';
+import {
+    collectAllTags,
+    groupSessions,
+    partitionArchivedSessions,
+    type SessionSortMode,
+} from '../utils/sessionUtils';
 
 const MAX_VISIBLE_PER_GROUP = 6;
 
@@ -24,6 +31,9 @@ interface SessionListProps {
     onSelectSession: (id: string) => void;
     onStartEdit: (e: React.MouseEvent, session: Session) => void;
     onAutoRename?: (id: string, e: React.MouseEvent) => void;
+    onTogglePin?: (id: string, e: React.MouseEvent) => void;
+    onToggleArchive?: (id: string, e: React.MouseEvent) => void;
+    onUpdateTags?: (id: string, tags: string[]) => void;
     onDeleteSession: (id: string, e: React.MouseEvent) => void;
     onSaveEdit: (id: string) => void;
     onCancelEdit: () => void;
@@ -48,6 +58,9 @@ const SessionList: React.FC<SessionListProps> = ({
     onSelectSession,
     onStartEdit,
     onAutoRename,
+    onTogglePin,
+    onToggleArchive,
+    onUpdateTags,
     onDeleteSession,
     onSaveEdit,
     onCancelEdit,
@@ -62,19 +75,30 @@ const SessionList: React.FC<SessionListProps> = ({
     onOpenCustomize,
 }) => {
     const [expandedLongGroups, setExpandedLongGroups] = useState<Record<string, boolean>>({});
+    const [activeTag, setActiveTag] = useState<string | null>(null);
+    const [showArchived, setShowArchived] = useState(false);
+
+    const allTags = useMemo(() => collectAllTags(sessions), [sessions]);
+
+    // Clear active tag automatically if all sessions with that tag are removed/archived
+    const effectiveTag = activeTag && allTags.includes(activeTag) ? activeTag : null;
 
     const groups = useMemo(() => {
-        return groupSessions(sessions, searchQuery, sortMode);
-    }, [sessions, searchQuery, sortMode]);
+        return groupSessions(sessions, searchQuery, sortMode, effectiveTag);
+    }, [sessions, searchQuery, sortMode, effectiveTag]);
+
+    const { archived: archivedSessions, active: activeSessions } = useMemo(() => {
+        return partitionArchivedSessions(sessions, searchQuery, effectiveTag);
+    }, [sessions, searchQuery, effectiveTag]);
 
     const isSearching = searchQuery.trim().length > 0;
 
-    const isGroupCollapsed = (groupName: string, groupIdx: number, hasActiveItem: boolean): boolean => {
-        if (isSearching) return false;
+    const isGroupCollapsed = (groupName: string, groupIdx: number, hasActiveItem: boolean, isPinned?: boolean): boolean => {
+        if (isSearching || isPinned) return false;
         if (groupName in collapsedGroups) {
             return collapsedGroups[groupName];
         }
-        if (autoCollapseLargeLists && sessions.length > 10) {
+        if (autoCollapseLargeLists && activeSessions.length > 10) {
             if (hasActiveItem) return false;
             if (sortMode === 'date') {
                 return groupName === 'Previous 30 Days' || groupName === 'Older';
@@ -85,13 +109,14 @@ const SessionList: React.FC<SessionListProps> = ({
     };
 
     const allCurrentlyCollapsed = useMemo(() => {
-        if (groups.length === 0) return false;
-        return groups.every((g, idx) => {
+        const collapsible = groups.filter((g) => !g.isPinned);
+        if (collapsible.length === 0) return false;
+        return collapsible.every((g, idx) => {
             const hasActive = g.items.some((s) => s.id === currentSessionId);
-            return isGroupCollapsed(g.name, idx, hasActive);
+            return isGroupCollapsed(g.name, idx, hasActive, g.isPinned);
         });
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [groups, collapsedGroups, autoCollapseLargeLists, sessions.length, sortMode, currentSessionId, isSearching]);
+    }, [groups, collapsedGroups, autoCollapseLargeLists, activeSessions.length, sortMode, currentSessionId, isSearching]);
 
     if (!showChats) {
         return (
@@ -124,10 +149,22 @@ const SessionList: React.FC<SessionListProps> = ({
         );
     }
 
-    if (isSearching && groups.length === 0) {
+    const totalMatches = groups.reduce((acc, g) => acc + g.items.length, 0) + archivedSessions.length;
+    if ((isSearching || effectiveTag) && totalMatches === 0) {
         return (
-            <div className="text-center py-8 px-4 text-zinc-500 dark:text-zinc-400 text-xs">
-                No chats match &ldquo;{searchQuery}&rdquo;
+            <div className="text-center py-8 px-4 space-y-2">
+                <p className="text-zinc-500 dark:text-zinc-400 text-xs">
+                    No chats match {effectiveTag ? `#${effectiveTag}` : ''}{effectiveTag && isSearching ? ' and ' : ''}{isSearching ? `\u201c${searchQuery}\u201d` : ''}
+                </p>
+                {effectiveTag && (
+                    <button
+                        type="button"
+                        onClick={() => setActiveTag(null)}
+                        className="text-xs font-medium text-emerald-600 dark:text-[#34d399] hover:underline"
+                    >
+                        Clear tag filter
+                    </button>
+                )}
             </div>
         );
     }
@@ -137,7 +174,7 @@ const SessionList: React.FC<SessionListProps> = ({
             {/* Compact Chats Sort & Collapse Toolbar */}
             <div className="group flex min-w-0 items-center justify-between gap-2 px-2 pb-1.5">
                 <span className="text-[11px] font-medium text-zinc-400 dark:text-zinc-500 tabular-nums truncate">
-                    Chats · {sessions.length}
+                    Chats · {activeSessions.length}
                 </span>
 
                 <div className="flex items-center gap-0.5 shrink-0">
@@ -145,7 +182,7 @@ const SessionList: React.FC<SessionListProps> = ({
                         <Settings2 size={13} />
                     </HoverIconButton>
 
-                    {!isSearching && groups.length > 1 && (
+                    {!isSearching && groups.filter((g) => !g.isPinned).length > 1 && (
                         <HoverIconButton
                             size="xs"
                             tone="neutral"
@@ -153,7 +190,7 @@ const SessionList: React.FC<SessionListProps> = ({
                             tooltipSide="bottom"
                             onClick={() =>
                                 onSetAllGroupsCollapsed(
-                                    groups.map((g) => g.name),
+                                    groups.filter((g) => !g.isPinned).map((g) => g.name),
                                     !allCurrentlyCollapsed
                                 )
                             }
@@ -171,15 +208,49 @@ const SessionList: React.FC<SessionListProps> = ({
                 </div>
             </div>
 
-            {/* Collapsible Chat Groups */}
+            {/* Compact Tag Filter Row (only shown when tags exist) */}
+            {allTags.length > 0 && (
+                <div className="flex items-center gap-1 overflow-x-auto no-scrollbar px-2 pb-2" role="group" aria-label="Filter chats by tag">
+                    <button
+                        type="button"
+                        onClick={() => setActiveTag(null)}
+                        className={clsx(
+                            'px-2 py-0.5 rounded-md text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors border',
+                            effectiveTag === null
+                                ? 'bg-zinc-900 dark:bg-white text-white dark:text-[#020202] border-transparent'
+                                : 'text-zinc-500 dark:text-zinc-400 border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/5'
+                        )}
+                    >
+                        All
+                    </button>
+                    {allTags.map((tag) => (
+                        <button
+                            key={tag}
+                            type="button"
+                            onClick={() => setActiveTag(effectiveTag === tag ? null : tag)}
+                            className={clsx(
+                                'px-2 py-0.5 rounded-md text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors border',
+                                effectiveTag === tag
+                                    ? 'bg-emerald-600 dark:bg-[#34d399] text-white dark:text-[#020202] border-transparent'
+                                    : 'text-zinc-500 dark:text-zinc-400 border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/5'
+                            )}
+                        >
+                            #{tag}
+                        </button>
+                    ))}
+                </div>
+            )}
+
+            {/* Collapsible Chat Groups (Pinned first) */}
             <div className="space-y-2.5 min-w-0">
                 {groups.map((group, groupIdx) => {
                     const hasActiveItem = group.items.some((s) => s.id === currentSessionId);
-                    const collapsed = isGroupCollapsed(group.name, groupIdx, hasActiveItem);
+                    const collapsed = isGroupCollapsed(group.name, groupIdx, hasActiveItem, group.isPinned);
 
                     const activeIndex = group.items.findIndex((s) => s.id === currentSessionId);
                     const canTruncate =
                         !isSearching &&
+                        !group.isPinned &&
                         autoCollapseLargeLists &&
                         group.items.length > MAX_VISIBLE_PER_GROUP &&
                         !expandedLongGroups[group.name] &&
@@ -194,16 +265,19 @@ const SessionList: React.FC<SessionListProps> = ({
                         <div key={group.name} className="min-w-0">
                             <button
                                 type="button"
-                                onClick={() => onToggleGroupCollapsed(group.name, collapsed)}
+                                onClick={() => !group.isPinned && onToggleGroupCollapsed(group.name, collapsed)}
                                 aria-expanded={!collapsed}
                                 className={clsx(
                                     "w-full min-w-0 overflow-hidden flex items-center justify-between gap-2 px-2 py-1 rounded-md text-xs font-medium group",
                                     HOVER_TOKENS.focusRing,
-                                    HOVER_TOKENS.sidebarSubtleHeader
+                                    HOVER_TOKENS.sidebarSubtleHeader,
+                                    group.isPinned && "cursor-default"
                                 )}
                             >
-                                <span className="flex items-center gap-1 min-w-0">
-                                    {collapsed ? (
+                                <span className="flex items-center gap-1.5 min-w-0">
+                                    {group.isPinned ? (
+                                        <Pin size={11} className="shrink-0 text-emerald-600 dark:text-[#34d399] rotate-45" />
+                                    ) : collapsed ? (
                                         <ChevronRight size={13} className="shrink-0 text-zinc-400" />
                                     ) : (
                                         <ChevronDown size={13} className="shrink-0 text-zinc-400" />
@@ -227,6 +301,9 @@ const SessionList: React.FC<SessionListProps> = ({
                                             onSelect={onSelectSession}
                                             onStartEdit={onStartEdit}
                                             onAutoRename={onAutoRename}
+                                            onTogglePin={onTogglePin}
+                                            onToggleArchive={onToggleArchive}
+                                            onUpdateTags={onUpdateTags}
                                             onDelete={onDeleteSession}
                                             onSaveEdit={onSaveEdit}
                                             onCancelEdit={onCancelEdit}
@@ -236,6 +313,7 @@ const SessionList: React.FC<SessionListProps> = ({
                                     ))}
 
                                     {!isSearching &&
+                                        !group.isPinned &&
                                         autoCollapseLargeLists &&
                                         group.items.length > MAX_VISIBLE_PER_GROUP && (
                                             <button
@@ -258,6 +336,55 @@ const SessionList: React.FC<SessionListProps> = ({
                         </div>
                     );
                 })}
+
+                {/* Collapsible Archived Section (only rendered when archived chats exist) */}
+                {archivedSessions.length > 0 && (
+                    <div className="min-w-0 pt-2 border-t border-zinc-200/70 dark:border-white/[0.06]">
+                        <button
+                            type="button"
+                            onClick={() => setShowArchived((prev) => !prev)}
+                            aria-expanded={showArchived}
+                            className={clsx(
+                                "w-full min-w-0 overflow-hidden flex items-center justify-between gap-2 px-2 py-1 rounded-md text-xs font-medium",
+                                HOVER_TOKENS.focusRing,
+                                HOVER_TOKENS.sidebarSubtleHeader
+                            )}
+                        >
+                            <span className="flex items-center gap-1.5 min-w-0">
+                                <Archive size={12} className="shrink-0 text-zinc-400" />
+                                <span className="truncate">Archived</span>
+                            </span>
+                            <span className="text-[11px] font-mono tabular-nums text-zinc-400 dark:text-zinc-500 shrink-0">
+                                {archivedSessions.length}
+                            </span>
+                        </button>
+
+                        {(showArchived || isSearching) && (
+                            <div className="space-y-0.5 mt-0.5">
+                                {archivedSessions.map((session) => (
+                                    <SessionItem
+                                        key={session.id}
+                                        session={session}
+                                        isActive={currentSessionId === session.id}
+                                        isRenaming={renamingSessionIds.includes(session.id)}
+                                        editingId={editingSessionId}
+                                        onSelect={onSelectSession}
+                                        onStartEdit={onStartEdit}
+                                        onAutoRename={onAutoRename}
+                                        onTogglePin={onTogglePin}
+                                        onToggleArchive={onToggleArchive}
+                                        onUpdateTags={onUpdateTags}
+                                        onDelete={onDeleteSession}
+                                        onSaveEdit={onSaveEdit}
+                                        onCancelEdit={onCancelEdit}
+                                        editTitle={editTitle}
+                                        setEditTitle={setEditTitle}
+                                    />
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                )}
             </div>
         </div>
     );

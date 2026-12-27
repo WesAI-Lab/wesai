@@ -223,7 +223,8 @@ const KPI_DASHBOARD_HTML = `<!DOCTYPE html>
             render();
           }
         } catch (err) {
-          alert("Could not parse file: " + err.message);
+          const meta = document.getElementById("datasetMeta");
+          if (meta) meta.textContent = "Could not parse file: " + err.message;
         }
       };
       reader.readAsText(file);
@@ -502,7 +503,12 @@ const JSON_EXPLORER_HTML = `<!DOCTYPE html>
     });
     document.getElementById("exportCsvBtn").addEventListener("click", () => {
       let arr = Array.isArray(parsedData) ? parsedData : Object.values(parsedData || {}).find(v => Array.isArray(v) && v.length && typeof v[0] === "object");
-      if (!arr || !arr.length) { alert("No array of objects found to export as CSV."); return; }
+      if (!arr || !arr.length) {
+        errorBox.hidden = false;
+        errorBox.textContent = "No array of objects found to export as CSV.";
+        stats.textContent = "CSV export unavailable";
+        return;
+      }
       const headers = Array.from(new Set(arr.flatMap(item => Object.keys(item || {}))));
       const lines = [headers.join(","), ...arr.map(item => headers.map(h => JSON.stringify(item[h] ?? "")).join(","))];
       const blob = new Blob([lines.join("\\n")], { type: "text/csv;charset=utf-8;" });

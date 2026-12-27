@@ -25,6 +25,7 @@ import { checkCurrentUserAdminAccess } from '../services/adminService';
 import type { ArtifactTemplate } from '../data/artifactTemplates';
 import type { ArtifactItem } from '../contexts/ArtifactContext';
 import GlobalSearchModal from './GlobalSearchModal';
+import ConfirmationModal from './ConfirmationModal';
 
 const ArtifactSessionSync: React.FC<{ sessionId: string | null }> = ({ sessionId }) => {
     const { closeArtifact } = useArtifact();
@@ -82,6 +83,7 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
     const { addToast } = useToast();
     const [activeView, setActiveView] = useState<'chat' | 'library' | 'templates' | 'decisions' | 'memory' | 'admin'>('chat');
     const [isAdmin, setIsAdmin] = useState(false);
+    const [isClearThreadModalOpen, setIsClearThreadModalOpen] = useState(false);
 
     // Silently hydrate Personal Intelligence memory and verify admin allowlist on sign-in
     useEffect(() => {
@@ -174,13 +176,17 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
         clearMemorySuggestions();
     }, [currentSessionId, clearMemorySuggestions]);
 
-    const handleClearThread = useCallback(async () => {
+    const handleClearThread = useCallback(() => {
         if (!currentSessionId) return;
-        if (window.confirm("Are you sure you want to reset this thread's context?")) {
-            const initialMsg = createMessage(Role.MODEL, getInitialGreeting(userName));
-            await sessionActions.setSessionMessages(currentSessionId, [initialMsg]);
-            addToast('Thread context reset', 'success');
-        }
+        setIsClearThreadModalOpen(true);
+    }, [currentSessionId]);
+
+    const handleConfirmClearThread = useCallback(async () => {
+        if (!currentSessionId) return;
+        setIsClearThreadModalOpen(false);
+        const initialMsg = createMessage(Role.MODEL, getInitialGreeting(userName));
+        await sessionActions.setSessionMessages(currentSessionId, [initialMsg]);
+        addToast('Thread context reset', 'success');
     }, [currentSessionId, userName, sessionActions, addToast]);
 
     const handleLoadTemplate = useCallback(async (
@@ -304,6 +310,9 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
                     onDeleteSession={controller.handleDeleteSession}
                     onUpdateSessionTitle={controller.handleUpdateSessionTitle}
                     onAutoRenameSession={controller.handleAutoRenameSession}
+                    onTogglePinSession={controller.handleTogglePinSession}
+                    onToggleArchiveSession={controller.handleToggleArchiveSession}
+                    onUpdateSessionTags={controller.handleUpdateSessionTags}
                     renamingSessionIds={renamingSessionIds}
                     onNewSession={() => {
                         setActiveView('chat');
@@ -474,7 +483,7 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
                     )}
                 </div>
 
-                {(activeView === 'library' || (activeView === 'chat' && currentMode !== AppMode.LIVE)) && <ArtifactPanel />}
+                {(activeView === 'library' || (activeView === 'chat' && currentMode !== AppMode.LIVE)) && <ArtifactPanel userId={user.id} />}
 
                 <ImagePreview 
                     src={ui.previewImage} 
@@ -500,6 +509,16 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
                         ui.closeMobileSidebar();
                     }}
                     userId={user.id}
+                />
+
+                <ConfirmationModal
+                    isOpen={isClearThreadModalOpen}
+                    onClose={() => setIsClearThreadModalOpen(false)}
+                    onConfirm={handleConfirmClearThread}
+                    title="Reset thread context?"
+                    message="This clears the messages in this thread and restores the initial greeting. Your other chats and saved memories won't be affected."
+                    confirmLabel="Reset Thread"
+                    variant="warning"
                 />
 
                 {ui.isSettingsOpen && (

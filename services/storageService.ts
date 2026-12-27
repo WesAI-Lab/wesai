@@ -36,7 +36,7 @@ let memoryCache: Session[] | null = null;
 let cacheOwnerUid: string | null = null;
 
 // Track which session/message documents already exist in Firestore to issue targeted updates
-const knownSessions = new Map<string, { title: string; mode: string }>();
+const knownSessions = new Map<string, { title: string; mode: string; pinned: boolean; archived: boolean; tagsKey: string }>();
 const knownMessages = new Map<string, Map<string, { content: string; groundingHash: string }>>();
 const sessionSaveQueues = new Map<string, Promise<void>>();
 
@@ -95,6 +95,32 @@ function sanitizeTitle(title: string): string {
 
 function sanitizeMode(mode: string): Session['mode'] {
   return (ALLOWED_MODES.has(mode) ? mode : 'chat') as Session['mode'];
+}
+
+function sanitizeTags(tags?: unknown): string[] {
+  if (!Array.isArray(tags)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of tags) {
+    if (typeof raw !== 'string') continue;
+    const clean = raw
+      .trim()
+      .replace(/^#+/, '')
+      .toLowerCase()
+      .replace(/\s+/g, '-')
+      .replace(/[^a-z0-9\-_]/g, '')
+      .slice(0, 24);
+    if (clean && !seen.has(clean)) {
+      seen.add(clean);
+      out.push(clean);
+      if (out.length >= 5) break;
+    }
+  }
+  return out;
+}
+
+function tagsKey(tags: string[]): string {
+  return tags.join('|');
 }
 
 function sanitizeContentForCloud(msg: Message): string {
@@ -305,8 +331,11 @@ export const loadSessions = async (
       const sessionId = sessionDoc.id;
       const mode = sanitizeMode(String(data.mode || 'chat'));
       const title = sanitizeTitle(String(data.title || 'New Conversation'));
+      const pinned = Boolean(data.pinned);
+      const archived = Boolean(data.archived);
+      const tags = sanitizeTags(data.tags);
 
-      knownSessions.set(sessionId, { title, mode });
+      knownSessions.set(sessionId, { title, mode, pinned, archived, tagsKey: tagsKey(tags) });
 
       // Inactive sessions reuse local/memory messages without issuing network queries
       const existingMessages = cachedSessionMap.get(sessionId) || [];
@@ -315,6 +344,9 @@ export const loadSessions = async (
         id: sessionId,
         title,
         mode,
+        pinned,
+        archived,
+        tags,
         messages: existingMessages,
         createdAt: toMillis(data.createdAt),
         updatedAt: toMillis(data.updatedAt),
@@ -386,12 +418,18 @@ export const loadSessionsPage = async (options: {
       const sessionId = docSnap.id;
       const title = sanitizeTitle(String(data.title || 'New Conversation'));
       const mode = sanitizeMode(String(data.mode || 'chat'));
-      knownSessions.set(sessionId, { title, mode });
+      const pinned = Boolean(data.pinned);
+      const archived = Boolean(data.archived);
+      const tags = sanitizeTags(data.tags);
+      knownSessions.set(sessionId, { title, mode, pinned, archived, tagsKey: tagsKey(tags) });
 
       return {
         id: sessionId,
         title,
         mode,
+        pinned,
+        archived,
+        tags,
         messages: [],
         createdAt: toMillis(data.createdAt),
         updatedAt: toMillis(data.updatedAt),
@@ -428,6 +466,10 @@ export const saveSession = async (session: Session, userId?: string): Promise<vo
   const sessionId = sanitizeId(session.id);
   const title = sanitizeTitle(session.title);
   const mode = sanitizeMode(session.mode);
+  const pinned = Boolean(session.pinned);
+  const archived = Boolean(session.archived);
+  const tags = sanitizeTags(session.tags);
+  const tKey = tagsKey(tags);
   const sessionPath = `users/${uid}/sessions/${sessionId}`;
   const sessionRef = doc(db, 'users', uid, 'sessions', sessionId);
 
@@ -442,24 +484,38 @@ export const saveSession = async (session: Session, userId?: string): Promise<vo
 
       // 1. Stage parent session doc write into the batch
       const existingMeta = knownSessions.get(sessionId);
+      const metaChanged =
+        !existingMeta ||
+        existingMeta.title !== title ||
+        existingMeta.mode !== mode ||
+        existingMeta.pinned !== pinned ||
+        existingMeta.archived !== archived ||
+        existingMeta.tagsKey !== tKey;
+
       if (!existingMeta) {
         batch.set(sessionRef, {
           id: sessionId,
           userId: uid,
           title,
           mode,
+          pinned,
+          archived,
+          tags,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
-        knownSessions.set(sessionId, { title, mode });
+        knownSessions.set(sessionId, { title, mode, pinned, archived, tagsKey: tKey });
         batchOpsCount++;
-      } else if (existingMeta.title !== title || existingMeta.mode !== mode) {
+      } else if (metaChanged) {
         batch.update(sessionRef, {
           title,
           mode,
+          pinned,
+          archived,
+          tags,
           updatedAt: serverTimestamp(),
         });
-        knownSessions.set(sessionId, { title, mode });
+        knownSessions.set(sessionId, { title, mode, pinned, archived, tagsKey: tKey });
         batchOpsCount++;
       }
 
@@ -525,7 +581,14 @@ export const saveSession = async (session: Session, userId?: string): Promise<vo
 
       // If messages were added or updated, bump parent session updatedAt in the same batch
       if (batchOpsCount > 0) {
-        if (existingMeta && (existingMeta.title === title && existingMeta.mode === mode)) {
+        if (
+          existingMeta &&
+          existingMeta.title === title &&
+          existingMeta.mode === mode &&
+          existingMeta.pinned === pinned &&
+          existingMeta.archived === archived &&
+          existingMeta.tagsKey === tKey
+        ) {
           batch.update(sessionRef, { updatedAt: serverTimestamp() });
           batchOpsCount++;
         }

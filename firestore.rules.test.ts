@@ -20,4 +20,7 @@ export const DIRTY_DOZEN_SCENARIOS = [
   { name: '13. Non-Admin Read on Admin Allowlist', expected: 'PERMISSION_DENIED', path: 'adminConfig/allowlist', op: 'get' },
   { name: '14. Non-Admin Escalation Write on Admin Allowlist', expected: 'PERMISSION_DENIED', path: 'adminConfig/allowlist', op: 'update' },
   { name: '15. Primary Owner Removal Attempt on Admin Allowlist', expected: 'PERMISSION_DENIED', path: 'adminConfig/allowlist', op: 'update' },
+  { name: '16. Cross-User ArtifactVersion Read', expected: 'PERMISSION_DENIED', path: 'users/bob/artifactVersions/v1', op: 'get' },
+  { name: '17. Unbounded Tags Array on Session Update', expected: 'PERMISSION_DENIED', path: 'users/alice/sessions/s1', op: 'update' },
+  { name: '18. Non-Admin Read/Write on AdminMetrics', expected: 'PERMISSION_DENIED', path: 'adminMetrics/2026-12-26', op: 'get' },
 ] as const;

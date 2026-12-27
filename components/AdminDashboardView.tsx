@@ -27,10 +27,18 @@ import {
   runLiveQuotaProbe,
   loadAdminAllowlistFromFirestore,
   saveAdminAllowlistToFirestore,
+  getCachedAdminDailyMetrics,
+  loadAdminDailyMetrics,
+  syncAdminDailyMetric,
   PRIMARY_OWNER_EMAIL,
   type AdminOverviewResponse,
   type AdminQuotaProbeSnapshot,
 } from '../services/adminService';
+import {
+  buildDailyRollupSeries,
+  summarizeLifetimeRollup,
+  type AdminDailyMetricRecord,
+} from '../utils/adminRollup';
 import {
   checkLocalLlamaStatus,
   getLocalLlamaDefaultModel,
@@ -94,6 +102,13 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   const [isSavingAllowlist, setIsSavingAllowlist] = useState(false);
   const [allowlistError, setAllowlistError] = useState<string | null>(null);
 
+  // Persisted daily telemetry rollup state
+  const [dailyMetrics, setDailyMetrics] = useState<AdminDailyMetricRecord[]>(() =>
+    getCachedAdminDailyMetrics()
+  );
+  const [rollupMetric, setRollupMetric] = useState<'calls' | 'tokens' | 'quotaErrors'>('calls');
+  const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null);
+
   const loadDashboard = useCallback(async () => {
     setIsLoading(true);
     setLoadError(null);
@@ -111,6 +126,15 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
       } else {
         setAllowlistEmails(ov.admin.allowlistEmails);
       }
+
+      // Idempotently persist today's uptime snapshot into Firestore daily rollup (local cache fallback)
+      const fsOps = getFirestoreSessionMetrics();
+      const synced = await syncAdminDailyMetric(ov, {
+        reads: fsOps.reads,
+        writes: fsOps.writes,
+      }).catch(() => loadAdminDailyMetrics(14).catch(() => getCachedAdminDailyMetrics()));
+      setDailyMetrics(synced);
+      setLastSyncedAt(Date.now());
     } catch (err: any) {
       setLoadError(err?.message || 'Unable to load admin overview.');
     } finally {
@@ -222,6 +246,19 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
     try {
       const snap = await runLiveQuotaProbe();
       setProbeSnapshot(snap);
+      const updatedOverview = await fetchAdminOverview().catch(() => overview);
+      if (updatedOverview) {
+        setOverview(updatedOverview);
+        const fsOps = getFirestoreSessionMetrics();
+        const synced = await syncAdminDailyMetric(updatedOverview, {
+          reads: fsOps.reads,
+          writes: fsOps.writes,
+        }).catch(() => null);
+        if (synced) {
+          setDailyMetrics(synced);
+          setLastSyncedAt(Date.now());
+        }
+      }
       addToast('Live model quota check complete', 'success');
     } catch (err: any) {
       addToast(err?.message || 'Live quota check failed', 'error');
@@ -376,7 +413,8 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
       overview,
       workspaceInsights,
       probeSnapshot,
-        localAi: { status: localStatus, preferLocal },
+      dailyMetrics,
+      localAi: { status: localStatus, preferLocal },
     };
     const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -596,6 +634,168 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   </div>
                 </div>
               </div>
+
+              {/* Persisted 14-Day Usage Rollup Chart */}
+              {(() => {
+                const series = buildDailyRollupSeries(dailyMetrics, 14);
+                const lifetime = summarizeLifetimeRollup(dailyMetrics);
+                const metricValues = series.map((p) =>
+                  rollupMetric === 'tokens'
+                    ? p.tokens
+                    : rollupMetric === 'quotaErrors'
+                      ? p.quotaErrors
+                      : p.calls
+                );
+                const maxVal = Math.max(1, ...metricValues);
+                const hasAnyData = metricValues.some((v) => v > 0);
+                const barClass =
+                  rollupMetric === 'tokens'
+                    ? 'bg-cyan-500 dark:bg-[#22d3ee]'
+                    : rollupMetric === 'quotaErrors'
+                      ? 'bg-amber-500 dark:bg-amber-400'
+                      : 'bg-emerald-500 dark:bg-[#34d399]';
+                const metricLabel =
+                  rollupMetric === 'tokens'
+                    ? 'tokens'
+                    : rollupMetric === 'quotaErrors'
+                      ? '429 errors'
+                      : 'calls';
+
+                return (
+                  <section
+                    className="rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] overflow-hidden"
+                    aria-labelledby="persisted-rollup-heading"
+                  >
+                    <div className="px-6 py-4.5 border-b border-zinc-200 dark:border-white/10 flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <h2
+                          id="persisted-rollup-heading"
+                          className="text-sm font-semibold text-zinc-950 dark:text-white flex items-center gap-2"
+                        >
+                          <BarChart3 size={15} className="text-emerald-600 dark:text-[#34d399]" aria-hidden="true" />
+                          <span>Persisted 14-Day Usage Rollup</span>
+                        </h2>
+                        <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 tabular-nums">
+                          Synced to Firestore across server restarts
+                          {lastSyncedAt ? ` · Last synced ${new Date(lastSyncedAt).toLocaleTimeString()}` : ''}
+                        </p>
+                      </div>
+                      <div
+                        className="inline-flex items-center rounded-lg border border-zinc-200 dark:border-white/10 p-0.5 bg-zinc-50 dark:bg-white/[0.03]"
+                        role="group"
+                        aria-label="Rollup chart metric"
+                      >
+                        {(
+                          [
+                            { id: 'calls', label: 'Calls' },
+                            { id: 'tokens', label: 'Tokens' },
+                            { id: 'quotaErrors', label: '429 Errors' },
+                          ] as const
+                        ).map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => setRollupMetric(opt.id)}
+                            aria-pressed={rollupMetric === opt.id}
+                            className={clsx(
+                              'px-2.5 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap',
+                              rollupMetric === opt.id
+                                ? 'bg-white dark:bg-[#1c1c21] text-zinc-950 dark:text-white shadow-sm'
+                                : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+                            )}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="px-6 py-5 space-y-5">
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                        <div className="rounded-lg bg-zinc-50 dark:bg-white/[0.03] border border-zinc-200/70 dark:border-white/[0.06] px-3.5 py-2.5">
+                          <div className="text-[11px] text-zinc-500 dark:text-zinc-400">Persisted Calls</div>
+                          <div className="text-base font-semibold font-mono tabular-nums text-zinc-950 dark:text-white mt-0.5">
+                            {formatNumber(lifetime.calls)}
+                          </div>
+                        </div>
+                        <div className="rounded-lg bg-zinc-50 dark:bg-white/[0.03] border border-zinc-200/70 dark:border-white/[0.06] px-3.5 py-2.5">
+                          <div className="text-[11px] text-zinc-500 dark:text-zinc-400">Persisted Tokens</div>
+                          <div className="text-base font-semibold font-mono tabular-nums text-zinc-950 dark:text-white mt-0.5">
+                            {formatNumber(lifetime.totalTokens)}
+                          </div>
+                        </div>
+                        <div className="rounded-lg bg-zinc-50 dark:bg-white/[0.03] border border-zinc-200/70 dark:border-white/[0.06] px-3.5 py-2.5">
+                          <div className="text-[11px] text-zinc-500 dark:text-zinc-400">Persisted 429s</div>
+                          <div
+                            className={clsx(
+                              'text-base font-semibold font-mono tabular-nums mt-0.5',
+                              lifetime.quotaErrors429 > 0
+                                ? 'text-amber-600 dark:text-amber-400'
+                                : 'text-zinc-950 dark:text-white'
+                            )}
+                          >
+                            {formatNumber(lifetime.quotaErrors429)}
+                          </div>
+                        </div>
+                        <div className="rounded-lg bg-zinc-50 dark:bg-white/[0.03] border border-zinc-200/70 dark:border-white/[0.06] px-3.5 py-2.5">
+                          <div className="text-[11px] text-zinc-500 dark:text-zinc-400">Days Tracked</div>
+                          <div className="text-base font-semibold font-mono tabular-nums text-zinc-950 dark:text-white mt-0.5">
+                            {lifetime.daysTracked}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div>
+                        <div
+                          className="h-32 flex items-end gap-1.5 sm:gap-2 pt-2 border-b border-zinc-200 dark:border-white/10 pb-2"
+                          role="img"
+                          aria-label={`14-day persisted ${metricLabel} bar chart`}
+                        >
+                          {series.map((point, idx) => {
+                            const val = metricValues[idx];
+                            const heightPct = val > 0 ? Math.max(8, Math.round((val / maxVal) * 100)) : 3;
+                            return (
+                              <div
+                                key={point.dateKey}
+                                className="flex-1 h-full flex flex-col justify-end items-center group relative"
+                                title={`${point.label} (UTC): ${formatNumber(val)} ${metricLabel}`}
+                              >
+                                <div
+                                  className={clsx(
+                                    'w-full max-w-[28px] rounded-t transition-all duration-200',
+                                    val > 0
+                                      ? `${barClass} opacity-85 group-hover:opacity-100`
+                                      : 'bg-zinc-200/70 dark:bg-white/[0.07]'
+                                  )}
+                                  style={{ height: `${heightPct}%` }}
+                                />
+                              </div>
+                            );
+                          })}
+                        </div>
+                        <div className="flex items-center justify-between gap-1 pt-2 text-[10px] font-mono tabular-nums text-zinc-500 dark:text-zinc-400">
+                          {series.map((point, idx) => (
+                            <span
+                              key={point.dateKey}
+                              className={clsx(
+                                'flex-1 text-center truncate',
+                                idx % 2 === 1 && idx !== series.length - 1 ? 'hidden sm:inline' : ''
+                              )}
+                            >
+                              {point.shortDay}
+                            </span>
+                          ))}
+                        </div>
+                        {!hasAnyData && (
+                          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-3 text-center">
+                            No persisted {metricLabel} recorded in the last 14 days yet. Send a chat or run a live quota probe to start accumulating daily history.
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  </section>
+                );
+              })()}
 
               {/* Local AI Status & Routing Preference */}
               <section

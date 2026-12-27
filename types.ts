@@ -38,6 +38,9 @@ export interface Session {
   createdAt: number;
   updatedAt: number;
   mode: 'chat' | 'image' | 'video' | 'thinking' | 'search' | 'fast' | 'live';
+  pinned?: boolean;
+  archived?: boolean;
+  tags?: string[];
 }
 
 export interface UserSettings {

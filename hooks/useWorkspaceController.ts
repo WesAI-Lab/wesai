@@ -62,6 +62,23 @@ export const useWorkspaceController = ({
         }
     }, [sessionActions, addToast]);
 
+    const handleTogglePinSession = useCallback(async (id: string, e: MouseEvent) => {
+        e.stopPropagation();
+        const pinned = await sessionActions.togglePinSession(id);
+        addToast(pinned ? 'Chat pinned' : 'Chat unpinned', 'info');
+    }, [sessionActions, addToast]);
+
+    const handleToggleArchiveSession = useCallback(async (id: string, e: MouseEvent) => {
+        e.stopPropagation();
+        const archived = await sessionActions.toggleArchiveSession(id);
+        addToast(archived ? 'Chat archived' : 'Chat restored from archive', 'info');
+    }, [sessionActions, addToast]);
+
+    const handleUpdateSessionTags = useCallback(async (id: string, tags: string[]) => {
+        await sessionActions.updateSessionTags(id, tags);
+        addToast('Tags updated', 'success');
+    }, [sessionActions, addToast]);
+
     const handleModeChange = useCallback((mode: AppMode) => {
         sessionActions.updateMode(mode, userName);
     }, [sessionActions, userName]);
@@ -87,6 +104,9 @@ export const useWorkspaceController = ({
         handleDeleteSession,
         handleUpdateSessionTitle,
         handleAutoRenameSession,
+        handleTogglePinSession,
+        handleToggleArchiveSession,
+        handleUpdateSessionTags,
         handleModeChange,
         handleNavigateSession,
         toggleSidebar // Pass through for shortcuts

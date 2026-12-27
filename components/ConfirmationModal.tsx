@@ -10,6 +10,7 @@ interface ConfirmationModalProps {
   message: string;
   confirmLabel?: string;
   cancelLabel?: string;
+  variant?: 'danger' | 'warning' | 'primary';
 }
 
 const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
@@ -19,9 +20,24 @@ const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
   title,
   message,
   confirmLabel = "Delete",
-  cancelLabel = "Cancel"
+  cancelLabel = "Cancel",
+  variant = "danger"
 }) => {
   const [mounted, setMounted] = useState(false);
+
+  const iconClasses =
+    variant === 'warning'
+      ? 'bg-amber-100 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400'
+      : variant === 'primary'
+        ? 'bg-emerald-100 dark:bg-emerald-900/30 text-emerald-600 dark:text-[#34d399]'
+        : 'bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-400';
+
+  const confirmClasses =
+    variant === 'warning'
+      ? 'bg-amber-600 text-white hover:bg-amber-700 focus:ring-amber-500'
+      : variant === 'primary'
+        ? 'bg-zinc-900 dark:bg-[#34d399] text-white dark:text-[#020202] hover:opacity-90 focus:ring-emerald-500'
+        : 'bg-red-600 text-white hover:bg-red-700 focus:ring-red-500';
 
   useEffect(() => {
     setMounted(true);
@@ -56,7 +72,7 @@ const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
       <div className="modal-surface relative my-auto w-full max-w-sm max-h-[calc(100dvh-2rem)] overflow-y-auto animate-in fade-in zoom-in-95 duration-200 custom-scrollbar">
         <div className="p-6">
           <div className="flex items-center gap-4 mb-4">
-            <div className="flex-shrink-0 p-3 bg-red-100 dark:bg-red-900/30 rounded-full text-red-600 dark:text-red-400">
+            <div className={`flex-shrink-0 p-3 rounded-full ${iconClasses}`}>
               <AlertTriangle size={24} />
             </div>
             <div>
@@ -79,7 +95,7 @@ const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
              </button>
              <button
                 onClick={onConfirm}
-                className="px-4 py-2 rounded-lg text-sm font-medium bg-red-600 text-white hover:bg-red-700 shadow-sm transition-colors focus:ring-2 focus:ring-red-500 focus:ring-offset-2 dark:focus:ring-offset-[#1a1a1a]"
+                className={`px-4 py-2 rounded-lg text-sm font-medium shadow-sm transition-colors focus:ring-2 focus:ring-offset-2 dark:focus:ring-offset-[#1a1a1a] ${confirmClasses}`}
              >
                 {confirmLabel}
              </button>

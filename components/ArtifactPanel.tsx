@@ -19,14 +19,30 @@ import {
   Globe,
   Shapes,
   Printer,
+  Pencil,
+  Save,
+  History,
+  RotateCcw,
+  Trash2,
 } from 'lucide-react';
 import { useArtifact } from '../contexts/ArtifactContext';
+import { useToast } from '../contexts/ToastContext';
 import ArtifactPreview from './ArtifactPreview';
+import ConfirmationModal from './ConfirmationModal';
 import Tooltip from './Tooltip';
 import { useClipboard } from '../hooks/useClipboard';
 import { getFileExtensionForLanguage } from '../utils/fileUtils';
 import { parseCSV } from '../utils/textUtils';
 import { printHtmlAsPdf } from '../utils/artifactExtractor';
+import {
+  computeArtifactKey,
+  deleteArtifactVersion,
+  getCachedArtifactVersions,
+  getNextVersionNumber,
+  loadArtifactVersions,
+  saveArtifactVersion,
+  type ArtifactVersion,
+} from '../services/artifactVersionService';
 
 const MIN_WIDTH = 340;
 const DEFAULT_WIDTH_RATIO = 0.46;
@@ -40,11 +56,24 @@ function escapeHtml(text: string): string {
     .replace(/"/g, '&quot;');
 }
 
-const ArtifactPanel: React.FC = () => {
-  const { activeArtifact, closeArtifact } = useArtifact();
+interface ArtifactPanelProps {
+  userId?: string;
+}
+
+const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
+  const { activeArtifact, closeArtifact, updateActiveArtifactContent } = useArtifact();
   const { isCopied, copyToClipboard } = useClipboard();
+  const { addToast } = useToast();
 
   const [viewMode, setViewMode] = useState<'preview' | 'code'>('preview');
+  const [isEditing, setIsEditing] = useState(false);
+  const [draftContent, setDraftContent] = useState('');
+  const [versionNote, setVersionNote] = useState('');
+  const [versions, setVersions] = useState<ArtifactVersion[]>([]);
+  const [activeVersionId, setActiveVersionId] = useState<string | null>(null);
+  const [isVersionsOpen, setIsVersionsOpen] = useState(false);
+  const [isSavingVersion, setIsSavingVersion] = useState(false);
+  const [versionToDelete, setVersionToDelete] = useState<ArtifactVersion | null>(null);
   const [isWrapped, setIsWrapped] = useState(false);
   const [isMaximized, setIsMaximized] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -56,7 +85,27 @@ const ArtifactPanel: React.FC = () => {
   const [pdfBlobUrl, setPdfBlobUrl] = useState<string | null>(null);
 
   const codeRef = useRef<HTMLElement>(null);
+  const editorRef = useRef<HTMLTextAreaElement>(null);
+  const originalContentRef = useRef<string>('');
   const markdownContainerRef = useRef<HTMLDivElement>(null);
+  const hydratedArtifactKeyRef = useRef<string | null>(null);
+
+  const isHtmlArtifact = activeArtifact?.kind === 'html';
+  const artifactKey = useMemo(() => {
+    if (!activeArtifact) return '';
+    return computeArtifactKey({
+      id: activeArtifact.id,
+      sessionId: activeArtifact.sessionId,
+      fileName: activeArtifact.fileName,
+      title: activeArtifact.title,
+    });
+  }, [activeArtifact?.id, activeArtifact?.sessionId, activeArtifact?.fileName, activeArtifact?.title]);
+
+  const isDirty = isEditing && draftContent !== (activeArtifact?.content ?? '');
+  const activeVersion = useMemo(
+    () => versions.find((v) => v.id === activeVersionId) || null,
+    [versions, activeVersionId]
+  );
 
   const isPreviewable =
     activeArtifact?.kind === 'html' ||
@@ -69,10 +118,15 @@ const ArtifactPanel: React.FC = () => {
     activeArtifact?.kind === 'html' ||
     activeArtifact?.kind === 'csv';
 
-  // Reset view mode when opening a new artifact
+  // Reset view mode & load saved versions when opening a new artifact
   useEffect(() => {
     if (!activeArtifact) return;
     setIsMaximized(false);
+    setIsEditing(false);
+    setIsVersionsOpen(false);
+    setVersionNote('');
+    setDraftContent(activeArtifact.content);
+    originalContentRef.current = activeArtifact.content;
     if (activeArtifact.kind === 'code') {
       setViewMode('code');
     } else if (activeArtifact.kind === 'pdf') {
@@ -82,6 +136,48 @@ const ArtifactPanel: React.FC = () => {
     }
     setRefreshKey((k) => k + 1);
   }, [activeArtifact?.id, activeArtifact?.initialView, activeArtifact?.kind]);
+
+  // Hydrate saved HTML artifact versions from local cache + Firestore
+  useEffect(() => {
+    if (!activeArtifact || !isHtmlArtifact || !artifactKey) {
+      setVersions([]);
+      setActiveVersionId(null);
+      hydratedArtifactKeyRef.current = null;
+      return;
+    }
+
+    if (hydratedArtifactKeyRef.current === artifactKey) return;
+    hydratedArtifactKeyRef.current = artifactKey;
+
+    const cached = getCachedArtifactVersions(userId, artifactKey);
+    if (cached.length > 0) {
+      setVersions(cached);
+      const latest = cached[0];
+      setActiveVersionId(latest.id);
+      setDraftContent(latest.content);
+      updateActiveArtifactContent(latest.content);
+    } else {
+      setVersions([]);
+      setActiveVersionId(null);
+    }
+
+    let cancelled = false;
+    loadArtifactVersions(userId, artifactKey).then((remote) => {
+      if (cancelled) return;
+      setVersions(remote);
+      if (remote.length > 0) {
+        const latest = remote[0];
+        setActiveVersionId(latest.id);
+        setDraftContent(latest.content);
+        updateActiveArtifactContent(latest.content);
+        setRefreshKey((k) => k + 1);
+      }
+    }).catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeArtifact?.id, artifactKey, isHtmlArtifact, userId, updateActiveArtifactContent]);
 
   // Convert base64 PDF data URLs to Blob URLs for reliable embedded browser viewing
   useEffect(() => {
@@ -134,12 +230,105 @@ const ArtifactPanel: React.FC = () => {
     }
   }, [activeArtifact, viewMode]);
 
-  // Close on Escape key
+  const handleSaveVersion = useCallback(async () => {
+    if (!activeArtifact || !isHtmlArtifact || !artifactKey || isSavingVersion) return;
+    const nextContent = isEditing ? draftContent : activeArtifact.content;
+    setIsSavingVersion(true);
+    try {
+      let currentVersions = [...versions];
+      // Snapshot the original HTML as v1 before saving the first edit
+      if (currentVersions.length === 0) {
+        const original = await saveArtifactVersion({
+          userId,
+          artifactKey,
+          title: activeArtifact.title,
+          language: activeArtifact.language || 'html',
+          content: originalContentRef.current || activeArtifact.content,
+          label: 'Original',
+          versionNumber: 1,
+        });
+        currentVersions = [original];
+      }
+
+      const nextNum = getNextVersionNumber(currentVersions);
+      const saved = await saveArtifactVersion({
+        userId,
+        artifactKey,
+        title: activeArtifact.title,
+        language: activeArtifact.language || 'html',
+        content: nextContent,
+        label: versionNote.trim() || `Saved edit v${nextNum}`,
+        versionNumber: nextNum,
+      });
+
+      const updatedList = [saved, ...currentVersions].sort((a, b) => b.versionNumber - a.versionNumber);
+      setVersions(updatedList);
+      setActiveVersionId(saved.id);
+      updateActiveArtifactContent(saved.content);
+      setDraftContent(saved.content);
+      setVersionNote('');
+      setRefreshKey((k) => k + 1);
+      addToast(`Saved version v${saved.versionNumber}`, 'success');
+    } catch (err) {
+      addToast(err instanceof Error ? err.message : 'Failed to save version', 'error');
+    } finally {
+      setIsSavingVersion(false);
+    }
+  }, [activeArtifact, isHtmlArtifact, artifactKey, isSavingVersion, isEditing, draftContent, versions, userId, versionNote, updateActiveArtifactContent, addToast]);
+
+  const handleRestoreVersion = useCallback((ver: ArtifactVersion) => {
+    setActiveVersionId(ver.id);
+    setDraftContent(ver.content);
+    updateActiveArtifactContent(ver.content);
+    setRefreshKey((k) => k + 1);
+    setIsVersionsOpen(false);
+    addToast(`Restored v${ver.versionNumber}${ver.label ? ` · ${ver.label}` : ''}`, 'info');
+  }, [updateActiveArtifactContent, addToast]);
+
+  const handleConfirmDeleteVersion = useCallback(async () => {
+    if (!versionToDelete || !artifactKey) return;
+    const target = versionToDelete;
+    setVersionToDelete(null);
+    try {
+      await deleteArtifactVersion(userId, artifactKey, target.id);
+      setVersions((prev) => prev.filter((v) => v.id !== target.id));
+      if (activeVersionId === target.id) {
+        const remaining = versions.filter((v) => v.id !== target.id);
+        setActiveVersionId(remaining[0]?.id ?? null);
+      }
+      addToast(`Deleted v${target.versionNumber}`, 'success');
+    } catch {
+      addToast('Failed to delete version', 'error');
+    }
+  }, [versionToDelete, artifactKey, userId, activeVersionId, versions, addToast]);
+
+  const handleToggleEdit = useCallback(() => {
+    if (!activeArtifact || !isHtmlArtifact) return;
+    if (!isEditing) {
+      setDraftContent(activeArtifact.content);
+      setIsEditing(true);
+      setViewMode('code');
+      requestAnimationFrame(() => editorRef.current?.focus());
+    } else {
+      setIsEditing(false);
+      setDraftContent(activeArtifact.content);
+      setVersionNote('');
+    }
+  }, [activeArtifact, isHtmlArtifact, isEditing]);
+
+  // Close on Escape key & Save version on Cmd/Ctrl+S while editing
   useEffect(() => {
     if (!activeArtifact) return;
     const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's' && isEditing && isHtmlArtifact) {
+        e.preventDefault();
+        handleSaveVersion();
+        return;
+      }
       if (e.key === 'Escape') {
-        if (isMaximized) {
+        if (isVersionsOpen) {
+          setIsVersionsOpen(false);
+        } else if (isMaximized) {
           setIsMaximized(false);
         } else {
           closeArtifact();
@@ -148,7 +337,7 @@ const ArtifactPanel: React.FC = () => {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [activeArtifact, closeArtifact, isMaximized]);
+  }, [activeArtifact, closeArtifact, isMaximized, isVersionsOpen, isEditing, isHtmlArtifact, handleSaveVersion]);
 
   // Drag-to-resize left handle on desktop
   useEffect(() => {
@@ -378,6 +567,46 @@ const ArtifactPanel: React.FC = () => {
             </div>
           )}
 
+          {isHtmlArtifact && (
+            <>
+              <Tooltip content={isEditing ? 'Exit Editor' : 'Edit HTML'} side="bottom">
+                <button
+                  type="button"
+                  onClick={handleToggleEdit}
+                  className={clsx(
+                    'flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold transition-colors border',
+                    isEditing
+                      ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-700 dark:text-[#34d399]'
+                      : 'border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-white/10'
+                  )}
+                  aria-label={isEditing ? 'Exit HTML editor' : 'Edit HTML artifact'}
+                  aria-pressed={isEditing}
+                >
+                  <Pencil size={12} />
+                  <span className="hidden sm:inline">{isEditing ? 'Editing' : 'Edit'}</span>
+                </button>
+              </Tooltip>
+
+              <Tooltip content="Version History" side="bottom">
+                <button
+                  type="button"
+                  onClick={() => setIsVersionsOpen((prev) => !prev)}
+                  className={clsx(
+                    'flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold transition-colors border tabular-nums',
+                    isVersionsOpen
+                      ? 'bg-zinc-900 dark:bg-white text-white dark:text-[#020202] border-transparent'
+                      : 'border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-white/10'
+                  )}
+                  aria-label="Toggle version history"
+                  aria-expanded={isVersionsOpen}
+                >
+                  <History size={12} />
+                  <span>{activeVersion ? `v${activeVersion.versionNumber}` : versions.length > 0 ? `v${versions[0].versionNumber}` : 'History'}</span>
+                </button>
+              </Tooltip>
+            </>
+          )}
+
           {viewMode === 'preview' &&
             (activeArtifact.kind === 'html' || activeArtifact.kind === 'svg') && (
               <Tooltip content="Reload Preview" side="bottom">
@@ -392,7 +621,7 @@ const ArtifactPanel: React.FC = () => {
               </Tooltip>
             )}
 
-          {viewMode === 'code' && activeArtifact.kind !== 'pdf' && (
+          {viewMode === 'code' && !isEditing && activeArtifact.kind !== 'pdf' && (
             <Tooltip content={isWrapped ? 'Disable Wrapping' : 'Wrap Lines'} side="bottom">
               <button
                 type="button"
@@ -473,8 +702,132 @@ const ArtifactPanel: React.FC = () => {
         </div>
       </header>
 
+      {/* Save Version Bar (visible while editing HTML) */}
+      {isHtmlArtifact && isEditing && (
+        <div className="px-3 sm:px-4 py-2 border-b border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-[#141416] flex flex-wrap items-center gap-2 shrink-0">
+          <input
+            type="text"
+            value={versionNote}
+            onChange={(e) => setVersionNote(e.target.value)}
+            placeholder="Optional version note (e.g. Updated header layout)"
+            maxLength={120}
+            aria-label="Version note"
+            className="flex-1 min-w-[160px] px-2.5 py-1 rounded-md border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#0d0d0d] text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:border-[#34d399]"
+          />
+          {isDirty && (
+            <span className="text-[11px] font-medium text-amber-600 dark:text-amber-400 whitespace-nowrap">
+              Unsaved changes
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              updateActiveArtifactContent(draftContent);
+              setViewMode('preview');
+              setRefreshKey((k) => k + 1);
+            }}
+            className="px-2.5 py-1 rounded-md text-xs font-medium border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/60 dark:hover:bg-white/10 transition-colors whitespace-nowrap"
+          >
+            Run Preview
+          </button>
+          <button
+            type="button"
+            onClick={handleSaveVersion}
+            disabled={isSavingVersion}
+            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-semibold bg-zinc-900 dark:bg-[#34d399] text-white dark:text-[#020202] hover:opacity-90 disabled:opacity-50 transition-opacity whitespace-nowrap"
+          >
+            <Save size={12} />
+            <span>{isSavingVersion ? 'Saving…' : 'Save Version'}</span>
+          </button>
+        </div>
+      )}
+
       {/* Body */}
       <div className="flex-1 min-h-0 overflow-hidden bg-white dark:bg-[#0d0d0d] relative">
+        {/* Version History Overlay Drawer */}
+        {isHtmlArtifact && isVersionsOpen && (
+          <div className="absolute right-3 top-3 z-30 w-80 max-w-[calc(100%-1.5rem)] max-h-[calc(100%-1.5rem)] flex flex-col rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#141418] shadow-2xl overflow-hidden">
+            <div className="px-4 py-3 border-b border-zinc-200 dark:border-white/10 flex items-center justify-between gap-2">
+              <div>
+                <h3 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                  Version History
+                </h3>
+                <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                  Synced to Firestore with local cache
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsVersionsOpen(false)}
+                aria-label="Close version history"
+                className="p-1 rounded text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
+              >
+                <X size={14} />
+              </button>
+            </div>
+
+            <div className="overflow-y-auto divide-y divide-zinc-200/70 dark:divide-white/[0.06] custom-scrollbar">
+              {versions.length === 0 ? (
+                <div className="px-4 py-8 text-center text-xs text-zinc-500 dark:text-zinc-400">
+                  No saved versions yet. Click <strong>Edit</strong> and save changes to create a snapshot.
+                </div>
+              ) : (
+                versions.map((ver) => {
+                  const isCurrent = activeVersionId === ver.id;
+                  return (
+                    <div
+                      key={ver.id}
+                      className={clsx(
+                        'px-4 py-3 space-y-1.5',
+                        isCurrent && 'bg-emerald-500/5'
+                      )}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="font-mono text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                            v{ver.versionNumber}
+                          </span>
+                          {ver.label && (
+                            <span className="text-xs text-zinc-600 dark:text-zinc-300 truncate">
+                              {ver.label}
+                            </span>
+                          )}
+                        </div>
+                        <span className="text-[10px] font-mono tabular-nums text-zinc-400 shrink-0">
+                          {(ver.content.length / 1000).toFixed(1)}k
+                        </span>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] text-zinc-400">
+                          {new Date(ver.createdAt).toLocaleString()}
+                        </span>
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => handleRestoreVersion(ver)}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium text-emerald-700 dark:text-[#34d399] hover:bg-emerald-500/10 transition-colors"
+                          >
+                            <RotateCcw size={11} />
+                            <span>{isCurrent ? 'Active' : 'Restore'}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setVersionToDelete(ver)}
+                            aria-label={`Delete version v${ver.versionNumber}`}
+                            className="p-1 rounded text-zinc-400 hover:text-red-500 hover:bg-red-500/10 transition-colors"
+                          >
+                            <Trash2 size={11} />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        )}
         {activeArtifact.kind === 'pdf' ? (
           pdfBlobUrl ? (
             <iframe
@@ -626,6 +979,28 @@ const ArtifactPanel: React.FC = () => {
               </ReactMarkdown>
             </div>
           </div>
+        ) : isHtmlArtifact && isEditing && viewMode === 'code' ? (
+          <textarea
+            ref={editorRef}
+            value={draftContent}
+            onChange={(e) => setDraftContent(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Tab') {
+                e.preventDefault();
+                const el = e.currentTarget;
+                const start = el.selectionStart;
+                const end = el.selectionEnd;
+                const next = `${draftContent.slice(0, start)}  ${draftContent.slice(end)}`;
+                setDraftContent(next);
+                requestAnimationFrame(() => {
+                  el.selectionStart = el.selectionEnd = start + 2;
+                });
+              }
+            }}
+            spellCheck={false}
+            aria-label="HTML artifact source editor"
+            className="dark-code-surface w-full h-full resize-none bg-[#141416] text-zinc-100 p-4 sm:p-5 font-mono text-[13px] leading-relaxed focus:outline-none custom-scrollbar"
+          />
         ) : (
           <div className="dark-code-surface w-full h-full overflow-auto custom-scrollbar bg-[#141416] text-zinc-100">
             <pre
@@ -648,6 +1023,16 @@ const ArtifactPanel: React.FC = () => {
           </div>
         )}
       </div>
+
+      <ConfirmationModal
+        isOpen={Boolean(versionToDelete)}
+        onClose={() => setVersionToDelete(null)}
+        onConfirm={handleConfirmDeleteVersion}
+        title={versionToDelete ? `Delete Version v${versionToDelete.versionNumber}?` : 'Delete Version?'}
+        message="This saved snapshot will be permanently removed from your version history."
+        confirmLabel="Delete Version"
+        variant="danger"
+      />
     </aside>
   );
 };

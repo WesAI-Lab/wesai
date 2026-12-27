@@ -20,6 +20,9 @@ interface SidebarProps {
   onDeleteSession: (id: string, e: React.MouseEvent) => void;
   onUpdateSessionTitle: (id: string, newTitle: string) => void;
   onAutoRenameSession?: (id: string, e: React.MouseEvent) => void;
+  onTogglePinSession?: (id: string, e: React.MouseEvent) => void;
+  onToggleArchiveSession?: (id: string, e: React.MouseEvent) => void;
+  onUpdateSessionTags?: (id: string, tags: string[]) => void;
   renamingSessionIds?: string[];
   onNewSession: () => void;
   onSetMode: (mode: AppMode) => void;
@@ -56,6 +59,9 @@ const Sidebar: React.FC<SidebarProps> = ({
   onDeleteSession,
   onUpdateSessionTitle,
   onAutoRenameSession,
+  onTogglePinSession,
+  onToggleArchiveSession,
+  onUpdateSessionTags,
   renamingSessionIds = [],
   onNewSession,
   isOpen,
@@ -166,6 +172,9 @@ const Sidebar: React.FC<SidebarProps> = ({
                     onSelectSession={onSelectSession}
                     onStartEdit={handleStartEdit}
                     onAutoRename={onAutoRenameSession}
+                    onTogglePin={onTogglePinSession}
+                    onToggleArchive={onToggleArchiveSession}
+                    onUpdateTags={onUpdateSessionTags}
                     onDeleteSession={handleDeleteClick}
                     onSaveEdit={handleSaveEdit}
                     onCancelEdit={handleCancelEdit}

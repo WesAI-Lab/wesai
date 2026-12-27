@@ -1,7 +1,20 @@
-import React, { memo, useRef } from 'react';
-import { Pencil, Trash2, Wand2, Loader2 } from 'lucide-react';
+import React, { memo, useRef, useState, useEffect } from 'react';
+import {
+    Pencil,
+    Trash2,
+    Wand2,
+    Loader2,
+    Pin,
+    PinOff,
+    Archive,
+    ArchiveRestore,
+    Tag,
+    X,
+    Plus,
+} from 'lucide-react';
 import clsx from 'clsx';
 import { Session } from '../types';
+import { MAX_SESSION_TAGS, normalizeSessionTags, normalizeTag } from '../utils/sessionUtils';
 import { HOVER_TOKENS, HoverActionGroup, HoverIconButton } from './HoverActions';
 
 interface SessionItemProps {
@@ -12,6 +25,9 @@ interface SessionItemProps {
     onSelect: (id: string) => void;
     onStartEdit: (e: React.MouseEvent, session: Session) => void;
     onAutoRename?: (id: string, e: React.MouseEvent) => void;
+    onTogglePin?: (id: string, e: React.MouseEvent) => void;
+    onToggleArchive?: (id: string, e: React.MouseEvent) => void;
+    onUpdateTags?: (id: string, tags: string[]) => void;
     onDelete: (id: string, e: React.MouseEvent) => void;
     onSaveEdit: (id: string) => void;
     onCancelEdit: () => void;
@@ -27,6 +43,9 @@ const SessionItem: React.FC<SessionItemProps> = ({
     onSelect,
     onStartEdit,
     onAutoRename,
+    onTogglePin,
+    onToggleArchive,
+    onUpdateTags,
     onDelete,
     onSaveEdit,
     onCancelEdit,
@@ -35,114 +54,274 @@ const SessionItem: React.FC<SessionItemProps> = ({
 }) => {
     const cancelRef = useRef(false);
     const isEditing = editingId === session.id;
+    const [isTagEditorOpen, setIsTagEditorOpen] = useState(false);
+    const [tagInput, setTagInput] = useState('');
+    const tagInputRef = useRef<HTMLInputElement>(null);
+
+    const tags = normalizeSessionTags(session.tags);
+
+    useEffect(() => {
+        if (isTagEditorOpen) {
+            requestAnimationFrame(() => tagInputRef.current?.focus());
+        }
+    }, [isTagEditorOpen]);
+
+    const handleAddTag = (e?: React.FormEvent) => {
+        if (e) e.preventDefault();
+        if (!onUpdateTags) return;
+        const clean = normalizeTag(tagInput);
+        if (!clean || tags.includes(clean) || tags.length >= MAX_SESSION_TAGS) {
+            setTagInput('');
+            return;
+        }
+        onUpdateTags(session.id, [...tags, clean]);
+        setTagInput('');
+    };
+
+    const handleRemoveTag = (target: string, e: React.MouseEvent) => {
+        e.stopPropagation();
+        if (!onUpdateTags) return;
+        onUpdateTags(session.id, tags.filter((t) => t !== target));
+    };
 
     return (
-        <div
-            role="button"
-            tabIndex={0}
-            className={clsx(
-                "group relative flex items-center gap-1.5 min-w-0 overflow-hidden px-2.5 py-2 rounded-lg text-[13px] cursor-pointer transition-colors duration-150",
-                HOVER_TOKENS.focusRing,
-                isActive
-                    ? HOVER_TOKENS.sidebarRowActive
-                    : clsx("text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100", HOVER_TOKENS.sidebarRow)
-            )}
-            onClick={() => {
-                if (!isEditing) onSelect(session.id);
-            }}
-            onKeyDown={(e) => {
-                if (!isEditing && (e.key === 'Enter' || e.key === ' ')) {
-                    e.preventDefault();
-                    onSelect(session.id);
-                }
-            }}
-            title={session.title}
-        >
-            {isEditing ? (
-                <input
-                    type="text"
-                    value={editTitle}
-                    onClick={(e) => e.stopPropagation()}
-                    onChange={(e) => setEditTitle(e.target.value)}
-                    onBlur={() => {
-                        if (cancelRef.current) {
-                            cancelRef.current = false;
-                            return;
-                        }
-                        onSaveEdit(session.id);
-                    }}
-                    onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                            e.preventDefault();
-                            cancelRef.current = true;
+        <div className="min-w-0">
+            <div
+                role="button"
+                tabIndex={0}
+                className={clsx(
+                    "group relative flex items-center gap-1.5 min-w-0 overflow-hidden px-2.5 py-2 rounded-lg text-[13px] cursor-pointer transition-colors duration-150",
+                    HOVER_TOKENS.focusRing,
+                    isActive
+                        ? HOVER_TOKENS.sidebarRowActive
+                        : clsx("text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100", HOVER_TOKENS.sidebarRow),
+                    session.archived && "opacity-75"
+                )}
+                onClick={() => {
+                    if (!isEditing) onSelect(session.id);
+                }}
+                onKeyDown={(e) => {
+                    if (!isEditing && (e.key === 'Enter' || e.key === ' ')) {
+                        e.preventDefault();
+                        onSelect(session.id);
+                    }
+                }}
+                title={tags.length > 0 ? `${session.title} · #${tags.join(' #')}` : session.title}
+            >
+                {isEditing ? (
+                    <input
+                        type="text"
+                        value={editTitle}
+                        onClick={(e) => e.stopPropagation()}
+                        onChange={(e) => setEditTitle(e.target.value)}
+                        onBlur={() => {
+                            if (cancelRef.current) {
+                                cancelRef.current = false;
+                                return;
+                            }
                             onSaveEdit(session.id);
-                        } else if (e.key === 'Escape') {
-                            e.preventDefault();
-                            cancelRef.current = true;
-                            onCancelEdit();
-                        }
-                    }}
-                    autoFocus
-                    aria-label="Edit chat title"
-                    className="w-full min-w-0 bg-white dark:bg-[#1a1a1d] outline-none text-zinc-950 dark:text-zinc-100 font-medium px-1.5 py-0.5 rounded border border-[#34d399]"
-                />
-            ) : (
-                <>
-                    <span
-                        className={clsx(
-                            "truncate min-w-0 flex-1 transition-opacity duration-150",
-                            isRenaming && "opacity-60"
+                        }}
+                        onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                                e.preventDefault();
+                                cancelRef.current = true;
+                                onSaveEdit(session.id);
+                            } else if (e.key === 'Escape') {
+                                e.preventDefault();
+                                cancelRef.current = true;
+                                onCancelEdit();
+                            }
+                        }}
+                        autoFocus
+                        aria-label="Edit chat title"
+                        className="w-full min-w-0 bg-white dark:bg-[#1a1a1d] outline-none text-zinc-950 dark:text-zinc-100 font-medium px-1.5 py-0.5 rounded border border-[#34d399]"
+                    />
+                ) : (
+                    <>
+                        {session.pinned && (
+                            <Pin
+                                size={11}
+                                className="shrink-0 text-emerald-600 dark:text-[#34d399] rotate-45"
+                                aria-label="Pinned"
+                            />
                         )}
-                    >
-                        {session.title}
-                    </span>
-
-                    {isRenaming ? (
-                        <Loader2
-                            size={13}
-                            className="shrink-0 animate-spin text-[#34d399]"
-                            aria-label="Generating title"
-                        />
-                    ) : (
-                        <HoverActionGroup
-                            reveal="hover-collapse"
-                            onClick={(e) => e.stopPropagation()}
+                        <span
+                            className={clsx(
+                                "truncate min-w-0 flex-1 transition-opacity duration-150",
+                                isRenaming && "opacity-60"
+                            )}
                         >
-                            {onAutoRename && (
+                            {session.title}
+                        </span>
+
+                        {tags.length > 0 && !isRenaming && (
+                            <span
+                                className="shrink-0 inline-flex items-center px-1.5 py-0.5 rounded bg-zinc-200/70 dark:bg-white/[0.08] text-[10px] font-medium text-zinc-600 dark:text-zinc-300 group-hover:hidden max-w-[68px] truncate"
+                                aria-label={`Tags: ${tags.join(', ')}`}
+                            >
+                                #{tags[0]}
+                                {tags.length > 1 ? ` +${tags.length - 1}` : ''}
+                            </span>
+                        )}
+
+                        {isRenaming ? (
+                            <Loader2
+                                size={13}
+                                className="shrink-0 animate-spin text-[#34d399]"
+                                aria-label="Generating title"
+                            />
+                        ) : (
+                            <HoverActionGroup
+                                reveal="hover-collapse"
+                                onClick={(e) => e.stopPropagation()}
+                            >
+                                {onTogglePin && !session.archived && (
+                                    <HoverIconButton
+                                        size="xs"
+                                        tone="brand"
+                                        tooltip={session.pinned ? 'Unpin' : 'Pin'}
+                                        tooltipSide="top"
+                                        onClick={(e) => onTogglePin(session.id, e)}
+                                        aria-label={session.pinned ? `Unpin ${session.title}` : `Pin ${session.title}`}
+                                    >
+                                        {session.pinned ? <PinOff size={12} /> : <Pin size={12} />}
+                                    </HoverIconButton>
+                                )}
+                                {onUpdateTags && (
+                                    <HoverIconButton
+                                        size="xs"
+                                        tone="neutral"
+                                        tooltip="Tags"
+                                        tooltipSide="top"
+                                        onClick={(e) => {
+                                            e.stopPropagation();
+                                            setIsTagEditorOpen((prev) => !prev);
+                                        }}
+                                        aria-label={`Manage tags for ${session.title}`}
+                                        aria-expanded={isTagEditorOpen}
+                                    >
+                                        <Tag size={12} />
+                                    </HoverIconButton>
+                                )}
+                                {onAutoRename && !session.archived && (
+                                    <HoverIconButton
+                                        size="xs"
+                                        tone="brand"
+                                        tooltip="Auto-rename"
+                                        tooltipSide="top"
+                                        onClick={(e) => onAutoRename(session.id, e)}
+                                        aria-label={`Auto-rename ${session.title}`}
+                                    >
+                                        <Wand2 size={12} />
+                                    </HoverIconButton>
+                                )}
                                 <HoverIconButton
                                     size="xs"
-                                    tone="brand"
-                                    tooltip="Auto-rename"
+                                    tone="neutral"
+                                    tooltip="Rename"
                                     tooltipSide="top"
-                                    onClick={(e) => onAutoRename(session.id, e)}
-                                    aria-label="Auto-rename chat"
+                                    onClick={(e) => onStartEdit(e, session)}
+                                    aria-label={`Rename ${session.title}`}
                                 >
-                                    <Wand2 size={12} />
+                                    <Pencil size={12} />
                                 </HoverIconButton>
-                            )}
-                            <HoverIconButton
-                                size="xs"
-                                tone="neutral"
-                                tooltip="Rename"
-                                tooltipSide="top"
-                                onClick={(e) => onStartEdit(e, session)}
-                                aria-label="Rename chat"
-                            >
-                                <Pencil size={12} />
-                            </HoverIconButton>
-                            <HoverIconButton
-                                size="xs"
-                                tone="danger"
-                                tooltip="Delete"
-                                tooltipSide="top"
-                                onClick={(e) => onDelete(session.id, e)}
-                                aria-label="Delete chat"
-                            >
-                                <Trash2 size={12} />
-                            </HoverIconButton>
-                        </HoverActionGroup>
+                                {onToggleArchive && (
+                                    <HoverIconButton
+                                        size="xs"
+                                        tone="neutral"
+                                        tooltip={session.archived ? 'Restore' : 'Archive'}
+                                        tooltipSide="top"
+                                        onClick={(e) => onToggleArchive(session.id, e)}
+                                        aria-label={session.archived ? `Restore ${session.title}` : `Archive ${session.title}`}
+                                    >
+                                        {session.archived ? <ArchiveRestore size={12} /> : <Archive size={12} />}
+                                    </HoverIconButton>
+                                )}
+                                <HoverIconButton
+                                    size="xs"
+                                    tone="danger"
+                                    tooltip="Delete"
+                                    tooltipSide="top"
+                                    onClick={(e) => onDelete(session.id, e)}
+                                    aria-label={`Delete ${session.title}`}
+                                >
+                                    <Trash2 size={12} />
+                                </HoverIconButton>
+                            </HoverActionGroup>
+                        )}
+                    </>
+                )}
+            </div>
+
+            {isTagEditorOpen && onUpdateTags && (
+                <div
+                    className="mx-1 mt-1 mb-1.5 p-2 rounded-lg border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#18181b] shadow-sm space-y-2"
+                    onClick={(e) => e.stopPropagation()}
+                >
+                    <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-medium text-zinc-600 dark:text-zinc-300">
+                            Tags ({tags.length}/{MAX_SESSION_TAGS})
+                        </span>
+                        <button
+                            type="button"
+                            onClick={() => setIsTagEditorOpen(false)}
+                            aria-label="Close tag editor"
+                            className="p-0.5 rounded text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
+                        >
+                            <X size={12} />
+                        </button>
+                    </div>
+
+                    {tags.length > 0 && (
+                        <div className="flex flex-wrap gap-1">
+                            {tags.map((t) => (
+                                <span
+                                    key={t}
+                                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-700 dark:text-[#34d399] text-[11px] font-medium"
+                                >
+                                    <span>#{t}</span>
+                                    <button
+                                        type="button"
+                                        onClick={(e) => handleRemoveTag(t, e)}
+                                        aria-label={`Remove tag ${t}`}
+                                        className="hover:text-red-500"
+                                    >
+                                        <X size={10} />
+                                    </button>
+                                </span>
+                            ))}
+                        </div>
                     )}
-                </>
+
+                    {tags.length < MAX_SESSION_TAGS && (
+                        <form onSubmit={handleAddTag} className="flex items-center gap-1">
+                            <input
+                                ref={tagInputRef}
+                                type="text"
+                                value={tagInput}
+                                onChange={(e) => setTagInput(e.target.value)}
+                                onKeyDown={(e) => {
+                                    if (e.key === 'Escape') {
+                                        e.stopPropagation();
+                                        setIsTagEditorOpen(false);
+                                    }
+                                }}
+                                placeholder="Add tag (e.g. work)"
+                                maxLength={24}
+                                aria-label="New tag name"
+                                className="flex-1 min-w-0 px-2 py-1 rounded border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-[#111114] text-[11px] text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:border-[#34d399]"
+                            />
+                            <button
+                                type="submit"
+                                disabled={!normalizeTag(tagInput)}
+                                aria-label="Add tag"
+                                className="p-1 rounded bg-zinc-900 dark:bg-[#34d399] text-white dark:text-[#020202] disabled:opacity-40"
+                            >
+                                <Plus size={12} />
+                            </button>
+                        </form>
+                    )}
+                </div>
             )}
         </div>
     );
