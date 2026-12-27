@@ -8,7 +8,7 @@ import Tooltip, { TooltipSide } from './Tooltip';
  */
 export const HOVER_TOKENS = {
   focusRing:
-    'focus:outline-none focus-visible:ring-2 focus-visible:ring-[#34d399]',
+    'focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 dark:focus-visible:ring-[#34d399]',
   sidebarNavItem:
     'w-full min-w-0 flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-sm font-medium transition-colors whitespace-nowrap',
   sidebarNavIdle:

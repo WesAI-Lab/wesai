@@ -38,7 +38,7 @@ const WorkspaceViewShell: React.FC<WorkspaceViewShellProps> = ({
                 {title}
               </h1>
               {subtitle && (
-                <p className="text-xs sm:text-sm text-zinc-500 dark:text-zinc-400 mt-1 leading-relaxed">
+                <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 mt-1 leading-relaxed">
                   {subtitle}
                 </p>
               )}

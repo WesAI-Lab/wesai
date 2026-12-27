@@ -1161,7 +1161,8 @@ const DecisionEvaluatorView: React.FC<DecisionEvaluatorViewProps> = ({
                 onChange={(e) => setInputText(e.target.value)}
                 rows={4}
                 placeholder="Paste customer feedback, a competitor profile, support ticket, contract clause, or attach a PDF/Word/Excel/image file..."
-                className="w-full rounded-xl bg-zinc-50 dark:bg-[#18181c] border border-zinc-200 dark:border-white/10 px-3.5 py-2.5 text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-[#34d399] resize-y"
+                aria-label="Evaluation input"
+                className="w-full rounded-xl bg-zinc-50 dark:bg-[#18181c] border border-zinc-200 dark:border-white/10 px-3.5 py-2.5 text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-600 dark:placeholder:text-zinc-400 focus:outline-none focus:border-[#34d399] resize-y"
               />
 
               {attachments.length > 0 && (
@@ -1239,6 +1240,7 @@ const DecisionEvaluatorView: React.FC<DecisionEvaluatorViewProps> = ({
                     placeholder={
                       'Acme Cloud: $49/seat enterprise tool with strong SSO\nSwiftApp: $12/seat freemium, fast setup but weak analytics'
                     }
+                    aria-label="Paste multiple items"
                     className="w-full rounded-lg bg-zinc-50 dark:bg-[#18181c] border border-zinc-200 dark:border-white/10 px-3 py-2 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-[#34d399]"
                   />
                   <div className="flex items-center justify-end gap-2">
@@ -1396,6 +1398,7 @@ const DecisionEvaluatorView: React.FC<DecisionEvaluatorViewProps> = ({
                     updateRule(rule.id, (r) => ({ ...r, instructions: e.target.value }))
                   }
                   placeholder="Question or instruction for the evaluator..."
+                  aria-label="Evaluation instruction"
                   className="w-full px-3 py-1.5 rounded-lg bg-zinc-50 dark:bg-[#18181c] border border-zinc-200 dark:border-white/10 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-[#34d399]"
                 />
 
@@ -1408,6 +1411,7 @@ const DecisionEvaluatorView: React.FC<DecisionEvaluatorViewProps> = ({
                         updateRule(rule.id, (r) => ({ ...r, trueDesc: e.target.value }))
                       }
                       placeholder="Optional: When True / Yes..."
+                      aria-label="True outcome description"
                       className="px-2.5 py-1.5 rounded-lg bg-zinc-50 dark:bg-[#18181c] border border-zinc-200 dark:border-white/10 text-xs text-zinc-800 dark:text-zinc-200 focus:outline-none focus:border-[#34d399]"
                     />
                     <input
@@ -1417,6 +1421,7 @@ const DecisionEvaluatorView: React.FC<DecisionEvaluatorViewProps> = ({
                         updateRule(rule.id, (r) => ({ ...r, falseDesc: e.target.value }))
                       }
                       placeholder="Optional: When False / No..."
+                      aria-label="False outcome description"
                       className="px-2.5 py-1.5 rounded-lg bg-zinc-50 dark:bg-[#18181c] border border-zinc-200 dark:border-white/10 text-xs text-zinc-800 dark:text-zinc-200 focus:outline-none focus:border-[#34d399]"
                     />
                   </div>
@@ -1437,6 +1442,7 @@ const DecisionEvaluatorView: React.FC<DecisionEvaluatorViewProps> = ({
                             })
                           }
                           placeholder="label"
+                          aria-label={`Choice ${pIdx + 1} label`}
                           className="w-28 sm:w-32 px-2.5 py-1 rounded-lg bg-zinc-50 dark:bg-[#18181c] border border-zinc-200 dark:border-white/10 font-mono text-xs text-zinc-900 dark:text-zinc-100"
                         />
                         <input
@@ -1450,6 +1456,7 @@ const DecisionEvaluatorView: React.FC<DecisionEvaluatorViewProps> = ({
                             })
                           }
                           placeholder="Category definition"
+                          aria-label={`Choice ${pIdx + 1} definition`}
                           className="flex-1 px-2.5 py-1 rounded-lg bg-zinc-50 dark:bg-[#18181c] border border-zinc-200 dark:border-white/10 text-xs text-zinc-800 dark:text-zinc-200"
                         />
                         {rule.choicePairs.length > 2 && (
@@ -1508,6 +1515,7 @@ const DecisionEvaluatorView: React.FC<DecisionEvaluatorViewProps> = ({
                             })
                           }
                           placeholder={`Level ${lIdx + 1}`}
+                          aria-label={`Score level ${lIdx + 1}`}
                           className="flex-1 px-2.5 py-1 rounded-lg bg-zinc-50 dark:bg-[#18181c] border border-zinc-200 dark:border-white/10 text-xs text-zinc-800 dark:text-zinc-200"
                         />
                         {rule.scoreLevels.length > 2 && (

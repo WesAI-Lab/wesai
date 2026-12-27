@@ -50,7 +50,7 @@ const WesAILogo: React.FC<WesAILogoProps> = ({ size = 'medium', variant = 'icon'
   if (variant === 'full') {
     return (
       <div className={`relative flex-shrink-0 select-none ${className}`} style={{ width, height }}>
-        <svg viewBox="0 0 128 40" fill="none" xmlns="http://www.w3.org/2000/svg" className="w-full h-full">
+        <svg viewBox="0 0 128 40" fill="none" xmlns="http://www.w3.org/2000/svg" className="w-full h-full" role="img" aria-label="WesAI">
           <BrandGradient />
           <g transform="translate(0, 2) scale(0.36)">
             <WMark />
@@ -74,7 +74,7 @@ const WesAILogo: React.FC<WesAILogoProps> = ({ size = 'medium', variant = 'icon'
   // Icon Variant
   return (
     <div className={`relative flex-shrink-0 select-none ${className}`} style={{ width, height }}>
-      <svg viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg" className="w-full h-full">
+      <svg viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg" className="w-full h-full" aria-hidden="true" focusable="false">
         <BrandGradient />
         <WMark />
       </svg>

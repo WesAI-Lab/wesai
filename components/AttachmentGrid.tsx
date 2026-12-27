@@ -71,6 +71,14 @@ const AttachmentGrid: React.FC<AttachmentGridProps> = ({ attachments, onPreview 
                         key={idx} 
                         className="relative rounded-xl overflow-hidden border border-zinc-200 dark:border-white/10 shadow-sm group bg-black/5 dark:bg-white/5 cursor-pointer gpu-accelerated"
                         onClick={() => !isVideo && onPreview(`data:${att.mimeType};base64,${att.data}`)}
+                        role={!isVideo ? 'button' : undefined}
+                        tabIndex={!isVideo ? 0 : undefined}
+                        onKeyDown={(e) => {
+                            if (!isVideo && (e.key === 'Enter' || e.key === ' ')) {
+                                e.preventDefault();
+                                onPreview(`data:${att.mimeType};base64,${att.data}`);
+                            }
+                        }}
                     >
                         {isVideo ? (
                             <div className="relative">

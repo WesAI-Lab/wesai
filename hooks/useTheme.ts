@@ -2,8 +2,11 @@ import { useEffect, useCallback } from 'react';
 import { useLocalStorage } from './useLocalStorage';
 
 export const useTheme = () => {
-  // Use the robust storage hook
-  const [theme, setTheme] = useLocalStorage<'light' | 'dark'>('wesai_theme', 'dark');
+  const systemPrefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+  const [theme, setTheme] = useLocalStorage<'light' | 'dark'>(
+    'wesai_theme',
+    systemPrefersDark ? 'dark' : 'light',
+  );
 
   // Logic to determine initial system preference if no storage exists
   // The useLocalStorage hook handles the initial read, but we might want to default to system pref

@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertTriangle } from 'lucide-react';
+import { useDialogFocus } from '../hooks/useDialogFocus';
 
 interface ConfirmationModalProps {
   isOpen: boolean;
@@ -24,6 +25,8 @@ const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
   variant = "danger"
 }) => {
   const [mounted, setMounted] = useState(false);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
 
   const iconClasses =
     variant === 'warning'
@@ -44,23 +47,12 @@ const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
     return () => setMounted(false);
   }, []);
 
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (!isOpen) return;
-      if (e.key === 'Escape') onClose();
-      if (e.key === 'Enter') {
-          e.preventDefault();
-          onConfirm();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose, onConfirm]);
+  useDialogFocus(isOpen, dialogRef, onClose, cancelRef);
 
   if (!isOpen || !mounted) return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto p-4" role="dialog" aria-modal="true" aria-labelledby="confirmation-modal-title">
+    <div ref={dialogRef} tabIndex={-1} className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto p-4" role="alertdialog" aria-modal="true" aria-labelledby="confirmation-modal-title" aria-describedby="confirmation-modal-message">
       {/* Backdrop */}
       <div 
         className="modal-backdrop absolute inset-0 transition-opacity animate-in fade-in duration-200"
@@ -82,12 +74,13 @@ const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
             </div>
           </div>
           
-          <p className="text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed mb-6">
+          <p id="confirmation-modal-message" className="text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed mb-6">
             {message}
           </p>
           
           <div className="flex items-center justify-end gap-3">
              <button
+                ref={cancelRef}
                 onClick={onClose}
                 className="px-4 py-2 rounded-lg text-sm font-medium text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/5 transition-colors"
              >

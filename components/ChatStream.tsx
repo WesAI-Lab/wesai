@@ -68,12 +68,15 @@ const ChatStream: React.FC<ChatStreamProps> = ({
                 
                 {/* Errors */}
                 {error && (
-                    <div className="mx-4 p-3 bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-300 rounded-lg text-sm text-center my-4 animate-in fade-in slide-in-from-bottom-2">
+                    <div role="alert" className="mx-4 p-3 bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-300 rounded-lg text-sm text-center my-4 animate-in fade-in slide-in-from-bottom-2">
                         {error}
                     </div>
                 )}
 
                 <div ref={bottomRef} className="h-4" />
+                <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+                    {isLoading ? 'Generating response' : ''}
+                </div>
             </div>
         </div>
     );

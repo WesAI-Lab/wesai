@@ -57,8 +57,9 @@ const TableWrapper: React.FC<TableWrapperProps> = ({ children, ...props }) => {
                     </button>
                 </Tooltip>
             </div>
-            <div className="overflow-x-auto custom-scrollbar">
+            <div className="overflow-x-auto custom-scrollbar" role="region" aria-label="Scrollable Markdown table" tabIndex={0}>
                 <table ref={tableRef} className="min-w-full divide-y divide-zinc-200 dark:divide-zinc-800 text-sm" {...props}>
+                    <caption className="sr-only">Markdown table</caption>
                     {children}
                 </table>
             </div>

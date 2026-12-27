@@ -34,7 +34,6 @@ const ToastItem: React.FC<{ toast: ToastType; onDismiss: (id: string) => void }>
                 "pointer-events-auto w-full max-w-sm overflow-hidden rounded-lg border shadow-lg ring-1 ring-black/5 transition-all duration-300 animate-in slide-in-from-top-2 fade-in",
                 STYLES[toast.type]
             )}
-            role="alert"
         >
             <div className="p-4">
                 <div className="flex items-start gap-3">
@@ -63,16 +62,18 @@ const ToastItem: React.FC<{ toast: ToastType; onDismiss: (id: string) => void }>
 export const ToastContainer: React.FC = () => {
     const { toasts, removeToast } = useToast();
 
-    if (toasts.length === 0) return null;
-
     return (
-        <div 
-            aria-live="assertive" 
-            className="fixed inset-0 z-[100] flex flex-col items-center gap-2 px-4 py-6 pointer-events-none sm:items-end sm:p-6"
-        >
-            {toasts.map((toast) => (
-                <ToastItem key={toast.id} toast={toast} onDismiss={removeToast} />
-            ))}
-        </div>
+        <>
+            <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+                {toasts[0]?.message ?? ''}
+            </div>
+            {toasts.length > 0 && (
+                <div className="fixed inset-0 z-[100] flex flex-col items-center gap-2 px-4 py-6 pointer-events-none sm:items-end sm:p-6">
+                    {toasts.map((toast) => (
+                        <ToastItem key={toast.id} toast={toast} onDismiss={removeToast} />
+                    ))}
+                </div>
+            )}
+        </>
     );
 };

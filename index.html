@@ -2,7 +2,7 @@
 <html lang="en" class="dark">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="keyword" content="AI, Assistant, Codex, Gemini, Generalist">
     
     <!-- Performance Optimization: Preconnect -->
@@ -245,6 +245,35 @@
       @keyframes blink {
         0%, 100% { opacity: 1; }
         50% { opacity: 0; }
+      }
+
+      .skip-link {
+        position: fixed;
+        top: 0.75rem;
+        left: 0.75rem;
+        z-index: 9999;
+        transform: translateY(-150%);
+        padding: 0.75rem 1rem;
+        border-radius: 0.5rem;
+        background: #020202;
+        color: #fff;
+        font-weight: 600;
+        text-decoration: none;
+      }
+
+      .skip-link:focus {
+        transform: translateY(0);
+        outline: 3px solid #34d399;
+        outline-offset: 2px;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        html { scroll-behavior: auto; }
+        *, *::before, *::after {
+          animation-duration: 0.01ms !important;
+          animation-iteration-count: 1 !important;
+          transition-duration: 0.01ms !important;
+        }
       }
     </style>
 </head>

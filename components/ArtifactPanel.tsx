@@ -849,13 +849,15 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
             fullHeight
           />
         ) : viewMode === 'preview' && activeArtifact.kind === 'csv' ? (
-          <div className="w-full h-full overflow-auto custom-scrollbar">
+          <div className="w-full h-full overflow-auto custom-scrollbar" role="region" aria-label="Scrollable CSV preview" tabIndex={0}>
             <table className="min-w-full text-left text-sm whitespace-nowrap">
+              <caption className="sr-only">CSV artifact preview</caption>
               <thead className="bg-zinc-50 dark:bg-[#161616] sticky top-0 z-10 shadow-sm">
                 <tr>
                   {csvHeaders.map((header, i) => (
                     <th
                       key={i}
+                      scope="col"
                       className="px-4 py-2.5 font-semibold text-zinc-900 dark:text-zinc-100 text-xs uppercase tracking-wide border-b border-r border-zinc-200 dark:border-white/10 last:border-r-0"
                     >
                       {header}
@@ -880,7 +882,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
             </table>
           </div>
         ) : viewMode === 'preview' && activeArtifact.kind === 'markdown' ? (
-          <div className="w-full h-full overflow-auto custom-scrollbar">
+          <div className="w-full h-full overflow-auto custom-scrollbar" role="region" aria-label="Scrollable Markdown preview" tabIndex={0}>
             <div
               ref={markdownContainerRef}
               className="max-w-3xl mx-auto px-6 sm:px-8 py-7 text-zinc-800 dark:text-zinc-200 text-[15px] leading-7"
@@ -939,6 +941,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
                   table: ({ children }) => (
                     <div className="my-5 overflow-x-auto rounded-lg border border-zinc-200 dark:border-white/10">
                       <table className="min-w-full text-left text-sm border-collapse">
+                        <caption className="sr-only">Markdown table</caption>
                         {children}
                       </table>
                     </div>
@@ -949,7 +952,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
                     </thead>
                   ),
                   th: ({ children }) => (
-                    <th className="px-3.5 py-2 font-semibold text-xs uppercase tracking-wider text-zinc-600 dark:text-zinc-300 border-r border-zinc-200 dark:border-white/10 last:border-r-0">
+                    <th scope="col" className="px-3.5 py-2 font-semibold text-xs uppercase tracking-wider text-zinc-600 dark:text-zinc-300 border-r border-zinc-200 dark:border-white/10 last:border-r-0">
                       {children}
                     </th>
                   ),
