@@ -12,7 +12,7 @@ const BEARER_VALUE_RE = /\bBearer\s+[A-Za-z0-9\-._~+/]+=*/gi;
 const GOOGLE_API_KEY_RE = /\bAIza[0-9A-Za-z\-_]{20,}/g;
 
 const SKIP_PREFIXES = ['/@vite', '/@fs', '/@id', '/node_modules/', '/assets/'];
-const SKIP_EXTENSIONS_RE = /\.(?:js|mjs|cjs|css|map|png|jpe?g|gif|webp|svg|ico|woff2?|ttf|eot|webmanifest)$/i;
+const SKIP_EXTENSIONS_RE = /\.(?:js|mjs|cjs|ts|tsx|jsx|css|map|png|jpe?g|gif|webp|svg|ico|woff2?|ttf|eot|webmanifest)$/i;
 
 export type LogLevel = 'info' | 'warn' | 'error';
 

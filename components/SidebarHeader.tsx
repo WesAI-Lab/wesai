@@ -127,6 +127,8 @@ const SidebarHeader: React.FC<SidebarHeaderProps> = ({
     isDecisionsOpen = false,
     onOpenMemory,
     isMemoryOpen = false,
+    onOpenSkills,
+    isSkillsOpen = false,
     onOpenAdmin,
     isAdminOpen = false,
     prefs,

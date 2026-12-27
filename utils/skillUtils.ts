@@ -31,16 +31,6 @@ export const ALLOWED_SKILL_MODES: ReadonlySet<SkillModeHint> = new Set([
   'video',
 ]);
 
-export interface SkillDraftInput {
-  name: string;
-  description?: string;
-  category?: SkillCategory;
-  instructions: string;
-  starterPrompt?: string;
-  recommendedMode?: SkillModeHint | '';
-  sourceTemplateId?: string;
-}
-
 export interface SanitizedSkillDraft {
   name: string;
   description: string;

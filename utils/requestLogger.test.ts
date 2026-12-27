@@ -65,6 +65,8 @@ describe('requestLogger', () => {
     assert.equal(shouldLogRequestPath('/api/gemini/chat/stream'), true);
     assert.equal(shouldLogRequestPath('/'), true);
     assert.equal(shouldLogRequestPath('/assets/index-123.js'), false);
+    assert.equal(shouldLogRequestPath('/components/ErrorBoundary.tsx'), false);
+    assert.equal(shouldLogRequestPath('/utils/helpers.ts'), false);
     assert.equal(shouldLogRequestPath('/logo.svg'), false);
     assert.equal(shouldLogRequestPath('/@vite/client'), false);
     assert.equal(shouldLogRequestPath('/node_modules/react/index.js'), false);

@@ -91,6 +91,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   onUpdateAvatar,
   onRestartTour,
   onOpenMemory,
+  onOpenSkills,
   sessions = [],
 }) => {
   const [mounted, setMounted] = useState(false);
@@ -125,6 +126,13 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
     triggerAvatarUpload,
     fileInputRef,
   } = useUserSettings({ onUpdateAvatar, isOpen });
+
+  const {
+    customSkills,
+    builtInSkills,
+    defaultSkillId,
+    saveDefaultSkill,
+  } = useSkills(user?.id);
 
   useEffect(() => {
     setMounted(true);

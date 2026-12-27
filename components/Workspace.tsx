@@ -22,7 +22,12 @@ import { createMessage } from '../utils/appUtils';
 import { extractArtifactsFromSessions } from '../utils/artifactExtractor';
 import { loadMemoryState } from '../services/memoryService';
 import { checkCurrentUserAdminAccess } from '../services/adminService';
-import { resolveActiveSkill } from '../services/skillsService';
+import { resolveSkillById } from '../utils/skillUtils';
+import { useSkills } from '../hooks/useSkills';
+import type { ArtifactTemplate } from '../data/artifactTemplates';
+import type { ArtifactItem } from '../contexts/ArtifactContext';
+import GlobalSearchModal from './GlobalSearchModal';
+import ConfirmationModal from './ConfirmationModal';
 import type { Skill, SkillDraftInput } from '../types';
 
 const ArtifactSessionSync: React.FC<{ sessionId: string | null }> = ({ sessionId }) => {
@@ -193,7 +198,7 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
         sessionActions,
         userName,
         currentMode,
-        resolveSkillForSession: (skillId) => resolveActiveSkill(skillId, customSkills),
+        resolveSkillForSession: (skillId) => resolveSkillById(skillId, customSkills),
         onSendStart: () => { isAtBottomRef.current = true; }
     });
 
@@ -263,21 +268,43 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
         addToast(`Loaded ${template.title}`, 'success');
     }, [currentSessionId, currentMode, userName, sessionActions, ui, isAtBottomRef, addToast]);
 
-    const handleUseSkillInChat = useCallback(async (skill: Skill) => {
+    const handleInsertDecisionSummary = useCallback(async (summaryMarkdown: string) => {
         setActiveView('chat');
         ui.closeMobileSidebar();
 
         let targetSessionId = currentSessionId;
         const needsNewChatSession = !targetSessionId || currentMode === AppMode.LIVE;
         if (needsNewChatSession) {
-            const { session } = await sessionActions.openOrReuseEmptySession(userName, skill.recommendedMode || AppMode.CHAT);
+            const { session } = await sessionActions.openOrReuseEmptySession(userName, AppMode.CHAT);
+            targetSessionId = session.id;
+        }
+        if (!targetSessionId) return;
+
+        isAtBottomRef.current = true;
+        const userMsg = createMessage(Role.USER, `Decision Evaluation Summary:\n\n${summaryMarkdown}`);
+        await sessionActions.addMessage(targetSessionId, userMsg, true);
+        addToast('Decision summary inserted into chat', 'success');
+    }, [currentSessionId, currentMode, userName, sessionActions, ui, isAtBottomRef, addToast]);
+
+    const handleUseSkillInChat = useCallback(async (skill: Skill) => {
+        setActiveView('chat');
+        ui.closeMobileSidebar();
+
+        const targetMode = skill.recommendedMode
+            ? (skill.recommendedMode as unknown as AppMode)
+            : AppMode.CHAT;
+
+        let targetSessionId = currentSessionId;
+        const needsNewChatSession = !targetSessionId || currentMode === AppMode.LIVE;
+        if (needsNewChatSession) {
+            const { session } = await sessionActions.openOrReuseEmptySession(userName, targetMode);
             targetSessionId = session.id;
         }
         if (!targetSessionId) return;
 
         await sessionActions.updateSessionSkill(targetSessionId, skill.id);
-        if (skill.recommendedMode && skill.recommendedMode !== currentMode) {
-            sessionActions.updateMode(skill.recommendedMode, userName);
+        if (targetMode !== currentMode) {
+            sessionActions.updateMode(targetMode, userName);
         }
 
         if (skill.starterPrompt) {
