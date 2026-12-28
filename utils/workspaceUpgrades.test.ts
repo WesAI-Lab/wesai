@@ -7,6 +7,7 @@ import {
   partitionArchivedSessions,
   groupSessions,
   haveSessionsChanged,
+  splitEmptyNewSessions,
   MAX_SESSION_TAGS,
   MAX_TAG_LENGTH,
   PINNED_GROUP_NAME,
@@ -19,7 +20,7 @@ import {
   buildDailyRollupSeries,
   summarizeLifetimeRollup,
 } from './adminRollup';
-import type { Session } from '../types';
+import { MessageType, Role, type Session } from '../types';
 
 function makeSession(overrides: Partial<Session> & { id: string }): Session {
   return {
@@ -142,6 +143,34 @@ describe('sessionUtils (pin, tag, archive)', () => {
     assert.equal(haveSessionsChanged([base], [{ ...base, pinned: true }]), true);
     assert.equal(haveSessionsChanged([base], [{ ...base, archived: true }]), true);
     assert.equal(haveSessionsChanged([base], [{ ...base, tags: ['a', 'b'] }]), true);
+  });
+
+  it('splits non-archived empty new chats sorted newest-first and detects emptiness changes', () => {
+    const greeting = { id: 'g1', role: Role.MODEL, type: MessageType.TEXT, content: 'Hi', timestamp: 1 };
+    const userMsg = { id: 'u1', role: Role.USER, type: MessageType.TEXT, content: 'Hello', timestamp: 2 };
+    const emptyOld = makeSession({ id: 'empty-old', messages: [greeting], updatedAt: 100 });
+    const emptyNew = makeSession({ id: 'empty-new', messages: [], updatedAt: 200 });
+    const emptyArchived = makeSession({ id: 'empty-arch', messages: [], archived: true, updatedAt: 300 });
+    const active = makeSession({ id: 'active', messages: [greeting, userMsg], updatedAt: 150 });
+
+    const { emptySessions, otherSessions } = splitEmptyNewSessions([
+      emptyOld,
+      active,
+      emptyArchived,
+      emptyNew,
+    ]);
+    assert.deepEqual(
+      emptySessions.map((s) => s.id),
+      ['empty-new', 'empty-old']
+    );
+    assert.deepEqual(
+      otherSessions.map((s) => s.id),
+      ['active', 'empty-arch']
+    );
+    assert.equal(
+      haveSessionsChanged([emptyOld], [{ ...emptyOld, messages: [greeting, userMsg] }]),
+      true
+    );
   });
 });
 

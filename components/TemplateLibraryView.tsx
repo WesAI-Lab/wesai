@@ -12,6 +12,7 @@ import {
   TerminalSquare,
   TrendingUp,
   CheckSquare,
+  LayoutGrid,
 } from 'lucide-react';
 import {
   ARTIFACT_TEMPLATES,
@@ -22,6 +23,7 @@ import {
 import ArtifactPreview from './ArtifactPreview';
 import WorkspaceViewShell from './WorkspaceViewShell';
 import Tooltip from './Tooltip';
+import IconTabBar from './IconTabBar';
 
 interface TemplateLibraryViewProps {
   onLoadTemplate: (template: ArtifactTemplate) => void;
@@ -107,59 +109,40 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
       isSidebarCollapsed={isSidebarCollapsed}
       headerSubBar={
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-3">
-          <div
-            className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar min-w-0"
-            role="tablist"
-            aria-label="Template categories"
-          >
-          {TEMPLATE_CATEGORIES.map((cat, index) => {
-            const count =
-              cat.id === 'all'
-                ? ARTIFACT_TEMPLATES.length
-                : ARTIFACT_TEMPLATES.filter((t) => t.category === cat.id).length;
-            const isActive = category === cat.id;
-            return (
-              <button
-                key={cat.id}
-                id={`template-tab-${cat.id}`}
-                type="button"
-                role="tab"
-                aria-selected={isActive}
-                aria-controls={`template-panel-${cat.id}`}
-                tabIndex={isActive ? 0 : -1}
-                onClick={() => setCategory(cat.id)}
-                onKeyDown={(e) => {
-                  let nextIndex: number | null = null;
-                  if (e.key === 'ArrowRight') nextIndex = (index + 1) % TEMPLATE_CATEGORIES.length;
-                  else if (e.key === 'ArrowLeft') nextIndex = (index - 1 + TEMPLATE_CATEGORIES.length) % TEMPLATE_CATEGORIES.length;
-                  else if (e.key === 'Home') nextIndex = 0;
-                  else if (e.key === 'End') nextIndex = TEMPLATE_CATEGORIES.length - 1;
-                  if (nextIndex === null) return;
-                  e.preventDefault();
-                  const nextCat = TEMPLATE_CATEGORIES[nextIndex];
-                  setCategory(nextCat.id);
-                  requestAnimationFrame(() => document.getElementById(`template-tab-${nextCat.id}`)?.focus());
-                }}
-                className={clsx(
-                  'flex items-center gap-1.5 min-h-[44px] lg:min-h-0 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors border shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary',
-                  isActive
-                    ? 'bg-zinc-900 dark:bg-white text-white dark:text-[#020202] border-transparent'
-                    : 'bg-transparent text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/5'
-                )}
-              >
-                <span>{cat.label}</span>
-                <span
-                  className={clsx(
-                    'text-[10px] font-semibold tabular-nums',
-                    isActive ? 'opacity-70' : 'text-zinc-400 dark:text-zinc-500'
-                  )}
-                >
-                  {count}
-                </span>
-              </button>
-            );
-          })}
-          </div>
+          <IconTabBar
+            tabIdPrefix="template-tab"
+            ariaLabel="Template categories"
+            activeId={category}
+            onChange={setCategory}
+            items={TEMPLATE_CATEGORIES.map((cat) => {
+              const count =
+                cat.id === 'all'
+                  ? ARTIFACT_TEMPLATES.length
+                  : ARTIFACT_TEMPLATES.filter((t) => t.category === cat.id).length;
+              const iconMap: Record<'all' | TemplateCategory, React.ElementType> = {
+                all: LayoutGrid,
+                dashboards: BarChart3,
+                'data-tools': FileSpreadsheet,
+                productivity: CheckSquare,
+                finance: TrendingUp,
+              };
+              const shortMap: Record<'all' | TemplateCategory, string> = {
+                all: 'All',
+                dashboards: 'Charts',
+                'data-tools': 'Data',
+                productivity: 'Tasks',
+                finance: 'Finance',
+              };
+              return {
+                id: cat.id,
+                label: cat.label,
+                shortLabel: shortMap[cat.id],
+                icon: iconMap[cat.id],
+                count,
+                controlsId: `template-panel-${cat.id}`,
+              };
+            })}
+          />
           <div className="relative w-full sm:w-60 shrink-0">
             <Search
               size={14}

@@ -22,6 +22,7 @@ import WesAILogo from './WesAILogo';
 import Tooltip from './Tooltip';
 import { HOVER_TOKENS, HoverIconButton } from './HoverActions';
 import { useDialogFocus } from '../hooks/useDialogFocus';
+import { useIsMobile } from '../hooks/useIsMobile';
 import type { SidebarPreferences } from '../hooks/useSidebarPreferences';
 
 function formatBadgeCount(count: number): string {
@@ -30,6 +31,7 @@ function formatBadgeCount(count: number): string {
 
 interface NavTileProps {
     label: string;
+    shortLabel?: string;
     icon: React.ReactNode;
     onClick: () => void;
     active?: boolean;
@@ -44,6 +46,7 @@ interface NavTileProps {
 
 const NavTile: React.FC<NavTileProps> = ({
     label,
+    shortLabel,
     icon,
     onClick,
     active = false,
@@ -69,51 +72,49 @@ const NavTile: React.FC<NavTileProps> = ({
             aria-haspopup={ariaHasPopup}
             aria-expanded={ariaExpanded}
             className={clsx(
-                'relative flex items-center justify-center rounded-xl min-h-[44px] min-w-[44px] w-full transition-colors',
+                'relative flex flex-col items-center justify-center gap-1 min-h-[50px] px-1.5 py-1.5 rounded-lg text-[10px] font-medium whitespace-nowrap transition-colors duration-150',
                 HOVER_TOKENS.focusRing,
                 isDesktopCollapsed
-                    ? 'lg:w-10 lg:h-10 lg:min-h-0 lg:min-w-0 lg:mx-auto lg:rounded-lg lg:px-0 lg:py-0'
-                    : 'lg:min-h-0 lg:min-w-0 lg:justify-between lg:gap-2 lg:px-2.5 lg:py-2 lg:rounded-lg lg:text-sm lg:font-medium',
+                    ? 'lg:w-10 lg:h-10 lg:min-h-0 lg:min-w-0 lg:mx-auto lg:rounded-lg lg:px-0 lg:py-0 lg:flex-col lg:justify-center'
+                    : 'lg:flex-row lg:justify-between lg:gap-1.5 lg:min-h-[34px] lg:px-3 lg:py-1.5 lg:rounded-lg lg:text-xs',
                 active
-                    ? HOVER_TOKENS.sidebarNavActive
-                    : HOVER_TOKENS.sidebarNavIdle
+                    ? 'bg-primary/10 text-zinc-950 dark:text-white shadow-sm lg:shadow-none'
+                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-100 hover:bg-black/[0.04] dark:hover:bg-white/[0.05]'
             )}
         >
-            <span className={clsx('flex items-center min-w-0', !isDesktopCollapsed && 'lg:gap-2.5')}>
+            <span className={clsx('relative inline-flex items-center justify-center shrink-0', !isDesktopCollapsed && 'lg:gap-2.5')}>
                 <span className="relative shrink-0 flex items-center justify-center">
                     {icon}
                     {badgeText && (
                         <span
                             aria-hidden="true"
                             className={clsx(
-                                'absolute -top-2 -right-2.5 min-w-[16px] h-4 px-1 rounded-full text-[9px] font-mono font-semibold tabular-nums flex items-center justify-center leading-none border border-[#fcfcfc] dark:border-[#121212]',
+                                'absolute -top-1.5 -right-2.5 min-w-[15px] h-[15px] px-1 rounded-full text-[9px] font-semibold leading-none inline-flex items-center justify-center tabular-nums',
                                 isDesktopCollapsed ? 'inline-flex' : 'inline-flex lg:hidden',
-                                badgeTone === 'indigo'
-                                    ? 'bg-indigo-600 text-white dark:bg-indigo-500'
-                                    : active
-                                      ? 'bg-accent-solid text-white'
-                                      : 'bg-zinc-200 text-zinc-700 dark:bg-zinc-700 dark:text-zinc-100'
+                                active
+                                    ? 'bg-primary/20 text-accent-ink'
+                                    : 'bg-zinc-200 dark:bg-white/15 text-zinc-700 dark:text-zinc-200'
                             )}
                         >
                             {badgeText}
                         </span>
                     )}
                 </span>
-                <span className={clsx('sr-only', !isDesktopCollapsed && 'lg:not-sr-only lg:truncate')}>
-                    {label}
-                </span>
+            </span>
+
+            <span className={clsx('truncate max-w-full leading-none lg:hidden')}>
+                {shortLabel || label}
+            </span>
+            <span className={clsx('hidden leading-none lg:inline truncate')}>
+                {label}
             </span>
 
             {badgeText && !isDesktopCollapsed && (
                 <span
                     aria-hidden="true"
                     className={clsx(
-                        'hidden lg:inline text-xs font-mono tabular-nums shrink-0',
-                        badgeTone === 'indigo'
-                            ? 'text-[11px] px-1.5 py-0.5 rounded bg-indigo-500/10 text-indigo-600 dark:text-indigo-300'
-                            : active
-                              ? 'text-accent-ink'
-                              : 'text-zinc-400 dark:text-zinc-500'
+                        'hidden lg:inline text-[10px] font-semibold tabular-nums leading-none',
+                        active ? 'text-accent-ink/80' : 'text-zinc-400 dark:text-zinc-500'
                     )}
                 >
                     {badgeText}
@@ -189,6 +190,7 @@ const SidebarPopover: React.FC<SidebarPopoverProps> = ({
     placement = 'left',
     children,
 }) => {
+    const isMobile = useIsMobile();
     const [style, setStyle] = useState<React.CSSProperties>({
         top: POPOVER_GUTTER,
         left: POPOVER_GUTTER,
@@ -201,6 +203,7 @@ const SidebarPopover: React.FC<SidebarPopoverProps> = ({
     useDialogFocus(isOpen, containerRef, onClose, closeButtonRef);
 
     const updatePosition = useCallback(() => {
+        if (isMobile) return;
         const anchor = anchorRef.current;
         if (!anchor) return;
         const rect = anchor.getBoundingClientRect();
@@ -240,15 +243,15 @@ const SidebarPopover: React.FC<SidebarPopoverProps> = ({
                 maxHeight: Math.max(POPOVER_MIN_HEIGHT, Math.min(POPOVER_MAX_HEIGHT, spaceAbove)),
             });
         }
-    }, [anchorRef, placement]);
+    }, [anchorRef, placement, isMobile]);
 
     useLayoutEffect(() => {
-        if (!isOpen) return;
+        if (!isOpen || isMobile) return;
         updatePosition();
-    }, [isOpen, updatePosition]);
+    }, [isOpen, updatePosition, isMobile]);
 
     useEffect(() => {
-        if (!isOpen) return;
+        if (!isOpen || isMobile) return;
         const vv = window.visualViewport;
         window.addEventListener('resize', updatePosition);
         window.addEventListener('scroll', updatePosition, true);
@@ -260,7 +263,7 @@ const SidebarPopover: React.FC<SidebarPopoverProps> = ({
             vv?.removeEventListener('resize', updatePosition);
             vv?.removeEventListener('scroll', updatePosition);
         };
-    }, [isOpen, updatePosition]);
+    }, [isOpen, updatePosition, isMobile]);
 
     if (!isOpen) return null;
 
@@ -268,10 +271,16 @@ const SidebarPopover: React.FC<SidebarPopoverProps> = ({
         <div
             ref={containerRef}
             tabIndex={-1}
-            className="fixed inset-0 z-[80] outline-none"
+            className={clsx(
+                "fixed inset-0 z-[80] outline-none",
+                isMobile && "flex items-center justify-center p-4"
+            )}
         >
             <div
-                className="fixed inset-0 bg-black/20 dark:bg-black/40 transition-opacity"
+                className={clsx(
+                    "fixed inset-0 transition-opacity",
+                    isMobile ? "bg-black/50 backdrop-blur-xs" : "bg-black/20 dark:bg-black/40"
+                )}
                 onClick={onClose}
                 aria-hidden="true"
             />
@@ -279,10 +288,15 @@ const SidebarPopover: React.FC<SidebarPopoverProps> = ({
                 role="dialog"
                 aria-modal="true"
                 aria-label={label}
-                className="fixed z-10 flex flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-2xl dark:border-white/10 dark:bg-[#111114] animate-in fade-in zoom-in-95 duration-150"
-                style={style}
+                className={clsx(
+                    "z-10 flex flex-col overflow-hidden border border-zinc-200 bg-white shadow-2xl dark:border-white/10 dark:bg-[#111114] animate-in fade-in zoom-in-95 duration-150",
+                    isMobile
+                        ? "relative w-full max-w-[280px] max-h-[80vh] rounded-2xl"
+                        : "fixed rounded-xl"
+                )}
+                style={isMobile ? undefined : style}
             >
-                <div className="shrink-0 flex items-center justify-between gap-2 px-3 py-2 border-b border-zinc-100 dark:border-white/10">
+                <div className="shrink-0 flex items-center justify-between gap-2 px-3.5 py-2.5 sm:px-3 sm:py-2 border-b border-zinc-100 dark:border-white/10">
                     <span className="text-xs font-semibold text-zinc-900 dark:text-white truncate">{title}</span>
                     <button
                         ref={closeButtonRef}
@@ -290,14 +304,14 @@ const SidebarPopover: React.FC<SidebarPopoverProps> = ({
                         onClick={onClose}
                         aria-label={`Close ${label}`}
                         className={clsx(
-                            'p-1 rounded-md text-zinc-500 hover:text-zinc-900 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-white/10 transition-colors shrink-0',
+                            'p-1.5 sm:p-1 rounded-md text-zinc-500 hover:text-zinc-900 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-white/10 transition-colors shrink-0',
                             HOVER_TOKENS.focusRing
                         )}
                     >
-                        <X size={14} aria-hidden="true" />
+                        <X size={15} aria-hidden="true" />
                     </button>
                 </div>
-                <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-1.5 custom-scrollbar">
+                <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-2 sm:p-1.5 space-y-1 sm:space-y-0.5 custom-scrollbar">
                     {children}
                 </div>
             </div>
@@ -437,6 +451,7 @@ const SidebarHeader: React.FC<SidebarHeaderProps> = ({
             >
                 <NavTile
                     label="New chat"
+                    shortLabel="New"
                     icon={<SquarePen size={16} className="shrink-0 text-zinc-600 dark:text-zinc-300" />}
                     onClick={onNewSession}
                     isDesktopCollapsed={isDesktopCollapsed}
@@ -445,6 +460,7 @@ const SidebarHeader: React.FC<SidebarHeaderProps> = ({
                 {onOpenLibrary && prefs.showLibrary && (
                     <NavTile
                         label="Library"
+                        shortLabel="Library"
                         icon={<LayoutGrid size={16} className="shrink-0" />}
                         onClick={onOpenLibrary}
                         active={isLibraryOpen}
@@ -456,6 +472,7 @@ const SidebarHeader: React.FC<SidebarHeaderProps> = ({
                 {onOpenProjects && prefs.showProjects && (
                     <NavTile
                         label="Projects"
+                        shortLabel="Projects"
                         icon={<FolderKanban size={16} className="shrink-0" />}
                         onClick={onOpenProjects}
                         active={isProjectsOpen}
@@ -467,6 +484,7 @@ const SidebarHeader: React.FC<SidebarHeaderProps> = ({
                 {onOpenTasks && prefs.showTasks && (
                     <NavTile
                         label="Background Tasks"
+                        shortLabel="Tasks"
                         icon={<Clock size={16} className="shrink-0" />}
                         onClick={onOpenTasks}
                         active={isTasksOpen}
@@ -484,6 +502,7 @@ const SidebarHeader: React.FC<SidebarHeaderProps> = ({
                 {onOpenTemplates && prefs.showTemplates && (
                     <NavTile
                         label="Templates"
+                        shortLabel="Templates"
                         icon={<LayoutTemplate size={16} className="shrink-0" />}
                         onClick={onOpenTemplates}
                         active={isTemplatesOpen}
@@ -494,6 +513,7 @@ const SidebarHeader: React.FC<SidebarHeaderProps> = ({
                 {onOpenDecisions && prefs.showDecisions && (
                     <NavTile
                         label="Sort & Decide"
+                        shortLabel="Decide"
                         icon={<Scale size={16} className="shrink-0" />}
                         onClick={onOpenDecisions}
                         active={isDecisionsOpen}
@@ -504,6 +524,7 @@ const SidebarHeader: React.FC<SidebarHeaderProps> = ({
                 {onOpenMemory && prefs.showMemory && (
                     <NavTile
                         label="Memory"
+                        shortLabel="Memory"
                         icon={<Brain size={16} className="shrink-0" />}
                         onClick={onOpenMemory}
                         active={isMemoryOpen}
@@ -514,6 +535,7 @@ const SidebarHeader: React.FC<SidebarHeaderProps> = ({
                 {onOpenSkills && prefs.showSkills && (
                     <NavTile
                         label="Skills & Templates"
+                        shortLabel="Skills"
                         icon={<Sparkles size={16} className="shrink-0 text-accent-ink" />}
                         onClick={onOpenSkills}
                         active={isSkillsOpen}
@@ -524,6 +546,7 @@ const SidebarHeader: React.FC<SidebarHeaderProps> = ({
                 {onOpenAdmin && prefs.showAdmin && (
                     <NavTile
                         label="Admin & Quotas"
+                        shortLabel="Admin"
                         icon={<ShieldCheck size={16} className="shrink-0" />}
                         onClick={onOpenAdmin}
                         active={isAdminOpen}
@@ -534,6 +557,7 @@ const SidebarHeader: React.FC<SidebarHeaderProps> = ({
                 <div className={clsx("relative", isDesktopCollapsed && "lg:w-full lg:flex lg:justify-center")}>
                     <NavTile
                         label="More"
+                        shortLabel="More"
                         ariaLabel="More navigation options"
                         ariaHasPopup="dialog"
                         ariaExpanded={isMoreOpen}
@@ -545,14 +569,14 @@ const SidebarHeader: React.FC<SidebarHeaderProps> = ({
                     />
                     {isMoreOpen && (
                         <SidebarPopover isOpen={isMoreOpen} anchorRef={moreButtonRef} onClose={() => setIsMoreOpen(false)} title="More" label="More navigation options" placement="right">
-                            {onOpenProjects && !prefs.showProjects && <button type="button" onClick={() => { setIsMoreOpen(false); onOpenProjects(); }} className={clsx(HOVER_TOKENS.sidebarNavItem, HOVER_TOKENS.focusRing, isProjectsOpen ? HOVER_TOKENS.sidebarNavActive : HOVER_TOKENS.sidebarNavIdle)}><FolderKanban size={16} /><span>Projects</span></button>}
-                            {onOpenTasks && !prefs.showTasks && <button type="button" onClick={() => { setIsMoreOpen(false); onOpenTasks(); }} className={clsx(HOVER_TOKENS.sidebarNavItem, HOVER_TOKENS.focusRing, isTasksOpen ? HOVER_TOKENS.sidebarNavActive : HOVER_TOKENS.sidebarNavIdle)}><Clock size={16} /><span>Background Tasks</span></button>}
-                            {onOpenTemplates && !prefs.showTemplates && <button type="button" onClick={() => { setIsMoreOpen(false); onOpenTemplates(); }} className={clsx(HOVER_TOKENS.sidebarNavItem, HOVER_TOKENS.focusRing, isTemplatesOpen ? HOVER_TOKENS.sidebarNavActive : HOVER_TOKENS.sidebarNavIdle)}><LayoutTemplate size={16} /><span>Templates</span></button>}
-                            {onOpenDecisions && !prefs.showDecisions && <button type="button" onClick={() => { setIsMoreOpen(false); onOpenDecisions(); }} className={clsx(HOVER_TOKENS.sidebarNavItem, HOVER_TOKENS.focusRing, isDecisionsOpen ? HOVER_TOKENS.sidebarNavActive : HOVER_TOKENS.sidebarNavIdle)}><Scale size={16} /><span>Sort &amp; Decide</span></button>}
-                            {onOpenMemory && !prefs.showMemory && <button type="button" onClick={() => { setIsMoreOpen(false); onOpenMemory(); }} className={clsx(HOVER_TOKENS.sidebarNavItem, HOVER_TOKENS.focusRing, isMemoryOpen ? HOVER_TOKENS.sidebarNavActive : HOVER_TOKENS.sidebarNavIdle)}><Brain size={16} /><span>Memory</span></button>}
-                            {onOpenSkills && !prefs.showSkills && <button type="button" onClick={() => { setIsMoreOpen(false); onOpenSkills(); }} className={clsx(HOVER_TOKENS.sidebarNavItem, HOVER_TOKENS.focusRing, isSkillsOpen ? HOVER_TOKENS.sidebarNavActive : HOVER_TOKENS.sidebarNavIdle)}><Sparkles size={16} className="text-accent-ink" /><span>Skills &amp; Templates</span></button>}
-                            {onOpenAdmin && !prefs.showAdmin && <button type="button" onClick={() => { setIsMoreOpen(false); onOpenAdmin(); }} className={clsx(HOVER_TOKENS.sidebarNavItem, HOVER_TOKENS.focusRing, isAdminOpen ? HOVER_TOKENS.sidebarNavActive : HOVER_TOKENS.sidebarNavIdle)}><ShieldCheck size={16} /><span>Admin &amp; Quotas</span></button>}
-                            <button type="button" onClick={() => { setIsMoreOpen(false); onOpenCustomize(); }} className={clsx(HOVER_TOKENS.sidebarNavItem, HOVER_TOKENS.focusRing, HOVER_TOKENS.sidebarNavIdle)}><SlidersHorizontal size={16} /><span>Customize sidebar</span></button>
+                            {onOpenProjects && !prefs.showProjects && <button type="button" onClick={() => { setIsMoreOpen(false); onOpenProjects(); }} className={clsx(HOVER_TOKENS.sidebarNavItem, 'min-h-[44px] sm:min-h-0', HOVER_TOKENS.focusRing, isProjectsOpen ? HOVER_TOKENS.sidebarNavActive : HOVER_TOKENS.sidebarNavIdle)}><FolderKanban size={16} /><span>Projects</span></button>}
+                            {onOpenTasks && !prefs.showTasks && <button type="button" onClick={() => { setIsMoreOpen(false); onOpenTasks(); }} className={clsx(HOVER_TOKENS.sidebarNavItem, 'min-h-[44px] sm:min-h-0', HOVER_TOKENS.focusRing, isTasksOpen ? HOVER_TOKENS.sidebarNavActive : HOVER_TOKENS.sidebarNavIdle)}><Clock size={16} /><span>Background Tasks</span></button>}
+                            {onOpenTemplates && !prefs.showTemplates && <button type="button" onClick={() => { setIsMoreOpen(false); onOpenTemplates(); }} className={clsx(HOVER_TOKENS.sidebarNavItem, 'min-h-[44px] sm:min-h-0', HOVER_TOKENS.focusRing, isTemplatesOpen ? HOVER_TOKENS.sidebarNavActive : HOVER_TOKENS.sidebarNavIdle)}><LayoutTemplate size={16} /><span>Templates</span></button>}
+                            {onOpenDecisions && !prefs.showDecisions && <button type="button" onClick={() => { setIsMoreOpen(false); onOpenDecisions(); }} className={clsx(HOVER_TOKENS.sidebarNavItem, 'min-h-[44px] sm:min-h-0', HOVER_TOKENS.focusRing, isDecisionsOpen ? HOVER_TOKENS.sidebarNavActive : HOVER_TOKENS.sidebarNavIdle)}><Scale size={16} /><span>Sort &amp; Decide</span></button>}
+                            {onOpenMemory && !prefs.showMemory && <button type="button" onClick={() => { setIsMoreOpen(false); onOpenMemory(); }} className={clsx(HOVER_TOKENS.sidebarNavItem, 'min-h-[44px] sm:min-h-0', HOVER_TOKENS.focusRing, isMemoryOpen ? HOVER_TOKENS.sidebarNavActive : HOVER_TOKENS.sidebarNavIdle)}><Brain size={16} /><span>Memory</span></button>}
+                            {onOpenSkills && !prefs.showSkills && <button type="button" onClick={() => { setIsMoreOpen(false); onOpenSkills(); }} className={clsx(HOVER_TOKENS.sidebarNavItem, 'min-h-[44px] sm:min-h-0', HOVER_TOKENS.focusRing, isSkillsOpen ? HOVER_TOKENS.sidebarNavActive : HOVER_TOKENS.sidebarNavIdle)}><Sparkles size={16} className="text-accent-ink" /><span>Skills &amp; Templates</span></button>}
+                            {onOpenAdmin && !prefs.showAdmin && <button type="button" onClick={() => { setIsMoreOpen(false); onOpenAdmin(); }} className={clsx(HOVER_TOKENS.sidebarNavItem, 'min-h-[44px] sm:min-h-0', HOVER_TOKENS.focusRing, isAdminOpen ? HOVER_TOKENS.sidebarNavActive : HOVER_TOKENS.sidebarNavIdle)}><ShieldCheck size={16} /><span>Admin &amp; Quotas</span></button>}
+                            <button type="button" onClick={() => { setIsMoreOpen(false); onOpenCustomize(); }} className={clsx(HOVER_TOKENS.sidebarNavItem, 'min-h-[44px] sm:min-h-0', HOVER_TOKENS.focusRing, HOVER_TOKENS.sidebarNavIdle)}><SlidersHorizontal size={16} /><span>Customize sidebar</span></button>
                         </SidebarPopover>
                     )}
                 </div>

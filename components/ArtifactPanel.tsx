@@ -32,6 +32,7 @@ import {
   ArrowUp,
   Loader2,
   Square,
+  MoreHorizontal,
 } from 'lucide-react';
 import { useArtifact } from '../contexts/ArtifactContext';
 import { useToast } from '../contexts/ToastContext';
@@ -119,6 +120,10 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
   const [isAiEditing, setIsAiEditing] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
   const [aiUndoStack, setAiUndoStack] = useState<Array<{ content: string; label: string }>>([]);
+
+  const [isMobileActionsOpen, setIsMobileActionsOpen] = useState(false);
+  const mobileActionsButtonRef = useRef<HTMLButtonElement>(null);
+  const mobileActionsDialogRef = useRef<HTMLDivElement>(null);
 
   const codeRef = useRef<HTMLElement>(null);
   const editorRef = useRef<HTMLTextAreaElement>(null);
@@ -617,7 +622,9 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
   );
 
   const handleDialogEscape = useCallback(() => {
-    if (isShareOpen) {
+    if (isMobileActionsOpen) {
+      setIsMobileActionsOpen(false);
+    } else if (isShareOpen) {
       setIsShareOpen(false);
     } else if (isVersionsOpen) {
       setIsVersionsOpen(false);
@@ -629,9 +636,10 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
     } else {
       closeArtifact();
     }
-  }, [closeArtifact, isAskAiOpen, isMaximized, isShareOpen, isVersionsOpen]);
+  }, [closeArtifact, isAskAiOpen, isMaximized, isMobileActionsOpen, isShareOpen, isVersionsOpen]);
 
-  useDialogFocus(isModalOverlay && !versionToDelete && !isRevokeShareModalOpen, panelRef, handleDialogEscape);
+  useDialogFocus(isModalOverlay && !versionToDelete && !isRevokeShareModalOpen && !isMobileActionsOpen, panelRef, handleDialogEscape);
+  useDialogFocus(isMobileActionsOpen, mobileActionsDialogRef, () => setIsMobileActionsOpen(false), mobileActionsButtonRef);
 
   // Close on Escape key & Save version on Cmd/Ctrl+S while editing
   useEffect(() => {
@@ -887,7 +895,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
         </div>
 
         <div className="flex items-center gap-1 shrink-0 min-w-0">
-          <div className="flex items-center gap-1 overflow-x-auto no-scrollbar max-w-[56vw] sm:max-w-[60vw] lg:max-w-none py-1">
+          {/* View Mode Toggle (kept visible on mobile and desktop) */}
           {isPreviewable && (
             <div className="flex items-center bg-zinc-200/70 dark:bg-white/5 p-0.5 rounded-lg border border-zinc-200 dark:border-white/10 mr-0.5 shrink-0">
               <button
@@ -919,6 +927,23 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
             </div>
           )}
 
+          {/* Mobile More Actions Trigger Button */}
+          <Tooltip content="More actions" side="bottom">
+            <button
+              ref={mobileActionsButtonRef}
+              type="button"
+              onClick={() => setIsMobileActionsOpen((prev) => !prev)}
+              aria-label="More artifact actions"
+              aria-haspopup="dialog"
+              aria-expanded={isMobileActionsOpen}
+              className="lg:hidden min-h-[40px] min-w-[40px] p-2 flex items-center justify-center rounded-lg border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-colors shrink-0"
+            >
+              <MoreHorizontal size={16} />
+            </button>
+          </Tooltip>
+
+          {/* Desktop Toolbar: Hidden on mobile, full strip on desktop (>=1024px) */}
+          <div className="hidden lg:flex items-center gap-1 shrink-0 py-1">
           {canAskAiEdit && (
             <Tooltip content={isAskAiOpen ? 'Hide Ask WesAI' : 'Ask WesAI to edit'} side="bottom">
               <button
@@ -1094,6 +1119,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
 
           <div className="w-px h-4 bg-zinc-200 dark:bg-white/10 mx-0.5 shrink-0" />
 
+          {/* Close button (kept visible on mobile and desktop) */}
           <Tooltip content="Close (Esc)" side="bottom">
             <button
               type="button"
@@ -1106,6 +1132,273 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
           </Tooltip>
         </div>
       </header>
+
+      {/* Centered Artifact Actions Modal (Mobile) */}
+      {isMobileActionsOpen && (
+        <div
+          ref={mobileActionsDialogRef}
+          tabIndex={-1}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="mobile-artifact-actions-title"
+          className="fixed inset-0 z-[95] flex items-center justify-center p-4 outline-none"
+        >
+          <div
+            className="fixed inset-0 bg-black/50 backdrop-blur-xs transition-opacity"
+            onClick={() => setIsMobileActionsOpen(false)}
+            aria-hidden="true"
+          />
+          <div className="relative z-10 w-full max-w-sm max-h-[85vh] flex flex-col rounded-2xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#141418] shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+            <div className="shrink-0 flex items-center justify-between gap-3 px-4 py-3 border-b border-zinc-200 dark:border-white/10">
+              <div className="min-w-0">
+                <h3 id="mobile-artifact-actions-title" className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                  Artifact Actions
+                </h3>
+                <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                  {activeArtifact.title}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsMobileActionsOpen(false)}
+                aria-label="Close actions menu"
+                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-2 space-y-1 custom-scrollbar">
+              {/* Ask WesAI */}
+              {canAskAiEdit && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsMobileActionsOpen(false);
+                    handleToggleAskAi();
+                  }}
+                  className={clsx(
+                    'w-full min-h-[44px] flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium text-left transition-colors',
+                    isAskAiOpen || isAiEditing
+                      ? 'bg-primary/15 text-accent-ink font-semibold'
+                      : 'text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/5 active:bg-zinc-200 dark:active:bg-white/10'
+                  )}
+                >
+                  <div className="p-2 rounded-lg bg-primary/10 text-accent-ink shrink-0">
+                    {isAiEditing ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="font-semibold text-zinc-900 dark:text-white truncate">
+                      {isAiEditing ? 'Editing Artifact…' : isAskAiOpen ? 'Hide Ask WesAI Editor' : 'Ask WesAI'}
+                    </div>
+                    <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                      Request AI edits, additions, or redesigns
+                    </div>
+                  </div>
+                </button>
+              )}
+
+              {/* Edit HTML Artifact */}
+              {isHtmlArtifact && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsMobileActionsOpen(false);
+                    handleToggleEdit();
+                  }}
+                  className={clsx(
+                    'w-full min-h-[44px] flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium text-left transition-colors',
+                    isEditing
+                      ? 'bg-primary/15 text-accent-ink font-semibold'
+                      : 'text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/5 active:bg-zinc-200 dark:active:bg-white/10'
+                  )}
+                >
+                  <div className="p-2 rounded-lg bg-zinc-100 dark:bg-white/5 text-zinc-600 dark:text-zinc-300 shrink-0">
+                    <Pencil size={16} />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="font-semibold text-zinc-900 dark:text-white truncate">
+                      {isEditing ? 'Exit HTML Editor' : 'Edit HTML Source'}
+                    </div>
+                    <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                      Directly edit and save HTML markup
+                    </div>
+                  </div>
+                </button>
+              )}
+
+              {/* Version History */}
+              {isHtmlArtifact && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsMobileActionsOpen(false);
+                    setIsShareOpen(false);
+                    setIsVersionsOpen(true);
+                  }}
+                  className="w-full min-h-[44px] flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium text-left text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/5 active:bg-zinc-200 dark:active:bg-white/10 transition-colors"
+                >
+                  <div className="p-2 rounded-lg bg-zinc-100 dark:bg-white/5 text-zinc-600 dark:text-zinc-300 shrink-0">
+                    <History size={16} />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="font-semibold text-zinc-900 dark:text-white truncate">
+                      Version History ({activeVersion ? `v${activeVersion.versionNumber}` : versions.length > 0 ? `v${versions[0].versionNumber}` : 'History'})
+                    </div>
+                    <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                      Browse or restore previous saves
+                    </div>
+                  </div>
+                </button>
+              )}
+
+              {/* Share Read-Only Link */}
+              {canShareArtifact && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsMobileActionsOpen(false);
+                    setIsVersionsOpen(false);
+                    setIsShareOpen(true);
+                  }}
+                  className="w-full min-h-[44px] flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium text-left text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/5 active:bg-zinc-200 dark:active:bg-white/10 transition-colors"
+                >
+                  <div className="p-2 rounded-lg bg-zinc-100 dark:bg-white/5 text-zinc-600 dark:text-zinc-300 shrink-0">
+                    <Share2 size={16} />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="font-semibold text-zinc-900 dark:text-white truncate">
+                      {sharePointer ? 'Manage Shared Link' : 'Share Read-Only Link'}
+                    </div>
+                    <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                      Create a public snapshot link
+                    </div>
+                  </div>
+                </button>
+              )}
+
+              {/* Reload Preview */}
+              {viewMode === 'preview' && (activeArtifact.kind === 'html' || activeArtifact.kind === 'svg') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsMobileActionsOpen(false);
+                    setRefreshKey((k) => k + 1);
+                  }}
+                  className="w-full min-h-[44px] flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium text-left text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/5 active:bg-zinc-200 dark:active:bg-white/10 transition-colors"
+                >
+                  <div className="p-2 rounded-lg bg-zinc-100 dark:bg-white/5 text-zinc-600 dark:text-zinc-300 shrink-0">
+                    <RotateCw size={16} />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="font-semibold text-zinc-900 dark:text-white truncate">
+                      Reload Preview
+                    </div>
+                    <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                      Rerender current view frame
+                    </div>
+                  </div>
+                </button>
+              )}
+
+              {/* Wrap Lines */}
+              {viewMode === 'code' && !isEditing && activeArtifact.kind !== 'pdf' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsWrapped((prev) => !prev);
+                  }}
+                  className="w-full min-h-[44px] flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium text-left text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/5 active:bg-zinc-200 dark:active:bg-white/10 transition-colors"
+                >
+                  <div className={clsx(
+                    'p-2 rounded-lg shrink-0',
+                    isWrapped ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400' : 'bg-zinc-100 dark:bg-white/5 text-zinc-600 dark:text-zinc-300'
+                  )}>
+                    <WrapText size={16} />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="font-semibold text-zinc-900 dark:text-white truncate">
+                      {isWrapped ? 'Disable Line Wrapping' : 'Wrap Lines'}
+                    </div>
+                    <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                      Toggle horizontal scrolling or wrapping
+                    </div>
+                  </div>
+                </button>
+              )}
+
+              {/* Export as PDF */}
+              {canExportPdf && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsMobileActionsOpen(false);
+                    handleExportPdf();
+                  }}
+                  className="w-full min-h-[44px] flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium text-left text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/5 active:bg-zinc-200 dark:active:bg-white/10 transition-colors"
+                >
+                  <div className="p-2 rounded-lg bg-zinc-100 dark:bg-white/5 text-zinc-600 dark:text-zinc-300 shrink-0">
+                    <Printer size={16} />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="font-semibold text-zinc-900 dark:text-white truncate">
+                      Save / Print as PDF
+                    </div>
+                    <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                      Generate print-ready document
+                    </div>
+                  </div>
+                </button>
+              )}
+
+              {/* Copy Content */}
+              {activeArtifact.kind !== 'pdf' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleCopy();
+                  }}
+                  className="w-full min-h-[44px] flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium text-left text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/5 active:bg-zinc-200 dark:active:bg-white/10 transition-colors"
+                >
+                  <div className="p-2 rounded-lg bg-zinc-100 dark:bg-white/5 text-zinc-600 dark:text-zinc-300 shrink-0">
+                    {isCopied ? <Check size={16} className="text-emerald-500" /> : <Copy size={16} />}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="font-semibold text-zinc-900 dark:text-white truncate">
+                      {isCopied ? 'Copied to Clipboard!' : 'Copy Content'}
+                    </div>
+                    <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                      Copy markdown or code to clipboard
+                    </div>
+                  </div>
+                </button>
+              )}
+
+              {/* Download */}
+              <button
+                type="button"
+                onClick={() => {
+                  setIsMobileActionsOpen(false);
+                  handleDownload();
+                }}
+                className="w-full min-h-[44px] flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium text-left text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/5 active:bg-zinc-200 dark:active:bg-white/10 transition-colors"
+              >
+                <div className="p-2 rounded-lg bg-zinc-100 dark:bg-white/5 text-zinc-600 dark:text-zinc-300 shrink-0">
+                  <Download size={16} />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="font-semibold text-zinc-900 dark:text-white truncate">
+                    Download File
+                  </div>
+                  <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                    Save to your local device
+                  </div>
+                </div>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Ask WesAI Inline Editor Bar */}
       {canAskAiEdit && isAskAiOpen && (
@@ -1225,25 +1518,31 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
       <div className="flex-1 min-h-0 overflow-hidden bg-white dark:bg-[#0d0d0d] relative">
         {/* Share Read-Only Link Popover Drawer */}
         {canShareArtifact && isShareOpen && (
-          <div className="absolute right-3 top-3 z-30 w-80 max-w-[calc(100%-1.5rem)] rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#141418] shadow-2xl overflow-hidden">
-            <div className="px-4 py-3 border-b border-zinc-200 dark:border-white/10 flex items-center justify-between gap-2">
-              <div>
-                <h3 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
-                  Share Read-Only Link
-                </h3>
-                <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                  Snapshot only · no email or account info included
-                </p>
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 lg:absolute lg:inset-auto lg:right-3 lg:top-3 lg:z-30 lg:p-0">
+            <div
+              className="fixed inset-0 bg-black/50 backdrop-blur-xs lg:hidden"
+              onClick={() => setIsShareOpen(false)}
+              aria-hidden="true"
+            />
+            <div className="relative z-10 w-full max-w-sm lg:w-80 rounded-2xl lg:rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#141418] shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+              <div className="px-4 py-3 border-b border-zinc-200 dark:border-white/10 flex items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                    Share Read-Only Link
+                  </h3>
+                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                    Snapshot only · no email or account info included
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsShareOpen(false)}
+                  aria-label="Close share panel"
+                  className="min-h-[44px] min-w-[44px] lg:min-h-0 lg:min-w-0 flex items-center justify-center p-1 rounded text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
+                >
+                  <X size={16} />
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => setIsShareOpen(false)}
-                aria-label="Close share panel"
-                className="p-1 rounded text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
-              >
-                <X size={14} />
-              </button>
-            </div>
 
             <div className="p-4 space-y-3">
               {sharePointer && shareUrl ? (
@@ -1314,29 +1613,36 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
               )}
             </div>
           </div>
-        )}
+        </div>
+      )}
 
         {/* Version History Overlay Drawer */}
         {isHtmlArtifact && isVersionsOpen && (
-          <div className="absolute right-3 top-3 z-30 w-80 max-w-[calc(100%-1.5rem)] max-h-[calc(100%-1.5rem)] flex flex-col rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#141418] shadow-2xl overflow-hidden">
-            <div className="px-4 py-3 border-b border-zinc-200 dark:border-white/10 flex items-center justify-between gap-2">
-              <div>
-                <h3 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
-                  Version History
-                </h3>
-                <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                  Synced to Firestore with local cache
-                </p>
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 lg:absolute lg:inset-auto lg:right-3 lg:top-3 lg:z-30 lg:p-0">
+            <div
+              className="fixed inset-0 bg-black/50 backdrop-blur-xs lg:hidden"
+              onClick={() => setIsVersionsOpen(false)}
+              aria-hidden="true"
+            />
+            <div className="relative z-10 w-full max-w-sm max-h-[85vh] lg:w-80 lg:max-h-[calc(100%-1.5rem)] flex flex-col rounded-2xl lg:rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#141418] shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+              <div className="px-4 py-3 border-b border-zinc-200 dark:border-white/10 flex items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                    Version History
+                  </h3>
+                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                    Synced to Firestore with local cache
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsVersionsOpen(false)}
+                  aria-label="Close version history"
+                  className="min-h-[44px] min-w-[44px] lg:min-h-0 lg:min-w-0 flex items-center justify-center p-1 rounded text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
+                >
+                  <X size={16} />
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => setIsVersionsOpen(false)}
-                aria-label="Close version history"
-                className="p-1 rounded text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
-              >
-                <X size={14} />
-              </button>
-            </div>
 
             <div className="overflow-y-auto divide-y divide-zinc-200/70 dark:divide-white/[0.06] custom-scrollbar">
               {versions.length === 0 ? (
@@ -1399,7 +1705,8 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
               )}
             </div>
           </div>
-        )}
+        </div>
+      )}
         {activeArtifact.kind === 'pdf' ? (
           pdfBlobUrl ? (
             <iframe

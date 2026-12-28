@@ -7,6 +7,7 @@ import {
     ChevronsUpDown,
     Pin,
     Settings2,
+    SquarePen,
 } from 'lucide-react';
 import clsx from 'clsx';
 import SessionItem from './SessionItem';
@@ -16,6 +17,7 @@ import {
     collectAllTags,
     groupSessions,
     partitionArchivedSessions,
+    splitEmptyNewSessions,
     type SessionSortMode,
 } from '../utils/sessionUtils';
 
@@ -91,15 +93,22 @@ const SessionList: React.FC<SessionListProps> = ({
     // Clear active tag automatically if all sessions with that tag are removed/archived
     const effectiveTag = activeTag && allTags.includes(activeTag) ? activeTag : null;
 
+    const isSearching = searchQuery.trim().length > 0;
+
+    const { emptySessions, otherSessions } = useMemo(() => {
+        if (isSearching) {
+            return { emptySessions: [] as Session[], otherSessions: sessions };
+        }
+        return splitEmptyNewSessions(sessions);
+    }, [sessions, isSearching]);
+
     const groups = useMemo(() => {
-        return groupSessions(sessions, searchQuery, sortMode, effectiveTag);
-    }, [sessions, searchQuery, sortMode, effectiveTag]);
+        return groupSessions(otherSessions, searchQuery, sortMode, effectiveTag);
+    }, [otherSessions, searchQuery, sortMode, effectiveTag]);
 
     const { archived: archivedSessions, active: activeSessions } = useMemo(() => {
-        return partitionArchivedSessions(sessions, searchQuery, effectiveTag);
-    }, [sessions, searchQuery, effectiveTag]);
-
-    const isSearching = searchQuery.trim().length > 0;
+        return partitionArchivedSessions(otherSessions, searchQuery, effectiveTag);
+    }, [otherSessions, searchQuery, effectiveTag]);
 
     const isGroupCollapsed = (groupName: string, groupIdx: number, hasActiveItem: boolean, isPinned?: boolean): boolean => {
         if (isSearching || isPinned) return false;
@@ -158,7 +167,7 @@ const SessionList: React.FC<SessionListProps> = ({
     }
 
     const totalMatches = groups.reduce((acc, g) => acc + g.items.length, 0) + archivedSessions.length;
-    if ((isSearching || effectiveTag) && totalMatches === 0) {
+    if ((isSearching || (effectiveTag && emptySessions.length === 0)) && totalMatches === 0) {
         return (
             <div className="text-center py-8 px-4 space-y-2">
                 <p className="text-zinc-500 dark:text-zinc-400 text-xs">
@@ -187,7 +196,7 @@ const SessionList: React.FC<SessionListProps> = ({
             {/* Compact Chats Sort & Collapse Toolbar */}
             <div className="group flex min-w-0 items-center justify-between gap-2 px-2 pb-1.5">
                 <span className="text-xs lg:text-[11px] font-medium text-zinc-500 dark:text-zinc-400 lg:text-zinc-400 lg:dark:text-zinc-500 tabular-nums truncate">
-                    Chats · {activeSessions.length}
+                    Chats · {activeSessions.length + emptySessions.length}
                 </span>
 
                 <div className="flex items-center gap-1 lg:gap-0.5 shrink-0">
@@ -250,7 +259,7 @@ const SessionList: React.FC<SessionListProps> = ({
                             aria-pressed={sortMode === id}
                             onClick={() => onChangeSortMode(id)}
                             className={clsx(
-                                'min-h-[40px] rounded-lg px-2 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary',
+                                'min-h-[44px] rounded-lg px-2 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary',
                                 sortMode === id
                                     ? 'bg-accent-solid shadow-sm'
                                     : 'text-zinc-600 dark:text-zinc-300 hover:bg-white/60 dark:hover:bg-white/[0.06]'
@@ -269,7 +278,7 @@ const SessionList: React.FC<SessionListProps> = ({
                         type="button"
                         onClick={() => setActiveTag(null)}
                         className={clsx(
-                            'min-h-[40px] lg:min-h-0 px-3 lg:px-2 py-1.5 lg:py-0.5 rounded-lg lg:rounded-md text-xs lg:text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors border',
+                            'min-h-[44px] lg:min-h-0 px-3 lg:px-2 py-1.5 lg:py-0.5 rounded-lg lg:rounded-md text-xs lg:text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors border',
                             effectiveTag === null
                                 ? 'bg-zinc-900 dark:bg-white text-white dark:text-[#020202] border-transparent'
                                 : 'text-zinc-600 dark:text-zinc-300 lg:text-zinc-500 lg:dark:text-zinc-400 border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/5'
@@ -283,7 +292,7 @@ const SessionList: React.FC<SessionListProps> = ({
                             type="button"
                             onClick={() => setActiveTag(effectiveTag === tag ? null : tag)}
                             className={clsx(
-                                'min-h-[40px] lg:min-h-0 px-3 lg:px-2 py-1.5 lg:py-0.5 rounded-lg lg:rounded-md text-xs lg:text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors border',
+                                'min-h-[44px] lg:min-h-0 px-3 lg:px-2 py-1.5 lg:py-0.5 rounded-lg lg:rounded-md text-xs lg:text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors border',
                                 effectiveTag === tag
                                     ? 'bg-accent-solid border-transparent'
                                     : 'text-zinc-600 dark:text-zinc-300 lg:text-zinc-500 lg:dark:text-zinc-400 border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/5'
@@ -295,8 +304,60 @@ const SessionList: React.FC<SessionListProps> = ({
                 </div>
             )}
 
-            {/* Collapsible Chat Groups (Pinned first) */}
+            {/* Empty New Chats + Collapsible Chat Groups (Pinned first) */}
             <div className="space-y-2.5 min-w-0">
+                {emptySessions.length > 0 && (
+                    <div className="min-w-0" data-testid="empty-new-chats-section">
+                        <div className="flex items-center justify-between gap-2 px-2 py-1 text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                            <span className="flex items-center gap-1.5 min-w-0">
+                                <SquarePen size={11} className="shrink-0 text-accent-ink" aria-hidden="true" />
+                                <span className="truncate">New</span>
+                            </span>
+                            <span className="text-[11px] font-mono tabular-nums text-zinc-400 dark:text-zinc-500 shrink-0">
+                                {emptySessions.length}
+                            </span>
+                        </div>
+                        <div className="space-y-0.5 mt-0.5">
+                            {emptySessions.map((session) => (
+                                <SessionItem
+                                    key={session.id}
+                                    session={session}
+                                    project={session.projectId ? projectMap.get(session.projectId) : undefined}
+                                    isActive={currentSessionId === session.id}
+                                    isRenaming={renamingSessionIds.includes(session.id)}
+                                    editingId={editingSessionId}
+                                    onSelect={onSelectSession}
+                                    onStartEdit={onStartEdit}
+                                    onAutoRename={onAutoRename}
+                                    onTogglePin={onTogglePin}
+                                    onToggleArchive={onToggleArchive}
+                                    onUpdateTags={onUpdateTags}
+                                    onDelete={onDeleteSession}
+                                    onSaveEdit={onSaveEdit}
+                                    onCancelEdit={onCancelEdit}
+                                    editTitle={editTitle}
+                                    setEditTitle={setEditTitle}
+                                />
+                            ))}
+                        </div>
+                    </div>
+                )}
+
+                {effectiveTag && !isSearching && totalMatches === 0 && (
+                    <div className="text-center py-4 px-4 space-y-1.5">
+                        <p className="text-zinc-500 dark:text-zinc-400 text-xs">
+                            No chats match #{effectiveTag}
+                        </p>
+                        <button
+                            type="button"
+                            onClick={() => setActiveTag(null)}
+                            className="text-xs font-medium text-accent-ink hover:underline"
+                        >
+                            Clear tag filter
+                        </button>
+                    </div>
+                )}
+
                 {groups.map((group, groupIdx) => {
                     const hasActiveItem = group.items.some((s) => s.id === currentSessionId);
                     const collapsed = isGroupCollapsed(group.name, groupIdx, hasActiveItem, group.isPinned);

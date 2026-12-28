@@ -1,4 +1,3 @@
-
 import React, { memo } from 'react';
 import { X, CheckCircle2, AlertCircle, Info, AlertTriangle } from 'lucide-react';
 import { Toast as ToastType, useToast } from '../contexts/ToastContext';
@@ -8,21 +7,21 @@ const ICONS = {
     success: CheckCircle2,
     error: AlertCircle,
     warning: AlertTriangle,
-    info: Info
+    info: Info,
 };
 
-const STYLES = {
-    success: "bg-white dark:bg-[#1a1a1a] border-zinc-200 dark:border-white/10 text-zinc-900 dark:text-zinc-100",
-    error: "bg-red-50 dark:bg-red-900/20 border-red-200 dark:border-red-900/30 text-red-800 dark:text-red-200",
-    warning: "bg-amber-50 dark:bg-amber-900/20 border-amber-200 dark:border-amber-900/30 text-amber-800 dark:text-amber-200",
-    info: "bg-blue-50 dark:bg-blue-900/20 border-blue-200 dark:border-blue-900/30 text-blue-800 dark:text-blue-200"
+const BORDER_ACCENT = {
+    success: 'border-l-primary',
+    info: 'border-l-accent',
+    warning: 'border-l-amber-500',
+    error: 'border-l-red-500',
 };
 
 const ICON_COLORS = {
-    success: "text-green-500",
-    error: "text-red-500",
-    warning: "text-amber-500",
-    info: "text-blue-500"
+    success: 'text-accent-ink',
+    info: 'text-accent-ink',
+    warning: 'text-amber-600 dark:text-amber-400',
+    error: 'text-red-600 dark:text-red-400',
 };
 
 const ToastItem: React.FC<{
@@ -32,37 +31,33 @@ const ToastItem: React.FC<{
     onResume: (id: string) => void;
 }> = memo(({ toast, onDismiss, onPause, onResume }) => {
     const Icon = ICONS[toast.type];
-    
+
     return (
-        <div 
+        <div
             onMouseEnter={() => onPause(toast.id)}
             onMouseLeave={() => onResume(toast.id)}
             onFocus={() => onPause(toast.id)}
             onBlur={() => onResume(toast.id)}
             className={clsx(
-                "pointer-events-auto w-full max-w-sm overflow-hidden rounded-lg border shadow-lg ring-1 ring-black/5 transition-all duration-300 animate-in slide-in-from-top-2 fade-in",
-                STYLES[toast.type]
+                'pointer-events-auto w-full max-w-sm overflow-hidden rounded-xl bg-surface text-zinc-900 dark:text-[#f3f4f7] border-y border-r border-zinc-200 dark:border-white/10 border-l-[3px] shadow-lg ring-1 ring-black/5 dark:ring-white/5 transition-all duration-300 animate-in slide-in-from-top-2 fade-in',
+                BORDER_ACCENT[toast.type]
             )}
         >
-            <div className="p-4">
-                <div className="flex items-start gap-3">
-                    <div className="flex-shrink-0">
-                        <Icon className={clsx("h-5 w-5", ICON_COLORS[toast.type])} aria-hidden="true" />
-                    </div>
-                    <div className="ml-3 w-0 flex-1 pt-0.5">
-                        <p className="text-sm font-medium">{toast.message}</p>
-                    </div>
-                    <div className="ml-4 flex flex-shrink-0">
-                        <button
-                            type="button"
-                            className="inline-flex rounded-md p-1.5 hover:bg-black/5 dark:hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2"
-                            onClick={() => onDismiss(toast.id)}
-                        >
-                            <span className="sr-only">Close notification</span>
-                            <X className="h-4 w-4 opacity-60" aria-hidden="true" />
-                        </button>
-                    </div>
+            <div className="flex items-start gap-2.5 pl-3.5 pr-1.5 py-2 sm:px-3.5 sm:py-3">
+                <div className="shrink-0 mt-2.5 sm:mt-0.5">
+                    <Icon className={clsx('h-5 w-5', ICON_COLORS[toast.type])} aria-hidden="true" />
                 </div>
+                <div className="min-w-0 flex-1 py-2.5 sm:py-0">
+                    <p className="text-sm font-medium leading-snug break-words">{toast.message}</p>
+                </div>
+                <button
+                    type="button"
+                    aria-label="Close notification"
+                    className="shrink-0 min-w-[44px] min-h-[44px] sm:min-w-0 sm:min-h-0 flex items-center justify-center rounded-lg sm:p-1.5 text-zinc-400 hover:text-zinc-700 dark:text-zinc-500 dark:hover:text-zinc-200 hover:bg-black/5 dark:hover:bg-white/10 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                    onClick={() => onDismiss(toast.id)}
+                >
+                    <X className="h-4 w-4" aria-hidden="true" />
+                </button>
             </div>
         </div>
     );
@@ -80,7 +75,10 @@ export const ToastContainer: React.FC = () => {
                 {toasts.filter((t) => t.type === 'error').slice(-1)[0]?.message ?? ''}
             </div>
             {toasts.length > 0 && (
-                <div data-dialog-keep-alive="true" className="fixed inset-0 z-[100] flex flex-col items-center gap-2 px-4 py-6 pointer-events-none sm:items-end sm:p-6">
+                <div
+                    data-dialog-keep-alive="true"
+                    className="fixed inset-0 z-[100] flex flex-col items-center gap-2 px-3 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-[calc(0.75rem+env(safe-area-inset-bottom))] pointer-events-none sm:items-end sm:p-6"
+                >
                     {toasts.map((toast) => (
                         <ToastItem
                             key={toast.id}

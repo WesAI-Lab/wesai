@@ -259,7 +259,8 @@ export const haveSessionsChanged = (prev: Session[], next: Session[]): boolean =
             Boolean(prev[i].pinned) !== Boolean(next[i].pinned) ||
             Boolean(prev[i].archived) !== Boolean(next[i].archived) ||
             (prev[i].projectId || '') !== (next[i].projectId || '') ||
-            tagsFingerprint(prev[i].tags) !== tagsFingerprint(next[i].tags)
+            tagsFingerprint(prev[i].tags) !== tagsFingerprint(next[i].tags) ||
+            isSessionEmpty(prev[i]) !== isSessionEmpty(next[i])
         ) {
             return true;
         }
@@ -274,4 +275,24 @@ export const haveSessionsChanged = (prev: Session[], next: Session[]): boolean =
 export const isSessionEmpty = (session?: Session | null): boolean => {
     if (!session) return false;
     return session.messages.length <= 1 && !session.messages.some((m) => m.role === Role.USER);
+};
+
+/**
+ * Separates non-archived empty new chats so they stay pinned at the top of the
+ * sidebar regardless of sort mode or active tag filter.
+ */
+export const splitEmptyNewSessions = (
+    sessions: Session[]
+): { emptySessions: Session[]; otherSessions: Session[] } => {
+    const emptySessions: Session[] = [];
+    const otherSessions: Session[] = [];
+    for (const s of sessions) {
+        if (!s.archived && isSessionEmpty(s)) {
+            emptySessions.push(s);
+        } else {
+            otherSessions.push(s);
+        }
+    }
+    emptySessions.sort((a, b) => b.updatedAt - a.updatedAt);
+    return { emptySessions, otherSessions };
 };

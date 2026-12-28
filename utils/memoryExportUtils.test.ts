@@ -17,10 +17,10 @@ describe('memoryExportUtils', () => {
       customInstruction: '  Skip fluff.  ',
       exportedAt: '2026-12-27T18:00:00.000Z',
       memories: [
-        { id: '1', content: 'Uses React and Vite', source: 'manual', createdAt: 1000, updatedAt: 2000 },
-        { id: '2', content: 'uses react and vite', source: 'chat', createdAt: 3000, updatedAt: 4000 },
-        { id: '3', content: '   ', source: 'import', createdAt: 5000, updatedAt: 6000 },
-        { id: '4', content: 'Deploys on Firebase', source: 'import', createdAt: 7000, updatedAt: 8000 },
+        { id: '1', content: 'Uses React and Vite', source: 'manual', tag: 'Context', createdAt: 1000, updatedAt: 2000 },
+        { id: '2', content: 'uses react and vite', source: 'chat', tag: 'Context', createdAt: 3000, updatedAt: 4000 },
+        { id: '3', content: '   ', source: 'import', tag: 'Context', createdAt: 5000, updatedAt: 6000 },
+        { id: '4', content: 'Deploys on Firebase', source: 'import', tag: 'Context', createdAt: 7000, updatedAt: 8000 },
       ],
     });
 
@@ -49,7 +49,7 @@ describe('memoryExportUtils', () => {
       summary: 'Building WesAI.',
       customInstruction: 'Use bullet points.',
       memories: [
-        { id: 'a', content: 'Likes concise code reviews', source: 'chat', createdAt: 100, updatedAt: 200 },
+        { id: 'a', content: 'Likes concise code reviews', source: 'chat', tag: 'Preference', createdAt: 100, updatedAt: 200 },
       ],
     });
 
@@ -74,8 +74,8 @@ describe('memoryExportUtils', () => {
       summary: 'Senior engineer.',
       customInstruction: 'Be direct.',
       memories: [
-        { id: '1', content: 'Prefers TypeScript', source: 'manual', createdAt: 1, updatedAt: 1 },
-        { id: '2', content: 'Builds with Tailwind', source: 'import', createdAt: 2, updatedAt: 2 },
+        { id: '1', content: 'Prefers TypeScript', source: 'manual', tag: 'Preference', createdAt: 1, updatedAt: 1 },
+        { id: '2', content: 'Builds with Tailwind', source: 'import', tag: 'Work', createdAt: 2, updatedAt: 2 },
       ],
     });
     assert.match(text, /# WesAI Memory Summary\nSenior engineer\./);

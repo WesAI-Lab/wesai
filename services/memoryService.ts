@@ -43,10 +43,23 @@ import {
 
 export type MemorySource = 'manual' | 'import' | 'chat';
 
+export const MEMORY_TAGS = ['Preference', 'Context', 'Goal', 'Work', 'Personal'] as const;
+export type MemoryTag = (typeof MEMORY_TAGS)[number];
+
+export function inferMemoryTag(content: string): MemoryTag {
+  const lower = content.toLowerCase();
+  if (/(prefer|like|love|hate|always|never|favorite|style)/.test(lower)) return 'Preference';
+  if (/(goal|aim|plan|objective|trying to|achieve|want to)/.test(lower)) return 'Goal';
+  if (/(work|project|code|stack|tech|repo|app|client|company|business)/.test(lower)) return 'Work';
+  if (/(personal|home|family|hobby|life|weekend|pet)/.test(lower)) return 'Personal';
+  return 'Context';
+}
+
 export interface MemoryEntry {
   id: string;
   content: string;
   source: MemorySource;
+  tag: MemoryTag;
   createdAt: number;
   updatedAt: number;
 }
@@ -265,10 +278,13 @@ export async function loadMemoryState(): Promise<{
     trackFirestoreOps('read', Math.max(1, snap.size));
     const memories: MemoryEntry[] = snap.docs.map((mDoc) => {
       const d = mDoc.data();
+      const content = typeof d.content === 'string' ? d.content : '';
+      const tag = (typeof d.tag === 'string' && d.tag ? d.tag : inferMemoryTag(content)) as MemoryTag;
       return {
         id: mDoc.id,
-        content: typeof d.content === 'string' ? d.content : '',
+        content,
         source: (d.source === 'import' || d.source === 'chat' ? d.source : 'manual') as MemorySource,
+        tag,
         createdAt: toMillis(d.createdAt),
         updatedAt: toMillis(d.updatedAt),
       };
@@ -319,10 +335,13 @@ export async function loadMemoriesPage(options: {
 
     const memories: MemoryEntry[] = docs.map((mDoc) => {
       const d = mDoc.data();
+      const content = typeof d.content === 'string' ? d.content : '';
+      const tag = (typeof d.tag === 'string' && d.tag ? d.tag : inferMemoryTag(content)) as MemoryTag;
       return {
         id: mDoc.id,
-        content: typeof d.content === 'string' ? d.content : '',
+        content,
         source: (d.source === 'import' || d.source === 'chat' ? d.source : 'manual') as MemorySource,
+        tag,
         createdAt: toMillis(d.createdAt),
         updatedAt: toMillis(d.updatedAt),
       };
@@ -378,7 +397,8 @@ export async function saveMemorySummary(summary: string): Promise<string> {
 
 export async function addMemory(
   content: string,
-  source: MemorySource = 'manual'
+  source: MemorySource = 'manual',
+  tag?: MemoryTag
 ): Promise<MemoryEntry> {
   const cleaned = content.trim().slice(0, MAX_MEMORY_LEN);
   if (!cleaned) {
@@ -387,10 +407,12 @@ export async function addMemory(
 
   const fbUser = auth.currentUser;
   const now = Date.now();
+  const resolvedTag = tag || inferMemoryTag(cleaned);
   const entry: MemoryEntry = {
     id: uuidv4(),
     content: cleaned,
     source,
+    tag: resolvedTag,
     createdAt: now,
     updatedAt: now,
   };
@@ -408,6 +430,7 @@ export async function addMemory(
       userId: fbUser.uid,
       content: entry.content,
       source: entry.source,
+      tag: entry.tag,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
@@ -435,6 +458,7 @@ export async function addMemoriesBulk(
     id: uuidv4(),
     content,
     source,
+    tag: inferMemoryTag(content),
     createdAt: now + idx,
     updatedAt: now + idx,
   }));
@@ -453,6 +477,7 @@ export async function addMemoriesBulk(
         userId: fbUser.uid,
         content: entry.content,
         source: entry.source,
+        tag: entry.tag,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
@@ -466,13 +491,14 @@ export async function addMemoriesBulk(
   return entries;
 }
 
-export async function updateMemory(id: string, content: string): Promise<void> {
+export async function updateMemory(id: string, content: string, tag?: MemoryTag): Promise<void> {
   const cleaned = content.trim().slice(0, MAX_MEMORY_LEN);
   if (!cleaned) return;
 
   const fbUser = auth.currentUser;
+  const resolvedTag = tag || inferMemoryTag(cleaned);
   const updated = getCachedMemories(fbUser?.uid).map((m) =>
-    m.id === id ? { ...m, content: cleaned, updatedAt: Date.now() } : m
+    m.id === id ? { ...m, content: cleaned, tag: resolvedTag, updatedAt: Date.now() } : m
   );
   persistMemoryCache(updated, fbUser?.uid);
 
@@ -483,6 +509,7 @@ export async function updateMemory(id: string, content: string): Promise<void> {
     trackFirestoreOps('write', 1);
     await updateDoc(doc(db, 'users', fbUser.uid, 'memories', id), {
       content: cleaned,
+      tag: resolvedTag,
       updatedAt: serverTimestamp(),
     });
   } catch (err) {

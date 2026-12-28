@@ -29,6 +29,7 @@ import {
 import { getFileExtensionForLanguage } from '../utils/fileUtils';
 import Tooltip from './Tooltip';
 import WorkspaceViewShell from './WorkspaceViewShell';
+import IconTabBar from './IconTabBar';
 import { useDialogFocus } from '../hooks/useDialogFocus';
 
 interface ArtifactsLibraryProps {
@@ -246,35 +247,31 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
       }
       headerSubBar={
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-3">
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar min-w-0">
-            {FILTERS.map((f) => {
-              const count = counts[f.key] || 0;
-              const isActive = filter === f.key;
-              return (
-                <button
-                  key={f.key}
-                  type="button"
-                  onClick={() => setFilter(f.key)}
-                  className={clsx(
-                  'flex items-center gap-1.5 min-h-[44px] sm:min-h-0 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors border shrink-0',
-                  isActive
-                    ? 'bg-zinc-900 dark:bg-white text-white dark:text-[#020202] border-transparent'
-                    : 'bg-transparent text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/5'
-                )}
-              >
-                <span>{f.label}</span>
-                <span
-                  className={clsx(
-                    'text-[10px] font-semibold tabular-nums',
-                    isActive ? 'opacity-70' : 'text-zinc-400 dark:text-zinc-500'
-                  )}
-                >
-                  {count}
-                </span>
-              </button>
-            );
-          })}
-          </div>
+          <IconTabBar
+            tabIdPrefix="library-filter"
+            ariaLabel="Artifact categories"
+            asFilterGroup
+            activeId={filter}
+            onChange={setFilter}
+            items={FILTERS.map((f) => {
+              const iconMap: Record<FilterKey, React.ElementType> = {
+                all: FolderOpen,
+                markdown: FileText,
+                html: Globe,
+                svg: Shapes,
+                csv: FileSpreadsheet,
+                code: FileCode,
+                image: ImageIcon,
+                pdf: FileText,
+              };
+              return {
+                id: f.key,
+                label: f.label,
+                icon: iconMap[f.key],
+                count: counts[f.key] || 0,
+              };
+            })}
+          />
           <div className="relative w-full sm:w-56 shrink-0">
             <Search
               size={14}

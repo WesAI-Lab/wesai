@@ -11,6 +11,7 @@ import {
   X,
   Check,
   History,
+  ChevronDown,
 } from 'lucide-react';
 import clsx from 'clsx';
 import WorkspaceViewShell from './WorkspaceViewShell';
@@ -77,6 +78,7 @@ const ProjectsView: React.FC<ProjectsViewProps> = ({
   const [isSaving, setIsSaving] = useState(false);
   const [projectToDelete, setProjectToDelete] = useState<Project | null>(null);
   const [attachSessionId, setAttachSessionId] = useState('');
+  const [isAttachDropdownOpen, setIsAttachDropdownOpen] = useState(false);
   const editorRef = useRef<HTMLElement>(null);
 
   const scrollToEditorOnCompact = () => {
@@ -496,28 +498,75 @@ const ProjectsView: React.FC<ProjectsViewProps> = ({
                 </div>
 
                 {unassignedSessions.length > 0 && (
-                  <div className="flex items-center gap-1.5 w-full sm:w-auto">
-                    <select
-                      value={attachSessionId}
-                      onChange={(e) => setAttachSessionId(e.target.value)}
-                      aria-label="Select existing chat to move into project"
-                      className="flex-1 min-h-[44px] lg:min-h-0 sm:w-48 px-2.5 py-2 lg:py-1.5 rounded-lg border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-[#0b0b0e] text-xs text-zinc-800 dark:text-zinc-200 focus:outline-none focus:border-primary"
-                    >
-                      <option value="">Move existing chat…</option>
-                      {unassignedSessions.slice(0, 30).map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {s.title}
-                        </option>
-                      ))}
-                    </select>
+                  <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto min-w-0">
+                    <div className="relative w-full sm:w-60">
+                      <button
+                        type="button"
+                        onClick={() => setIsAttachDropdownOpen((prev) => !prev)}
+                        aria-haspopup="listbox"
+                        aria-expanded={isAttachDropdownOpen}
+                        aria-label="Select existing chat to move into project"
+                        className="w-full flex items-center justify-between gap-2 min-h-[44px] px-3 py-2 rounded-lg border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-[#0b0b0e] text-xs text-zinc-800 dark:text-zinc-200 focus:outline-none focus:border-primary truncate"
+                      >
+                        <span className="truncate">
+                          {unassignedSessions.find((s) => s.id === attachSessionId)?.title || 'Move existing chat…'}
+                        </span>
+                        <ChevronDown size={14} className="shrink-0 text-zinc-400" />
+                      </button>
+
+                      {isAttachDropdownOpen && (
+                        <div
+                          role="listbox"
+                          aria-label="Unassigned chats"
+                          className="absolute left-0 right-0 top-full mt-1.5 z-40 max-h-60 overflow-y-auto rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#18181b] shadow-xl p-1 space-y-0.5 custom-scrollbar"
+                        >
+                          <button
+                            type="button"
+                            role="option"
+                            aria-selected={!attachSessionId}
+                            onClick={() => {
+                              setAttachSessionId('');
+                              setIsAttachDropdownOpen(false);
+                            }}
+                            className="w-full text-left px-2.5 py-2 rounded-lg text-xs font-medium text-zinc-500 hover:bg-zinc-100 dark:hover:bg-white/5 truncate"
+                          >
+                            Move existing chat…
+                          </button>
+                          {unassignedSessions.slice(0, 40).map((s) => {
+                            const isSelected = s.id === attachSessionId;
+                            return (
+                              <button
+                                key={s.id}
+                                type="button"
+                                role="option"
+                                aria-selected={isSelected}
+                                onClick={() => {
+                                  setAttachSessionId(s.id);
+                                  setIsAttachDropdownOpen(false);
+                                }}
+                                className={clsx(
+                                  'w-full text-left px-2.5 py-2 rounded-lg text-xs font-medium truncate transition-colors',
+                                  isSelected
+                                    ? 'bg-primary/10 text-accent-ink'
+                                    : 'text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/5'
+                                )}
+                              >
+                                {s.title}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+
                     <button
                       type="button"
                       onClick={handleAttachExistingChat}
                       disabled={!attachSessionId}
                       aria-label="Add selected chat to project"
-                      className="inline-flex items-center gap-1 min-h-[44px] lg:min-h-0 px-3 py-2 lg:py-1.5 rounded-lg bg-zinc-900 dark:bg-white text-white dark:text-zinc-950 text-xs font-medium disabled:opacity-40 shrink-0"
+                      className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 py-2.5 sm:py-2 rounded-lg bg-zinc-900 dark:bg-white text-white dark:text-zinc-950 text-xs font-medium disabled:opacity-40 w-full sm:w-auto shrink-0"
                     >
-                      <Plus size={12} />
+                      <Plus size={14} />
                       <span>Add</span>
                     </button>
                   </div>

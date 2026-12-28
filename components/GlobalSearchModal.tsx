@@ -44,6 +44,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
 }) => {
   const [mounted, setMounted] = useState(false);
   const [query, setQuery] = useState('');
+  const [filterType, setFilterType] = useState<string>('all');
   const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -57,6 +58,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
   useEffect(() => {
     if (!isOpen) {
       setQuery('');
+      setFilterType('all');
       setActiveIndex(0);
     }
   }, [isOpen]);
@@ -71,33 +73,51 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
   const normalizedQuery = query.trim().toLowerCase();
 
   const results = useMemo(() => {
-    if (!normalizedQuery) {
-      return {
-        sessions: sessions.slice(0, 6),
-        memories: memories.slice(0, 5),
-      };
-    }
+    const matchedSessions = sessions.filter((s) => {
+      const tags = normalizeSessionTags(s.tags);
+      const matchesQ =
+        !normalizedQuery ||
+        s.title.toLowerCase().includes(normalizedQuery) ||
+        tags.some((t) => t.toLowerCase().includes(normalizedQuery)) ||
+        s.messages.some((m) => m.content.toLowerCase().includes(normalizedQuery));
+      return matchesQ;
+    });
 
-    const matchedSessions = sessions
-      .filter((s) => {
-        const tags = normalizeSessionTags(s.tags);
-        return (
-          s.title.toLowerCase().includes(normalizedQuery) ||
-          tags.some((t) => t.toLowerCase().includes(normalizedQuery)) ||
-          s.messages.some((m) => m.content.toLowerCase().includes(normalizedQuery))
-        );
-      })
-      .slice(0, 10);
+    const matchedMemories = memories.filter((m) => {
+      const matchesQ =
+        !normalizedQuery ||
+        m.content.toLowerCase().includes(normalizedQuery) ||
+        m.tag.toLowerCase().includes(normalizedQuery);
+      return matchesQ;
+    });
 
-    const matchedMemories = memories
-      .filter((m) => m.content.toLowerCase().includes(normalizedQuery))
-      .slice(0, 8);
+    const filteredSessions =
+      filterType === 'all' || filterType === 'sessions' || filterType === 'chats'
+        ? matchedSessions
+        : filterType.startsWith('tag-')
+          ? matchedSessions.filter((s) =>
+              normalizeSessionTags(s.tags).some(
+                (t) => t.toLowerCase() === filterType.replace('tag-', '').toLowerCase()
+              )
+            )
+          : [];
+
+    const filteredMemories =
+      filterType === 'all' || filterType === 'memories'
+        ? matchedMemories
+        : filterType.startsWith('memory-tag-')
+          ? matchedMemories.filter(
+              (m) => m.tag.toLowerCase() === filterType.replace('memory-tag-', '').toLowerCase()
+            )
+          : [];
 
     return {
-      sessions: matchedSessions,
-      memories: matchedMemories,
+      sessions: (filterType === 'memories' ? [] : filteredSessions).slice(0, 12),
+      memories: (filterType === 'sessions' || filterType === 'chats' ? [] : filteredMemories).slice(0, 10),
+      totalMatchedSessions: matchedSessions.length,
+      totalMatchedMemories: matchedMemories.length,
     };
-  }, [normalizedQuery, sessions, memories]);
+  }, [normalizedQuery, filterType, sessions, memories]);
 
   const flatItems = useMemo<SearchResultItem[]>(() => {
     const items: SearchResultItem[] = results.sessions.map((session) => ({
@@ -118,7 +138,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
 
   useEffect(() => {
     setActiveIndex(0);
-  }, [normalizedQuery, isOpen]);
+  }, [normalizedQuery, filterType, isOpen]);
 
   useEffect(() => {
     if (!isOpen || flatItems.length === 0) return;
@@ -173,58 +193,83 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
 
       <div className="modal-surface relative w-full max-w-2xl overflow-hidden flex flex-col animate-in fade-in zoom-in-95 duration-150">
         {/* Search Input Bar */}
-        <div className="flex items-center gap-2.5 px-4 py-3 border-b border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-[#141418]">
-          <Search size={18} className="text-accent-ink shrink-0" aria-hidden="true" />
-          <input
-            ref={inputRef}
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={handleInputKeyDown}
-            role="combobox"
-            aria-expanded="true"
-            aria-controls="global-search-listbox"
-            aria-activedescendant={activeItemId}
-            aria-autocomplete="list"
-            placeholder="Search conversations, tags, and saved memories..."
-            aria-label="Search conversations, tags, and saved memories"
-            className="flex-1 min-w-0 bg-transparent text-sm text-zinc-900 dark:text-white placeholder-zinc-400 rounded-md px-1 -mx-1 py-0.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-          />
-          {query && (
+        <div className="flex flex-col border-b border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-[#141418]">
+          <div className="flex items-center gap-2.5 px-4 py-3">
+            <Search size={18} className="text-accent-ink shrink-0" aria-hidden="true" />
+            <input
+              ref={inputRef}
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={handleInputKeyDown}
+              role="combobox"
+              aria-expanded="true"
+              aria-controls="global-search-listbox"
+              aria-activedescendant={activeItemId}
+              aria-autocomplete="list"
+              placeholder="Search conversations, tags, and saved memories..."
+              aria-label="Search conversations, tags, and saved memories"
+              className="flex-1 min-w-0 bg-transparent text-sm text-zinc-900 dark:text-white placeholder-zinc-400 rounded-md px-1 -mx-1 py-0.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            />
+            {query && (
+              <button
+                type="button"
+                onClick={() => {
+                  setQuery('');
+                  inputRef.current?.focus();
+                }}
+                className="min-h-[40px] sm:min-h-0 px-2.5 py-1 rounded-md text-xs font-medium text-zinc-500 hover:text-zinc-900 hover:bg-zinc-200/70 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-white/10 transition-colors shrink-0"
+                aria-label="Clear search query"
+              >
+                Clear
+              </button>
+            )}
             <button
               type="button"
-              onClick={() => {
-                setQuery('');
-                inputRef.current?.focus();
-              }}
-              className="min-h-[40px] sm:min-h-0 px-2.5 py-1 rounded-md text-xs font-medium text-zinc-500 hover:text-zinc-900 hover:bg-zinc-200/70 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-white/10 transition-colors shrink-0"
-              aria-label="Clear search query"
+              onClick={onClose}
+              className={clsx(
+                'hidden sm:inline-flex items-center px-2 py-1 text-[10px] font-mono font-semibold text-zinc-500 dark:text-zinc-400 bg-zinc-200/60 dark:bg-white/5 border border-zinc-300/70 dark:border-white/10 rounded-md hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-200 dark:hover:bg-white/10 transition-colors shrink-0',
+                HOVER_TOKENS.focusRing
+              )}
+              aria-label="Close search (Escape)"
             >
-              Clear
+              ESC
             </button>
-          )}
-          <button
-            type="button"
-            onClick={onClose}
-            className={clsx(
-              'hidden sm:inline-flex items-center px-2 py-1 text-[10px] font-mono font-semibold text-zinc-500 dark:text-zinc-400 bg-zinc-200/60 dark:bg-white/5 border border-zinc-300/70 dark:border-white/10 rounded-md hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-200 dark:hover:bg-white/10 transition-colors shrink-0',
-              HOVER_TOKENS.focusRing
-            )}
-            aria-label="Close search (Escape)"
-          >
-            ESC
-          </button>
-          <button
-            type="button"
-            onClick={onClose}
-            className={clsx(
-              'min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 flex items-center justify-center sm:p-1.5 rounded-lg text-zinc-500 hover:text-zinc-900 hover:bg-zinc-200/70 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-white/10 transition-colors shrink-0',
-              HOVER_TOKENS.focusRing
-            )}
-            aria-label="Close search"
-          >
-            <X size={16} aria-hidden="true" />
-          </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className={clsx(
+                'min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 flex items-center justify-center sm:p-1.5 rounded-lg text-zinc-500 hover:text-zinc-900 hover:bg-zinc-200/70 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-white/10 transition-colors shrink-0',
+                HOVER_TOKENS.focusRing
+              )}
+              aria-label="Close search"
+            >
+              <X size={16} aria-hidden="true" />
+            </button>
+          </div>
+
+          {/* Interactive Filter Bar directly below search input */}
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar px-4 pb-2.5 pt-0.5" role="group" aria-label="Search filter tabs">
+            {[
+              { id: 'all', label: 'All' },
+              { id: 'sessions', label: `Chats (${results.totalMatchedSessions})` },
+              { id: 'memories', label: `Memories (${results.totalMatchedMemories})` },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setFilterType(tab.id)}
+                className={clsx(
+                  'min-h-[36px] sm:min-h-0 px-3 py-1.5 sm:py-1 rounded-lg text-xs font-medium whitespace-nowrap transition-colors shrink-0 border',
+                  filterType === tab.id
+                    ? 'bg-zinc-900 dark:bg-white text-white dark:text-[#020202] border-transparent'
+                    : 'text-zinc-600 dark:text-zinc-400 bg-white dark:bg-white/5 border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/10'
+                )}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
         </div>
 
         {/* Results List */}

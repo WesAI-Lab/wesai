@@ -20,12 +20,17 @@ import {
   Loader2,
   RefreshCw,
   GitMerge,
+  LayoutGrid,
+  SlidersHorizontal,
 } from 'lucide-react';
+import IconTabBar from './IconTabBar';
 import { v4 as uuidv4 } from 'uuid';
 import { Session, Role, MessageType } from '../types';
 import { HoverActionGroup, HoverIconButton } from './HoverActions';
 import {
   MemoryEntry,
+  MEMORY_TAGS,
+  MemoryTag,
   IMPORT_MEMORY_PROMPT,
   getCachedMemories,
   getCachedMemoryEnabled,
@@ -168,9 +173,12 @@ const MemoryView: React.FC<MemoryViewProps> = ({
 
   // Manage memories state
   const [newMemoryText, setNewMemoryText] = useState('');
+  const [newMemoryTag, setNewMemoryTag] = useState<MemoryTag>('Context');
   const [searchQuery, setSearchQuery] = useState('');
+  const [selectedMemoryTag, setSelectedMemoryTag] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingText, setEditingText] = useState('');
+  const [editingTag, setEditingTag] = useState<MemoryTag>('Context');
   const [isSaving, setIsSaving] = useState(false);
 
   // Smart duplicate merge state
@@ -217,9 +225,12 @@ const MemoryView: React.FC<MemoryViewProps> = ({
 
   const filteredMemories = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return memories;
-    return memories.filter((m) => m.content.toLowerCase().includes(q));
-  }, [memories, searchQuery]);
+    return memories.filter((m) => {
+      const matchesQ = !q || m.content.toLowerCase().includes(q) || m.tag.toLowerCase().includes(q);
+      const matchesTag = !selectedMemoryTag || m.tag.toLowerCase() === selectedMemoryTag.toLowerCase();
+      return matchesQ && matchesTag;
+    });
+  }, [memories, searchQuery, selectedMemoryTag]);
 
   const handleToggleEnabled = useCallback(async () => {
     const next = !enabled;
@@ -298,7 +309,7 @@ const MemoryView: React.FC<MemoryViewProps> = ({
     if (!text) return;
     setIsSaving(true);
     try {
-      const created = await addMemory(text, 'manual');
+      const created = await addMemory(text, 'manual', newMemoryTag);
       setMemories((prev) => [created, ...prev]);
       setNewMemoryText('');
       addToast('Memory saved', 'success');
@@ -307,15 +318,15 @@ const MemoryView: React.FC<MemoryViewProps> = ({
     } finally {
       setIsSaving(false);
     }
-  }, [newMemoryText, addToast]);
+  }, [newMemoryText, newMemoryTag, addToast]);
 
   const handleSaveEdit = useCallback(async (id: string) => {
     const text = editingText.trim();
     if (!text) return;
     try {
-      await updateMemory(id, text);
+      await updateMemory(id, text, editingTag);
       setMemories((prev) =>
-        prev.map((m) => (m.id === id ? { ...m, content: text, updatedAt: Date.now() } : m))
+        prev.map((m) => (m.id === id ? { ...m, content: text, tag: editingTag, updatedAt: Date.now() } : m))
       );
       setEditingId(null);
       setEditingText('');
@@ -323,7 +334,7 @@ const MemoryView: React.FC<MemoryViewProps> = ({
     } catch {
       addToast('Could not update memory', 'error');
     }
-  }, [editingText, addToast]);
+  }, [editingText, editingTag, addToast]);
 
   const handleDeleteMemory = useCallback(async (id: string) => {
     try {
@@ -563,52 +574,18 @@ const MemoryView: React.FC<MemoryViewProps> = ({
       subtitle="Get more helpful responses and recommendations based on info about you and your world."
       isSidebarCollapsed={isSidebarCollapsed}
       headerSubBar={
-        <div
-          className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar"
-          role="tablist"
-          aria-label="Memory sections"
-        >
-          {([
-            { id: 'hub', label: 'Overview' },
-            { id: 'manage', label: `Memories (${memories.length})` },
-            { id: 'import', label: 'Import' },
-            { id: 'instructions', label: 'Instructions' },
-          ] as const).map((tab, index, tabs) => {
-            const isActive = subView === tab.id;
-            return (
-              <button
-                key={tab.id}
-                id={`memory-tab-${tab.id}`}
-                type="button"
-                role="tab"
-                aria-selected={isActive}
-                aria-controls={`memory-panel-${tab.id}`}
-                tabIndex={isActive ? 0 : -1}
-                onClick={() => setSubView(tab.id)}
-                onKeyDown={(e) => {
-                  let nextIndex: number | null = null;
-                  if (e.key === 'ArrowRight') nextIndex = (index + 1) % tabs.length;
-                  else if (e.key === 'ArrowLeft') nextIndex = (index - 1 + tabs.length) % tabs.length;
-                  else if (e.key === 'Home') nextIndex = 0;
-                  else if (e.key === 'End') nextIndex = tabs.length - 1;
-                  if (nextIndex === null) return;
-                  e.preventDefault();
-                  const nextTab = tabs[nextIndex];
-                  setSubView(nextTab.id);
-                  requestAnimationFrame(() => document.getElementById(`memory-tab-${nextTab.id}`)?.focus());
-                }}
-                className={clsx(
-                  'min-h-[44px] lg:min-h-0 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors border shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary',
-                  isActive
-                    ? 'bg-zinc-900 dark:bg-white text-white dark:text-[#020202] border-transparent'
-                    : 'bg-transparent text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/5'
-                )}
-              >
-                {tab.label}
-              </button>
-            );
-          })}
-        </div>
+        <IconTabBar
+          tabIdPrefix="memory-tab"
+          ariaLabel="Memory sections"
+          activeId={subView}
+          onChange={setSubView}
+          items={[
+            { id: 'hub', label: 'Overview', icon: LayoutGrid, controlsId: 'memory-panel-hub' },
+            { id: 'manage', label: 'Memories', icon: Brain, count: memories.length, controlsId: 'memory-panel-manage' },
+            { id: 'import', label: 'Import', icon: Upload, controlsId: 'memory-panel-import' },
+            { id: 'instructions', label: 'Instructions', shortLabel: 'Instruct', icon: SlidersHorizontal, controlsId: 'memory-panel-instructions' },
+          ]}
+        />
       }
     >
       <div className="max-w-4xl">
@@ -1088,88 +1065,139 @@ const MemoryView: React.FC<MemoryViewProps> = ({
             )}
 
             {/* Add new memory */}
-            <div className="rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-white/10 p-3 flex items-center gap-2 mb-5">
-              <input
-                type="text"
-                value={newMemoryText}
-                onChange={(e) => setNewMemoryText(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && newMemoryText.trim()) handleAddSingleMemory();
-                }}
-                placeholder="Add a fact, goal, or preference for WesAI to remember..."
-                aria-label="New memory"
-                className="min-w-0 flex-1 bg-transparent px-2 py-1.5 text-sm text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none"
-              />
-              <button
-                type="button"
-                onClick={handleAddSingleMemory}
-                disabled={!newMemoryText.trim() || isSaving}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-zinc-900 dark:bg-white text-white dark:text-[#020202] disabled:opacity-40 transition-opacity shrink-0"
-              >
-                {isSaving ? <Loader2 size={13} className="animate-spin" /> : <Plus size={14} />}
-                <span>Add</span>
-              </button>
+            <div className="rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-white/10 p-3 space-y-2.5 mb-4">
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={newMemoryText}
+                  onChange={(e) => setNewMemoryText(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && newMemoryText.trim()) handleAddSingleMemory();
+                  }}
+                  placeholder="Add a fact, goal, or preference for WesAI to remember..."
+                  aria-label="New memory"
+                  className="min-w-0 flex-1 bg-transparent px-2 py-1.5 text-sm text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none"
+                />
+                <select
+                  value={newMemoryTag}
+                  onChange={(e) => setNewMemoryTag(e.target.value as MemoryTag)}
+                  aria-label="Select memory tag"
+                  className="px-2.5 py-1.5 rounded-lg text-xs bg-zinc-100 dark:bg-white/5 border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-300 focus:outline-none focus:border-primary shrink-0"
+                >
+                  {MEMORY_TAGS.map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={handleAddSingleMemory}
+                  disabled={!newMemoryText.trim() || isSaving}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-zinc-900 dark:bg-white text-white dark:text-[#020202] disabled:opacity-40 transition-opacity shrink-0"
+                >
+                  {isSaving ? <Loader2 size={13} className="animate-spin" /> : <Plus size={14} />}
+                  <span>Add</span>
+                </button>
+              </div>
             </div>
 
             {/* Search + Clear All */}
             {memories.length > 0 && (
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 mb-4">
-                <div className="relative flex-1 min-w-0">
-                  <Search
-                    size={14}
-                    className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400"
-                  />
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search saved memories..."
-                    aria-label="Search saved memories"
-                    className="w-full bg-white dark:bg-[#111114] border border-zinc-200 dark:border-white/10 rounded-xl pl-9 pr-8 py-2 text-sm text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none focus:border-primary"
-                  />
-                  {searchQuery && (
+              <div className="space-y-3 mb-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3">
+                  <div className="relative flex-1 min-w-0">
+                    <Search
+                      size={14}
+                      className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400"
+                    />
+                    <input
+                      type="text"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder="Search saved memories..."
+                      aria-label="Search saved memories"
+                      className="w-full bg-white dark:bg-[#111114] border border-zinc-200 dark:border-white/10 rounded-xl pl-9 pr-8 py-2 text-sm text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none focus:border-primary"
+                    />
+                    {searchQuery && (
+                      <button
+                        type="button"
+                        onClick={() => setSearchQuery('')}
+                        aria-label="Clear memory search"
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
+                      >
+                        <X size={14} />
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-end gap-1.5 shrink-0">
+                    {memories.length >= 2 && (
+                      <button
+                        type="button"
+                        onClick={handleScanDuplicates}
+                        disabled={isScanningCleanup || isApplyingCleanup}
+                        className="inline-flex items-center gap-1.5 min-h-[44px] lg:min-h-0 text-xs font-medium text-accent-ink px-2.5 py-2 rounded-lg border border-primary/25 bg-primary/5 hover:bg-primary/10 disabled:opacity-50 transition-colors whitespace-nowrap"
+                      >
+                        {isScanningCleanup ? (
+                          <Loader2 size={13} className="animate-spin" aria-hidden="true" />
+                        ) : (
+                          <GitMerge size={13} aria-hidden="true" />
+                        )}
+                        <span>{isScanningCleanup ? 'Scanning…' : 'Merge duplicates'}</span>
+                      </button>
+                    )}
                     <button
                       type="button"
-                      onClick={() => setSearchQuery('')}
-                      aria-label="Clear memory search"
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
+                      onClick={handleExportMemoryJson}
+                      className="inline-flex items-center gap-1.5 min-h-[44px] lg:min-h-0 text-xs font-medium text-zinc-700 dark:text-zinc-200 px-2.5 py-2 rounded-lg border border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap"
                     >
-                      <X size={14} />
+                      <Download size={13} aria-hidden="true" />
+                      <span>Export</span>
                     </button>
-                  )}
+                    <button
+                      type="button"
+                      onClick={handleClearAll}
+                      className="min-h-[44px] lg:min-h-0 text-xs font-medium text-red-500 hover:text-red-400 px-2.5 py-2 rounded-lg hover:bg-red-500/10 transition-colors shrink-0 whitespace-nowrap"
+                    >
+                      Delete all
+                    </button>
+                  </div>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-end gap-1.5 shrink-0">
-                  {memories.length >= 2 && (
-                    <button
-                      type="button"
-                      onClick={handleScanDuplicates}
-                      disabled={isScanningCleanup || isApplyingCleanup}
-                      className="inline-flex items-center gap-1.5 min-h-[44px] lg:min-h-0 text-xs font-medium text-accent-ink px-2.5 py-2 rounded-lg border border-primary/25 bg-primary/5 hover:bg-primary/10 disabled:opacity-50 transition-colors whitespace-nowrap"
-                    >
-                      {isScanningCleanup ? (
-                        <Loader2 size={13} className="animate-spin" aria-hidden="true" />
-                      ) : (
-                        <GitMerge size={13} aria-hidden="true" />
-                      )}
-                      <span>{isScanningCleanup ? 'Scanning…' : 'Merge duplicates'}</span>
-                    </button>
-                  )}
+                {/* Tag Filter Chips Bar */}
+                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1" role="group" aria-label="Filter memories by tag">
                   <button
                     type="button"
-                    onClick={handleExportMemoryJson}
-                    className="inline-flex items-center gap-1.5 min-h-[44px] lg:min-h-0 text-xs font-medium text-zinc-700 dark:text-zinc-200 px-2.5 py-2 rounded-lg border border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap"
+                    onClick={() => setSelectedMemoryTag(null)}
+                    className={clsx(
+                      'px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 transition-colors border',
+                      selectedMemoryTag === null
+                        ? 'bg-zinc-900 dark:bg-white text-white dark:text-[#020202] border-transparent'
+                        : 'text-zinc-600 dark:text-zinc-400 bg-white dark:bg-white/5 border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/10'
+                    )}
                   >
-                    <Download size={13} aria-hidden="true" />
-                    <span>Export</span>
+                    All ({memories.length})
                   </button>
-                  <button
-                    type="button"
-                    onClick={handleClearAll}
-                    className="min-h-[44px] lg:min-h-0 text-xs font-medium text-red-500 hover:text-red-400 px-2.5 py-2 rounded-lg hover:bg-red-500/10 transition-colors shrink-0 whitespace-nowrap"
-                  >
-                    Delete all
-                  </button>
+                  {MEMORY_TAGS.map((t) => {
+                    const count = memories.filter((m) => m.tag.toLowerCase() === t.toLowerCase()).length;
+                    const isSelected = selectedMemoryTag?.toLowerCase() === t.toLowerCase();
+                    return (
+                      <button
+                        key={t}
+                        type="button"
+                        onClick={() => setSelectedMemoryTag(isSelected ? null : t)}
+                        className={clsx(
+                          'px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 transition-colors border',
+                          isSelected
+                            ? 'bg-accent-solid border-transparent'
+                            : 'text-zinc-600 dark:text-zinc-400 bg-white dark:bg-white/5 border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/10'
+                        )}
+                      >
+                        {t} ({count})
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             )}
@@ -1322,7 +1350,7 @@ const MemoryView: React.FC<MemoryViewProps> = ({
                     className="rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-white/10 p-4 flex items-start gap-3 group"
                   >
                     {editingId === item.id ? (
-                      <div className="flex-1 space-y-2">
+                      <div className="flex-1 space-y-2.5">
                         <textarea
                           value={editingText}
                           onChange={(e) => setEditingText(e.target.value)}
@@ -1331,17 +1359,29 @@ const MemoryView: React.FC<MemoryViewProps> = ({
                           className="w-full rounded-lg bg-zinc-50 dark:bg-black/40 border border-zinc-200 dark:border-white/10 p-2 text-sm text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-primary"
                         />
                         <div className="flex items-center gap-2">
+                          <select
+                            value={editingTag}
+                            onChange={(e) => setEditingTag(e.target.value as MemoryTag)}
+                            aria-label="Edit memory tag"
+                            className="px-2.5 py-1.5 rounded-lg text-xs bg-zinc-100 dark:bg-white/5 border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-300 focus:outline-none focus:border-primary"
+                          >
+                            {MEMORY_TAGS.map((t) => (
+                              <option key={t} value={t}>
+                                {t}
+                              </option>
+                            ))}
+                          </select>
                           <button
                             type="button"
                             onClick={() => handleSaveEdit(item.id)}
-                            className="px-3 py-1 rounded-lg text-xs font-semibold bg-accent-solid hover:opacity-90 transition-opacity"
+                            className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-accent-solid hover:opacity-90 transition-opacity"
                           >
                             Save
                           </button>
                           <button
                             type="button"
                             onClick={() => setEditingId(null)}
-                            className="px-3 py-1 rounded-lg text-xs font-medium text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200"
+                            className="px-3 py-1.5 rounded-lg text-xs font-medium text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200"
                           >
                             Cancel
                           </button>
@@ -1350,12 +1390,17 @@ const MemoryView: React.FC<MemoryViewProps> = ({
                     ) : (
                       <>
                         <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-2 mb-1">
+                            <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold bg-primary/10 text-accent-ink">
+                              {item.tag}
+                            </span>
+                            <span className="text-[10px] font-medium text-zinc-400 uppercase tracking-wider">
+                              {item.source}
+                            </span>
+                          </div>
                           <p className="text-sm text-zinc-800 dark:text-zinc-200 leading-relaxed whitespace-pre-wrap">
                             {item.content}
                           </p>
-                          <span className="inline-block mt-1.5 text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
-                            {item.source}
-                          </span>
                         </div>
                         <HoverActionGroup reveal="hover" className="gap-1">
                           <HoverIconButton
@@ -1366,6 +1411,7 @@ const MemoryView: React.FC<MemoryViewProps> = ({
                             onClick={() => {
                               setEditingId(item.id);
                               setEditingText(item.content);
+                              setEditingTag(item.tag || 'Context');
                             }}
                             aria-label="Edit memory"
                             className="min-h-[40px] min-w-[40px] lg:min-h-0 lg:min-w-0"

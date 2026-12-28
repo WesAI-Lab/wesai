@@ -59,6 +59,7 @@ import {
 import { useToast } from '../contexts/ToastContext';
 import WorkspaceViewShell from './WorkspaceViewShell';
 import Tooltip from './Tooltip';
+import IconTabBar from './IconTabBar';
 import AdminQuotasTab from './admin/AdminQuotasTab';
 import AdminInsightsTab from './admin/AdminInsightsTab';
 import AdminAccessTab from './admin/AdminAccessTab';
@@ -332,22 +333,6 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
     [selectedGeminiModel, addToast]
   );
 
-  const handleAdminTabKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
-    const tabIds: AdminTab[] = ['quotas', 'insights', 'access'];
-    const currentTab = event.currentTarget.dataset.tab as AdminTab;
-    const currentIndex = tabIds.indexOf(currentTab);
-    let nextIndex = currentIndex;
-    if (event.key === 'ArrowRight') nextIndex = (currentIndex + 1) % tabIds.length;
-    if (event.key === 'ArrowLeft') nextIndex = (currentIndex - 1 + tabIds.length) % tabIds.length;
-    if (event.key === 'Home') nextIndex = 0;
-    if (event.key === 'End') nextIndex = tabIds.length - 1;
-    if (nextIndex === currentIndex) return;
-    event.preventDefault();
-    const nextTab = tabIds[nextIndex];
-    setActiveTab(nextTab);
-    requestAnimationFrame(() => document.getElementById(`admin-tab-${nextTab}`)?.focus());
-  };
-
   const handleRunLiveProbe = useCallback(async () => {
     setIsProbing(true);
     try {
@@ -526,44 +511,39 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
       }
       headerSubBar={
         <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
-          <div
-            className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar max-w-full"
-            role="tablist"
-            aria-label="Admin sections"
-          >
-            {[
-              { id: 'quotas' as AdminTab, label: 'Quotas & Models', shortLabel: 'Quotas', icon: Cpu },
-              { id: 'insights' as AdminTab, label: 'Workspace Insights', shortLabel: 'Insights', icon: BarChart3 },
-              { id: 'access' as AdminTab, label: 'Admin Access', shortLabel: 'Access', icon: ShieldCheck },
-            ].map((tab) => {
-              const Icon = tab.icon;
-              const isActive = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  role="tab"
-                  id={`admin-tab-${tab.id}`}
-                  data-tab={tab.id}
-                  aria-selected={isActive}
-                  aria-controls={isActive ? `admin-panel-${tab.id}` : undefined}
-                  tabIndex={isActive ? 0 : -1}
-                  onClick={() => setActiveTab(tab.id)}
-                  onKeyDown={handleAdminTabKeyDown}
-                  className={clsx(
-                    'inline-flex items-center gap-1.5 min-h-[44px] lg:min-h-0 px-3 py-2 sm:py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors border shrink-0',
-                    isActive
-                      ? 'bg-zinc-900 dark:bg-white text-white dark:text-[#020202] border-transparent'
-                      : 'bg-transparent text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/5'
-                  )}
-                >
-                  <Icon size={13} aria-hidden="true" />
-                  <span className="sm:hidden">{tab.shortLabel}</span>
-                  <span className="hidden sm:inline">{tab.label}</span>
-                </button>
-              );
-            })}
-          </div>
+          <IconTabBar
+            tabIdPrefix="admin-tab"
+            ariaLabel="Admin sections"
+            activeId={activeTab}
+            onChange={setActiveTab}
+            className="w-full sm:w-auto"
+            items={[
+              {
+                id: 'quotas',
+                label: 'Quotas & Models',
+                shortLabel: 'Quotas',
+                icon: Cpu,
+                dataTab: 'quotas',
+                controlsId: activeTab === 'quotas' ? 'admin-panel-quotas' : undefined,
+              },
+              {
+                id: 'insights',
+                label: 'Workspace Insights',
+                shortLabel: 'Insights',
+                icon: BarChart3,
+                dataTab: 'insights',
+                controlsId: activeTab === 'insights' ? 'admin-panel-insights' : undefined,
+              },
+              {
+                id: 'access',
+                label: 'Admin Access',
+                shortLabel: 'Access',
+                icon: ShieldCheck,
+                dataTab: 'access',
+                controlsId: activeTab === 'access' ? 'admin-panel-access' : undefined,
+              },
+            ]}
+          />
 
           {overview && (
             <div className="hidden sm:flex items-center gap-2.5 text-xs text-zinc-500 dark:text-zinc-400 tabular-nums">

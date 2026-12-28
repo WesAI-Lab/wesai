@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import WorkspaceViewShell from './WorkspaceViewShell';
 import Tooltip from './Tooltip';
+import IconTabBar from './IconTabBar';
 import ConfirmationModal from './ConfirmationModal';
 import { useDialogFocus } from '../hooks/useDialogFocus';
 import { SKILL_CATEGORIES, SKILL_CATEGORY_LABELS, SKILL_TEMPLATES } from '../data/skills';
@@ -213,35 +214,16 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
         <div className="space-y-3">
           {/* Tabs & Search */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div
-              className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar"
-              role="tablist"
-              aria-label="Skills sections"
-            >
-              {[
-                { id: 'templates', label: `Ready-made Templates (${SKILL_TEMPLATES.length})` },
-                { id: 'custom', label: `Custom Skills (${customSkills.length})` },
-              ].map((tab) => {
-                const isActive = activeTab === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={isActive}
-                    onClick={() => setActiveTab(tab.id as any)}
-                    className={clsx(
-                      'min-h-[44px] lg:min-h-0 px-3.5 py-2 sm:py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors border shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary',
-                      isActive
-                        ? 'bg-zinc-900 dark:bg-white text-white dark:text-[#020202] border-transparent'
-                        : 'bg-transparent text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/5'
-                    )}
-                  >
-                    {tab.label}
-                  </button>
-                );
-              })}
-            </div>
+            <IconTabBar
+              tabIdPrefix="skills-tab"
+              ariaLabel="Skills sections"
+              activeId={activeTab}
+              onChange={(tabId) => setActiveTab(tabId)}
+              items={[
+                { id: 'templates', label: 'Ready-made Templates', shortLabel: 'Templates', icon: Layers, count: SKILL_TEMPLATES.length },
+                { id: 'custom', label: 'Custom Skills', shortLabel: 'Custom', icon: Sparkles, count: customSkills.length },
+              ]}
+            />
 
             <div className="relative w-full sm:w-64">
               <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />

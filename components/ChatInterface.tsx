@@ -209,11 +209,17 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
             </Tooltip>
 
             {isProjectMenuOpen && (
-              <div
-                role="menu"
-                aria-label="Assign chat to project"
-                className="absolute right-0 mt-1.5 w-60 max-w-[calc(100vw-1.5rem)] rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] p-1.5 shadow-xl z-40 animate-in fade-in slide-in-from-top-1 duration-150"
-              >
+              <>
+                <div
+                  className="fixed inset-0 bg-black/50 backdrop-blur-xs z-50 sm:hidden"
+                  onClick={() => setIsProjectMenuOpen(false)}
+                  aria-hidden="true"
+                />
+                <div
+                  role="menu"
+                  aria-label="Assign chat to project"
+                  className="fixed inset-x-4 top-1/2 -translate-y-1/2 z-50 max-h-[80vh] overflow-y-auto sm:absolute sm:inset-auto sm:right-0 sm:top-full sm:translate-y-0 sm:mt-1.5 w-auto sm:w-60 max-w-[calc(100vw-2rem)] rounded-2xl sm:rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#18181b] p-3 sm:p-1.5 shadow-2xl animate-in zoom-in-95 sm:slide-in-from-top-1 duration-150 custom-scrollbar"
+                >
                 <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
                   Assign Thread to Project
                 </div>
@@ -286,6 +292,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
                   </button>
                 )}
               </div>
+              </>
             )}
           </div>
         )}

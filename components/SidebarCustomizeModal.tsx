@@ -4,6 +4,7 @@ import { Check, RotateCcw, X } from 'lucide-react';
 import clsx from 'clsx';
 import { HOVER_TOKENS } from './HoverActions';
 import { useDialogFocus } from '../hooks/useDialogFocus';
+import { useIsCompactNav } from '../hooks/useIsMobile';
 import type { SidebarPreferences, SidebarVisibilityKey } from '../hooks/useSidebarPreferences';
 import type { SessionSortMode } from '../utils/sessionUtils';
 
@@ -32,6 +33,7 @@ const SidebarCustomizeModal: React.FC<SidebarCustomizeModalProps> = ({
   onToggleAutoCollapse,
   onResetDefault,
 }) => {
+  const isCompact = useIsCompactNav();
   const [position, setPosition] = useState({ top: 72, left: 268 });
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
@@ -39,7 +41,7 @@ const SidebarCustomizeModal: React.FC<SidebarCustomizeModalProps> = ({
   useDialogFocus(isOpen, dialogRef, onClose, closeButtonRef);
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || isCompact) return;
 
     const updatePosition = () => {
       const anchor = anchorRef.current;
@@ -47,16 +49,13 @@ const SidebarCustomizeModal: React.FC<SidebarCustomizeModalProps> = ({
       const rect = anchor.getBoundingClientRect();
       const vv = window.visualViewport;
       const vh = vv ? vv.height : window.innerHeight;
-      const vw = vv ? vv.width : window.innerWidth;
+      const vw = vv ? vw.width : window.innerWidth;
       const offsetTop = vv ? vv.offsetTop : 0;
       const offsetLeft = vv ? vv.offsetLeft : 0;
-      const isCompact = vw < 1024;
       const width = Math.min(320, vw - 32);
       setPosition({
-        top: Math.max(offsetTop + 16, Math.min(offsetTop + (isCompact ? Math.max(16, (vh - 480) / 2) : 72), offsetTop + vh - 520)),
-        left: isCompact
-          ? Math.max(offsetLeft + 16, offsetLeft + (vw - width) / 2)
-          : Math.max(offsetLeft + 16, Math.min(rect.right + 12, offsetLeft + vw - width - 16)),
+        top: Math.max(offsetTop + 16, Math.min(offsetTop + 72, offsetTop + vh - 520)),
+        left: Math.max(offsetLeft + 16, Math.min(rect.right + 12, offsetLeft + vw - width - 16)),
       });
     };
 
@@ -70,7 +69,7 @@ const SidebarCustomizeModal: React.FC<SidebarCustomizeModalProps> = ({
       vv?.removeEventListener('resize', updatePosition);
       vv?.removeEventListener('scroll', updatePosition);
     };
-  }, [anchorRef, isOpen]);
+  }, [anchorRef, isOpen, isCompact]);
 
   if (!isOpen) return null;
 
@@ -87,9 +86,34 @@ const SidebarCustomizeModal: React.FC<SidebarCustomizeModalProps> = ({
   ];
 
   return createPortal(
-    <div ref={dialogRef} tabIndex={-1} className="fixed inset-0 z-[90] outline-none" role="dialog" aria-modal="true" aria-labelledby="customize-sidebar-title">
-      <div className="fixed inset-0 bg-black/20 dark:bg-black/40 transition-opacity" onClick={onClose} aria-hidden="true" />
-      <div className="modal-surface fixed z-10 flex flex-col max-h-[calc(100dvh-2rem)] w-[min(20rem,calc(100vw-2rem))] overflow-hidden" style={{ top: position.top, left: position.left }}>
+    <div
+      ref={dialogRef}
+      tabIndex={-1}
+      className={clsx(
+        "fixed inset-0 z-[90] outline-none",
+        isCompact && "flex items-center justify-center p-4"
+      )}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="customize-sidebar-title"
+    >
+      <div
+        className={clsx(
+          "fixed inset-0 transition-opacity",
+          isCompact ? "bg-black/50 backdrop-blur-xs" : "bg-black/20 dark:bg-black/40"
+        )}
+        onClick={onClose}
+        aria-hidden="true"
+      />
+      <div
+        className={clsx(
+          "modal-surface z-10 flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150",
+          isCompact
+            ? "relative w-full max-w-[20rem] max-h-[min(34rem,calc(100dvh-3rem))] rounded-2xl shadow-2xl"
+            : "fixed max-h-[calc(100dvh-2rem)] w-[min(20rem,calc(100vw-2rem))] rounded-xl shadow-2xl"
+        )}
+        style={isCompact ? undefined : { top: position.top, left: position.left }}
+      >
         <div className="shrink-0 flex items-center justify-between gap-3 px-4 py-3 border-b border-zinc-200/80 dark:border-white/10">
           <h2 id="customize-sidebar-title" className="text-sm font-semibold text-zinc-950 dark:text-white">Customize sidebar</h2>
           <div className="flex items-center gap-1">
