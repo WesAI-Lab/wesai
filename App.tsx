@@ -5,16 +5,28 @@ import { LoginPage } from './LoginPage';
 import { useAuth } from './hooks/useAuth';
 import LegalPage from './components/LegalPage';
 import { LEGAL_COPY } from './data/legalCopy';
+import SharedArtifactView from './components/SharedArtifactView';
+import { parseShareIdFromPathname } from './utils/sharedArtifactUtils';
 
 const App: React.FC = () => {
   const { user, authLoading, signOut } = useAuth();
   const pathname = window.location.pathname.replace(/\/$/, '') || '/';
+  const shareId = parseShareIdFromPathname(pathname);
 
   const skipLink = (
     <a href="#main" className="skip-link">
       Skip to main content
     </a>
   );
+
+  if (shareId) {
+    return (
+      <>
+        {skipLink}
+        <SharedArtifactView shareId={shareId} />
+      </>
+    );
+  }
 
   if (pathname === '/privacy' || pathname === '/terms') {
     return (

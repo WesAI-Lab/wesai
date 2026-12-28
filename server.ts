@@ -66,10 +66,7 @@ const TEXT_MODEL = 'gemini-helium';
 const SEARCH_MODEL = 'gemini-helium';
 const THINKING_MODEL = 'gemini-helium';
 const VIDEO_MODEL = 'gemini-helium';
-// The current @google/genai SDK exposes structured decisions through
-// models.generateContent, not a `decisions` namespace. Keep this on the
-// verified fast model until a dedicated decision model is available.
-const DECISION_MODEL = 'gemini-3.5-flash-lite';
+const DECISION_MODEL = 'gemini-decision-2';
 const IMAGE_MODEL = 'gemini-2.5-flash-image';
 const LIVE_MODEL = 'gemini-2.5-flash-native-audio-preview-09-2025';
 const FALLBACK_MODELS = ['gemini-3.5-flash-lite', 'gemini-4-hydrogen'];
@@ -1115,93 +1112,33 @@ function validateAndNormalizeQuestions(rawQuestions: unknown): NormalizedQuestio
   return { ok: true, questions: normalizedQuestions };
 }
 
-function buildDecisionResponseSchema(questions: Record<string, any>) {
-  const properties: Record<string, any> = {};
-
-  for (const [key, question] of Object.entries(questions)) {
-    const common = {
-      type: { type: Type.STRING, enum: [question.type] },
-      confidence: { type: Type.NUMBER, minimum: 0, maximum: 1 },
-    };
-
-    if (question.type === 'noul') {
-      properties[key] = {
-        type: Type.OBJECT,
-        properties: {
-          ...common,
-          noul: { type: Type.NUMBER, minimum: 0, maximum: 1 },
-        },
-        required: ['type', 'noul', 'confidence'],
-      };
-    } else if (question.type === 'choice') {
-      properties[key] = {
-        type: Type.OBJECT,
-        properties: {
-          ...common,
-          choice: { type: Type.STRING, enum: Object.keys(question.criteria) },
-          probabilities: {
-            type: Type.OBJECT,
-            properties: Object.fromEntries(
-              Object.keys(question.criteria).map((option) => [option, { type: Type.NUMBER, minimum: 0, maximum: 1 }])
-            ),
-          },
-        },
-        required: ['type', 'choice', 'confidence', 'probabilities'],
-      };
-    } else {
-      properties[key] = {
-        type: Type.OBJECT,
-        properties: {
-          ...common,
-          score: { type: Type.NUMBER, minimum: 0, maximum: Math.max(0, question.criteria.length - 1) },
-        },
-        required: ['type', 'score', 'confidence'],
-      };
-    }
-  }
-
-  return {
-    type: Type.OBJECT,
-    properties,
-    required: Object.keys(properties),
-  };
-}
-
-function buildDecisionPrompt(questions: Record<string, any>): string {
-  return [
-    'Evaluate the supplied input against every question and return only the JSON object required by the response schema.',
-    'For noul questions, noul is the probability from 0 to 1 that the answer is true.',
-    'For choice questions, choice must be one of the supplied criteria keys and probabilities must contain a probability for every key.',
-    'For score questions, score is the zero-based index of the best matching level in the ordered criteria array.',
-    'Confidence is your confidence in that question answer, from 0 to 1.',
-    `Questions: ${JSON.stringify(questions)}`,
-  ].join('\n');
-}
+type DecisionInputBlock =
+  | { type: 'text'; text: string }
+  | { type: 'image'; data: string; mime_type: string }
+  | { type: 'document'; data: string; mime_type: 'application/pdf' };
 
 async function createDecisionEvaluation(
-  ai: GoogleGenAI,
-  input: string | Part[],
+  decisionsAi: GoogleGenAI,
+  input: string | DecisionInputBlock[],
   questions: Record<string, any>
 ) {
-  const response = await ai.models.generateContent({
+  const result = await decisionsAi.decisions.create({
     model: DECISION_MODEL,
-    contents: typeof input === 'string' ? `${input}\n\n${buildDecisionPrompt(questions)}` : [...input, { text: buildDecisionPrompt(questions) }],
-    config: {
-      responseMimeType: 'application/json',
-      responseSchema: buildDecisionResponseSchema(questions),
-    },
+    input,
+    questions,
   });
 
-  const rawText = response.text?.trim() || '';
-  if (!rawText) {
-    throw new Error('The decision model returned an empty response.');
+  if (!result.answers || typeof result.answers !== 'object') {
+    const feedback = (result as any)?.prompt_feedback;
+    const reason = feedback?.block_reason || feedback?.blockReason;
+    throw new Error(
+      reason
+        ? `Evaluation blocked by safety filters (${String(reason)}).`
+        : 'The decision model returned no answers.'
+    );
   }
 
-  try {
-    return JSON.parse(rawText.replace(/^```json\s*/i, '').replace(/\s*```$/, ''));
-  } catch {
-    throw new Error('The decision model returned invalid structured output.');
-  }
+  return result;
 }
 
 app.post('/api/gemini/decide', async (req, res) => {
@@ -1216,16 +1153,16 @@ app.post('/api/gemini/decide', async (req, res) => {
   const textInput = typeof body.input === 'string' ? body.input.trim().slice(0, 80_000) : '';
   const attachments = sanitizeAttachments(body.attachments);
 
-  const decisionParts: Part[] = [];
+  const decisionBlocks: DecisionInputBlock[] = [];
   for (const att of attachments) {
     const lowerMime = att.mimeType.toLowerCase();
     const extracted = extractAttachmentAsText(att.data, att.mimeType, att.fileName);
     if (extracted) {
-      decisionParts.push({ text: extracted.text });
+      decisionBlocks.push({ type: 'text', text: `${extracted.text}\n` });
     } else if (lowerMime.startsWith('image/')) {
-      decisionParts.push({ inlineData: { data: att.data, mimeType: att.mimeType } });
+      decisionBlocks.push({ type: 'image', data: att.data, mime_type: att.mimeType });
     } else if (lowerMime === 'application/pdf') {
-      decisionParts.push({ inlineData: { data: att.data, mimeType: att.mimeType } });
+      decisionBlocks.push({ type: 'document', data: att.data, mime_type: 'application/pdf' });
     } else {
       res.status(400).json({
         error: `Unsupported attachment "${att.fileName || att.mimeType}" for Decisions evaluation. Use images, PDFs, Office docs (.docx/.xlsx/.pptx), or text files.`,
@@ -1235,21 +1172,23 @@ app.post('/api/gemini/decide', async (req, res) => {
   }
 
   if (textInput) {
-    decisionParts.push({ text: textInput });
+    decisionBlocks.push({ type: 'text', text: textInput });
   }
 
-  if (decisionParts.length === 0) {
+  if (decisionBlocks.length === 0) {
     res.status(400).json({ error: 'Provide input text or an attachment to evaluate.' });
     return;
   }
 
-  const normalizedInput =
-    decisionParts.length === 1 && decisionParts[0].text ? decisionParts[0].text : decisionParts;
+  const normalizedInput: string | DecisionInputBlock[] =
+    decisionBlocks.length === 1 && decisionBlocks[0].type === 'text'
+      ? decisionBlocks[0].text
+      : decisionBlocks;
 
   const startedAt = Date.now();
   try {
-    const { ai } = ensureClients();
-    const result = await createDecisionEvaluation(ai, normalizedInput, normalizedQuestions);
+    const { decisionsAi } = ensureClients();
+    const result = await createDecisionEvaluation(decisionsAi, normalizedInput, normalizedQuestions);
 
     const usage = (result as any)?.usage;
     recordGeminiCall({
@@ -1263,14 +1202,9 @@ app.post('/api/gemini/decide', async (req, res) => {
       totalTokens: Number(usage?.total_tokens) || 0,
     });
 
-    const answers =
-      result && typeof result === 'object' && 'answers' in result && (result as any).answers
-        ? (result as any).answers
-        : result;
-
     res.json({
       model: DECISION_MODEL,
-      decisions: answers,
+      decisions: result.answers,
       latencyMs: Date.now() - startedAt,
     });
   } catch (err: any) {
@@ -1330,9 +1264,9 @@ app.post('/api/gemini/decide/batch', async (req, res) => {
     normalizedItems.push({ id, label, input });
   }
 
-  let ai: GoogleGenAI;
+  let decisionsAi: GoogleGenAI;
   try {
-    ({ ai } = ensureClients());
+    ({ decisionsAi } = ensureClients());
   } catch (err: any) {
     res.status(500).json({ error: parseGeminiError(err) });
     return;
@@ -1355,7 +1289,7 @@ app.post('/api/gemini/decide/batch', async (req, res) => {
         const itemStart = Date.now();
         try {
           const { value: result, attempts } = await retryWithBackoff(
-            () => createDecisionEvaluation(ai, item.input, normalizedQuestions),
+            () => createDecisionEvaluation(decisionsAi, item.input, normalizedQuestions),
             {
               maxRetries: 2,
               baseDelayMs: 250,
@@ -1379,16 +1313,11 @@ app.post('/api/gemini/decide/batch', async (req, res) => {
             totalTokens: Number(usage?.total_tokens) || 0,
           });
 
-          const answers =
-            result && typeof result === 'object' && 'answers' in result && (result as any).answers
-              ? (result as any).answers
-              : result;
-
           return {
             id: item.id,
             label: item.label,
             ok: true as const,
-            decisions: answers,
+            decisions: result.answers,
             latencyMs,
             attempts,
           };
@@ -1596,7 +1525,7 @@ app.post('/api/admin/probe-quotas', async (req, res) => {
   if (!admin) return;
 
   try {
-    const { ai } = ensureClients();
+    const { ai, decisionsAi } = ensureClients();
 
     const classifyProbeError = (err: any): {
       status: QuotaProbeModelResult['status'];
@@ -1675,7 +1604,7 @@ app.post('/api/admin/probe-quotas', async (req, res) => {
         await ai.models.generateContent({ model: 'gemini-4-hydrogen', contents: 'OK' });
       }),
       runTimed('decisions', 'Sort, Score & Decide', DECISION_MODEL, 'free', async () => {
-        await createDecisionEvaluation(ai, 'ping', {
+        await createDecisionEvaluation(decisionsAi, 'ping', {
           ok: { type: 'noul', instructions: 'Is this valid?' },
         });
       }),

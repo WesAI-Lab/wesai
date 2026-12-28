@@ -482,6 +482,66 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "SharedArtifact": {
+      "title": "SharedArtifact",
+      "description": "Read-only shareable snapshot of an artifact accessible only via its unguessable shareId. Contains no user PII.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unguessable share link identifier."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Creator Firebase Auth UID (immutable, used solely for owner write/revoke checks)."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "description": "Display title of the shared artifact."
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["html", "svg", "markdown", "csv", "code"],
+          "description": "Artifact rendering kind."
+        },
+        "language": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "description": "Source syntax language identifier."
+        },
+        "fileName": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "Optional suggested filename for downloads."
+        },
+        "content": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100000,
+          "description": "Snapshot content of the shared artifact."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the share link was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the shared snapshot was last updated."
+        }
+      },
+      "required": ["id", "ownerId", "title", "kind", "language", "content", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -532,6 +592,12 @@
         "$ref": "#/entities/AdminDailyMetric"
       },
       "description": "Admin-only persisted daily telemetry rollups that survive server restarts."
+    },
+    "/sharedArtifacts/{shareId}": {
+      "schema": {
+        "$ref": "#/entities/SharedArtifact"
+      },
+      "description": "Read-only shareable artifact snapshots fetched by unguessable shareId (no listing for non-owners, no PII stored)."
     }
   }
 }

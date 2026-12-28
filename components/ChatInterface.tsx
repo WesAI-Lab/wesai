@@ -184,6 +184,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
               defaultSkillId={defaultSkillId}
               activeSkillId={activeSkillId}
               onSelectSkill={onSelectSessionSkill}
+              onClearThread={onClearThread}
             />
           </div>
         </>

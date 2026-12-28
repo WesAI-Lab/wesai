@@ -12,7 +12,6 @@ import {
   LayoutTemplate,
   Scale,
   RotateCcw,
-  SlidersHorizontal,
 } from 'lucide-react';
 import { AppMode, Skill } from '../types';
 
@@ -24,6 +23,171 @@ export interface SlashCommand {
   icon: React.ElementType;
   shortcut?: string;
   execute: () => void;
+}
+
+export interface BuildSlashCommandsParams {
+  onSetMode: (mode: AppMode) => void;
+  onSelectSkill: (skill: Skill) => void;
+  onOpenTemplates?: () => void;
+  onOpenDecisions?: () => void;
+  onOpenSkills?: () => void;
+  onClearThread?: () => void;
+  customSkills: Skill[];
+  builtInSkills: Skill[];
+}
+
+export function buildSlashCommands({
+  onSetMode,
+  onSelectSkill,
+  onOpenTemplates,
+  onOpenDecisions,
+  onOpenSkills,
+  onClearThread,
+  customSkills,
+  builtInSkills,
+}: BuildSlashCommandsParams): SlashCommand[] {
+  const list: SlashCommand[] = [
+    {
+      id: 'mode-chat',
+      name: '/chat',
+      description: 'Generalist conversation and multimodal reasoning',
+      category: 'mode',
+      icon: MessageSquare,
+      shortcut: 'Alt+1',
+      execute: () => onSetMode(AppMode.CHAT),
+    },
+    {
+      id: 'mode-thinking',
+      name: '/think',
+      description: 'Deep reasoning model for math, logic, and code',
+      category: 'mode',
+      icon: Brain,
+      shortcut: 'Alt+4',
+      execute: () => onSetMode(AppMode.THINKING),
+    },
+    {
+      id: 'mode-search',
+      name: '/search',
+      description: 'Ground answers with live web search results',
+      category: 'mode',
+      icon: Globe,
+      shortcut: 'Alt+2',
+      execute: () => onSetMode(AppMode.SEARCH),
+    },
+    {
+      id: 'mode-image',
+      name: '/image',
+      description: 'Generate high-fidelity illustrations and visuals',
+      category: 'mode',
+      icon: ImageIcon,
+      shortcut: 'Alt+3',
+      execute: () => onSetMode(AppMode.IMAGE),
+    },
+    {
+      id: 'mode-video',
+      name: '/video',
+      description: 'Generate short video visuals via Imagen',
+      category: 'mode',
+      icon: Video,
+      execute: () => onSetMode(AppMode.VIDEO),
+    },
+    {
+      id: 'mode-fast',
+      name: '/fast',
+      description: 'Ultra-low latency model for quick questions',
+      category: 'mode',
+      icon: Zap,
+      shortcut: 'Alt+5',
+      execute: () => onSetMode(AppMode.FAST),
+    },
+    {
+      id: 'mode-live',
+      name: '/voice',
+      description: 'Real-time bidirectional speech conversation',
+      category: 'mode',
+      icon: Mic,
+      shortcut: 'Alt+6',
+      execute: () => onSetMode(AppMode.LIVE),
+    },
+  ];
+
+  if (onOpenSkills) {
+    list.push({
+      id: 'tool-skills',
+      name: '/skills',
+      description: 'Open WesAI Skills Studio to manage & customize skills',
+      category: 'tool',
+      icon: Sparkles,
+      execute: onOpenSkills,
+    });
+  }
+
+  if (onOpenTemplates) {
+    list.push({
+      id: 'tool-templates',
+      name: '/templates',
+      description: 'Browse ready-to-run HTML tools & dashboard templates',
+      category: 'tool',
+      icon: LayoutTemplate,
+      execute: onOpenTemplates,
+    });
+  }
+
+  if (onOpenDecisions) {
+    list.push({
+      id: 'tool-decisions',
+      name: '/decide',
+      description: 'Sort, classify, score, and evaluate options via rubric',
+      category: 'tool',
+      icon: Scale,
+      execute: onOpenDecisions,
+    });
+  }
+
+  if (onClearThread) {
+    list.push({
+      id: 'tool-clear',
+      name: '/clear',
+      description: 'Reset thread context and start fresh greeting',
+      category: 'tool',
+      icon: RotateCcw,
+      execute: onClearThread,
+    });
+  }
+
+  for (const skill of customSkills) {
+    list.push({
+      id: `skill-${skill.id}`,
+      name: `/${skill.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
+      description: skill.description || `Custom skill: ${skill.category}`,
+      category: 'skill',
+      icon: Sparkles,
+      execute: () => onSelectSkill(skill),
+    });
+  }
+
+  for (const skill of builtInSkills) {
+    list.push({
+      id: `template-${skill.id}`,
+      name: `/${skill.id}`,
+      description: skill.description,
+      category: 'skill',
+      icon: Sparkles,
+      execute: () => onSelectSkill(skill),
+    });
+  }
+
+  return list;
+}
+
+export function filterSlashCommands(commands: SlashCommand[], query: string): SlashCommand[] {
+  const cleanQuery = query.toLowerCase().replace(/^\//, '').trim();
+  if (!cleanQuery) return commands;
+  return commands.filter((cmd) => {
+    const matchName = cmd.name.toLowerCase().includes(cleanQuery);
+    const matchDesc = cmd.description.toLowerCase().includes(cleanQuery);
+    return matchName || matchDesc;
+  });
 }
 
 interface SlashCommandMenuProps {
@@ -60,164 +224,34 @@ export const SlashCommandMenu: React.FC<SlashCommandMenuProps> = ({
 }) => {
   const listRef = useRef<HTMLDivElement>(null);
 
-  const cleanQuery = query.toLowerCase().replace(/^\//, '').trim();
+  const commands = useMemo<SlashCommand[]>(
+    () =>
+      buildSlashCommands({
+        onSetMode,
+        onSelectSkill,
+        onOpenTemplates,
+        onOpenDecisions,
+        onOpenSkills,
+        onClearThread,
+        customSkills,
+        builtInSkills,
+      }),
+    [
+      onSetMode,
+      onSelectSkill,
+      onOpenTemplates,
+      onOpenDecisions,
+      onOpenSkills,
+      onClearThread,
+      customSkills,
+      builtInSkills,
+    ]
+  );
 
-  const commands = useMemo<SlashCommand[]>(() => {
-    const list: SlashCommand[] = [
-      // Modes
-      {
-        id: 'mode-chat',
-        name: '/chat',
-        description: 'Generalist conversation and multimodal reasoning',
-        category: 'mode',
-        icon: MessageSquare,
-        shortcut: 'Alt+1',
-        execute: () => onSetMode(AppMode.CHAT),
-      },
-      {
-        id: 'mode-thinking',
-        name: '/think',
-        description: 'Deep reasoning model for math, logic, and code',
-        category: 'mode',
-        icon: Brain,
-        shortcut: 'Alt+4',
-        execute: () => onSetMode(AppMode.THINKING),
-      },
-      {
-        id: 'mode-search',
-        name: '/search',
-        description: 'Ground answers with live web search results',
-        category: 'mode',
-        icon: Globe,
-        shortcut: 'Alt+2',
-        execute: () => onSetMode(AppMode.SEARCH),
-      },
-      {
-        id: 'mode-image',
-        name: '/image',
-        description: 'Generate high-fidelity illustrations and visuals',
-        category: 'mode',
-        icon: ImageIcon,
-        shortcut: 'Alt+3',
-        execute: () => onSetMode(AppMode.IMAGE),
-      },
-      {
-        id: 'mode-video',
-        name: '/video',
-        description: 'Generate short video visuals via Imagen',
-        category: 'mode',
-        icon: Video,
-        execute: () => onSetMode(AppMode.VIDEO),
-      },
-      {
-        id: 'mode-fast',
-        name: '/fast',
-        description: 'Ultra-low latency model for quick questions',
-        category: 'mode',
-        icon: Zap,
-        shortcut: 'Alt+5',
-        execute: () => onSetMode(AppMode.FAST),
-      },
-      {
-        id: 'mode-live',
-        name: '/voice',
-        description: 'Real-time bidirectional speech conversation',
-        category: 'mode',
-        icon: Mic,
-        shortcut: 'Alt+6',
-        execute: () => onSetMode(AppMode.LIVE),
-      },
-    ];
-
-    // Tools & Views
-    if (onOpenSkills) {
-      list.push({
-        id: 'tool-skills',
-        name: '/skills',
-        description: 'Open WesAI Skills Studio to manage & customize skills',
-        category: 'tool',
-        icon: Sparkles,
-        execute: onOpenSkills,
-      });
-    }
-
-    if (onOpenTemplates) {
-      list.push({
-        id: 'tool-templates',
-        name: '/templates',
-        description: 'Browse ready-to-run HTML tools & dashboard templates',
-        category: 'tool',
-        icon: LayoutTemplate,
-        execute: onOpenTemplates,
-      });
-    }
-
-    if (onOpenDecisions) {
-      list.push({
-        id: 'tool-decisions',
-        name: '/decide',
-        description: 'Sort, classify, score, and evaluate options via rubric',
-        category: 'tool',
-        icon: Scale,
-        execute: onOpenDecisions,
-      });
-    }
-
-    if (onClearThread) {
-      list.push({
-        id: 'tool-clear',
-        name: '/clear',
-        description: 'Reset thread context and start fresh greeting',
-        category: 'tool',
-        icon: RotateCcw,
-        execute: onClearThread,
-      });
-    }
-
-    // Custom Skills
-    for (const skill of customSkills) {
-      list.push({
-        id: `skill-${skill.id}`,
-        name: `/${skill.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
-        description: skill.description || `Custom skill: ${skill.category}`,
-        category: 'skill',
-        icon: Sparkles,
-        execute: () => onSelectSkill(skill),
-      });
-    }
-
-    // Built-in Skill Templates
-    for (const skill of builtInSkills) {
-      list.push({
-        id: `template-${skill.id}`,
-        name: `/${skill.id}`,
-        description: skill.description,
-        category: 'skill',
-        icon: Sparkles,
-        execute: () => onSelectSkill(skill),
-      });
-    }
-
-    return list;
-  }, [
-    onSetMode,
-    onSelectSkill,
-    onOpenTemplates,
-    onOpenDecisions,
-    onOpenSkills,
-    onClearThread,
-    customSkills,
-    builtInSkills,
-  ]);
-
-  const filteredCommands = useMemo(() => {
-    if (!cleanQuery) return commands;
-    return commands.filter((cmd) => {
-      const matchName = cmd.name.toLowerCase().includes(cleanQuery);
-      const matchDesc = cmd.description.toLowerCase().includes(cleanQuery);
-      return matchName || matchDesc;
-    });
-  }, [commands, cleanQuery]);
+  const filteredCommands = useMemo(
+    () => filterSlashCommands(commands, query),
+    [commands, query]
+  );
 
   // Keep selected index within bounds
   useEffect(() => {

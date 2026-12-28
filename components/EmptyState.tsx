@@ -141,6 +141,7 @@ const EmptyState: React.FC<EmptyStateProps> = ({
             defaultSkillId={defaultSkillId}
             activeSkillId={activeSkillId}
             onSelectSkill={onSelectSkill}
+            onClearThread={onClearThread}
           />
         </div>
 

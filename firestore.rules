@@ -196,6 +196,24 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidSharedArtifactKind(kind) {
+      return kind is string && kind in ['html', 'svg', 'markdown', 'csv', 'code'];
+    }
+
+    function isValidSharedArtifact(data, shareId) {
+      return data.keys().hasAll(['id', 'ownerId', 'title', 'kind', 'language', 'content', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'title', 'kind', 'language', 'fileName', 'content', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id == shareId && isValidId(data.id)
+        && data.ownerId is string && data.ownerId == request.auth.uid && isValidId(data.ownerId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && isValidSharedArtifactKind(data.kind)
+        && data.language is string && data.language.size() >= 1 && data.language.size() <= 32
+        && (!('fileName' in data) || (data.fileName is string && data.fileName.size() <= 160))
+        && data.content is string && data.content.size() >= 1 && data.content.size() <= 100000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     function isValidAdminAllowlist(data, configId) {
       return data.keys().hasAll(['id', 'emails', 'updatedByUid', 'updatedByEmail', 'createdAt', 'updatedAt'])
         && data.keys().hasOnly(['id', 'emails', 'updatedByUid', 'updatedByEmail', 'createdAt', 'updatedAt'])
@@ -318,6 +336,32 @@ service cloud.firestore {
         ]);
 
       allow delete: if false;
+    }
+
+    // Read-only shareable artifact snapshots (no PII stored; direct get by unguessable ID; owner-only list/write/delete)
+    match /sharedArtifacts/{shareId} {
+      allow get: if isValidId(shareId);
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+
+      allow create: if isValidId(shareId)
+        && isVerified()
+        && isValidSharedArtifact(incoming(), shareId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(shareId)
+        && isVerified()
+        && isValidSharedArtifact(incoming(), shareId)
+        && existing().ownerId == request.auth.uid
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'kind', 'language', 'fileName', 'content', 'updatedAt']);
+
+      allow delete: if isValidId(shareId)
+        && isVerified()
+        && existing().ownerId == request.auth.uid;
     }
 
     // Private user profile & Neural Imprinting settings (PII strictly owner-only)

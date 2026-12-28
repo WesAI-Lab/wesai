@@ -7,6 +7,8 @@ import ModeSelector from './ModeSelector';
 import AttachmentPreviewList from './AttachmentPreviewList';
 import DragOverlay from './DragOverlay';
 import SkillPickerPopover from './SkillPickerPopover';
+import SlashCommandMenu, { buildSlashCommands, filterSlashCommands } from './SlashCommandMenu';
+import { SKILL_TEMPLATES } from '../data/skills';
 import { MODE_ICONS, MODE_COLORS, getPlaceholderForMode, getAcceptTypesForMode } from '../utils/uiConstants';
 import { useInputController } from '../hooks/useInputController';
 import { resolveSkillById } from '../utils/skillUtils';
@@ -27,6 +29,7 @@ interface InputAreaProps {
   defaultSkillId?: string | null;
   activeSkillId?: string | null;
   onSelectSkill?: (skillId: string | null) => void;
+  onClearThread?: () => void;
 }
 
 const InputArea: React.FC<InputAreaProps> = ({
@@ -45,6 +48,7 @@ const InputArea: React.FC<InputAreaProps> = ({
   defaultSkillId = null,
   activeSkillId = null,
   onSelectSkill,
+  onClearThread,
 }) => {
   const {
     text,
@@ -93,6 +97,132 @@ const InputArea: React.FC<InputAreaProps> = ({
   const activeSkill = resolveSkillById(activeSkillId || defaultSkillId, customSkills);
   const [isSkillPickerOpen, setIsSkillPickerOpen] = useState(false);
   const skillButtonRef = useRef<HTMLButtonElement>(null);
+
+  // Slash command menu state & shared filtered command list
+  const [slashDismissedFor, setSlashDismissedFor] = useState<string | null>(null);
+  const [slashSelectedIndex, setSlashSelectedIndex] = useState(0);
+
+  const isSlashQuery = !isLoading && text.startsWith('/') && !text.includes('\n') && !text.includes(' ');
+  const isSlashMenuOpen = isSlashQuery && slashDismissedFor !== text;
+
+  const handleSelectSlashSkill = React.useCallback(
+    (skill: Skill) => {
+      if (onSelectSkill) onSelectSkill(skill.id);
+      if (skill.recommendedMode && (Object.values(AppMode) as string[]).includes(skill.recommendedMode)) {
+        onSetMode(skill.recommendedMode as AppMode);
+      }
+      setText(skill.starterPrompt || '');
+      requestAnimationFrame(() => textareaRef.current?.focus());
+    },
+    [onSelectSkill, onSetMode, setText, textareaRef]
+  );
+
+  const slashCommands = React.useMemo(
+    () =>
+      buildSlashCommands({
+        onSetMode: (nextMode) => {
+          onSetMode(nextMode);
+          setText('');
+        },
+        onSelectSkill: handleSelectSlashSkill,
+        onOpenTemplates: onOpenTemplates
+          ? () => {
+              setText('');
+              onOpenTemplates();
+            }
+          : undefined,
+        onOpenDecisions: onOpenDecisions
+          ? () => {
+              setText('');
+              onOpenDecisions();
+            }
+          : undefined,
+        onOpenSkills: onOpenSkills
+          ? () => {
+              setText('');
+              onOpenSkills();
+            }
+          : undefined,
+        onClearThread: onClearThread
+          ? () => {
+              setText('');
+              onClearThread();
+            }
+          : undefined,
+        customSkills,
+        builtInSkills: SKILL_TEMPLATES,
+      }),
+    [
+      onSetMode,
+      setText,
+      handleSelectSlashSkill,
+      onOpenTemplates,
+      onOpenDecisions,
+      onOpenSkills,
+      onClearThread,
+      customSkills,
+    ]
+  );
+
+  const filteredSlashCommands = React.useMemo(
+    () => filterSlashCommands(slashCommands, text),
+    [slashCommands, text]
+  );
+
+  useEffect(() => {
+    setSlashSelectedIndex(0);
+    if (!text.startsWith('/')) {
+      setSlashDismissedFor(null);
+    }
+  }, [text]);
+
+  const handleCloseSlashMenu = React.useCallback(() => {
+    setSlashDismissedFor(text);
+  }, [text]);
+
+  const handleTextareaKeyDown = React.useCallback(
+    (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+      if (isSlashMenuOpen && filteredSlashCommands.length > 0) {
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          setSlashSelectedIndex((prev) => (prev + 1) % filteredSlashCommands.length);
+          return;
+        }
+        if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          setSlashSelectedIndex(
+            (prev) => (prev - 1 + filteredSlashCommands.length) % filteredSlashCommands.length
+          );
+          return;
+        }
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          handleCloseSlashMenu();
+          return;
+        }
+        if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Tab') {
+          e.preventDefault();
+          const chosen =
+            filteredSlashCommands[Math.min(slashSelectedIndex, filteredSlashCommands.length - 1)];
+          if (chosen) {
+            chosen.execute();
+            setSlashDismissedFor(null);
+            requestAnimationFrame(() => textareaRef.current?.focus());
+          }
+          return;
+        }
+      }
+      handleKeyDown(e);
+    },
+    [
+      isSlashMenuOpen,
+      filteredSlashCommands,
+      slashSelectedIndex,
+      handleCloseSlashMenu,
+      handleKeyDown,
+      textareaRef,
+    ]
+  );
 
   const handleToggleThink = () => {
     onSetMode(isThinking ? AppMode.CHAT : AppMode.THINKING);
@@ -161,6 +291,53 @@ const InputArea: React.FC<InputAreaProps> = ({
             )}
           >
             <DragOverlay isDragging={isDragging} />
+
+            <SlashCommandMenu
+              isOpen={isSlashMenuOpen}
+              query={text}
+              onClose={() => setSlashDismissedFor(null)}
+              onSetMode={(nextMode) => {
+                onSetMode(nextMode);
+                setText('');
+              }}
+              onSelectSkill={handleSelectSlashSkill}
+              onOpenTemplates={
+                onOpenTemplates
+                  ? () => {
+                      setText('');
+                      onOpenTemplates();
+                    }
+                  : undefined
+              }
+              onOpenDecisions={
+                onOpenDecisions
+                  ? () => {
+                      setText('');
+                      onOpenDecisions();
+                    }
+                  : undefined
+              }
+              onOpenSkills={
+                onOpenSkills
+                  ? () => {
+                      setText('');
+                      onOpenSkills();
+                    }
+                  : undefined
+              }
+              onClearThread={
+                onClearThread
+                  ? () => {
+                      setText('');
+                      onClearThread();
+                    }
+                  : undefined
+              }
+              customSkills={customSkills}
+              builtInSkills={SKILL_TEMPLATES}
+              selectedIndex={slashSelectedIndex}
+              onSelectIndex={setSlashSelectedIndex}
+            />
 
             {/* Left: Attach & Modes (+) */}
             <div className="relative shrink-0">
@@ -233,7 +410,7 @@ const InputArea: React.FC<InputAreaProps> = ({
               ref={textareaRef}
               value={text}
               onChange={(e) => setText(e.target.value)}
-              onKeyDown={handleKeyDown}
+              onKeyDown={handleTextareaKeyDown}
               onFocus={() => setIsFocused(true)}
               onBlur={() => setIsFocused(false)}
               placeholder={placeholder}
@@ -245,6 +422,8 @@ const InputArea: React.FC<InputAreaProps> = ({
               disabled={isLoading}
               autoFocus
               aria-label="Message input"
+              aria-expanded={isSlashMenuOpen && filteredSlashCommands.length > 0}
+              aria-autocomplete="list"
             />
 
             {/* Right Controls: Skill picker, Think toggle, Mic (Live), Send / Stop */}

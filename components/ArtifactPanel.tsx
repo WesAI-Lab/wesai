@@ -24,6 +24,9 @@ import {
   History,
   RotateCcw,
   Trash2,
+  Share2,
+  ExternalLink,
+  Link2Off,
 } from 'lucide-react';
 import { useArtifact } from '../contexts/ArtifactContext';
 import { useToast } from '../contexts/ToastContext';
@@ -45,6 +48,13 @@ import {
   saveArtifactVersion,
   type ArtifactVersion,
 } from '../services/artifactVersionService';
+import {
+  getCachedSharePointer,
+  publishSharedArtifact,
+  revokeSharedArtifact,
+  type CachedSharePointer,
+} from '../services/sharedArtifactService';
+import { buildShareUrl, isShareableArtifactKind } from '../utils/sharedArtifactUtils';
 
 const MIN_WIDTH = 340;
 const DEFAULT_WIDTH_RATIO = 0.46;
@@ -76,6 +86,11 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
   const [isVersionsOpen, setIsVersionsOpen] = useState(false);
   const [isSavingVersion, setIsSavingVersion] = useState(false);
   const [versionToDelete, setVersionToDelete] = useState<ArtifactVersion | null>(null);
+  const [isShareOpen, setIsShareOpen] = useState(false);
+  const [sharePointer, setSharePointer] = useState<CachedSharePointer | null>(null);
+  const [isPublishingShare, setIsPublishingShare] = useState(false);
+  const [isRevokeShareModalOpen, setIsRevokeShareModalOpen] = useState(false);
+  const [shareCopied, setShareCopied] = useState(false);
   const [isWrapped, setIsWrapped] = useState(false);
   const [isMaximized, setIsMaximized] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -146,6 +161,8 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
     setIsMaximized(false);
     setIsEditing(false);
     setIsVersionsOpen(false);
+    setIsShareOpen(false);
+    setShareCopied(false);
     setVersionNote('');
     setDraftContent(activeArtifact.content);
     originalContentRef.current = activeArtifact.content;
@@ -158,6 +175,93 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
     }
     setRefreshKey((k) => k + 1);
   }, [activeArtifact?.id, activeArtifact?.initialView, activeArtifact?.kind]);
+
+  const canShareArtifact = Boolean(activeArtifact && isShareableArtifactKind(activeArtifact.kind));
+
+  useEffect(() => {
+    if (!activeArtifact || !artifactKey || !canShareArtifact) {
+      setSharePointer(null);
+      return;
+    }
+    setSharePointer(getCachedSharePointer(userId, artifactKey));
+  }, [activeArtifact?.id, artifactKey, canShareArtifact, userId]);
+
+  const shareUrl = useMemo(() => {
+    if (!sharePointer || typeof window === 'undefined') return '';
+    try {
+      return buildShareUrl(window.location.origin, sharePointer.shareId);
+    } catch {
+      return '';
+    }
+  }, [sharePointer]);
+
+  const handlePublishShare = useCallback(async () => {
+    if (!activeArtifact || !artifactKey || !canShareArtifact || isPublishingShare) return;
+    setIsPublishingShare(true);
+    try {
+      const contentToShare = isEditing ? draftContent : activeArtifact.content;
+      const published = await publishSharedArtifact({
+        userId,
+        artifactKey,
+        existingShareId: sharePointer?.shareId || null,
+        title: activeArtifact.title,
+        kind: activeArtifact.kind,
+        language: activeArtifact.language,
+        fileName: activeArtifact.fileName,
+        content: contentToShare,
+      });
+      setSharePointer({ shareId: published.id, updatedAt: published.updatedAt });
+      const url = buildShareUrl(window.location.origin, published.id);
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(url).catch(() => {});
+        setShareCopied(true);
+        setTimeout(() => setShareCopied(false), 2000);
+      }
+      addToast(
+        sharePointer ? 'Shared snapshot updated & link copied.' : 'Shareable read-only link created & copied.',
+        'success'
+      );
+    } catch (err: any) {
+      addToast(err?.message || 'Could not publish share link.', 'error');
+    } finally {
+      setIsPublishingShare(false);
+    }
+  }, [
+    activeArtifact,
+    artifactKey,
+    canShareArtifact,
+    isPublishingShare,
+    isEditing,
+    draftContent,
+    userId,
+    sharePointer,
+    addToast,
+  ]);
+
+  const handleCopyShareUrl = useCallback(async () => {
+    if (!shareUrl) return;
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setShareCopied(true);
+      setTimeout(() => setShareCopied(false), 2000);
+      addToast('Share link copied to clipboard.', 'success');
+    } catch {
+      addToast('Could not copy link automatically.', 'error');
+    }
+  }, [shareUrl, addToast]);
+
+  const handleConfirmRevokeShare = useCallback(async () => {
+    if (!sharePointer || !artifactKey) return;
+    try {
+      await revokeSharedArtifact(userId, artifactKey, sharePointer.shareId);
+      setSharePointer(null);
+      setIsRevokeShareModalOpen(false);
+      setIsShareOpen(false);
+      addToast('Share link revoked.', 'info');
+    } catch (err: any) {
+      addToast(err?.message || 'Could not revoke share link.', 'error');
+    }
+  }, [sharePointer, artifactKey, userId, addToast]);
 
   // Hydrate saved HTML artifact versions from local cache + Firestore
   useEffect(() => {
@@ -645,7 +749,10 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
               <Tooltip content="Version History" side="bottom">
                 <button
                   type="button"
-                  onClick={() => setIsVersionsOpen((prev) => !prev)}
+                  onClick={() => {
+                    setIsShareOpen(false);
+                    setIsVersionsOpen((prev) => !prev);
+                  }}
                   className={clsx(
                     'flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold transition-colors border tabular-nums',
                     isVersionsOpen
@@ -660,6 +767,31 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
                 </button>
               </Tooltip>
             </>
+          )}
+
+          {canShareArtifact && (
+            <Tooltip content={sharePointer ? 'Manage Shared Link' : 'Share Read-Only Link'} side="bottom">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsVersionsOpen(false);
+                  setIsShareOpen((prev) => !prev);
+                }}
+                className={clsx(
+                  'flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold transition-colors border',
+                  isShareOpen
+                    ? 'bg-zinc-900 dark:bg-white text-white dark:text-[#020202] border-transparent'
+                    : sharePointer
+                    ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-700 dark:text-[#34d399]'
+                    : 'border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-white/10'
+                )}
+                aria-label="Share artifact"
+                aria-expanded={isShareOpen}
+              >
+                <Share2 size={12} />
+                <span className="hidden sm:inline">{sharePointer ? 'Shared' : 'Share'}</span>
+              </button>
+            </Tooltip>
           )}
 
           {viewMode === 'preview' &&
@@ -799,6 +931,99 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
 
       {/* Body */}
       <div className="flex-1 min-h-0 overflow-hidden bg-white dark:bg-[#0d0d0d] relative">
+        {/* Share Read-Only Link Popover Drawer */}
+        {canShareArtifact && isShareOpen && (
+          <div className="absolute right-3 top-3 z-30 w-80 max-w-[calc(100%-1.5rem)] rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#141418] shadow-2xl overflow-hidden">
+            <div className="px-4 py-3 border-b border-zinc-200 dark:border-white/10 flex items-center justify-between gap-2">
+              <div>
+                <h3 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                  Share Read-Only Link
+                </h3>
+                <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                  Snapshot only · no email or account info included
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsShareOpen(false)}
+                aria-label="Close share panel"
+                className="p-1 rounded text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
+              >
+                <X size={14} />
+              </button>
+            </div>
+
+            <div className="p-4 space-y-3">
+              {sharePointer && shareUrl ? (
+                <>
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      readOnly
+                      value={shareUrl}
+                      aria-label="Shareable artifact URL"
+                      onFocus={(e) => e.currentTarget.select()}
+                      className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-[#0d0d0d] text-xs font-mono text-zinc-700 dark:text-zinc-200 focus:outline-none focus:border-[#34d399]"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleCopyShareUrl}
+                      aria-label="Copy share link"
+                      className="px-2.5 py-1.5 rounded-lg border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors shrink-0"
+                    >
+                      {shareCopied ? <Check size={14} className="text-emerald-500" /> : <Copy size={14} />}
+                    </button>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handlePublishShare}
+                      disabled={isPublishingShare}
+                      className="flex-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-zinc-900 dark:bg-[#34d399] text-white dark:text-[#020202] hover:opacity-90 disabled:opacity-50 transition-opacity"
+                    >
+                      {isPublishingShare ? 'Updating…' : 'Update Snapshot'}
+                    </button>
+                    <a
+                      href={shareUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label="Open shared artifact in a new tab"
+                      className="p-1.5 rounded-lg border border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors"
+                    >
+                      <ExternalLink size={14} />
+                      <span className="sr-only"> (opens in a new tab)</span>
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => setIsRevokeShareModalOpen(true)}
+                      aria-label="Revoke shared link"
+                      className="p-1.5 rounded-lg border border-red-500/20 text-red-600 dark:text-red-400 hover:bg-red-500/10 transition-colors"
+                    >
+                      <Link2Off size={14} />
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed">
+                    Anyone with the generated link can view and download this snapshot without signing in.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handlePublishShare}
+                    disabled={isPublishingShare}
+                    className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-zinc-900 dark:bg-[#34d399] text-white dark:text-[#020202] hover:opacity-90 disabled:opacity-50 transition-opacity"
+                  >
+                    <Share2 size={13} />
+                    <span>{isPublishingShare ? 'Publishing…' : 'Publish Read-Only Link'}</span>
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        )}
+
         {/* Version History Overlay Drawer */}
         {isHtmlArtifact && isVersionsOpen && (
           <div className="absolute right-3 top-3 z-30 w-80 max-w-[calc(100%-1.5rem)] max-h-[calc(100%-1.5rem)] flex flex-col rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#141418] shadow-2xl overflow-hidden">
@@ -1106,6 +1331,16 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
         title={versionToDelete ? `Delete Version v${versionToDelete.versionNumber}?` : 'Delete Version?'}
         message="This saved snapshot will be permanently removed from your version history."
         confirmLabel="Delete Version"
+        variant="danger"
+      />
+
+      <ConfirmationModal
+        isOpen={isRevokeShareModalOpen}
+        onClose={() => setIsRevokeShareModalOpen(false)}
+        onConfirm={handleConfirmRevokeShare}
+        title="Revoke shared link?"
+        message="Anyone using this link will no longer be able to view the artifact snapshot."
+        confirmLabel="Revoke Link"
         variant="danger"
       />
     </aside>

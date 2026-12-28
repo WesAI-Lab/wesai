@@ -25,4 +25,5 @@
 11. **Client Timestamp Forgery**: Alice creates session or skill with `createdAt: new Date(0)` instead of `request.time` → `PERMISSION_DENIED`.
 12. **Unbounded Array Abuse**: Alice creates message with `groundingMetadata` containing 50 items (max 20) or `adminConfig/allowlist` removes `tsumikageno@gmail.com` / exceeds 25 emails → `PERMISSION_DENIED`.
 13. **Cross-User Skill Write**: Bob creates or updates `/users/alice/skills/sk1` → `PERMISSION_DENIED`.
-
+14. **SharedArtifact Unauthorized List / Cross-User Update & Delete**: Anyone lists `/sharedArtifacts` without `ownerId == auth.uid`, or Bob updates/deletes Alice's `/sharedArtifacts/sh_1` → `PERMISSION_DENIED`.
+15. **SharedArtifact Shadow Field / Oversized Content / Invalid Kind**: Creating `/sharedArtifacts/sh_1` with `{ ownerEmail: 'a@b.com' }`, `kind: 'pdf'`, or `content` > 100,000 chars → `PERMISSION_DENIED`.
