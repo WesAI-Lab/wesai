@@ -12,6 +12,12 @@ import {
   executeWithLocalFallback,
   normalizeGeneratedChatTitle,
 } from '../utils/localFallbackRouting';
+import type { ArtifactKind } from '../contexts/ArtifactContext';
+import {
+  buildArtifactEditPrompts,
+  stripCodeFenceFromArtifactEdit,
+  validateArtifactEditRequest,
+} from '../utils/artifactEditUtils';
 
 export const streamChatResponse = async (
   history: Message[],
@@ -243,3 +249,84 @@ User: ${clippedUser || '(attachment or short message)'}${clippedAssistant ? `\nA
 
   return result;
 };
+
+export const editArtifactWithAI = async (params: {
+  instruction: string;
+  content: string;
+  kind: ArtifactKind;
+  language?: string;
+  title?: string;
+  signal?: AbortSignal;
+}): Promise<{ content: string; model?: string; route: 'remote' | 'local' | 'local_fallback' }> => {
+  const validated = validateArtifactEditRequest(params);
+  if (validated.ok === false) {
+    throw new Error(validated.error);
+  }
+
+  const preferredModel = getStoredGeminiModelSelection() ?? undefined;
+  const isOnline = typeof navigator === 'undefined' || navigator.onLine !== false;
+  const preferLocal = getLocalLlamaPreference();
+  const canLocal = typeof window !== 'undefined';
+
+  const { result, route } = await executeWithLocalFallback({
+    preferLocal,
+    isOnline,
+    allowLocalPrimary: canLocal,
+    allowLocalFallback: canLocal,
+    signal: params.signal,
+    runRemote: async () => {
+      const response = await fetch('/api/gemini/artifact/edit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          instruction: validated.data.instruction,
+          content: validated.data.content,
+          kind: validated.data.kind,
+          language: validated.data.language,
+          title: validated.data.title,
+          preferredModel,
+        }),
+        signal: params.signal,
+      });
+
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data?.content) {
+        throw new Error(data?.error || 'Could not apply AI edit to this artifact.');
+      }
+
+      return {
+        content: String(data.content),
+        model: typeof data.model === 'string' ? data.model : undefined,
+      };
+    },
+    runLocal: async () => {
+      const { systemInstruction, prompt } = buildArtifactEditPrompts(validated.data);
+      const completion = await completeLocalLlamaPrompt({
+        systemPrompt: systemInstruction,
+        prompt,
+        maxTokens: 4096,
+        temperature: 0.25,
+        signal: params.signal,
+      });
+      const cleaned = stripCodeFenceFromArtifactEdit(
+        completion.text,
+        validated.data.language,
+        validated.data.kind
+      );
+      if (!cleaned) {
+        throw new Error('Local model returned an empty artifact edit.');
+      }
+      return {
+        content: cleaned,
+        model: completion.model,
+      };
+    },
+  });
+
+  return {
+    content: result.content,
+    model: result.model,
+    route,
+  };
+};
+

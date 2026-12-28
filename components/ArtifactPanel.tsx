@@ -27,6 +27,11 @@ import {
   Share2,
   ExternalLink,
   Link2Off,
+  Sparkles,
+  Undo2,
+  ArrowUp,
+  Loader2,
+  Square,
 } from 'lucide-react';
 import { useArtifact } from '../contexts/ArtifactContext';
 import { useToast } from '../contexts/ToastContext';
@@ -60,6 +65,12 @@ import {
   clampArtifactSplitWidth,
   getArtifactWidthBounds,
 } from '../utils/responsiveLayout';
+import { editArtifactWithAI } from '../services/geminiService';
+import {
+  formatAiEditVersionLabel,
+  isAiEditableArtifactKind,
+  MAX_ARTIFACT_EDIT_INSTRUCTION_LEN,
+} from '../utils/artifactEditUtils';
 
 const MIN_WIDTH = ARTIFACT_MIN_WIDTH_PX;
 
@@ -103,9 +114,16 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
   });
   const [isResizing, setIsResizing] = useState(false);
   const [pdfBlobUrl, setPdfBlobUrl] = useState<string | null>(null);
+  const [isAskAiOpen, setIsAskAiOpen] = useState(false);
+  const [aiPrompt, setAiPrompt] = useState('');
+  const [isAiEditing, setIsAiEditing] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
+  const [aiUndoStack, setAiUndoStack] = useState<Array<{ content: string; label: string }>>([]);
 
   const codeRef = useRef<HTMLElement>(null);
   const editorRef = useRef<HTMLTextAreaElement>(null);
+  const aiInputRef = useRef<HTMLInputElement>(null);
+  const aiAbortRef = useRef<AbortController | null>(null);
   const originalContentRef = useRef<string>('');
   const markdownContainerRef = useRef<HTMLDivElement>(null);
   const hydratedArtifactKeyRef = useRef<string | null>(null);
@@ -158,8 +176,17 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
     activeArtifact?.kind === 'html' ||
     activeArtifact?.kind === 'csv';
 
+  const canAskAiEdit = isAiEditableArtifactKind(activeArtifact?.kind);
+
   // Reset view mode & load saved versions when opening a new artifact
   useEffect(() => {
+    aiAbortRef.current?.abort();
+    aiAbortRef.current = null;
+    setIsAiEditing(false);
+    setAiError(null);
+    setAiPrompt('');
+    setIsAskAiOpen(false);
+    setAiUndoStack([]);
     if (!activeArtifact) return;
     setIsMaximized(false);
     setIsEditing(false);
@@ -177,6 +204,10 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
       setViewMode(activeArtifact.initialView || 'preview');
     }
     setRefreshKey((k) => k + 1);
+    return () => {
+      aiAbortRef.current?.abort();
+      aiAbortRef.current = null;
+    };
   }, [activeArtifact?.id, activeArtifact?.initialView, activeArtifact?.kind]);
 
   const canShareArtifact = Boolean(activeArtifact && isShareableArtifactKind(activeArtifact.kind));
@@ -445,17 +476,160 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
     }
   }, [activeArtifact, isHtmlArtifact, isEditing]);
 
+  const handleToggleAskAi = useCallback(() => {
+    if (!activeArtifact || !canAskAiEdit) return;
+    setIsVersionsOpen(false);
+    setIsShareOpen(false);
+    setAiError(null);
+    setIsAskAiOpen((prev) => {
+      const next = !prev;
+      if (next) {
+        requestAnimationFrame(() => aiInputRef.current?.focus());
+      }
+      return next;
+    });
+  }, [activeArtifact, canAskAiEdit]);
+
+  const handleCancelAiEdit = useCallback(() => {
+    aiAbortRef.current?.abort();
+    aiAbortRef.current = null;
+    setIsAiEditing(false);
+  }, []);
+
+  const handleUndoAiEdit = useCallback(() => {
+    if (isAiEditing || aiUndoStack.length === 0) return;
+    const previous = aiUndoStack[aiUndoStack.length - 1];
+    setAiUndoStack((prev) => prev.slice(0, -1));
+    updateActiveArtifactContent(previous.content);
+    setDraftContent(previous.content);
+    setRefreshKey((k) => k + 1);
+    setAiError(null);
+    addToast('Reverted last AI edit', 'info');
+  }, [isAiEditing, aiUndoStack, updateActiveArtifactContent, addToast]);
+
+  const handleSubmitAiEdit = useCallback(
+    async (e?: React.FormEvent) => {
+      e?.preventDefault();
+      if (!activeArtifact || !canAskAiEdit || isAiEditing) return;
+
+      const instruction = aiPrompt.trim();
+      if (!instruction) {
+        setAiError('Describe what you want WesAI to change.');
+        return;
+      }
+
+      const currentContent = isEditing ? draftContent : activeArtifact.content;
+      const controller = new AbortController();
+      aiAbortRef.current?.abort();
+      aiAbortRef.current = controller;
+
+      setIsAiEditing(true);
+      setAiError(null);
+
+      try {
+        const res = await editArtifactWithAI({
+          instruction,
+          content: currentContent,
+          kind: activeArtifact.kind,
+          language: activeArtifact.language,
+          title: activeArtifact.title,
+          signal: controller.signal,
+        });
+
+        if (controller.signal.aborted) return;
+
+        if (res.content === currentContent) {
+          setAiPrompt('');
+          addToast('No changes were needed.', 'info');
+          return;
+        }
+
+        const label = formatAiEditVersionLabel(instruction);
+        setAiUndoStack((prev) => [...prev.slice(-9), { content: currentContent, label }]);
+        updateActiveArtifactContent(res.content);
+        setDraftContent(res.content);
+        setRefreshKey((k) => k + 1);
+        setAiPrompt('');
+
+        if (isHtmlArtifact && artifactKey) {
+          try {
+            let currentVersions = [...versions];
+            if (currentVersions.length === 0) {
+              const original = await saveArtifactVersion({
+                userId,
+                artifactKey,
+                title: activeArtifact.title,
+                language: activeArtifact.language || 'html',
+                content: originalContentRef.current || currentContent,
+                label: 'Original',
+                versionNumber: 1,
+              });
+              currentVersions = [original];
+            }
+            const nextNum = getNextVersionNumber(currentVersions);
+            const saved = await saveArtifactVersion({
+              userId,
+              artifactKey,
+              title: activeArtifact.title,
+              language: activeArtifact.language || 'html',
+              content: res.content,
+              label,
+              versionNumber: nextNum,
+            });
+            const updatedList = [saved, ...currentVersions].sort(
+              (a, b) => b.versionNumber - a.versionNumber
+            );
+            setVersions(updatedList);
+            setActiveVersionId(saved.id);
+            addToast(`Updated · saved v${saved.versionNumber}`, 'success');
+          } catch {
+            addToast('Artifact updated.', 'success');
+          }
+        } else {
+          addToast('Artifact updated.', 'success');
+        }
+      } catch (err: any) {
+        if (controller.signal.aborted || err?.name === 'AbortError') {
+          return;
+        }
+        setAiError(err?.message || 'Could not apply AI edit right now.');
+      } finally {
+        if (aiAbortRef.current === controller) {
+          aiAbortRef.current = null;
+        }
+        setIsAiEditing(false);
+      }
+    },
+    [
+      activeArtifact,
+      canAskAiEdit,
+      isAiEditing,
+      aiPrompt,
+      isEditing,
+      draftContent,
+      addToast,
+      updateActiveArtifactContent,
+      isHtmlArtifact,
+      artifactKey,
+      versions,
+      userId,
+    ]
+  );
+
   const handleDialogEscape = useCallback(() => {
     if (isShareOpen) {
       setIsShareOpen(false);
     } else if (isVersionsOpen) {
       setIsVersionsOpen(false);
+    } else if (isAskAiOpen) {
+      setIsAskAiOpen(false);
+      setAiError(null);
     } else if (isMaximized) {
       setIsMaximized(false);
     } else {
       closeArtifact();
     }
-  }, [closeArtifact, isMaximized, isShareOpen, isVersionsOpen]);
+  }, [closeArtifact, isAskAiOpen, isMaximized, isShareOpen, isVersionsOpen]);
 
   useDialogFocus(isModalOverlay && !versionToDelete && !isRevokeShareModalOpen, panelRef, handleDialogEscape);
 
@@ -745,6 +919,30 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
             </div>
           )}
 
+          {canAskAiEdit && (
+            <Tooltip content={isAskAiOpen ? 'Hide Ask WesAI' : 'Ask WesAI to edit'} side="bottom">
+              <button
+                type="button"
+                onClick={handleToggleAskAi}
+                className={clsx(
+                  'flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors border whitespace-nowrap',
+                  isAskAiOpen || isAiEditing
+                    ? 'bg-primary/15 border-primary/30 text-accent-ink'
+                    : 'border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200/70 dark:hover:bg-white/10'
+                )}
+                aria-label="Ask WesAI to edit this artifact"
+                aria-expanded={isAskAiOpen}
+              >
+                {isAiEditing ? (
+                  <Loader2 size={12} className="animate-spin" />
+                ) : (
+                  <Sparkles size={12} />
+                )}
+                <span>{isAiEditing ? 'Editing…' : 'Ask WesAI'}</span>
+              </button>
+            </Tooltip>
+          )}
+
           {isHtmlArtifact && (
             <>
               <Tooltip content={isEditing ? 'Exit Editor' : 'Edit HTML'} side="bottom">
@@ -908,6 +1106,80 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
           </Tooltip>
         </div>
       </header>
+
+      {/* Ask WesAI Inline Editor Bar */}
+      {canAskAiEdit && isAskAiOpen && (
+        <div className="px-3 sm:px-4 py-2.5 border-b border-zinc-200 dark:border-white/10 bg-zinc-50/95 dark:bg-[#141416] shrink-0 space-y-2">
+          <form onSubmit={handleSubmitAiEdit} className="flex flex-wrap sm:flex-nowrap items-center gap-2">
+            <div className="relative flex-1 min-w-[200px] flex items-center">
+              <Sparkles
+                size={13}
+                className="absolute left-2.5 text-accent-ink pointer-events-none"
+                aria-hidden="true"
+              />
+              <input
+                ref={aiInputRef}
+                type="text"
+                value={aiPrompt}
+                onChange={(e) => {
+                  setAiPrompt(e.target.value);
+                  if (aiError) setAiError(null);
+                }}
+                disabled={isAiEditing}
+                maxLength={MAX_ARTIFACT_EDIT_INSTRUCTION_LEN}
+                placeholder={`Ask WesAI to edit this ${activeArtifact.kind === 'code' ? activeArtifact.language || 'code' : activeArtifact.kind}...`}
+                aria-label="Describe changes for WesAI"
+                className="w-full pl-8 pr-3 py-1.5 min-h-[36px] rounded-lg border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#0d0d0d] text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:border-primary disabled:opacity-60"
+              />
+            </div>
+
+            <div className="flex items-center gap-1.5 ml-auto shrink-0">
+              {aiUndoStack.length > 0 && !isAiEditing && (
+                <Tooltip content="Revert last AI edit" side="bottom">
+                  <button
+                    type="button"
+                    onClick={handleUndoAiEdit}
+                    aria-label="Revert last AI edit"
+                    className="inline-flex items-center gap-1 px-2.5 min-h-[36px] rounded-lg border border-zinc-200 dark:border-white/10 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-colors"
+                  >
+                    <Undo2 size={12} />
+                    <span>Undo</span>
+                  </button>
+                </Tooltip>
+              )}
+
+              {isAiEditing ? (
+                <button
+                  type="button"
+                  onClick={handleCancelAiEdit}
+                  className="inline-flex items-center gap-1.5 px-3 min-h-[36px] rounded-lg border border-zinc-300 dark:border-white/15 bg-white dark:bg-[#0d0d0d] text-xs font-semibold text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors"
+                >
+                  <Square size={11} className="fill-current" />
+                  <span>Stop</span>
+                </button>
+              ) : (
+                <button
+                  type="submit"
+                  disabled={!aiPrompt.trim()}
+                  className="inline-flex items-center gap-1.5 px-3 min-h-[36px] rounded-lg text-xs font-semibold bg-accent-solid hover:opacity-90 disabled:opacity-45 transition-opacity whitespace-nowrap"
+                >
+                  <ArrowUp size={13} />
+                  <span>Apply</span>
+                </button>
+              )}
+            </div>
+          </form>
+
+          {aiError && (
+            <p
+              role="alert"
+              className="text-[11px] font-medium text-red-600 dark:text-red-400 leading-snug"
+            >
+              {aiError}
+            </p>
+          )}
+        </div>
+      )}
 
       {/* Save Version Bar (visible while editing HTML) */}
       {isHtmlArtifact && isEditing && (

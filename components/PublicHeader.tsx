@@ -3,6 +3,7 @@ import clsx from 'clsx';
 import { ArrowRight, Loader2, Menu, X } from 'lucide-react';
 import WesAILogo from './WesAILogo';
 import { signInWithGoogle } from '../services/authService';
+import { navigateToLocalPath } from '../utils/redirectUtils';
 
 export type PublicRouteKey = 'home' | 'privacy' | 'terms' | 'share';
 
@@ -38,7 +39,7 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({
       setInternalSigningIn(true);
       await signInWithGoogle();
       if (!isHome) {
-        window.location.assign('/');
+        navigateToLocalPath('/');
       }
     } catch (err) {
       console.error('Google sign-in error:', err);
@@ -72,6 +73,13 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({
         <a
           href="/"
           aria-label="WesAI Home"
+          onClick={(e) => {
+            if (isHome) return;
+            if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+            e.preventDefault();
+            setMobileMenuOpen(false);
+            navigateToLocalPath('/');
+          }}
           className="shrink-0 whitespace-nowrap rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
         >
           <WesAILogo variant="full" size="small" />

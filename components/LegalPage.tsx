@@ -13,6 +13,7 @@ import {
 import PublicHeader from './PublicHeader';
 import PublicFooter from './PublicFooter';
 import { LEGAL_COPY, type LegalDocument } from '../data/legalCopy';
+import { navigateToLocalPath } from '../utils/redirectUtils';
 
 interface LegalPageProps {
   document: LegalDocument;
@@ -22,6 +23,10 @@ const LegalPage: React.FC<LegalPageProps> = ({ document: initialDoc }) => {
   const [activeDocKey, setActiveDocKey] = useState<'privacy' | 'terms'>(initialDoc.id || 'privacy');
   const [copiedLink, setCopiedLink] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+
+  useEffect(() => {
+    setActiveDocKey(initialDoc.id || 'privacy');
+  }, [initialDoc.id]);
 
   // Keep state in sync with URL popstate (back/forward button)
   useEffect(() => {
@@ -91,6 +96,11 @@ const LegalPage: React.FC<LegalPageProps> = ({ document: initialDoc }) => {
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3 print:hidden">
           <a
             href="/"
+            onClick={(e) => {
+              if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+              e.preventDefault();
+              navigateToLocalPath('/');
+            }}
             className="inline-flex items-center gap-2 text-xs font-medium text-zinc-600 transition-colors hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-white"
           >
             <ArrowLeft size={14} aria-hidden="true" />
@@ -286,6 +296,11 @@ const LegalPage: React.FC<LegalPageProps> = ({ document: initialDoc }) => {
                 </a>
                 <a
                   href="/"
+                  onClick={(e) => {
+                    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                    e.preventDefault();
+                    navigateToLocalPath('/');
+                  }}
                   className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 px-3 py-1.5 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-100 dark:border-white/10 dark:text-zinc-300 dark:hover:bg-white/10"
                 >
                   <ExternalLink size={13} aria-hidden="true" />

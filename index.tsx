@@ -2,6 +2,7 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
+import ErrorBoundary from './components/ErrorBoundary';
 import { ToastProvider } from './contexts/ToastContext';
 import { ToastContainer } from './components/Toast';
 
@@ -29,9 +30,11 @@ if (!rootElement) {
 const root = ReactDOM.createRoot(rootElement);
 root.render(
   <React.StrictMode>
-    <ToastProvider>
+    <ErrorBoundary scope="app">
+      <ToastProvider>
         <App />
         <ToastContainer />
-    </ToastProvider>
+      </ToastProvider>
+    </ErrorBoundary>
   </React.StrictMode>
 );

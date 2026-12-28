@@ -63,6 +63,16 @@ import {
   renderRobotsTxt,
   renderSitemapXml,
 } from './utils/publicHtmlRenderer';
+import {
+  buildArtifactEditPrompts,
+  stripCodeFenceFromArtifactEdit,
+  validateArtifactEditRequest,
+} from './utils/artifactEditUtils';
+import {
+  isKnownAppRoute,
+  isStaticAssetRequestPath,
+  resolveServerRedirect,
+} from './utils/redirectUtils';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -593,6 +603,7 @@ function isSameOriginUpgrade(req: http.IncomingMessage): boolean {
 // ---------------------------------------------------------------------------
 const app = express();
 app.disable('x-powered-by');
+app.set('trust proxy', 1);
 app.use(createRequestLoggerMiddleware());
 app.use(express.json({ limit: '50mb' }));
 
@@ -603,6 +614,33 @@ app.get('/healthz', (_req, res) => {
     status: 'ok',
     geminiConfigured: loadGeminiKeySlotsFromEnv(process.env).length > 0,
   });
+});
+
+// Canonical HTTPS / apex-vs-www / trailing-slash / legacy alias redirects
+app.use((req, res, next) => {
+  const decision = resolveServerRedirect({
+    isProduction,
+    method: req.method,
+    originalUrl: req.originalUrl || req.url || '/',
+    pathname: req.path || '/',
+    protocol: req.protocol,
+    host: req.headers.host,
+    forwardedProto:
+      typeof req.headers['x-forwarded-proto'] === 'string'
+        ? req.headers['x-forwarded-proto']
+        : undefined,
+    forwardedHost:
+      typeof req.headers['x-forwarded-host'] === 'string'
+        ? req.headers['x-forwarded-host']
+        : undefined,
+    appUrl: process.env.APP_URL,
+  });
+
+  if (decision) {
+    res.redirect(decision.status, decision.location);
+    return;
+  }
+  next();
 });
 
 // Streaming Chat Endpoint (SSE)
@@ -1214,6 +1252,109 @@ Assistant: ${assistantMessage}`;
     res.json({ suggestions });
   } catch (err: any) {
     res.status(500).json({ error: parseGeminiError(err) });
+  }
+});
+
+// Surgical inline AI Artifact Editor Endpoint
+app.post('/api/gemini/artifact/edit', async (req, res) => {
+  const validated = validateArtifactEditRequest(req.body);
+  if (validated.ok === false) {
+    res.status(400).json({ error: validated.error });
+    return;
+  }
+
+  try {
+    const bundles = getConfiguredClientBundles();
+    const bundleBySlot = new Map(bundles.map((b) => [b.slot.slotId, b]));
+    const { systemInstruction, prompt } = buildArtifactEditPrompts(validated.data);
+
+    const { models: modelsToTry } = resolveGeminiModelChain({
+      defaultModelForMode: TEXT_MODEL,
+      pinnedModel: getEffectivePinnedGeminiModel(req.body?.preferredModel),
+      fallbackModels: FALLBACK_MODELS,
+      supportsFallback: true,
+    });
+    const attempts = geminiKeyPool.planAttempts(
+      bundles.map((b) => b.slot),
+      modelsToTry
+    );
+
+    let updatedContent = '';
+    let usedModel = '';
+    let lastError: any = null;
+
+    for (const attempt of attempts) {
+      const attemptStartedAt = Date.now();
+      const bundle = bundleBySlot.get(attempt.slot.slotId) ?? bundles[0];
+      try {
+        const response = await bundle.ai.models.generateContent({
+          model: attempt.model,
+          contents: prompt,
+          config: {
+            systemInstruction,
+            temperature: 0.25,
+          },
+        });
+        geminiKeyPool.recordSuccess(attempt.slot.slotId, attempt.model);
+        const u = (response as any)?.usageMetadata;
+        recordGeminiCall({
+          endpoint: 'artifact:edit',
+          model: attempt.model,
+          ok: true,
+          statusCode: 200,
+          latencyMs: Date.now() - attemptStartedAt,
+          inputTokens: Number(u?.promptTokenCount) || 0,
+          outputTokens: Number(u?.candidatesTokenCount) || 0,
+          totalTokens: Number(u?.totalTokenCount) || 0,
+        });
+
+        const cleaned = stripCodeFenceFromArtifactEdit(
+          response.text || '',
+          validated.data.language,
+          validated.data.kind
+        );
+        if (cleaned) {
+          updatedContent = cleaned;
+          usedModel = attempt.model;
+          break;
+        }
+      } catch (err: any) {
+        lastError = err;
+        const parsedMsg = parseGeminiError(err);
+        const { isQuota, isAuthOrBilling } = classifyGeminiFailure(err, parsedMsg);
+        geminiKeyPool.recordFailure({
+          slotId: attempt.slot.slotId,
+          model: attempt.model,
+          isQuotaError: isQuota,
+          isAuthOrBillingError: isAuthOrBilling,
+          errorSummary: parsedMsg,
+        });
+        recordGeminiCall({
+          endpoint: 'artifact:edit',
+          model: attempt.model,
+          ok: false,
+          statusCode: typeof err?.status === 'number' ? err.status : isQuota ? 429 : 500,
+          latencyMs: Date.now() - attemptStartedAt,
+          isQuotaError: isQuota,
+          errorSummary: parsedMsg,
+        });
+      }
+    }
+
+    if (!updatedContent) {
+      if (lastError) throw lastError;
+      res.status(502).json({ error: 'Could not apply edit to this artifact right now.' });
+      return;
+    }
+
+    res.json({
+      content: updatedContent,
+      model: usedModel,
+    });
+  } catch (err: any) {
+    const parsedMsg = parseGeminiError(err);
+    const { isQuota } = classifyGeminiFailure(err, parsedMsg);
+    res.status(isQuota ? 429 : 500).json({ error: parsedMsg });
   }
 });
 
@@ -2055,7 +2196,15 @@ async function startServer() {
       appType: 'spa',
     });
 
-    app.get(['/', '/privacy', '/terms'], async (req, res, next) => {
+    app.use(async (req, res, next) => {
+      if (req.method !== 'GET' && req.method !== 'HEAD') {
+        next();
+        return;
+      }
+      if (req.path.startsWith('/api/') || isStaticAssetRequestPath(req.path)) {
+        next();
+        return;
+      }
       const acceptHeader = String(req.headers.accept || '');
       if (acceptHeader && !acceptHeader.includes('text/html') && !acceptHeader.includes('*/*')) {
         next();
@@ -2070,7 +2219,14 @@ async function startServer() {
           appUrl: resolvePublicAppUrl(req),
           googleSiteVerification: process.env.GOOGLE_SITE_VERIFICATION,
         });
-        res.status(200).set({ 'Content-Type': 'text/html; charset=utf-8' }).end(rendered);
+        const status = isKnownAppRoute(req.path) ? 200 : 404;
+        res
+          .status(status)
+          .set({
+            'Content-Type': 'text/html; charset=utf-8',
+            'Cache-Control': 'no-cache',
+          })
+          .end(rendered);
       } catch (err) {
         vite.ssrFixStacktrace(err as Error);
         next(err);
@@ -2083,10 +2239,39 @@ async function startServer() {
     const distIndexPath = path.join(distDir, 'index.html');
     const cachedDistIndex = existsSync(distIndexPath) ? readFileSync(distIndexPath, 'utf8') : '';
 
-    app.use(express.static(distDir, { index: false }));
+    app.use(
+      express.static(distDir, {
+        index: false,
+        setHeaders: (res, filePath) => {
+          const normalizedFile = filePath.replace(/\\/g, '/');
+          if (
+            normalizedFile.endsWith('/index.html') ||
+            normalizedFile.endsWith('/sw.js') ||
+            normalizedFile.endsWith('/manifest.webmanifest')
+          ) {
+            res.setHeader('Cache-Control', 'no-cache');
+          } else if (normalizedFile.includes('/assets/')) {
+            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          }
+        },
+      })
+    );
+
     app.use((req, res) => {
       if (req.path.startsWith('/api/')) {
         res.status(404).json({ error: 'Not found' });
+        return;
+      }
+      if (isStaticAssetRequestPath(req.path)) {
+        res
+          .status(404)
+          .set({ 'Cache-Control': 'no-store' })
+          .type('text/plain')
+          .send('Not found');
+        return;
+      }
+      if (req.method !== 'GET' && req.method !== 'HEAD') {
+        res.status(405).json({ error: 'Method not allowed' });
         return;
       }
       const template = cachedDistIndex || readFileSync(distIndexPath, 'utf8');
@@ -2095,9 +2280,54 @@ async function startServer() {
         appUrl: resolvePublicAppUrl(req),
         googleSiteVerification: process.env.GOOGLE_SITE_VERIFICATION,
       });
-      res.status(200).set({ 'Content-Type': 'text/html; charset=utf-8' }).end(rendered);
+      const status = isKnownAppRoute(req.path) ? 200 : 404;
+      res
+        .status(status)
+        .set({
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'no-cache',
+        })
+        .end(rendered);
     });
   }
+
+  // Global Express error handler (detailed logs server-side; redacted messages in production)
+  app.use((err: any, req: express.Request, res: express.Response, _next: express.NextFunction) => {
+    const status =
+      typeof err?.status === 'number' && err.status >= 400 && err.status < 600
+        ? err.status
+        : 500;
+    const requestId = res.locals?.requestId;
+    const safeMsg = redactStringSecrets(String(err?.message || 'Internal server error'));
+    console.error(
+      JSON.stringify({
+        ts: new Date().toISOString(),
+        level: 'error',
+        event: 'express_unhandled_error',
+        requestId,
+        method: req.method,
+        path: req.path,
+        status,
+        error: safeMsg,
+      })
+    );
+    if (res.headersSent) return;
+    if (req.path.startsWith('/api/')) {
+      res.status(status).json({
+        error: isProduction && status >= 500 ? 'Internal server error' : safeMsg,
+        requestId,
+      });
+      return;
+    }
+    res
+      .status(status)
+      .set({ 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' })
+      .send(
+        isProduction && status >= 500
+          ? 'Something went wrong. Please reload the page.'
+          : safeMsg
+      );
+  });
 
   httpServer.listen(PORT, HOST, () => {
     console.log(

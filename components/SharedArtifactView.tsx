@@ -25,6 +25,7 @@ import { getSharedArtifact, type SharedArtifact } from '../services/sharedArtifa
 import { getFileExtensionForLanguage } from '../utils/fileUtils';
 import { parseCSV } from '../utils/textUtils';
 import { useClipboard } from '../hooks/useClipboard';
+import { navigateToLocalPath } from '../utils/redirectUtils';
 
 interface SharedArtifactViewProps {
   shareId: string;
@@ -123,6 +124,11 @@ const SharedArtifactView: React.FC<SharedArtifactViewProps> = ({ shareId }) => {
             </p>
             <a
               href="/"
+              onClick={(e) => {
+                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                e.preventDefault();
+                navigateToLocalPath('/');
+              }}
               className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium bg-accent-solid hover:opacity-90 transition-opacity"
             >
               <ArrowLeft size={15} />
@@ -154,6 +160,11 @@ const SharedArtifactView: React.FC<SharedArtifactViewProps> = ({ shareId }) => {
           <a
             href="/"
             aria-label="Go to WesAI home"
+            onClick={(e) => {
+              if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+              e.preventDefault();
+              navigateToLocalPath('/');
+            }}
             className="shrink-0 opacity-90 hover:opacity-100 transition-opacity"
           >
             <WesAILogo variant="icon" className="w-7 h-7" />

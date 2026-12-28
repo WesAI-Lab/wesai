@@ -1,106 +1,319 @@
 import React, { Component, ErrorInfo, ReactNode } from 'react';
-import { RefreshCw, ShieldAlert } from 'lucide-react';
+import {
+  AlertTriangle,
+  Check,
+  Copy,
+  Home,
+  RefreshCw,
+  RotateCcw,
+  Trash2,
+} from 'lucide-react';
+import WesAILogo from './WesAILogo';
 
 interface Props {
   children?: ReactNode;
+  scope?: 'app' | 'workspace';
+  onReset?: () => void;
+  isDev?: boolean;
 }
 
 interface State {
   hasError: boolean;
   error: Error | null;
+  componentStack: string | null;
+  incidentId: string;
+  copiedDiagnostics: boolean;
+  isClearingCache: boolean;
+}
+
+function isChunkLoadError(error: Error | null): boolean {
+  if (!error) return false;
+  const text = `${error.name} ${error.message}`;
+  return /ChunkLoadError|Failed to fetch dynamically imported module|Importing a module script failed|Loading chunk [\w-]+ failed|Unable to preload CSS/i.test(
+    text
+  );
+}
+
+function createIncidentId(): string {
+  const suffix = Math.random().toString(36).slice(2, 6).toUpperCase();
+  return `WES-${suffix}`;
+}
+
+async function clearWesAICaches(): Promise<void> {
+  if (typeof window === 'undefined' || !('caches' in window)) return;
+  try {
+    const keys = await window.caches.keys();
+    await Promise.all(
+      keys.filter((key) => key.startsWith('wesai-')).map((key) => window.caches.delete(key))
+    );
+  } catch {
+    // Ignore cache storage cleanup errors
+  }
 }
 
 class ErrorBoundary extends Component<Props, State> {
   public state: State = {
     hasError: false,
-    error: null
+    error: null,
+    componentStack: null,
+    incidentId: '',
+    copiedDiagnostics: false,
+    isClearingCache: false,
   };
 
-  static getDerivedStateFromError(error: Error): State {
-    return { hasError: true, error };
+  static getDerivedStateFromError(error: Error): Partial<State> {
+    return {
+      hasError: true,
+      error,
+      incidentId: createIncidentId(),
+      copiedDiagnostics: false,
+    };
   }
 
   componentDidCatch(error: Error, errorInfo: ErrorInfo) {
-    console.error('Uncaught error:', error, errorInfo);
+    const componentStack = errorInfo?.componentStack || null;
+    this.setState({ componentStack });
+
+    const isDev = this.props.isDev ?? import.meta.env.DEV;
+    if (isDev) {
+      console.error('WesAI ErrorBoundary caught an error:', error, errorInfo);
+    } else {
+      console.error(
+        JSON.stringify({
+          event: 'client_error_boundary',
+          scope: this.props.scope || 'app',
+          incidentId: this.state.incidentId || createIncidentId(),
+          name: error?.name || 'Error',
+          message: error?.message || 'Unexpected UI error',
+          chunkError: isChunkLoadError(error),
+        })
+      );
+    }
   }
 
-  handleReload = () => {
-    this.setState({ hasError: false, error: null });
+  handleTryAgain = () => {
+    this.setState({
+      hasError: false,
+      error: null,
+      componentStack: null,
+      copiedDiagnostics: false,
+    });
+    this.props.onReset?.();
+  };
+
+  handleReload = async () => {
+    if (isChunkLoadError(this.state.error)) {
+      this.setState({ isClearingCache: true });
+      await Promise.race([
+        clearWesAICaches(),
+        new Promise((resolve) => setTimeout(resolve, 900)),
+      ]);
+    }
     window.location.reload();
   };
 
+  handleClearCacheAndReload = async () => {
+    this.setState({ isClearingCache: true });
+    await Promise.race([
+      clearWesAICaches(),
+      new Promise((resolve) => setTimeout(resolve, 900)),
+    ]);
+    window.location.assign('/');
+  };
+
+  handleGoHome = () => {
+    this.setState({ hasError: false, error: null, componentStack: null });
+    window.location.assign('/');
+  };
+
+  handleCopyDiagnostics = async () => {
+    const { error, componentStack, incidentId } = this.state;
+    const isDev = this.props.isDev ?? import.meta.env.DEV;
+    const payload = isDev
+      ? [
+          `Reference: ${incidentId}`,
+          `Route: ${typeof window !== 'undefined' ? window.location.pathname : '/'}`,
+          `Error: ${error?.name || 'Error'}: ${error?.message || ''}`,
+          error?.stack ? `\nStack:\n${error.stack}` : '',
+          componentStack ? `\nComponent Stack:${componentStack}` : '',
+        ]
+          .filter(Boolean)
+          .join('\n')
+      : [
+          `Reference: ${incidentId}`,
+          `Route: ${typeof window !== 'undefined' ? window.location.pathname : '/'}`,
+          `Type: ${error?.name || 'Error'}`,
+        ].join('\n');
+
+    try {
+      await navigator.clipboard.writeText(payload);
+      this.setState({ copiedDiagnostics: true });
+      setTimeout(() => this.setState({ copiedDiagnostics: false }), 2000);
+    } catch {
+      // Clipboard may be blocked in restricted contexts
+    }
+  };
+
   render() {
-    if (this.state.hasError) {
-      return (
-        <div role="alert" aria-live="assertive" className="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-white dark:bg-[#171717] transition-colors duration-300 font-sans">
-          
-          {/* Glow Effect */}
-          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-64 h-64 bg-red-500/5 dark:bg-red-500/10 rounded-full blur-3xl pointer-events-none" />
-
-          {/* Icon Section */}
-          <div className="relative mb-8 animate-in fade-in zoom-in-95 duration-700">
-             <div className="relative">
-                <div className="p-5 bg-zinc-50 dark:bg-white/5 rounded-3xl border border-zinc-200 dark:border-white/10 shadow-2xl ring-4 ring-zinc-50 dark:ring-[#171717]">
-                   <ShieldAlert size={48} className="text-red-500 dark:text-red-400 drop-shadow-sm" />
-                </div>
-                {/* Pulse Ring */}
-                <div className="absolute -inset-1 rounded-3xl border border-red-500/20 animate-pulse" />
-             </div>
-          </div>
-
-          {/* Text Section */}
-          <div className="relative z-10 w-full max-w-md text-center px-8 space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-700 delay-100">
-            <div>
-                <h2 className="text-2xl font-bold text-zinc-900 dark:text-white tracking-tight mb-2">
-                System Malfunction
-                </h2>
-                <p className="text-sm text-zinc-500 dark:text-zinc-400 leading-relaxed">
-                The interface encountered a critical exception. <br/>
-                Diagnostic data has been logged.
-                </p>
-            </div>
-            
-            {/* Error Code Snippet */}
-            {this.state.error && (
-                <div className="p-4 bg-zinc-100 dark:bg-black/40 rounded-xl border border-zinc-200 dark:border-white/5 text-left shadow-inner">
-                    <div className="flex items-center gap-2 mb-2 border-b border-zinc-200 dark:border-white/5 pb-2">
-                        <div className="flex gap-1.5">
-                            <div className="w-2 h-2 rounded-full bg-red-500/50" />
-                            <div className="w-2 h-2 rounded-full bg-yellow-500/50" />
-                            <div className="w-2 h-2 rounded-full bg-green-500/50" />
-                        </div>
-                        <span className="text-[10px] uppercase font-mono text-zinc-400">Error Log</span>
-                    </div>
-                    <code className="text-[11px] font-mono text-zinc-700 dark:text-zinc-300 break-all line-clamp-3 block leading-relaxed">
-                        {this.state.error.toString()}
-                    </code>
-                </div>
-            )}
-
-            {/* Action Button */}
-            <div className="pt-2">
-                <button
-                    onClick={this.handleReload}
-                    className="group relative w-full flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-black font-semibold text-sm hover:scale-[1.02] active:scale-[0.98] transition-all duration-200 shadow-lg hover:shadow-xl hover:shadow-zinc-900/20 dark:hover:shadow-white/10"
-                >
-                    <RefreshCw size={16} className="group-hover:rotate-180 transition-transform duration-500" />
-                    <span>Reinitialize Protocol</span>
-                </button>
-            </div>
-          </div>
-
-          {/* Footer Branding */}
-          <div className="absolute bottom-8 text-center animate-in fade-in duration-1000 delay-300">
-            <div className="flex items-center gap-2 justify-center text-[10px] text-zinc-400 dark:text-zinc-600 font-semibold uppercase tracking-widest opacity-60">
-                <div className="w-1.5 h-1.5 bg-red-500 rounded-full animate-ping" />
-                WesAI Codex // Safe Mode
-            </div>
-          </div>
-        </div>
-      );
+    if (!this.state.hasError) {
+      return this.props.children;
     }
 
-    return this.props.children;
+    const isDev = this.props.isDev ?? import.meta.env.DEV;
+    const chunkError = isChunkLoadError(this.state.error);
+    const showGoHome =
+      typeof window !== 'undefined' && window.location.pathname !== '/';
+
+    const heading = chunkError
+      ? 'A newer version of WesAI is ready'
+      : isDev
+        ? 'Development render exception'
+        : 'Something went wrong';
+
+    const subtitle = chunkError
+      ? 'This view tried to load an outdated app bundle after an update. Reload to fetch the latest release.'
+      : isDev
+        ? 'React caught an uncaught error while rendering this tree. Full stack details are visible below in development mode.'
+        : 'WesAI paused this view safely after an unexpected error. Your saved conversations and artifacts remain intact.';
+
+    return (
+      <div
+        role="alert"
+        aria-live="assertive"
+        className="fixed inset-0 z-[100] flex flex-col items-center justify-center overflow-y-auto bg-[#f4f5f8] px-5 py-10 font-sans text-zinc-900 dark:bg-[#050507] dark:text-zinc-100"
+      >
+        <div className="w-full max-w-xl rounded-2xl border border-zinc-200 bg-white p-6 shadow-xl dark:border-white/10 dark:bg-[#111114] sm:p-8">
+          <div className="flex items-center justify-between gap-3 border-b border-zinc-200/80 pb-4 dark:border-white/10">
+            <WesAILogo variant="full" size="small" />
+            <span className="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 bg-zinc-50 px-2.5 py-1 font-mono text-[11px] font-medium text-zinc-600 dark:border-white/10 dark:bg-white/5 dark:text-zinc-300">
+              {isDev ? 'DEV' : this.state.incidentId}
+            </span>
+          </div>
+
+          <div className="mt-6 flex items-start gap-4">
+            <div
+              className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border ${
+                chunkError
+                  ? 'border-primary/30 bg-primary/10 text-accent-ink'
+                  : 'border-red-500/25 bg-red-500/10 text-red-600 dark:text-red-400'
+              }`}
+            >
+              {chunkError ? (
+                <RefreshCw size={20} aria-hidden="true" />
+              ) : (
+                <AlertTriangle size={20} aria-hidden="true" />
+              )}
+            </div>
+
+            <div className="min-w-0 flex-1">
+              <h1 className="text-lg font-semibold tracking-tight text-zinc-950 dark:text-white sm:text-xl">
+                {heading}
+              </h1>
+              <p className="mt-1.5 text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
+                {subtitle}
+              </p>
+            </div>
+          </div>
+
+          {/* Development-only detailed diagnostics vs Production concise summary */}
+          {this.state.error && (
+            <div className="mt-6 rounded-xl border border-zinc-200 bg-zinc-50 p-4 dark:border-white/10 dark:bg-[#09090b]">
+              <div className="flex items-center justify-between gap-2 pb-2">
+                <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                  {isDev ? 'Stack & Component Trace' : 'Error Summary'}
+                </span>
+                <button
+                  type="button"
+                  onClick={this.handleCopyDiagnostics}
+                  className="inline-flex items-center gap-1 rounded-md border border-zinc-200 bg-white px-2 py-1 text-[11px] font-medium text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-zinc-900 dark:border-white/10 dark:bg-white/5 dark:text-zinc-300 dark:hover:bg-white/10"
+                >
+                  {this.state.copiedDiagnostics ? (
+                    <>
+                      <Check size={12} className="text-emerald-500" aria-hidden="true" />
+                      <span>Copied</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy size={12} aria-hidden="true" />
+                      <span>{isDev ? 'Copy Trace' : 'Copy Ref'}</span>
+                    </>
+                  )}
+                </button>
+              </div>
+
+              {isDev ? (
+                <pre className="max-h-56 overflow-auto whitespace-pre-wrap break-words font-mono text-[12px] leading-relaxed text-red-700 dark:text-red-300 custom-scrollbar">
+                  {`${this.state.error.name}: ${this.state.error.message}`}
+                  {this.state.error.stack ? `\n\n${this.state.error.stack}` : ''}
+                  {this.state.componentStack
+                    ? `\n\nComponent Stack:${this.state.componentStack}`
+                    : ''}
+                </pre>
+              ) : (
+                <div className="font-mono text-xs text-zinc-700 dark:text-zinc-300">
+                  {chunkError
+                    ? 'Module chunk mismatch after deployment.'
+                    : `${this.state.error.name || 'ApplicationError'} · ${this.state.incidentId}`}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Recovery Actions */}
+          <div className="mt-6 flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={this.handleReload}
+              disabled={this.state.isClearingCache}
+              className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-2 rounded-xl bg-zinc-950 px-4 py-2 text-sm font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-60 dark:bg-white dark:text-[#020202]"
+            >
+              <RefreshCw
+                size={15}
+                className={this.state.isClearingCache ? 'animate-spin' : undefined}
+                aria-hidden="true"
+              />
+              <span>{chunkError ? 'Update & Reload' : 'Reload Page'}</span>
+            </button>
+
+            {!chunkError && (
+              <button
+                type="button"
+                onClick={this.handleTryAgain}
+                className="inline-flex min-h-[40px] items-center justify-center gap-2 rounded-xl border border-zinc-200 bg-white px-4 py-2 text-sm font-medium text-zinc-800 transition-colors hover:bg-zinc-100 dark:border-white/10 dark:bg-white/5 dark:text-zinc-200 dark:hover:bg-white/10"
+              >
+                <RotateCcw size={15} aria-hidden="true" />
+                <span>Try Again</span>
+              </button>
+            )}
+
+            {showGoHome && (
+              <button
+                type="button"
+                onClick={this.handleGoHome}
+                className="inline-flex min-h-[40px] items-center justify-center gap-2 rounded-xl border border-zinc-200 bg-white px-4 py-2 text-sm font-medium text-zinc-800 transition-colors hover:bg-zinc-100 dark:border-white/10 dark:bg-white/5 dark:text-zinc-200 dark:hover:bg-white/10"
+              >
+                <Home size={15} aria-hidden="true" />
+                <span>Home</span>
+              </button>
+            )}
+          </div>
+
+          {!chunkError && (
+            <div className="mt-4 flex justify-end border-t border-zinc-200/70 pt-3 dark:border-white/5">
+              <button
+                type="button"
+                onClick={this.handleClearCacheAndReload}
+                disabled={this.state.isClearingCache}
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-500 transition-colors hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white"
+              >
+                <Trash2 size={12} aria-hidden="true" />
+                <span>Clear cached app shell &amp; reset</span>
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    );
   }
 }
 

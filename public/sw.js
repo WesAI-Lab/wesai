@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'wesai-shell-v1';
+const CACHE_VERSION = 'wesai-shell-v2';
 const APP_SHELL = [
   '/',
   '/index.html',
@@ -35,6 +35,7 @@ self.addEventListener('fetch', (event) => {
     request.method !== 'GET' ||
     url.origin !== self.location.origin ||
     url.pathname.startsWith('/api/') ||
+    url.pathname === '/healthz' ||
     url.pathname === '/sitemap.xml' ||
     url.pathname === '/robots.txt'
   ) {
@@ -45,8 +46,15 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(request)
         .then((response) => {
-          const copy = response.clone();
-          caches.open(CACHE_VERSION).then((cache) => cache.put('/index.html', copy));
+          if (
+            response.ok &&
+            response.status === 200 &&
+            !response.redirected &&
+            new URL(response.url).pathname === '/'
+          ) {
+            const copy = response.clone();
+            caches.open(CACHE_VERSION).then((cache) => cache.put('/index.html', copy));
+          }
           return response;
         })
         .catch(() => caches.match('/index.html').then((cached) => cached || caches.match('/')))

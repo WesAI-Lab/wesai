@@ -350,7 +350,7 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAccount 
             onTouchMove={handleTouchMove}
             onTouchEnd={handleTouchEnd}
         >
-            <ErrorBoundary>
+            <ErrorBoundary scope="workspace">
             <Suspense fallback={<LoadingScreen status="Loading Workspace Modules..." />}>
                 
                 <Sidebar 
