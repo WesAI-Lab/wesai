@@ -73,6 +73,11 @@ import {
   isStaticAssetRequestPath,
   resolveServerRedirect,
 } from './utils/redirectUtils';
+import {
+  buildMemorySummaryPrompts,
+  cleanGeneratedMemorySummary,
+  normalizeSummaryMemories,
+} from './utils/memorySummaryUtils';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -917,12 +922,7 @@ app.post('/api/gemini/image', async (req, res) => {
 
 // Personal Intelligence Memory Summary Endpoint
 app.post('/api/gemini/memory/summary', async (req, res) => {
-  const rawMemories = Array.isArray(req.body?.memories) ? req.body.memories : [];
-  const memories = rawMemories
-    .filter((item: unknown): item is string => typeof item === 'string' && item.trim().length > 0)
-    .map((s: string) => s.trim().slice(0, 500))
-    .slice(0, 80);
-
+  const memories = normalizeSummaryMemories(req.body?.memories);
   if (memories.length === 0) {
     res.status(400).json({ error: 'Add at least one memory before generating a summary.' });
     return;
@@ -931,14 +931,14 @@ app.post('/api/gemini/memory/summary', async (req, res) => {
   try {
     const bundles = getConfiguredClientBundles();
     const bundleBySlot = new Map(bundles.map((b) => [b.slot.slotId, b]));
-    const prompt = `Summarize what is known about the user based ONLY on the saved memory notes below.
-Rules:
-- Write 1 short, warm, well-structured paragraph (3 to 5 sentences max, no fluff).
-- Avoid first-person pronouns (I, my, me). Use natural second-person phrasing ("You...") or clear descriptive language.
-- Do not invent facts not present in the notes.
-
-Saved memories:
-${memories.map((m) => `- ${m}`).join('\n')}`;
+    const { systemInstruction, prompt } = buildMemorySummaryPrompts({
+      memories,
+      userName: typeof req.body?.userName === 'string' ? req.body.userName : undefined,
+      customInstruction:
+        typeof req.body?.customInstruction === 'string' ? req.body.customInstruction : undefined,
+      previousSummary:
+        typeof req.body?.previousSummary === 'string' ? req.body.previousSummary : undefined,
+    });
 
     const { models: modelsToTry } = resolveGeminiModelChain({
       defaultModelForMode: TEXT_MODEL,
@@ -960,6 +960,10 @@ ${memories.map((m) => `- ${m}`).join('\n')}`;
         const response = await bundle.ai.models.generateContent({
           model: attempt.model,
           contents: prompt,
+          config: {
+            systemInstruction,
+            temperature: 0.35,
+          },
         });
         geminiKeyPool.recordSuccess(attempt.slot.slotId, attempt.model);
         const u = (response as any)?.usageMetadata;
@@ -973,7 +977,7 @@ ${memories.map((m) => `- ${m}`).join('\n')}`;
           outputTokens: Number(u?.candidatesTokenCount) || 0,
           totalTokens: Number(u?.totalTokenCount) || 0,
         });
-        summary = response.text?.trim() || '';
+        summary = cleanGeneratedMemorySummary(response.text || '');
         if (summary) break;
       } catch (err: any) {
         lastError = err;
@@ -1004,9 +1008,11 @@ ${memories.map((m) => `- ${m}`).join('\n')}`;
       return;
     }
 
-    res.json({ summary: summary.slice(0, 4000) });
+    res.json({ summary });
   } catch (err: any) {
-    res.status(500).json({ error: parseGeminiError(err) });
+    const parsedMsg = parseGeminiError(err);
+    const { isQuota } = classifyGeminiFailure(err, parsedMsg);
+    res.status(isQuota ? 429 : 500).json({ error: parsedMsg });
   }
 });
 

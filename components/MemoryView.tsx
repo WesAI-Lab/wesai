@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import clsx from 'clsx';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import {
   Brain,
   ClipboardList,
@@ -38,6 +40,7 @@ import {
   clearAllMemories,
   parseImportedMemories,
   generateMemorySummary,
+  saveMemorySummary,
 } from '../services/memoryService';
 import { saveCustomInstructionToCloud } from '../services/authService';
 import { saveSession } from '../services/storageService';
@@ -154,6 +157,10 @@ const MemoryView: React.FC<MemoryViewProps> = ({
   const [summary, setSummary] = useState<string>(() => getCachedMemorySummary(userId));
   const [isLoading, setIsLoading] = useState(true);
   const [isSummarizing, setIsSummarizing] = useState(false);
+  const [isEditingSummary, setIsEditingSummary] = useState(false);
+  const [summaryDraft, setSummaryDraft] = useState('');
+  const [isSavingSummary, setIsSavingSummary] = useState(false);
+  const [summaryCopied, setSummaryCopied] = useState(false);
 
   // Manage memories state
   const [newMemoryText, setNewMemoryText] = useState('');
@@ -232,15 +239,48 @@ const MemoryView: React.FC<MemoryViewProps> = ({
     }
     setIsSummarizing(true);
     try {
-      const nextSummary = await generateMemorySummary(memories, userName);
+      const nextSummary = await generateMemorySummary(memories, userName, {
+        customInstruction,
+        previousSummary: summary,
+      });
       setSummary(nextSummary);
+      setIsEditingSummary(false);
+      setSummaryDraft(nextSummary);
       addToast('Memory summary updated', 'success');
     } catch (err) {
       addToast(err instanceof Error ? err.message : 'Failed to update summary', 'error');
     } finally {
       setIsSummarizing(false);
     }
-  }, [memories, userName, addToast]);
+  }, [memories, userName, customInstruction, summary, addToast]);
+
+  const handleSaveSummaryEdit = useCallback(async () => {
+    if (isSavingSummary) return;
+    setIsSavingSummary(true);
+    try {
+      const saved = await saveMemorySummary(summaryDraft);
+      setSummary(saved);
+      setSummaryDraft(saved);
+      setIsEditingSummary(false);
+      addToast(saved ? 'Memory summary saved' : 'Memory summary cleared', 'success');
+    } catch (err) {
+      addToast(err instanceof Error ? err.message : 'Failed to save summary', 'error');
+    } finally {
+      setIsSavingSummary(false);
+    }
+  }, [isSavingSummary, summaryDraft, addToast]);
+
+  const handleCopySummary = useCallback(async () => {
+    if (!summary.trim()) return;
+    try {
+      await navigator.clipboard.writeText(summary);
+      setSummaryCopied(true);
+      addToast('Memory summary copied', 'success');
+      setTimeout(() => setSummaryCopied(false), 1800);
+    } catch {
+      addToast('Could not copy memory summary', 'error');
+    }
+  }, [summary, addToast]);
 
   const handleAddSingleMemory = useCallback(async () => {
     const text = newMemoryText.trim();
@@ -700,42 +740,168 @@ const MemoryView: React.FC<MemoryViewProps> = ({
                 About you
               </h2>
 
-              <div className="rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-white/10 p-4 sm:p-5">
-                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-                  <div className="space-y-2 min-w-0 flex-1">
-                    <Sparkles size={20} className="text-accent-ink" />
-                    <h3 className="text-[15px] font-semibold text-zinc-900 dark:text-white">
-                      Memory summary
-                    </h3>
-                    {isLoading ? (
-                      <p role="status" aria-live="polite" className="text-sm text-zinc-400">Syncing your memories...</p>
-                    ) : summary ? (
-                      <p className="text-sm text-zinc-600 dark:text-zinc-300 leading-relaxed whitespace-pre-wrap">
-                        {summary}
+              <div className="rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-white/10 p-4 sm:p-5 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-200/70 dark:border-white/[0.06] pb-3.5">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <Sparkles size={18} className="text-accent-ink shrink-0" aria-hidden="true" />
+                    <div>
+                      <h3 className="text-[15px] font-semibold text-zinc-900 dark:text-white leading-tight">
+                        Memory summary
+                      </h3>
+                      <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                        Synthesized profile built from your saved memories and preferences
                       </p>
-                    ) : (
-                      <p className="text-sm text-zinc-500 dark:text-zinc-400 leading-relaxed">
-                        {memories.length === 0
-                          ? 'Add or import a few memories to generate a personal summary.'
-                          : 'Tap refresh to generate a concise summary from your saved memories.'}
-                      </p>
-                    )}
+                    </div>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={handleGenerateSummary}
-                    disabled={isSummarizing || memories.length === 0}
-                    className="inline-flex items-center self-start gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg text-xs font-medium border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/5 disabled:opacity-40 disabled:cursor-not-allowed transition-colors shrink-0"
-                  >
-                    {isSummarizing ? (
-                      <Loader2 size={13} className="animate-spin" />
-                    ) : (
-                      <RefreshCw size={13} />
+                  <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                    {summary && !isEditingSummary && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={handleCopySummary}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/5 transition-colors"
+                          aria-label="Copy memory summary"
+                        >
+                          {summaryCopied ? (
+                            <Check size={13} className="text-emerald-500" aria-hidden="true" />
+                          ) : (
+                            <Copy size={13} aria-hidden="true" />
+                          )}
+                          <span>{summaryCopied ? 'Copied' : 'Copy'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSummaryDraft(summary);
+                            setIsEditingSummary(true);
+                          }}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/5 transition-colors"
+                          aria-label="Edit memory summary"
+                        >
+                          <Pencil size={13} aria-hidden="true" />
+                          <span>Edit</span>
+                        </button>
+                      </>
                     )}
-                    <span>{summary ? 'Refresh' : 'Generate'}</span>
-                  </button>
+
+                    <button
+                      type="button"
+                      onClick={handleGenerateSummary}
+                      disabled={isSummarizing || memories.length === 0}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-zinc-900 dark:bg-white text-white dark:text-[#020202] hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed transition-opacity"
+                    >
+                      {isSummarizing ? (
+                        <Loader2 size={13} className="animate-spin" aria-hidden="true" />
+                      ) : (
+                        <RefreshCw size={13} aria-hidden="true" />
+                      )}
+                      <span>
+                        {isSummarizing
+                          ? 'Synthesizing…'
+                          : summary
+                            ? 'Refresh'
+                            : 'Generate'}
+                      </span>
+                    </button>
+                  </div>
                 </div>
+
+                {isLoading ? (
+                  <p role="status" aria-live="polite" className="text-sm text-zinc-400">
+                    Syncing your memories...
+                  </p>
+                ) : isEditingSummary ? (
+                  <div className="space-y-3">
+                    <textarea
+                      value={summaryDraft}
+                      onChange={(e) => setSummaryDraft(e.target.value)}
+                      rows={8}
+                      maxLength={4000}
+                      aria-label="Edit memory summary"
+                      placeholder="Write or refine your personal summary..."
+                      className="w-full rounded-xl bg-zinc-50 dark:bg-[#09090b] border border-zinc-200 dark:border-white/10 p-3 text-sm text-zinc-900 dark:text-zinc-100 leading-relaxed focus:outline-none focus:border-primary custom-scrollbar"
+                    />
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[11px] font-mono text-zinc-400 tabular-nums">
+                        {summaryDraft.length} / 4000
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsEditingSummary(false);
+                            setSummaryDraft(summary);
+                          }}
+                          className="px-3 py-1.5 rounded-lg text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/5 transition-colors"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleSaveSummaryEdit}
+                          disabled={isSavingSummary}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-accent-solid hover:opacity-90 disabled:opacity-50 transition-opacity"
+                        >
+                          {isSavingSummary && <Loader2 size={12} className="animate-spin" aria-hidden="true" />}
+                          <span>Save summary</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ) : summary ? (
+                  <div className="text-sm text-zinc-700 dark:text-zinc-300 leading-relaxed space-y-3">
+                    <ReactMarkdown
+                      remarkPlugins={[remarkGfm]}
+                      components={{
+                        h1: ({ children }) => (
+                          <h4 className="text-sm font-semibold text-zinc-950 dark:text-white pt-2 first:pt-0">
+                            {children}
+                          </h4>
+                        ),
+                        h2: ({ children }) => (
+                          <h4 className="text-sm font-semibold text-zinc-950 dark:text-white pt-2 first:pt-0">
+                            {children}
+                          </h4>
+                        ),
+                        h3: ({ children }) => (
+                          <h4 className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 pt-2.5 first:pt-0">
+                            {children}
+                          </h4>
+                        ),
+                        p: ({ children }) => (
+                          <p className="text-sm text-zinc-700 dark:text-zinc-200 leading-relaxed">
+                            {children}
+                          </p>
+                        ),
+                        ul: ({ children }) => (
+                          <ul className="list-disc pl-5 space-y-1.5 text-sm text-zinc-700 dark:text-zinc-300 marker:text-primary">
+                            {children}
+                          </ul>
+                        ),
+                        ol: ({ children }) => (
+                          <ol className="list-decimal pl-5 space-y-1.5 text-sm text-zinc-700 dark:text-zinc-300 marker:text-primary">
+                            {children}
+                          </ol>
+                        ),
+                        li: ({ children }) => <li className="leading-relaxed">{children}</li>,
+                        strong: ({ children }) => (
+                          <strong className="font-semibold text-zinc-950 dark:text-white">
+                            {children}
+                          </strong>
+                        ),
+                      }}
+                    >
+                      {summary}
+                    </ReactMarkdown>
+                  </div>
+                ) : (
+                  <p className="text-sm text-zinc-500 dark:text-zinc-400 leading-relaxed">
+                    {memories.length === 0
+                      ? 'Add or import a few memories to generate a personal profile summary.'
+                      : `Tap Generate to synthesize an organized profile from your ${memories.length} saved ${memories.length === 1 ? 'memory' : 'memories'}.`}
+                  </p>
+                )}
               </div>
             </section>
           </div>

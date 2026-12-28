@@ -28,6 +28,11 @@ import {
   executeWithLocalFallback,
   parseMemorySuggestionList,
 } from '../utils/localFallbackRouting';
+import {
+  buildMemorySummaryPrompts,
+  cleanGeneratedMemorySummary,
+  normalizeSummaryMemories,
+} from '../utils/memorySummaryUtils';
 
 export type MemorySource = 'manual' | 'import' | 'chat';
 
@@ -538,12 +543,31 @@ export async function clearAllMemories(): Promise<void> {
 
 export async function generateMemorySummary(
   memories: MemoryEntry[],
-  userName?: string
+  userName?: string,
+  options?: {
+    customInstruction?: string;
+    previousSummary?: string;
+  }
 ): Promise<string> {
+  const normalizedMemories = normalizeSummaryMemories(
+    memories.map((m) => ({
+      content: m.content,
+      source: m.source,
+      updatedAt: m.updatedAt || m.createdAt,
+    }))
+  );
+  if (normalizedMemories.length === 0) {
+    throw new Error('Add at least one memory before generating a summary.');
+  }
+
   const preferredModel = getStoredGeminiModelSelection() ?? undefined;
   const isOnline = typeof navigator === 'undefined' || navigator.onLine !== false;
   const preferLocal = getLocalLlamaPreference();
-  const canLocal = typeof window !== 'undefined' && memories.length > 0;
+  const canLocal = typeof window !== 'undefined' && normalizedMemories.length > 0;
+  const customInstruction =
+    options?.customInstruction ??
+    (typeof window !== 'undefined' ? localStorage.getItem('wesai_custom_instruction') || '' : '');
+  const previousSummary = options?.previousSummary ?? getCachedMemorySummary();
 
   const { result: summaryText } = await executeWithLocalFallback({
     preferLocal,
@@ -555,8 +579,10 @@ export async function generateMemorySummary(
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          memories: memories.map((m) => m.content),
+          memories: normalizedMemories,
           userName,
+          customInstruction: customInstruction.trim() || undefined,
+          previousSummary: previousSummary.trim() || undefined,
           preferredModel,
         }),
       });
@@ -566,28 +592,27 @@ export async function generateMemorySummary(
         throw new Error(data?.error || 'Could not generate memory summary.');
       }
 
-      return String(data.summary);
+      return cleanGeneratedMemorySummary(String(data.summary));
     },
     runLocal: async () => {
-      const clipped = memories
-        .slice(0, 80)
-        .map((m) => m.content.trim().slice(0, 500))
-        .filter(Boolean);
-      const prompt = `Summarize what is known about the user based ONLY on the saved memory notes below.
-Rules:
-- Write 1 short, warm, well-structured paragraph (3 to 5 sentences max, no fluff).
-- Avoid first-person pronouns (I, my, me). Use natural second-person phrasing ("You...") or clear descriptive language.
-- Do not invent facts not present in the notes.
-
-Saved memories:
-${clipped.map((m) => `- ${m}`).join('\n')}`;
+      const { systemInstruction, prompt } = buildMemorySummaryPrompts({
+        memories: normalizedMemories,
+        userName,
+        customInstruction,
+        previousSummary,
+      });
 
       const completion = await completeLocalLlamaPrompt({
+        systemPrompt: systemInstruction,
         prompt,
-        maxTokens: 320,
-        temperature: 0.3,
+        maxTokens: 700,
+        temperature: 0.35,
       });
-      return completion.text.slice(0, 4000);
+      const cleaned = cleanGeneratedMemorySummary(completion.text);
+      if (!cleaned) {
+        throw new Error('Local model returned an empty memory summary.');
+      }
+      return cleaned;
     },
   });
 
