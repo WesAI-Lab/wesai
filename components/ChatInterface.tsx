@@ -125,6 +125,12 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
           prefill={prefill}
           onOpenTemplates={onOpenTemplates}
           onOpenDecisions={onOpenDecisions}
+          onOpenSkills={onOpenSkills}
+          customSkills={customSkills}
+          defaultSkillId={defaultSkillId}
+          activeSkillId={activeSkillId}
+          onSelectSkill={onSelectSessionSkill}
+          onClearThread={onClearThread}
         />
       ) : (
         <>
@@ -178,6 +184,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
               defaultSkillId={defaultSkillId}
               activeSkillId={activeSkillId}
               onSelectSkill={onSelectSessionSkill}
+              onClearThread={onClearThread}
             />
           </div>
         </>

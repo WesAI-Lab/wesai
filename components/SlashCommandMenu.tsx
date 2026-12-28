@@ -1,0 +1,313 @@
+import React, { useRef, useEffect, useMemo } from 'react';
+import clsx from 'clsx';
+import {
+  MessageSquare,
+  Brain,
+  Globe,
+  Image as ImageIcon,
+  Video,
+  Zap,
+  Mic,
+  Sparkles,
+  LayoutTemplate,
+  Scale,
+  RotateCcw,
+  SlidersHorizontal,
+} from 'lucide-react';
+import { AppMode, Skill } from '../types';
+
+export interface SlashCommand {
+  id: string;
+  name: string;
+  description: string;
+  category: 'mode' | 'skill' | 'tool';
+  icon: React.ElementType;
+  shortcut?: string;
+  execute: () => void;
+}
+
+interface SlashCommandMenuProps {
+  isOpen: boolean;
+  query: string;
+  onClose: () => void;
+  onSetMode: (mode: AppMode) => void;
+  onSelectSkill: (skill: Skill) => void;
+  onOpenTemplates?: () => void;
+  onOpenDecisions?: () => void;
+  onOpenSkills?: () => void;
+  onClearThread?: () => void;
+  customSkills: Skill[];
+  builtInSkills: Skill[];
+  anchorRef?: React.RefObject<HTMLElement | null>;
+  selectedIndex: number;
+  onSelectIndex: (index: number) => void;
+}
+
+export const SlashCommandMenu: React.FC<SlashCommandMenuProps> = ({
+  isOpen,
+  query,
+  onClose,
+  onSetMode,
+  onSelectSkill,
+  onOpenTemplates,
+  onOpenDecisions,
+  onOpenSkills,
+  onClearThread,
+  customSkills,
+  builtInSkills,
+  selectedIndex,
+  onSelectIndex,
+}) => {
+  const listRef = useRef<HTMLDivElement>(null);
+
+  const cleanQuery = query.toLowerCase().replace(/^\//, '').trim();
+
+  const commands = useMemo<SlashCommand[]>(() => {
+    const list: SlashCommand[] = [
+      // Modes
+      {
+        id: 'mode-chat',
+        name: '/chat',
+        description: 'Generalist conversation and multimodal reasoning',
+        category: 'mode',
+        icon: MessageSquare,
+        shortcut: 'Alt+1',
+        execute: () => onSetMode(AppMode.CHAT),
+      },
+      {
+        id: 'mode-thinking',
+        name: '/think',
+        description: 'Deep reasoning model for math, logic, and code',
+        category: 'mode',
+        icon: Brain,
+        shortcut: 'Alt+4',
+        execute: () => onSetMode(AppMode.THINKING),
+      },
+      {
+        id: 'mode-search',
+        name: '/search',
+        description: 'Ground answers with live web search results',
+        category: 'mode',
+        icon: Globe,
+        shortcut: 'Alt+2',
+        execute: () => onSetMode(AppMode.SEARCH),
+      },
+      {
+        id: 'mode-image',
+        name: '/image',
+        description: 'Generate high-fidelity illustrations and visuals',
+        category: 'mode',
+        icon: ImageIcon,
+        shortcut: 'Alt+3',
+        execute: () => onSetMode(AppMode.IMAGE),
+      },
+      {
+        id: 'mode-video',
+        name: '/video',
+        description: 'Generate short video visuals via Imagen',
+        category: 'mode',
+        icon: Video,
+        execute: () => onSetMode(AppMode.VIDEO),
+      },
+      {
+        id: 'mode-fast',
+        name: '/fast',
+        description: 'Ultra-low latency model for quick questions',
+        category: 'mode',
+        icon: Zap,
+        shortcut: 'Alt+5',
+        execute: () => onSetMode(AppMode.FAST),
+      },
+      {
+        id: 'mode-live',
+        name: '/voice',
+        description: 'Real-time bidirectional speech conversation',
+        category: 'mode',
+        icon: Mic,
+        shortcut: 'Alt+6',
+        execute: () => onSetMode(AppMode.LIVE),
+      },
+    ];
+
+    // Tools & Views
+    if (onOpenSkills) {
+      list.push({
+        id: 'tool-skills',
+        name: '/skills',
+        description: 'Open WesAI Skills Studio to manage & customize skills',
+        category: 'tool',
+        icon: Sparkles,
+        execute: onOpenSkills,
+      });
+    }
+
+    if (onOpenTemplates) {
+      list.push({
+        id: 'tool-templates',
+        name: '/templates',
+        description: 'Browse ready-to-run HTML tools & dashboard templates',
+        category: 'tool',
+        icon: LayoutTemplate,
+        execute: onOpenTemplates,
+      });
+    }
+
+    if (onOpenDecisions) {
+      list.push({
+        id: 'tool-decisions',
+        name: '/decide',
+        description: 'Sort, classify, score, and evaluate options via rubric',
+        category: 'tool',
+        icon: Scale,
+        execute: onOpenDecisions,
+      });
+    }
+
+    if (onClearThread) {
+      list.push({
+        id: 'tool-clear',
+        name: '/clear',
+        description: 'Reset thread context and start fresh greeting',
+        category: 'tool',
+        icon: RotateCcw,
+        execute: onClearThread,
+      });
+    }
+
+    // Custom Skills
+    for (const skill of customSkills) {
+      list.push({
+        id: `skill-${skill.id}`,
+        name: `/${skill.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
+        description: skill.description || `Custom skill: ${skill.category}`,
+        category: 'skill',
+        icon: Sparkles,
+        execute: () => onSelectSkill(skill),
+      });
+    }
+
+    // Built-in Skill Templates
+    for (const skill of builtInSkills) {
+      list.push({
+        id: `template-${skill.id}`,
+        name: `/${skill.id}`,
+        description: skill.description,
+        category: 'skill',
+        icon: Sparkles,
+        execute: () => onSelectSkill(skill),
+      });
+    }
+
+    return list;
+  }, [
+    onSetMode,
+    onSelectSkill,
+    onOpenTemplates,
+    onOpenDecisions,
+    onOpenSkills,
+    onClearThread,
+    customSkills,
+    builtInSkills,
+  ]);
+
+  const filteredCommands = useMemo(() => {
+    if (!cleanQuery) return commands;
+    return commands.filter((cmd) => {
+      const matchName = cmd.name.toLowerCase().includes(cleanQuery);
+      const matchDesc = cmd.description.toLowerCase().includes(cleanQuery);
+      return matchName || matchDesc;
+    });
+  }, [commands, cleanQuery]);
+
+  // Keep selected index within bounds
+  useEffect(() => {
+    if (selectedIndex >= filteredCommands.length) {
+      onSelectIndex(Math.max(0, filteredCommands.length - 1));
+    }
+  }, [filteredCommands.length, selectedIndex, onSelectIndex]);
+
+  // Scroll active item into view
+  useEffect(() => {
+    if (!isOpen || !listRef.current) return;
+    const activeEl = listRef.current.querySelector<HTMLElement>('[data-active="true"]');
+    if (activeEl) {
+      activeEl.scrollIntoView({ block: 'nearest' });
+    }
+  }, [isOpen, selectedIndex]);
+
+  if (!isOpen || filteredCommands.length === 0) return null;
+
+  return (
+    <div
+      role="listbox"
+      aria-label="Slash commands"
+      className="absolute bottom-full left-0 right-0 mb-2 z-50 max-h-72 overflow-y-auto rounded-2xl border border-zinc-200 bg-white p-1.5 shadow-2xl dark:border-white/10 dark:bg-[#111114] custom-scrollbar animate-in fade-in slide-in-from-bottom-2 duration-150"
+      ref={listRef}
+    >
+      <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-400 flex items-center justify-between">
+        <span>Commands ({filteredCommands.length})</span>
+        <span className="text-[9px] font-normal lowercase tracking-normal">↑↓ to navigate · Enter to select</span>
+      </div>
+
+      <div className="space-y-0.5 mt-1">
+        {filteredCommands.map((cmd, index) => {
+          const isSelected = index === selectedIndex;
+          const Icon = cmd.icon;
+          return (
+            <div
+              key={cmd.id}
+              role="option"
+              aria-selected={isSelected}
+              data-active={isSelected ? 'true' : 'false'}
+              onClick={() => {
+                cmd.execute();
+                onClose();
+              }}
+              onMouseEnter={() => onSelectIndex(index)}
+              className={clsx(
+                'flex items-center justify-between gap-3 px-3 py-2 rounded-xl text-xs cursor-pointer transition-colors select-none',
+                isSelected
+                  ? 'bg-zinc-100 dark:bg-white/10 text-zinc-900 dark:text-white font-medium'
+                  : 'text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-white/5'
+              )}
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div
+                  className={clsx(
+                    'p-1.5 rounded-lg shrink-0',
+                    cmd.category === 'mode'
+                      ? 'bg-blue-500/10 text-blue-600 dark:text-blue-400'
+                      : cmd.category === 'skill'
+                      ? 'bg-emerald-500/10 text-emerald-700 dark:text-[#34d399]'
+                      : 'bg-purple-500/10 text-purple-600 dark:text-purple-400'
+                  )}
+                >
+                  <Icon size={14} />
+                </div>
+                <div className="min-w-0">
+                  <div className="font-semibold text-zinc-900 dark:text-white flex items-center gap-1.5">
+                    <span>{cmd.name}</span>
+                    <span className="text-[10px] font-normal uppercase px-1 rounded bg-black/5 dark:bg-white/5 text-zinc-400">
+                      {cmd.category}
+                    </span>
+                  </div>
+                  <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                    {cmd.description}
+                  </div>
+                </div>
+              </div>
+
+              {cmd.shortcut && (
+                <kbd className="hidden sm:inline-block font-mono text-[10px] text-zinc-400 dark:text-zinc-500 shrink-0 px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-white/5">
+                  {cmd.shortcut}
+                </kbd>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
+
+export default SlashCommandMenu;

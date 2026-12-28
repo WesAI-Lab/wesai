@@ -1,7 +1,7 @@
 import React, { memo, useState } from 'react';
 import { Image as ImageIcon, Pencil, Globe, Wrench, LayoutTemplate, Scale } from 'lucide-react';
 import InputArea from './InputArea';
-import { AppMode, Attachment } from '../types';
+import { AppMode, Attachment, Skill } from '../types';
 
 interface EmptyStateProps {
   mode: AppMode;
@@ -14,6 +14,12 @@ interface EmptyStateProps {
   prefill: { text: string; seq: number } | null;
   onOpenTemplates?: () => void;
   onOpenDecisions?: () => void;
+  onOpenSkills?: () => void;
+  customSkills?: Skill[];
+  defaultSkillId?: string | null;
+  activeSkillId?: string | null;
+  onSelectSkill?: (skillId: string | null) => void;
+  onClearThread?: () => void;
 }
 
 type CapabilityCategory = 'discover' | 'ask' | 'task' | 'create';
@@ -43,6 +49,12 @@ const EmptyState: React.FC<EmptyStateProps> = ({
   prefill,
   onOpenTemplates,
   onOpenDecisions,
+  onOpenSkills,
+  customSkills = [],
+  defaultSkillId = null,
+  activeSkillId = null,
+  onSelectSkill,
+  onClearThread,
 }) => {
   const [activeCategory, setActiveCategory] = useState<CapabilityCategory | null>(null);
 
@@ -124,6 +136,12 @@ const EmptyState: React.FC<EmptyStateProps> = ({
             prefill={prefill}
             onOpenTemplates={onOpenTemplates}
             onOpenDecisions={onOpenDecisions}
+            onOpenSkills={onOpenSkills}
+            customSkills={customSkills}
+            defaultSkillId={defaultSkillId}
+            activeSkillId={activeSkillId}
+            onSelectSkill={onSelectSkill}
+            onClearThread={onClearThread}
           />
         </div>
 
