@@ -13,7 +13,8 @@
     "test": "node --import tsx --test tests/*.test.ts utils/*.test.ts",
     "build": "vite build",
     "start": "tsx server.ts",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "devkit": "devkit --interactive"
   },
   "dependencies": {
     "@firebase/eslint-plugin-security-rules": "^0.0.2",
