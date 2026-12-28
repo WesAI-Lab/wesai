@@ -74,9 +74,16 @@ test('production server exposes healthz, structured request IDs, validation, and
   assert.equal(notFoundRes.status, 404);
   assert.deepEqual(await notFoundRes.json(), { error: 'Not found' });
 
-  // 4. Admin access rejects unauthenticated callers cleanly
+  // 4. Admin access & model override reject unauthenticated callers cleanly
   const adminRes = await fetch(`${baseUrl}/api/admin/access`);
   assert.equal(adminRes.status, 401);
+
+  const adminModelRes = await fetch(`${baseUrl}/api/admin/gemini-model`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model: 'gemini-3.5-flash-lite' }),
+  });
+  assert.equal(adminModelRes.status, 401);
 
   // 5. Chat stream validation rejects empty prompt with 400 (no paid API call)
   const emptyStreamRes = await fetch(`${baseUrl}/api/gemini/chat/stream`, {

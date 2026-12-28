@@ -159,9 +159,9 @@ const EmptyState: React.FC<EmptyStateProps> = ({
                   aria-expanded={isActive}
                   aria-controls={isActive ? 'empty-state-capabilities' : undefined}
                   onClick={() => setActiveCategory(isActive ? null : category)}
-                  className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#34d399] sm:text-sm ${
+                  className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:text-sm ${
                     isActive
-                      ? 'border-zinc-900 bg-zinc-900 text-white dark:border-[#34d399] dark:bg-[#34d399] dark:text-[#020202]'
+                      ? 'border-primary bg-accent-solid'
                       : 'border-zinc-200 bg-white/70 text-zinc-600 hover:border-zinc-300 hover:bg-white hover:text-zinc-950 dark:border-white/10 dark:bg-white/[0.03] dark:text-zinc-400 dark:hover:bg-white/10 dark:hover:text-white'
                   }`}
                 >

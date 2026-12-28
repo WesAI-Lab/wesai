@@ -5,6 +5,7 @@ import {
   getLocalLlamaPreference,
   streamLocalLlamaResponse,
 } from './localLlamaService';
+import { getStoredGeminiModelSelection } from '../utils/geminiModelRouting';
 
 export const streamChatResponse = async (
   history: Message[],
@@ -55,6 +56,8 @@ export const streamChatResponse = async (
     }
   }
 
+  const preferredModel = getStoredGeminiModelSelection() ?? undefined;
+
   try {
     const response = await fetch('/api/gemini/chat/stream', {
       method: 'POST',
@@ -65,6 +68,7 @@ export const streamChatResponse = async (
         attachments,
         userName,
         mode,
+        preferredModel,
         customInstruction: customInstruction || undefined,
         memoryContext,
         skillContext,
@@ -177,12 +181,14 @@ export const generateChatTitle = async (
   userMessage: string,
   assistantMessage?: string
 ): Promise<string> => {
+  const preferredModel = getStoredGeminiModelSelection() ?? undefined;
   const response = await fetch('/api/gemini/title', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       userMessage: userMessage.slice(0, 1000),
       assistantMessage: assistantMessage?.slice(0, 1000),
+      preferredModel,
     }),
   });
 

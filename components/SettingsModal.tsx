@@ -36,6 +36,13 @@ import {
   setAutoExtractEnabled,
 } from '../services/memoryService';
 import { buildWesAiMemoryExport, downloadWesAiMemoryExport } from '../utils/memoryExportUtils';
+import {
+  ACCENT_PALETTES,
+  ACCENT_PALETTE_EVENT,
+  AccentPaletteId,
+  applyAccentPalette,
+  readStoredAccentPalette,
+} from '../utils/accentPalette';
 
 type SettingsTab = 'general' | 'account' | 'personalization' | 'shortcuts' | 'data';
 
@@ -113,14 +120,14 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   const [autoExtractMemories, setAutoExtractMemories] = useState<boolean>(() =>
     getCachedAutoExtractEnabled(user?.id)
   );
-  const [activePalette, setActivePalette] = useState(() => localStorage.getItem('wesai_accent_palette') || 'turquoise');
+  const [activePalette, setActivePalette] = useState<AccentPaletteId>(() => readStoredAccentPalette());
 
   useEffect(() => {
     const handlePaletteChange = () => {
-      setActivePalette(localStorage.getItem('wesai_accent_palette') || 'turquoise');
+      setActivePalette(readStoredAccentPalette());
     };
-    window.addEventListener('palette-change', handlePaletteChange);
-    return () => window.removeEventListener('palette-change', handlePaletteChange);
+    window.addEventListener(ACCENT_PALETTE_EVENT, handlePaletteChange);
+    return () => window.removeEventListener(ACCENT_PALETTE_EVENT, handlePaletteChange);
   }, []);
 
   const {
@@ -295,9 +302,9 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                     onClick={() => setActiveTab(id)}
                     aria-current={isActive ? 'page' : undefined}
                     className={clsx(
-                      'flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium whitespace-nowrap shrink-0 transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#34d399]',
+                      'flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium whitespace-nowrap shrink-0 transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary',
                       isActive
-                        ? 'bg-white dark:bg-white/10 text-zinc-950 dark:text-white shadow-sm md:shadow-none'
+                        ? 'bg-primary/10 text-zinc-950 dark:text-white shadow-sm md:shadow-none'
                         : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-100 hover:bg-black/[0.04] dark:hover:bg-white/[0.05]'
                     )}
                   >
@@ -305,7 +312,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                       size={16}
                       className={clsx(
                         isActive
-                          ? 'text-zinc-900 dark:text-[#34d399]'
+                          ? 'text-accent-ink'
                           : 'text-zinc-400 dark:text-zinc-500'
                       )}
                     />
@@ -326,7 +333,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
               <button
                 type="button"
                 onClick={onClose}
-                className="hidden md:inline-flex p-1.5 rounded-lg text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#34d399]"
+                className="hidden md:inline-flex p-1.5 rounded-lg text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 aria-label="Close Settings"
               >
                 <X size={18} />
@@ -361,15 +368,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                     description="Customize the primary interactive accent color across WesAI."
                   >
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 max-w-md">
-                      {[
-                        { id: 'turquoise', name: 'Turquoise', hex: '#34d399' },
-                        { id: 'emerald', name: 'Emerald', hex: '#10b981' },
-                        { id: 'azure', name: 'Vivid Azure', hex: '#22d3ee' },
-                        { id: 'cobalt', name: 'Cobalt', hex: '#3b82f6' },
-                        { id: 'violet', name: 'Violet', hex: '#8b5cf6' },
-                        { id: 'amber', name: 'Amber', hex: '#f59e0b' },
-                        { id: 'rose', name: 'Rose', hex: '#f43f5e' },
-                      ].map((p) => {
+                      {ACCENT_PALETTES.map((p) => {
                         const isSelected = activePalette === p.id;
                         return (
                           <button
@@ -377,20 +376,23 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                             type="button"
                             aria-pressed={isSelected}
                             onClick={() => {
-                              localStorage.setItem('wesai_accent_palette', p.id);
-                              document.documentElement.setAttribute('data-palette', p.id);
-                              window.dispatchEvent(new Event('palette-change'));
+                              setActivePalette(p.id);
+                              applyAccentPalette(p.id);
                             }}
                             className={clsx(
-                              "flex items-center gap-2 p-2 rounded-xl border text-xs font-medium transition-all text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#34d399]",
+                              'flex items-center gap-2 p-2 rounded-xl border text-xs font-medium transition-all text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-primary',
                               isSelected
-                                ? "border-[#34d399] bg-emerald-500/10 text-zinc-950 dark:text-white ring-1 ring-[#34d399]/40"
-                                : "border-zinc-200 dark:border-white/10 hover:bg-zinc-50 dark:hover:bg-white/[0.04] text-zinc-700 dark:text-zinc-300"
+                                ? 'border-primary bg-primary/10 text-zinc-950 dark:text-white ring-1 ring-primary/40'
+                                : 'border-zinc-200 dark:border-white/10 hover:bg-zinc-50 dark:hover:bg-white/[0.04] text-zinc-700 dark:text-zinc-300'
                             )}
                           >
-                            <span className="w-4 h-4 rounded-full shrink-0 shadow-sm" style={{ backgroundColor: p.hex }} aria-hidden="true" />
+                            <span
+                              className="w-4 h-4 rounded-full shrink-0 shadow-sm"
+                              style={{ background: `linear-gradient(135deg, ${p.hex}, ${p.secondaryHex})` }}
+                              aria-hidden="true"
+                            />
                             <span className="truncate flex-1">{p.name}</span>
-                            {isSelected && <Check size={13} className="shrink-0 text-emerald-700 dark:text-[#34d399]" aria-hidden="true" />}
+                            {isSelected && <Check size={13} className="shrink-0 text-accent-ink" aria-hidden="true" />}
                           </button>
                         );
                       })}
@@ -408,9 +410,9 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                         aria-label="Toggle auto-open HTML tools"
                         onClick={() => setAutoOpenArtifacts(!autoOpenArtifacts)}
                         className={clsx(
-                          'relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200',
+                          'relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 dark:focus-visible:ring-offset-[#0e0e10]',
                           autoOpenArtifacts
-                            ? 'bg-zinc-900 dark:bg-[#34d399]'
+                            ? 'bg-accent-solid'
                             : 'bg-zinc-300 dark:bg-zinc-700'
                         )}
                       >
@@ -613,7 +615,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                       placeholder="For example: Be concise, use bullet points for long answers, and prefer TypeScript examples."
                       aria-label="Custom instructions"
                       aria-describedby="custom-instructions-count"
-                      className="w-full h-36 rounded-xl bg-[#f8f9fb] dark:bg-black/30 border border-zinc-200 dark:border-white/10 px-3.5 py-3 text-sm text-zinc-900 dark:text-[#f3f4f7] placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-[#34d399] focus:ring-1 focus:ring-[#34d399] resize-none custom-scrollbar transition-colors"
+                      className="w-full h-36 rounded-xl bg-[#f8f9fb] dark:bg-black/30 border border-zinc-200 dark:border-white/10 px-3.5 py-3 text-sm text-zinc-900 dark:text-[#f3f4f7] placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary resize-none custom-scrollbar transition-colors"
                     />
                     <div className="mt-2.5 flex items-center justify-between gap-3">
                       <div id="custom-instructions-count" className="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400 tabular-nums">
@@ -649,7 +651,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                             !customInstruction.trim() ||
                             !hasUnsavedInstructionChanges
                           }
-                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium bg-zinc-900 dark:bg-[#34d399] text-white dark:text-[#020202] hover:opacity-90 transition-opacity disabled:opacity-40 disabled:cursor-not-allowed"
+                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium bg-accent-solid hover:opacity-90 transition-opacity disabled:opacity-40 disabled:cursor-not-allowed"
                         >
                           {isSavingInstruction && <Loader2 size={12} className="animate-spin" />}
                           <span>Save</span>
@@ -673,9 +675,9 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                           setAutoExtractEnabled(next);
                         }}
                         className={clsx(
-                          'relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200',
+                          'relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 dark:focus-visible:ring-offset-[#0e0e10]',
                           autoExtractMemories
-                            ? 'bg-zinc-900 dark:bg-[#34d399]'
+                            ? 'bg-accent-solid'
                             : 'bg-zinc-300 dark:bg-zinc-700'
                         )}
                       >
@@ -703,7 +705,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                             await saveDefaultSkill(val ? val : null);
                           }}
                           aria-label="Default skill for new chats"
-                          className="flex-1 bg-[#f8f9fb] dark:bg-black/30 border border-zinc-200 dark:border-white/10 rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-[#34d399]"
+                          className="flex-1 bg-[#f8f9fb] dark:bg-black/30 border border-zinc-200 dark:border-white/10 rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary"
                         >
                           <option value="">None (Standard chat)</option>
                           {customSkills.length > 0 && (

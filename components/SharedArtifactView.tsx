@@ -119,7 +119,7 @@ const SharedArtifactView: React.FC<SharedArtifactViewProps> = ({ shareId }) => {
           </p>
           <a
             href="/"
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium bg-zinc-900 dark:bg-[#34d399] text-white dark:text-[#020202] hover:opacity-90 transition-opacity"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium bg-accent-solid hover:opacity-90 transition-opacity"
           >
             <ArrowLeft size={15} />
             <span>Open WesAI</span>
@@ -154,7 +154,7 @@ const SharedArtifactView: React.FC<SharedArtifactViewProps> = ({ shareId }) => {
           </a>
           <div className="w-px h-5 bg-zinc-200 dark:bg-white/10 shrink-0" />
           <div className="flex items-center gap-2 min-w-0">
-            <KindIcon size={16} className="text-emerald-600 dark:text-[#34d399] shrink-0" />
+            <KindIcon size={16} className="text-accent-ink shrink-0" />
             <div className="min-w-0">
               <h1 className="text-sm font-semibold truncate leading-tight">
                 {artifact.title}

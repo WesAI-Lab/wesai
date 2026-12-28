@@ -126,7 +126,7 @@ const SessionList: React.FC<SessionListProps> = ({
                     <button
                         type="button"
                         onClick={onShowChats}
-                        className="px-2.5 py-1 rounded-lg text-xs font-medium text-emerald-700 dark:text-[#34d399] hover:bg-emerald-500/10 transition-colors"
+                        className="px-2.5 py-1 rounded-lg text-xs font-medium text-accent-ink hover:bg-primary/10 transition-colors"
                     >
                         Show chats
                     </button>
@@ -160,7 +160,7 @@ const SessionList: React.FC<SessionListProps> = ({
                     <button
                         type="button"
                         onClick={() => setActiveTag(null)}
-                        className="text-xs font-medium text-emerald-600 dark:text-[#34d399] hover:underline"
+                        className="text-xs font-medium text-accent-ink hover:underline"
                     >
                         Clear tag filter
                     </button>
@@ -236,7 +236,7 @@ const SessionList: React.FC<SessionListProps> = ({
                             className={clsx(
                                 'px-2 py-0.5 rounded-md text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors border',
                                 effectiveTag === tag
-                                    ? 'bg-emerald-600 dark:bg-[#34d399] text-white dark:text-[#020202] border-transparent'
+                                    ? 'bg-accent-solid border-transparent'
                                     : 'text-zinc-500 dark:text-zinc-400 border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/5'
                             )}
                         >
@@ -281,7 +281,7 @@ const SessionList: React.FC<SessionListProps> = ({
                             >
                                 <span className="flex items-center gap-1.5 min-w-0">
                                     {group.isPinned ? (
-                                        <Pin size={11} className="shrink-0 text-emerald-600 dark:text-[#34d399] rotate-45" />
+                                        <Pin size={11} className="shrink-0 text-accent-ink rotate-45" />
                                     ) : collapsed ? (
                                         <ChevronRight size={13} className="shrink-0 text-zinc-400" />
                                     ) : (

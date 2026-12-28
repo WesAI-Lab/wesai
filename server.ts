@@ -44,6 +44,20 @@ import {
   MAX_SKILL_INSTRUCTIONS_LEN,
   MAX_SKILL_NAME_LEN,
 } from './utils/skillUtils';
+import {
+  buildGeminiModelAvailabilityList,
+  isValidSelectableGeminiModel,
+  normalizeGeminiModelSelection,
+  resolveGeminiModelChain,
+  stripUnsupportedModelConfig,
+} from './utils/geminiModelRouting';
+import {
+  GeminiKeyPoolManager,
+  decodeAttemptTarget,
+  encodeAttemptTarget,
+  loadGeminiKeySlotsFromEnv,
+  type GeminiKeySlotConfig,
+} from './utils/geminiKeyPool';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -70,6 +84,14 @@ const DECISION_MODEL = 'gemini-decision-2';
 const IMAGE_MODEL = 'gemini-2.5-flash-image';
 const LIVE_MODEL = 'gemini-2.5-flash-native-audio-preview-09-2025';
 const FALLBACK_MODELS = ['gemini-3.5-flash-lite', 'gemini-4-hydrogen'];
+let adminSelectedGeminiModel: string | null = null;
+
+function getEffectivePinnedGeminiModel(requestPreferredModel: unknown): string | null {
+  if (requestPreferredModel === undefined) {
+    return adminSelectedGeminiModel;
+  }
+  return normalizeGeminiModelSelection(requestPreferredModel);
+}
 
 const STREAMING_UPDATE_INTERVAL_MS = 25;
 const CONNECT_TIMEOUT_MS = 15000;
@@ -80,37 +102,85 @@ const FOUNDER_PASSWORD = 'Wesley Quintero Codex Login.';
 const ALLOWED_MODES = new Set(['chat', 'image', 'video', 'thinking', 'search', 'fast', 'live']);
 
 // ---------------------------------------------------------------------------
-// Shared Gemini SDK Clients (module-scope, lazy refresh if key injected later)
+// Shared Gemini SDK Client Pool (multi-key rotation + quota cooldown recovery)
 // ---------------------------------------------------------------------------
-let cachedKey = '';
-let sharedAi: GoogleGenAI | null = null;
-let sharedLiveAi: GoogleGenAI | null = null;
-let sharedDecisionsAi: GoogleGenAI | null = null;
+const geminiKeyPool = new GeminiKeyPoolManager();
 
-function ensureClients(): { ai: GoogleGenAI; liveAi: GoogleGenAI; decisionsAi: GoogleGenAI } {
-  const apiKey = process.env.GEMINI_API_KEY?.trim() || '';
-  if (!apiKey) {
+interface GeminiClientBundle {
+  slot: GeminiKeySlotConfig;
+  ai: GoogleGenAI;
+  liveAi: GoogleGenAI;
+  decisionsAi: GoogleGenAI;
+}
+
+const clientBundleCache = new Map<string, GeminiClientBundle>();
+
+function getConfiguredClientBundles(): GeminiClientBundle[] {
+  const slots = loadGeminiKeySlotsFromEnv(process.env);
+  if (slots.length === 0) {
     throw new Error('PROTOCOL_ERROR: Server Gemini API key is not configured.');
   }
-  if (!sharedAi || !sharedLiveAi || !sharedDecisionsAi || cachedKey !== apiKey) {
-    cachedKey = apiKey;
-    sharedAi = new GoogleGenAI({
-      apiKey,
-      apiVersion: 'v1beta',
-      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
-    });
-    sharedLiveAi = new GoogleGenAI({
-      apiKey,
-      apiVersion: 'v1beta',
-      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
-    });
-    sharedDecisionsAi = new GoogleGenAI({
-      apiKey,
-      apiVersion: 'v1beta',
-      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
-    });
+
+  const activeCacheKeys = new Set(slots.map((slot) => `${slot.slotId}:${slot.apiKey}`));
+  for (const cached of clientBundleCache.keys()) {
+    if (!activeCacheKeys.has(cached)) {
+      clientBundleCache.delete(cached);
+    }
   }
-  return { ai: sharedAi, liveAi: sharedLiveAi, decisionsAi: sharedDecisionsAi };
+
+  return slots.map((slot) => {
+    const cacheKey = `${slot.slotId}:${slot.apiKey}`;
+    const existing = clientBundleCache.get(cacheKey);
+    if (existing) return existing;
+
+    const bundle: GeminiClientBundle = {
+      slot,
+      ai: new GoogleGenAI({
+        apiKey: slot.apiKey,
+        apiVersion: 'v1beta',
+        httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+      }),
+      liveAi: new GoogleGenAI({
+        apiKey: slot.apiKey,
+        apiVersion: 'v1beta',
+        httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+      }),
+      decisionsAi: new GoogleGenAI({
+        apiKey: slot.apiKey,
+        apiVersion: 'v1beta',
+        httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+      }),
+    };
+    clientBundleCache.set(cacheKey, bundle);
+    return bundle;
+  });
+}
+
+function ensureClients(modelHint: string = TEXT_MODEL): GeminiClientBundle {
+  const bundles = getConfiguredClientBundles();
+  const bestSlot = geminiKeyPool.pickBestSlot(
+    bundles.map((b) => b.slot),
+    modelHint
+  );
+  return bundles.find((b) => b.slot.slotId === bestSlot?.slotId) ?? bundles[0];
+}
+
+function classifyGeminiFailure(err: any, parsedMsg: string) {
+  const lowerRaw = String(err?.message || '').toLowerCase();
+  const isQuota =
+    err?.status === 429 ||
+    parsedMsg.startsWith('QUOTA_ERROR') ||
+    lowerRaw.includes('resource_exhausted') ||
+    lowerRaw.includes('quota');
+  const isAuthOrBilling =
+    parsedMsg.startsWith('PROTOCOL_ERROR') ||
+    parsedMsg.startsWith('PROJECT_ERROR') ||
+    parsedMsg.startsWith('BILLING_ERROR') ||
+    err?.status === 401 ||
+    err?.status === 403 ||
+    lowerRaw.includes('api_key_invalid') ||
+    lowerRaw.includes('permission_denied');
+  return { isQuota, isAuthOrBilling };
 }
 
 // ---------------------------------------------------------------------------
@@ -526,7 +596,7 @@ app.use(express.json({ limit: '50mb' }));
 app.get('/healthz', (_req, res) => {
   res.json({
     status: 'ok',
-    geminiConfigured: Boolean(process.env.GEMINI_API_KEY?.trim()),
+    geminiConfigured: loadGeminiKeySlotsFromEnv(process.env).length > 0,
   });
 });
 
@@ -574,7 +644,8 @@ app.post('/api/gemini/chat/stream', async (req, res) => {
   };
 
   try {
-    const { ai } = ensureClients();
+    const bundles = getConfiguredClientBundles();
+    const bundleBySlot = new Map(bundles.map((b) => [b.slot.slotId, b]));
     const historyParts = convertHistoryToGeminiParts(rawHistory);
     const hasVideo =
       attachments.some((att) => att.mimeType.startsWith('video/')) ||
@@ -583,7 +654,7 @@ app.post('/api/gemini/chat/stream', async (req, res) => {
         m.attachments.some((a: any) => typeof a?.mimeType === 'string' && a.mimeType.startsWith('video/'))
       );
 
-    const { model: primaryModel, chatConfig } = constructChatConfig(
+    const { model: defaultModeModel, chatConfig } = constructChatConfig(
       mode,
       hasVideo,
       userName,
@@ -595,22 +666,41 @@ app.post('/api/gemini/chat/stream', async (req, res) => {
     const parts = prepareContentParts(newMessage, attachments);
 
     const supportsFallback = ['chat', 'fast', 'thinking', 'search', 'image'].includes(mode);
-    const uniqueModels = Array.from(
-      new Set(supportsFallback ? [primaryModel, ...FALLBACK_MODELS] : [primaryModel])
+    const pinnedModel = getEffectivePinnedGeminiModel(body.preferredModel);
+    const { models: uniqueModels } = resolveGeminiModelChain({
+      defaultModelForMode: defaultModeModel,
+      pinnedModel,
+      fallbackModels: FALLBACK_MODELS,
+      supportsFallback,
+    });
+
+    const plannedAttempts = geminiKeyPool.planAttempts(
+      bundles.map((b) => b.slot),
+      uniqueModels
     );
+    const attemptTargets = plannedAttempts.map((a) => encodeAttemptTarget(a.slot.slotId, a.model));
 
     const aggregator = new StreamAggregator();
     let lastChunkEmitTime = 0;
 
     await runStreamWithFallback({
-      models: uniqueModels,
+      models: attemptTargets,
       signal: abortController.signal,
       retry: {
-        maxRetries: MAX_RETRIES,
-        baseDelayMs: BASE_RETRY_DELAY_MS,
+        maxRetries: attemptTargets.length > 1 ? 1 : MAX_RETRIES,
+        baseDelayMs: attemptTargets.length > 1 ? 400 : BASE_RETRY_DELAY_MS,
       },
-      openStream: (currentModel) =>
-        establishChatStream(ai, currentModel, historyParts, chatConfig, parts),
+      openStream: (target) => {
+        const { slotId, model } = decodeAttemptTarget(target);
+        const bundle = bundleBySlot.get(slotId) ?? bundles[0];
+        return establishChatStream(
+          bundle.ai,
+          model,
+          historyParts,
+          stripUnsupportedModelConfig(model, chatConfig),
+          parts
+        );
+      },
       onChunk: (chunk) => {
         aggregator.append(chunk as GenerateContentResponse);
         const now = Date.now();
@@ -623,10 +713,12 @@ app.post('/api/gemini/chat/stream', async (req, res) => {
           lastChunkEmitTime = now;
         }
       },
-      onComplete: (currentModel, latencyMs) => {
+      onComplete: (target, latencyMs) => {
+        const { slotId, model } = decodeAttemptTarget(target);
+        geminiKeyPool.recordSuccess(slotId, model);
         recordGeminiCall({
           endpoint: `chat:${mode}`,
-          model: currentModel,
+          model,
           ok: true,
           statusCode: 200,
           latencyMs,
@@ -642,15 +734,20 @@ app.post('/api/gemini/chat/stream', async (req, res) => {
           toolCalls: aggregator.toolCalls,
         });
       },
-      onError: (currentModel, err: any, latencyMs) => {
+      onError: (target, err: any, latencyMs) => {
+        const { slotId, model } = decodeAttemptTarget(target);
         const parsedMsg = parseGeminiError(err);
-        const isQuota =
-          err?.status === 429 ||
-          parsedMsg.startsWith('QUOTA_ERROR') ||
-          String(err?.message || '').toLowerCase().includes('resource_exhausted');
+        const { isQuota, isAuthOrBilling } = classifyGeminiFailure(err, parsedMsg);
+        geminiKeyPool.recordFailure({
+          slotId,
+          model,
+          isQuotaError: isQuota,
+          isAuthOrBillingError: isAuthOrBilling,
+          errorSummary: parsedMsg,
+        });
         recordGeminiCall({
           endpoint: `chat:${mode}`,
-          model: currentModel,
+          model,
           ok: false,
           statusCode: typeof err?.status === 'number' ? err.status : isQuota ? 429 : 500,
           latencyMs,
@@ -663,11 +760,7 @@ app.post('/api/gemini/chat/stream', async (req, res) => {
       },
       isNonFallbackError: (err: any) => {
         const msg = String(err?.message || '').toLowerCase();
-        return (
-          msg.includes('protocol_error') ||
-          msg.includes('project_error') ||
-          msg.includes('billing_error')
-        );
+        return msg.includes('invalid_argument');
       },
     });
   } catch (err: any) {
@@ -690,26 +783,65 @@ app.post('/api/gemini/image', async (req, res) => {
     return;
   }
 
-  const startedAt = Date.now();
   try {
-    const { ai } = ensureClients();
-    const response = await ai.models.generateContent({
-      model: IMAGE_MODEL,
-      contents: { parts: [{ text: prompt }] },
-      config: { imageConfig: { aspectRatio: '1:1' } },
-    });
+    const bundles = getConfiguredClientBundles();
+    const bundleBySlot = new Map(bundles.map((b) => [b.slot.slotId, b]));
+    const attempts = geminiKeyPool.planAttempts(
+      bundles.map((b) => b.slot),
+      [IMAGE_MODEL]
+    );
 
-    const u = (response as any)?.usageMetadata;
-    recordGeminiCall({
-      endpoint: 'image',
-      model: IMAGE_MODEL,
-      ok: true,
-      statusCode: 200,
-      latencyMs: Date.now() - startedAt,
-      inputTokens: Number(u?.promptTokenCount) || 0,
-      outputTokens: Number(u?.candidatesTokenCount) || 0,
-      totalTokens: Number(u?.totalTokenCount) || 0,
-    });
+    let response: GenerateContentResponse | null = null;
+    let lastError: any = null;
+
+    for (const attempt of attempts) {
+      const attemptStart = Date.now();
+      const bundle = bundleBySlot.get(attempt.slot.slotId) ?? bundles[0];
+      try {
+        response = await bundle.ai.models.generateContent({
+          model: IMAGE_MODEL,
+          contents: { parts: [{ text: prompt }] },
+          config: { imageConfig: { aspectRatio: '1:1' } },
+        });
+        geminiKeyPool.recordSuccess(attempt.slot.slotId, IMAGE_MODEL);
+        const u = (response as any)?.usageMetadata;
+        recordGeminiCall({
+          endpoint: 'image',
+          model: IMAGE_MODEL,
+          ok: true,
+          statusCode: 200,
+          latencyMs: Date.now() - attemptStart,
+          inputTokens: Number(u?.promptTokenCount) || 0,
+          outputTokens: Number(u?.candidatesTokenCount) || 0,
+          totalTokens: Number(u?.totalTokenCount) || 0,
+        });
+        break;
+      } catch (err: any) {
+        lastError = err;
+        const parsedMsg = parseGeminiError(err);
+        const { isQuota, isAuthOrBilling } = classifyGeminiFailure(err, parsedMsg);
+        geminiKeyPool.recordFailure({
+          slotId: attempt.slot.slotId,
+          model: IMAGE_MODEL,
+          isQuotaError: isQuota,
+          isAuthOrBillingError: isAuthOrBilling,
+          errorSummary: parsedMsg,
+        });
+        recordGeminiCall({
+          endpoint: 'image',
+          model: IMAGE_MODEL,
+          ok: false,
+          statusCode: typeof err?.status === 'number' ? err.status : isQuota ? 429 : 500,
+          latencyMs: Date.now() - attemptStart,
+          isQuotaError: isQuota,
+          errorSummary: parsedMsg,
+        });
+      }
+    }
+
+    if (!response) {
+      throw lastError ?? new Error('No image generated.');
+    }
 
     const candidate = response.candidates?.[0];
     if (candidate?.content?.parts) {
@@ -736,15 +868,6 @@ app.post('/api/gemini/image', async (req, res) => {
   } catch (err: any) {
     const parsedMsg = parseGeminiError(err);
     const isQuota = err?.status === 429 || parsedMsg.startsWith('QUOTA_ERROR');
-    recordGeminiCall({
-      endpoint: 'image',
-      model: IMAGE_MODEL,
-      ok: false,
-      statusCode: typeof err?.status === 'number' ? err.status : isQuota ? 429 : 500,
-      latencyMs: Date.now() - startedAt,
-      isQuotaError: isQuota,
-      errorSummary: parsedMsg,
-    });
     res.status(isQuota ? 429 : 500).json({ error: parsedMsg });
   }
 });
@@ -763,7 +886,8 @@ app.post('/api/gemini/memory/summary', async (req, res) => {
   }
 
   try {
-    const { ai } = ensureClients();
+    const bundles = getConfiguredClientBundles();
+    const bundleBySlot = new Map(bundles.map((b) => [b.slot.slotId, b]));
     const prompt = `Summarize what is known about the user based ONLY on the saved memory notes below.
 Rules:
 - Write 1 short, warm, well-structured paragraph (3 to 5 sentences max, no fluff).
@@ -773,21 +897,32 @@ Rules:
 Saved memories:
 ${memories.map((m) => `- ${m}`).join('\n')}`;
 
-    const modelsToTry = Array.from(new Set([TEXT_MODEL, ...FALLBACK_MODELS]));
+    const { models: modelsToTry } = resolveGeminiModelChain({
+      defaultModelForMode: TEXT_MODEL,
+      pinnedModel: getEffectivePinnedGeminiModel(req.body?.preferredModel),
+      fallbackModels: FALLBACK_MODELS,
+      supportsFallback: true,
+    });
+    const attempts = geminiKeyPool.planAttempts(
+      bundles.map((b) => b.slot),
+      modelsToTry
+    );
     let summary = '';
     let lastError: any = null;
 
-    for (const model of modelsToTry) {
+    for (const attempt of attempts) {
       const attemptStartedAt = Date.now();
+      const bundle = bundleBySlot.get(attempt.slot.slotId) ?? bundles[0];
       try {
-        const response = await ai.models.generateContent({
-          model,
+        const response = await bundle.ai.models.generateContent({
+          model: attempt.model,
           contents: prompt,
         });
+        geminiKeyPool.recordSuccess(attempt.slot.slotId, attempt.model);
         const u = (response as any)?.usageMetadata;
         recordGeminiCall({
           endpoint: 'memory:summary',
-          model,
+          model: attempt.model,
           ok: true,
           statusCode: 200,
           latencyMs: Date.now() - attemptStartedAt,
@@ -800,10 +935,17 @@ ${memories.map((m) => `- ${m}`).join('\n')}`;
       } catch (err: any) {
         lastError = err;
         const parsedMsg = parseGeminiError(err);
-        const isQuota = err?.status === 429 || parsedMsg.startsWith('QUOTA_ERROR');
+        const { isQuota, isAuthOrBilling } = classifyGeminiFailure(err, parsedMsg);
+        geminiKeyPool.recordFailure({
+          slotId: attempt.slot.slotId,
+          model: attempt.model,
+          isQuotaError: isQuota,
+          isAuthOrBillingError: isAuthOrBilling,
+          errorSummary: parsedMsg,
+        });
         recordGeminiCall({
           endpoint: 'memory:summary',
-          model,
+          model: attempt.model,
           ok: false,
           statusCode: typeof err?.status === 'number' ? err.status : isQuota ? 429 : 500,
           latencyMs: Date.now() - attemptStartedAt,
@@ -840,7 +982,8 @@ app.post('/api/gemini/title', async (req, res) => {
   }
 
   try {
-    const { ai } = ensureClients();
+    const bundles = getConfiguredClientBundles();
+    const bundleBySlot = new Map(bundles.map((b) => [b.slot.slotId, b]));
     const prompt = `Generate a concise, descriptive title (3 to 6 words, max 48 characters) for the chat below.
 Rules:
 - Return ONLY the title text, with no quotation marks, no markdown, no prefixes like "Title:", and no trailing period.
@@ -849,22 +992,33 @@ Rules:
 
 User: ${userMessage || '(attachment or short message)'}${assistantMessage ? `\nAssistant: ${assistantMessage}` : ''}`;
 
-    const modelsToTry = Array.from(new Set([TEXT_MODEL, ...FALLBACK_MODELS]));
+    const { models: modelsToTry } = resolveGeminiModelChain({
+      defaultModelForMode: TEXT_MODEL,
+      pinnedModel: getEffectivePinnedGeminiModel(req.body?.preferredModel),
+      fallbackModels: FALLBACK_MODELS,
+      supportsFallback: true,
+    });
+    const attempts = geminiKeyPool.planAttempts(
+      bundles.map((b) => b.slot),
+      modelsToTry
+    );
     let rawTitle = '';
     let lastError: any = null;
 
-    for (const model of modelsToTry) {
+    for (const attempt of attempts) {
       const attemptStartedAt = Date.now();
+      const bundle = bundleBySlot.get(attempt.slot.slotId) ?? bundles[0];
       try {
-        const response = await ai.models.generateContent({
-          model,
+        const response = await bundle.ai.models.generateContent({
+          model: attempt.model,
           contents: prompt,
           config: { maxOutputTokens: 32 },
         });
+        geminiKeyPool.recordSuccess(attempt.slot.slotId, attempt.model);
         const u = (response as any)?.usageMetadata;
         recordGeminiCall({
           endpoint: 'title',
-          model,
+          model: attempt.model,
           ok: true,
           statusCode: 200,
           latencyMs: Date.now() - attemptStartedAt,
@@ -877,10 +1031,17 @@ User: ${userMessage || '(attachment or short message)'}${assistantMessage ? `\nA
       } catch (err: any) {
         lastError = err;
         const parsedMsg = parseGeminiError(err);
-        const isQuota = err?.status === 429 || parsedMsg.startsWith('QUOTA_ERROR');
+        const { isQuota, isAuthOrBilling } = classifyGeminiFailure(err, parsedMsg);
+        geminiKeyPool.recordFailure({
+          slotId: attempt.slot.slotId,
+          model: attempt.model,
+          isQuotaError: isQuota,
+          isAuthOrBillingError: isAuthOrBilling,
+          errorSummary: parsedMsg,
+        });
         recordGeminiCall({
           endpoint: 'title',
-          model,
+          model: attempt.model,
           ok: false,
           statusCode: typeof err?.status === 'number' ? err.status : isQuota ? 429 : 500,
           latencyMs: Date.now() - attemptStartedAt,
@@ -930,7 +1091,8 @@ app.post('/api/gemini/memory/extract', async (req, res) => {
   }
 
   try {
-    const { ai } = ensureClients();
+    const bundles = getConfiguredClientBundles();
+    const bundleBySlot = new Map(bundles.map((b) => [b.slot.slotId, b]));
     const existingSet = new Set(existingMemories.map((m) => m.toLowerCase()));
     const prompt = `Identify 0 to 3 durable, helpful facts about the user revealed in this chat exchange that are worth remembering for future conversations (such as their role, ongoing project, preferred tech stack, tools, workflow, goals, or communication preference).
 
@@ -947,23 +1109,34 @@ Exchange:
 User: ${userMessage}
 Assistant: ${assistantMessage}`;
 
-    const modelsToTry = Array.from(new Set([TEXT_MODEL, ...FALLBACK_MODELS]));
+    const { models: modelsToTry } = resolveGeminiModelChain({
+      defaultModelForMode: TEXT_MODEL,
+      pinnedModel: getEffectivePinnedGeminiModel(req.body?.preferredModel),
+      fallbackModels: FALLBACK_MODELS,
+      supportsFallback: true,
+    });
+    const attempts = geminiKeyPool.planAttempts(
+      bundles.map((b) => b.slot),
+      modelsToTry
+    );
     let rawJson = '';
 
-    for (const model of modelsToTry) {
+    for (const attempt of attempts) {
       const attemptStartedAt = Date.now();
+      const bundle = bundleBySlot.get(attempt.slot.slotId) ?? bundles[0];
       try {
-        const response = await ai.models.generateContent({
-          model,
+        const response = await bundle.ai.models.generateContent({
+          model: attempt.model,
           contents: prompt,
           config: {
             responseMimeType: 'application/json',
           },
         });
+        geminiKeyPool.recordSuccess(attempt.slot.slotId, attempt.model);
         const u = (response as any)?.usageMetadata;
         recordGeminiCall({
           endpoint: 'memory:extract',
-          model,
+          model: attempt.model,
           ok: true,
           statusCode: 200,
           latencyMs: Date.now() - attemptStartedAt,
@@ -975,10 +1148,17 @@ Assistant: ${assistantMessage}`;
         if (rawJson) break;
       } catch (err: any) {
         const parsedMsg = parseGeminiError(err);
-        const isQuota = err?.status === 429 || parsedMsg.startsWith('QUOTA_ERROR');
+        const { isQuota, isAuthOrBilling } = classifyGeminiFailure(err, parsedMsg);
+        geminiKeyPool.recordFailure({
+          slotId: attempt.slot.slotId,
+          model: attempt.model,
+          isQuotaError: isQuota,
+          isAuthOrBillingError: isAuthOrBilling,
+          errorSummary: parsedMsg,
+        });
         recordGeminiCall({
           endpoint: 'memory:extract',
-          model,
+          model: attempt.model,
           ok: false,
           statusCode: typeof err?.status === 'number' ? err.status : isQuota ? 429 : 500,
           latencyMs: Date.now() - attemptStartedAt,
@@ -1185,27 +1365,78 @@ app.post('/api/gemini/decide', async (req, res) => {
       ? decisionBlocks[0].text
       : decisionBlocks;
 
-  const startedAt = Date.now();
   try {
-    const { decisionsAi } = ensureClients();
-    const result = await createDecisionEvaluation(decisionsAi, normalizedInput, normalizedQuestions);
+    const bundles = getConfiguredClientBundles();
+    const bundleBySlot = new Map(bundles.map((b) => [b.slot.slotId, b]));
+    const attempts = geminiKeyPool.planAttempts(
+      bundles.map((b) => b.slot),
+      [DECISION_MODEL]
+    );
 
-    const usage = (result as any)?.usage;
-    recordGeminiCall({
-      endpoint: 'decide',
-      model: DECISION_MODEL,
-      ok: true,
-      statusCode: 200,
-      latencyMs: Date.now() - startedAt,
-      inputTokens: Number(usage?.total_input_tokens) || 0,
-      outputTokens: Number(usage?.total_output_tokens) || 0,
-      totalTokens: Number(usage?.total_tokens) || 0,
-    });
+    let result: Awaited<ReturnType<typeof createDecisionEvaluation>> | null = null;
+    let lastError: any = null;
+    let successLatency = 0;
+
+    for (const attempt of attempts) {
+      const attemptStartedAt = Date.now();
+      const bundle = bundleBySlot.get(attempt.slot.slotId) ?? bundles[0];
+      try {
+        result = await createDecisionEvaluation(
+          bundle.decisionsAi,
+          normalizedInput,
+          normalizedQuestions
+        );
+        successLatency = Date.now() - attemptStartedAt;
+        geminiKeyPool.recordSuccess(attempt.slot.slotId, DECISION_MODEL);
+        const usage = (result as any)?.usage;
+        recordGeminiCall({
+          endpoint: 'decide',
+          model: DECISION_MODEL,
+          ok: true,
+          statusCode: 200,
+          latencyMs: successLatency,
+          inputTokens: Number(usage?.total_input_tokens) || 0,
+          outputTokens: Number(usage?.total_output_tokens) || 0,
+          totalTokens: Number(usage?.total_tokens) || 0,
+        });
+        break;
+      } catch (err: any) {
+        lastError = err;
+        const parsedMsg = parseGeminiError(err);
+        const { isQuota, isAuthOrBilling } = classifyGeminiFailure(err, parsedMsg);
+        geminiKeyPool.recordFailure({
+          slotId: attempt.slot.slotId,
+          model: DECISION_MODEL,
+          isQuotaError: isQuota,
+          isAuthOrBillingError: isAuthOrBilling,
+          errorSummary: parsedMsg,
+        });
+        const status =
+          typeof err?.status === 'number' && err.status >= 400 && err.status < 600
+            ? err.status
+            : isQuota
+              ? 429
+              : 500;
+        recordGeminiCall({
+          endpoint: 'decide',
+          model: DECISION_MODEL,
+          ok: false,
+          statusCode: status,
+          latencyMs: Date.now() - attemptStartedAt,
+          isQuotaError: isQuota,
+          errorSummary: parsedMsg,
+        });
+      }
+    }
+
+    if (!result) {
+      throw lastError ?? new Error('The decision model returned no answers.');
+    }
 
     res.json({
       model: DECISION_MODEL,
       decisions: result.answers,
-      latencyMs: Date.now() - startedAt,
+      latencyMs: successLatency,
     });
   } catch (err: any) {
     const parsedMsg = parseGeminiError(err);
@@ -1216,15 +1447,6 @@ app.post('/api/gemini/decide', async (req, res) => {
         : isQuota
           ? 429
           : 500;
-    recordGeminiCall({
-      endpoint: 'decide',
-      model: DECISION_MODEL,
-      ok: false,
-      statusCode: status,
-      latencyMs: Date.now() - startedAt,
-      isQuotaError: isQuota,
-      errorSummary: parsedMsg,
-    });
     res.status(status).json({ error: parsedMsg });
   }
 });
@@ -1264,13 +1486,14 @@ app.post('/api/gemini/decide/batch', async (req, res) => {
     normalizedItems.push({ id, label, input });
   }
 
-  let decisionsAi: GoogleGenAI;
+  let bundles: GeminiClientBundle[];
   try {
-    ({ decisionsAi } = ensureClients());
+    bundles = getConfiguredClientBundles();
   } catch (err: any) {
     res.status(500).json({ error: parseGeminiError(err) });
     return;
   }
+  const bundleBySlot = new Map(bundles.map((b) => [b.slot.slotId, b]));
 
   const batchStartedAt = Date.now();
   const batchAbortController = new AbortController();
@@ -1287,9 +1510,15 @@ app.post('/api/gemini/decide/batch', async (req, res) => {
       4,
       async (item) => {
         const itemStart = Date.now();
+        const pickedSlot =
+          geminiKeyPool.pickBestSlot(
+            bundles.map((b) => b.slot),
+            DECISION_MODEL
+          ) ?? bundles[0].slot;
+        const bundle = bundleBySlot.get(pickedSlot.slotId) ?? bundles[0];
         try {
           const { value: result, attempts } = await retryWithBackoff(
-            () => createDecisionEvaluation(decisionsAi, item.input, normalizedQuestions),
+            () => createDecisionEvaluation(bundle.decisionsAi, item.input, normalizedQuestions),
             {
               maxRetries: 2,
               baseDelayMs: 250,
@@ -1300,6 +1529,7 @@ app.post('/api/gemini/decide/batch', async (req, res) => {
             }
           );
 
+          geminiKeyPool.recordSuccess(bundle.slot.slotId, DECISION_MODEL);
           const usage = (result as any)?.usage;
           const latencyMs = Date.now() - itemStart;
           recordGeminiCall({
@@ -1334,7 +1564,14 @@ app.post('/api/gemini/decide/batch', async (req, res) => {
           }
 
           const parsedMsg = parseGeminiError(err);
-          const isQuota = err?.status === 429 || parsedMsg.startsWith('QUOTA_ERROR');
+          const { isQuota, isAuthOrBilling } = classifyGeminiFailure(err, parsedMsg);
+          geminiKeyPool.recordFailure({
+            slotId: bundle.slot.slotId,
+            model: DECISION_MODEL,
+            isQuotaError: isQuota,
+            isAuthOrBillingError: isAuthOrBilling,
+            errorSummary: parsedMsg,
+          });
           const statusCode =
             typeof err?.status === 'number' && err.status >= 400 && err.status < 600
               ? err.status
@@ -1488,17 +1725,46 @@ app.get('/api/admin/overview', async (req, res) => {
       allowlistConfigured: admin.allowlistConfigured,
     },
     environment: {
-      geminiConfigured: Boolean(process.env.GEMINI_API_KEY?.trim()),
+      geminiConfigured: loadGeminiKeySlotsFromEnv(process.env).length > 0,
       nodeEnv: process.env.NODE_ENV || 'development',
       serverStartedAt: overview.startedAt,
       uptimeSeconds: overview.uptimeSeconds,
     },
+    keyPool: geminiKeyPool.getSnapshot(loadGeminiKeySlotsFromEnv(process.env)),
+    geminiModelSelection: adminSelectedGeminiModel,
+    availableGeminiModels: buildGeminiModelAvailabilityList(overview.lastQuotaProbe),
     routingTable: [
-      { feature: 'General Chat & Docs', model: TEXT_MODEL, tier: 'free', notes: 'PDF, Word (.docx), Excel (.xlsx), PPT (.pptx), media' },
-      { feature: 'Deep Reasoning (Think)', model: THINKING_MODEL, tier: 'free', notes: 'thinkingLevel: HIGH' },
-      { feature: 'Fast Mode & Fallbacks', model: FALLBACK_MODELS.join(', '), tier: 'free', notes: 'Automatic failover chain' },
+      {
+        feature: 'General Chat & Docs',
+        model: adminSelectedGeminiModel ? `${adminSelectedGeminiModel} (Pinned)` : `${TEXT_MODEL} (Auto)`,
+        tier: 'free',
+        notes: adminSelectedGeminiModel
+          ? 'Pinned in Admin Dashboard; automatic fallback remains enabled'
+          : 'PDF, Word (.docx), Excel (.xlsx), PPT (.pptx), media',
+      },
+      {
+        feature: 'Deep Reasoning (Think)',
+        model: adminSelectedGeminiModel && adminSelectedGeminiModel !== THINKING_MODEL
+          ? `${adminSelectedGeminiModel} (Pinned)`
+          : THINKING_MODEL,
+        tier: 'free',
+        notes: adminSelectedGeminiModel && adminSelectedGeminiModel !== THINKING_MODEL
+          ? 'Pinned override active (thinking budget applied only on thinking-capable models)'
+          : 'thinkingLevel: HIGH',
+      },
+      {
+        feature: 'Fast Mode & Fallbacks',
+        model: resolveGeminiModelChain({
+          defaultModelForMode: 'gemini-3.5-flash-lite',
+          pinnedModel: adminSelectedGeminiModel,
+          fallbackModels: FALLBACK_MODELS,
+          supportsFallback: true,
+        }).models.join(' → '),
+        tier: 'free',
+        notes: 'Automatic failover chain',
+      },
       { feature: 'Sort, Score & Decide', model: DECISION_MODEL, tier: 'free', notes: 'Calibrated noul / choice / score (v1beta)' },
-      { feature: 'Web Search Grounding', model: `${SEARCH_MODEL} + googleSearch`, tier: 'restricted', notes: 'Free tier quota may be 0 on developer keys' },
+      { feature: 'Web Search Grounding', model: `${adminSelectedGeminiModel || SEARCH_MODEL} + googleSearch`, tier: 'restricted', notes: 'Free tier quota may be 0 on developer keys' },
       { feature: 'Image Generation', model: IMAGE_MODEL, tier: 'restricted', notes: 'gemini-3.1-flash-lite-image requires paid key; legacy free quota may be 0' },
       { feature: 'Deep Reasoning / Interactive Tier', model: 'gemini-4-carbon, gemini-4-neon', tier: 'paid_only', notes: 'Requires paid API key (not active in free routing)' },
     ],
@@ -1516,6 +1782,34 @@ app.get('/api/admin/overview', async (req, res) => {
         ? `https://console.firebase.google.com/project/${fbMeta.projectId}/firestore/databases/${fbMeta.firestoreDatabaseId}/usage`
         : null,
     },
+  });
+});
+
+// Update Admin-selected default Gemini chat model (Auto vs pinned available model)
+app.put('/api/admin/gemini-model', async (req, res) => {
+  const admin = await requireVerifiedAdmin(req, res);
+  if (!admin) return;
+
+  const rawModel = req.body?.model;
+  const isAuto =
+    rawModel === null ||
+    rawModel === undefined ||
+    rawModel === '' ||
+    (typeof rawModel === 'string' && rawModel.trim().toLowerCase() === 'auto');
+
+  if (!isAuto && !isValidSelectableGeminiModel(rawModel)) {
+    res.status(400).json({
+      error: 'Unsupported Gemini model selection. Choose Auto or an available free-tier chat model.',
+    });
+    return;
+  }
+
+  adminSelectedGeminiModel = isAuto ? null : normalizeGeminiModelSelection(rawModel);
+  const overview = getTelemetryOverview();
+
+  res.json({
+    selectedModel: adminSelectedGeminiModel,
+    availableGeminiModels: buildGeminiModelAvailabilityList(overview.lastQuotaProbe),
   });
 });
 
@@ -1635,7 +1929,7 @@ app.post('/api/admin/probe-quotas', async (req, res) => {
 // Frontend Serving (Vite dev middleware in dev, dist static in production)
 // ---------------------------------------------------------------------------
 async function startServer() {
-  if (!process.env.GEMINI_API_KEY?.trim()) {
+  if (loadGeminiKeySlotsFromEnv(process.env).length === 0) {
     console.warn(
       JSON.stringify({
         ts: new Date().toISOString(),
@@ -1682,7 +1976,7 @@ async function startServer() {
     await attachLiveBridge({
       clientWs,
       connectUpstream: (callbacks) => {
-        const { liveAi } = ensureClients();
+        const { liveAi } = ensureClients(LIVE_MODEL);
         return liveAi.live.connect({
           model: LIVE_MODEL,
           config: {

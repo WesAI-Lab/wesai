@@ -167,7 +167,7 @@ const CodeBlock: React.FC<CodeBlockProps> = ({ className, children, ...props }) 
             className={clsx(
                 "relative w-full font-mono text-sm bg-[#111114] rounded-xl border my-4 group transition-colors",
                 isActiveInPanel
-                    ? "border-emerald-400/60 ring-1 ring-emerald-500/20"
+                    ? "border-primary/60 ring-1 ring-primary/20"
                     : "border-zinc-200/80 dark:border-white/10"
             )}
         >
@@ -204,7 +204,7 @@ const CodeBlock: React.FC<CodeBlockProps> = ({ className, children, ...props }) 
                         </div>
                     ) : (
                         <div
-                            className="dark-code-surface overflow-x-auto custom-scrollbar bg-[#111114] rounded-b-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#34d399]"
+                            className="dark-code-surface overflow-x-auto custom-scrollbar bg-[#111114] rounded-b-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary"
                             role="region"
                             tabIndex={0}
                             aria-label="Scrollable code content"

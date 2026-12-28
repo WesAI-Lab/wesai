@@ -78,7 +78,7 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
             <button
               type="button"
               onClick={() => onLoadTemplate(previewTemplate)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-zinc-900 dark:bg-[#34d399] text-white dark:text-[#020202] hover:opacity-90 transition-opacity whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-accent-solid hover:opacity-90 transition-opacity whitespace-nowrap shrink-0"
             >
               <span>Load into chat</span>
               <ArrowUpRight size={14} />
@@ -110,7 +110,7 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search templates..."
             aria-label="Search templates"
-            className="w-full bg-zinc-100 dark:bg-white/5 border border-zinc-200 dark:border-white/10 focus:bg-white dark:focus:bg-[#121215] focus:border-[#34d399] rounded-xl pl-9 pr-8 py-2 text-sm text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none transition-colors"
+            className="w-full bg-zinc-100 dark:bg-white/5 border border-zinc-200 dark:border-white/10 focus:bg-white dark:focus:bg-[#121215] focus:border-primary rounded-xl pl-9 pr-8 py-2 text-sm text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none transition-colors"
           />
           {searchQuery && (
             <button
@@ -159,7 +159,7 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
                   requestAnimationFrame(() => document.getElementById(`template-tab-${nextCat.id}`)?.focus());
                 }}
                 className={clsx(
-                  'flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors border shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#34d399]',
+                  'flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors border shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary',
                   isActive
                     ? 'bg-zinc-900 dark:bg-white text-white dark:text-[#020202] border-transparent'
                     : 'bg-transparent text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/5'
@@ -217,7 +217,7 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
               >
                 <div>
                   <div className="flex items-start gap-3 min-w-0">
-                    <div className="w-9 h-9 rounded-lg bg-zinc-100 dark:bg-white/[0.06] border border-zinc-200/70 dark:border-white/[0.08] flex items-center justify-center text-zinc-700 dark:text-[#34d399] shrink-0">
+                    <div className="w-9 h-9 rounded-lg bg-primary/10 border border-primary/20 flex items-center justify-center text-accent-ink shrink-0">
                       <Icon size={17} />
                     </div>
                     <div className="min-w-0">
@@ -247,7 +247,7 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
                   <button
                     type="button"
                     onClick={() => onLoadTemplate(template)}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-zinc-900 dark:bg-[#34d399] text-white dark:text-[#020202] hover:opacity-90 transition-opacity whitespace-nowrap shrink-0"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-accent-solid hover:opacity-90 transition-opacity whitespace-nowrap shrink-0"
                   >
                     <span>Load into chat</span>
                     <ArrowUpRight size={13} />

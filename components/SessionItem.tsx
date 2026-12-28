@@ -134,7 +134,7 @@ const SessionItem: React.FC<SessionItemProps> = ({
                         }}
                         autoFocus
                         aria-label="Edit chat title"
-                        className="w-full min-w-0 bg-white dark:bg-[#1a1a1d] outline-none text-zinc-950 dark:text-zinc-100 font-medium px-1.5 py-0.5 rounded border border-[#34d399]"
+                        className="w-full min-w-0 bg-white dark:bg-[#1a1a1d] outline-none text-zinc-950 dark:text-zinc-100 font-medium px-1.5 py-0.5 rounded border border-primary"
                     />
                 ) : (
                     <>
@@ -150,7 +150,7 @@ const SessionItem: React.FC<SessionItemProps> = ({
                             {session.pinned && (
                                 <Pin
                                     size={11}
-                                    className="shrink-0 text-emerald-600 dark:text-[#34d399] rotate-45"
+                                    className="shrink-0 text-accent-ink rotate-45"
                                     aria-label="Pinned"
                                 />
                             )}
@@ -177,7 +177,7 @@ const SessionItem: React.FC<SessionItemProps> = ({
                         {isRenaming ? (
                             <Loader2
                                 size={13}
-                                className="shrink-0 animate-spin text-[#34d399]"
+                                className="shrink-0 animate-spin text-accent-ink"
                                 aria-label="Generating title"
                             />
                         ) : (
@@ -294,7 +294,7 @@ const SessionItem: React.FC<SessionItemProps> = ({
                             {tags.map((t) => (
                                 <span
                                     key={t}
-                                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-700 dark:text-[#34d399] text-[11px] font-medium"
+                                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-primary/10 text-accent-ink text-[11px] font-medium"
                                 >
                                     <span>#{t}</span>
                                     <button
@@ -326,13 +326,13 @@ const SessionItem: React.FC<SessionItemProps> = ({
                                 placeholder="Add tag (e.g. work)"
                                 maxLength={24}
                                 aria-label="New tag name"
-                                className="flex-1 min-w-0 px-2 py-1 rounded border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-[#111114] text-[11px] text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:border-[#34d399]"
+                                className="flex-1 min-w-0 px-2 py-1 rounded border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-[#111114] text-[11px] text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:border-primary"
                             />
                             <button
                                 type="submit"
                                 disabled={!normalizeTag(tagInput)}
                                 aria-label="Add tag"
-                                className="p-1 rounded bg-zinc-900 dark:bg-[#34d399] text-white dark:text-[#020202] disabled:opacity-40"
+                                className="p-1 rounded bg-accent-solid disabled:opacity-40"
                             >
                                 <Plus size={12} />
                             </button>

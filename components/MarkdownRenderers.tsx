@@ -84,7 +84,7 @@ export const MarkdownRenderers = {
     ),
     a: ({ node, children, ...props }: MarkdownComponentProps<'a'>) => (
         <a
-            className="font-medium text-emerald-700 dark:text-[#34d399] hover:underline underline-offset-2 decoration-emerald-400/60 transition-colors"
+            className="font-medium text-accent-ink hover:underline underline-offset-2 decoration-primary/60 transition-colors"
             target="_blank"
             rel="noopener noreferrer"
             {...props}

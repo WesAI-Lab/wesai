@@ -5,6 +5,8 @@ import App from './App';
 import { ToastProvider } from './contexts/ToastContext';
 import { ToastContainer } from './components/Toast';
 
+import { applyAccentPalette, readStoredAccentPalette } from './utils/accentPalette';
+
 function registerServiceWorker() {
   if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return;
 
@@ -17,8 +19,7 @@ function registerServiceWorker() {
 
 registerServiceWorker();
 
-const savedPalette = localStorage.getItem('wesai_accent_palette') || 'turquoise';
-document.documentElement.setAttribute('data-palette', savedPalette);
+applyAccentPalette(readStoredAccentPalette(), { persist: false, dispatch: false });
 
 const rootElement = document.getElementById('root');
 if (!rootElement) {

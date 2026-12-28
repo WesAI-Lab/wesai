@@ -43,7 +43,7 @@ const AttachmentGrid: React.FC<AttachmentGridProps> = ({ attachments, onPreview 
                                 key={idx}
                                 type="button"
                                 onClick={handleOpenPdf}
-                                className={`flex items-center gap-3 px-3 py-2.5 rounded-xl border max-w-[220px] text-left cursor-pointer hover:opacity-90 transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-[#34d399] ${color} ${bg} ${border}`}
+                                className={`flex items-center gap-3 px-3 py-2.5 rounded-xl border max-w-[220px] text-left cursor-pointer hover:opacity-90 transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-primary ${color} ${bg} ${border}`}
                             >
                                 <DocIcon size={18} aria-hidden="true" />
                                 <div className="flex-1 min-w-0">
@@ -99,7 +99,7 @@ const AttachmentGrid: React.FC<AttachmentGridProps> = ({ attachments, onPreview 
                     <button 
                         key={idx} 
                         type="button"
-                        className="relative rounded-xl overflow-hidden border border-zinc-200 dark:border-white/10 shadow-sm group bg-black/5 dark:bg-white/5 cursor-pointer gpu-accelerated focus:outline-none focus-visible:ring-2 focus-visible:ring-[#34d399]"
+                        className="relative rounded-xl overflow-hidden border border-zinc-200 dark:border-white/10 shadow-sm group bg-black/5 dark:bg-white/5 cursor-pointer gpu-accelerated focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                         onClick={() => onPreview(`data:${att.mimeType};base64,${att.data}`)}
                         aria-label={att.fileName ? `Preview image ${att.fileName}` : `Preview attached image ${idx + 1}`}
                     >

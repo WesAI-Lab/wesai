@@ -674,8 +674,8 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
             }
           }}
           className={clsx(
-            'hidden md:block absolute top-0 bottom-0 -left-1 w-2 cursor-col-resize z-50 focus:outline-none focus-visible:bg-[#34d399]',
-            isResizing ? 'bg-[#34d399]/60' : 'hover:bg-[#34d399]/40 transition-colors'
+            'hidden md:block absolute top-0 bottom-0 -left-1 w-2 cursor-col-resize z-50 focus:outline-none focus-visible:bg-primary',
+            isResizing ? 'bg-primary/60' : 'hover:bg-primary/40 transition-colors'
           )}
         />
       )}
@@ -737,7 +737,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
                   className={clsx(
                     'flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold transition-colors border',
                     isEditing
-                      ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-700 dark:text-[#34d399]'
+                      ? 'bg-primary/15 border-primary/30 text-accent-ink'
                       : 'border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-white/10'
                   )}
                   aria-label={isEditing ? 'Exit HTML editor' : 'Edit HTML artifact'}
@@ -784,7 +784,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
                   isShareOpen
                     ? 'bg-zinc-900 dark:bg-white text-white dark:text-[#020202] border-transparent'
                     : sharePointer
-                    ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-700 dark:text-[#34d399]'
+                    ? 'bg-primary/15 border-primary/30 text-accent-ink'
                     : 'border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-white/10'
                 )}
                 aria-label="Share artifact"
@@ -901,7 +901,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
             placeholder="Optional version note (e.g. Updated header layout)"
             maxLength={120}
             aria-label="Version note"
-            className="flex-1 min-w-[160px] px-2.5 py-1 rounded-md border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#0d0d0d] text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:border-[#34d399]"
+            className="flex-1 min-w-[160px] px-2.5 py-1 rounded-md border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#0d0d0d] text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:border-primary"
           />
           {isDirty && (
             <span className="text-[11px] font-medium text-amber-600 dark:text-amber-400 whitespace-nowrap">
@@ -923,7 +923,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
             type="button"
             onClick={handleSaveVersion}
             disabled={isSavingVersion}
-            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-semibold bg-zinc-900 dark:bg-[#34d399] text-white dark:text-[#020202] hover:opacity-90 disabled:opacity-50 transition-opacity whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-semibold bg-accent-solid hover:opacity-90 disabled:opacity-50 transition-opacity whitespace-nowrap"
           >
             <Save size={12} />
             <span>{isSavingVersion ? 'Saving…' : 'Save Version'}</span>
@@ -965,7 +965,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
                       value={shareUrl}
                       aria-label="Shareable artifact URL"
                       onFocus={(e) => e.currentTarget.select()}
-                      className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-[#0d0d0d] text-xs font-mono text-zinc-700 dark:text-zinc-200 focus:outline-none focus:border-[#34d399]"
+                      className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-[#0d0d0d] text-xs font-mono text-zinc-700 dark:text-zinc-200 focus:outline-none focus:border-primary"
                     />
                     <button
                       type="button"
@@ -982,7 +982,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
                       type="button"
                       onClick={handlePublishShare}
                       disabled={isPublishingShare}
-                      className="flex-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-zinc-900 dark:bg-[#34d399] text-white dark:text-[#020202] hover:opacity-90 disabled:opacity-50 transition-opacity"
+                      className="flex-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-accent-solid hover:opacity-90 disabled:opacity-50 transition-opacity"
                     >
                       {isPublishingShare ? 'Updating…' : 'Update Snapshot'}
                     </button>
@@ -1015,7 +1015,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
                     type="button"
                     onClick={handlePublishShare}
                     disabled={isPublishingShare}
-                    className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-zinc-900 dark:bg-[#34d399] text-white dark:text-[#020202] hover:opacity-90 disabled:opacity-50 transition-opacity"
+                    className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-accent-solid hover:opacity-90 disabled:opacity-50 transition-opacity"
                   >
                     <Share2 size={13} />
                     <span>{isPublishingShare ? 'Publishing…' : 'Publish Read-Only Link'}</span>
@@ -1061,7 +1061,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
                       key={ver.id}
                       className={clsx(
                         'px-4 py-3 space-y-1.5',
-                        isCurrent && 'bg-emerald-500/5'
+                        isCurrent && 'bg-primary/10'
                       )}
                     >
                       <div className="flex items-center justify-between gap-2">
@@ -1088,7 +1088,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
                           <button
                             type="button"
                             onClick={() => handleRestoreVersion(ver)}
-                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium text-emerald-700 dark:text-[#34d399] hover:bg-emerald-500/10 transition-colors"
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium text-accent-ink hover:bg-primary/10 transition-colors"
                           >
                             <RotateCcw size={11} />
                             <span>{isCurrent ? 'Active' : 'Restore'}</span>
@@ -1205,18 +1205,18 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
                   ),
                   p: ({ children }) => <p className="mb-4 last:mb-0">{children}</p>,
                   ul: ({ children }) => (
-                    <ul className="list-disc pl-6 mb-4 space-y-1.5 marker:text-emerald-500">
+                    <ul className="list-disc pl-6 mb-4 space-y-1.5 marker:text-primary">
                       {children}
                     </ul>
                   ),
                   ol: ({ children }) => (
-                    <ol className="list-decimal pl-6 mb-4 space-y-1.5 marker:text-emerald-500">
+                    <ol className="list-decimal pl-6 mb-4 space-y-1.5 marker:text-primary">
                       {children}
                     </ol>
                   ),
                   li: ({ children }) => <li className="leading-7">{children}</li>,
                   blockquote: ({ children }) => (
-                    <blockquote className="border-l-4 border-[#34d399] pl-4 py-1 my-4 italic text-zinc-600 dark:text-zinc-400 bg-zinc-50 dark:bg-white/[0.03] rounded-r-lg">
+                    <blockquote className="border-l-4 border-primary pl-4 py-1 my-4 italic text-zinc-600 dark:text-zinc-400 bg-zinc-50 dark:bg-white/[0.03] rounded-r-lg">
                       {children}
                     </blockquote>
                   ),
@@ -1226,7 +1226,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
                       href={href}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="text-emerald-600 dark:text-[#34d399] font-medium hover:underline underline-offset-2"
+                      className="text-accent-ink font-medium hover:underline underline-offset-2"
                     >
                       {children}
                       <span className="sr-only"> (opens in a new tab)</span>
@@ -1301,7 +1301,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
             }}
             spellCheck={false}
             aria-label="HTML artifact source editor"
-            className="dark-code-surface w-full h-full resize-none bg-[#141416] text-zinc-100 p-4 sm:p-5 font-mono text-[13px] leading-relaxed focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#34d399] custom-scrollbar"
+            className="dark-code-surface w-full h-full resize-none bg-[#141416] text-zinc-100 p-4 sm:p-5 font-mono text-[13px] leading-relaxed focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary custom-scrollbar"
           />
         ) : (
           <div className="dark-code-surface w-full h-full overflow-auto custom-scrollbar bg-[#141416] text-zinc-100">

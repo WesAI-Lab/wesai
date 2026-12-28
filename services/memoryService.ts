@@ -19,6 +19,7 @@ import {
 import { v4 as uuidv4 } from 'uuid';
 import { auth, db, OperationType, handleFirestoreError, trackFirestoreOps } from './firebase';
 import { ensureUserProfileDoc } from './authService';
+import { getStoredGeminiModelSelection } from '../utils/geminiModelRouting';
 
 export type MemorySource = 'manual' | 'import' | 'chat';
 
@@ -531,12 +532,14 @@ export async function generateMemorySummary(
   memories: MemoryEntry[],
   userName?: string
 ): Promise<string> {
+  const preferredModel = getStoredGeminiModelSelection() ?? undefined;
   const response = await fetch('/api/gemini/memory/summary', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       memories: memories.map((m) => m.content),
       userName,
+      preferredModel,
     }),
   });
 
@@ -557,6 +560,7 @@ export async function extractChatMemorySuggestions(
 
   try {
     const existing = getCachedMemories();
+    const preferredModel = getStoredGeminiModelSelection() ?? undefined;
     const response = await fetch('/api/gemini/memory/extract', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -564,6 +568,7 @@ export async function extractChatMemorySuggestions(
         userMessage: userMessage.slice(0, 2000),
         assistantMessage: assistantMessage.slice(0, 2000),
         existingMemories: existing.map((m) => m.content),
+        preferredModel,
       }),
     });
     if (!response.ok) return [];

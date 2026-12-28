@@ -17,6 +17,7 @@ import {
   Clock,
   ArrowUpRight,
   X,
+  Sparkles,
 } from 'lucide-react';
 import type { Session } from '../types';
 import { Role } from '../types';
@@ -26,6 +27,7 @@ import { getCachedMemories } from '../services/memoryService';
 import {
   fetchAdminOverview,
   runLiveQuotaProbe,
+  updateAdminGeminiModel,
   loadAdminAllowlistFromFirestore,
   saveAdminAllowlistToFirestore,
   getCachedAdminDailyMetrics,
@@ -54,6 +56,17 @@ import {
   setLocalLlamaPreference,
   type LocalLlamaStatus,
 } from '../services/localLlamaService';
+import {
+  GEMINI_MODEL_CHANGE_EVENT,
+  buildGeminiModelAvailabilityList,
+  formatGeminiAvailabilityLabel,
+  getStoredGeminiModelSelection,
+  normalizeGeminiModelSelection,
+  pickFirstAvailableGeminiModel,
+  setStoredGeminiModelSelection,
+  supportsThinkingForGeminiModel,
+  type GeminiAvailableModelStatus,
+} from '../utils/geminiModelRouting';
 import { useToast } from '../contexts/ToastContext';
 import WorkspaceViewShell from './WorkspaceViewShell';
 
@@ -101,6 +114,9 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   const [preferLocal, setPreferLocal] = useState(() => getLocalLlamaPreference());
   const [selectedLocalModel, setSelectedLocalModel] = useState(() => getLocalLlamaModelSelection() || '');
   const [localAnnouncement, setLocalAnnouncement] = useState('');
+  const [selectedGeminiModel, setSelectedGeminiModel] = useState(() => getStoredGeminiModelSelection() || '');
+  const [isSavingGeminiModel, setIsSavingGeminiModel] = useState(false);
+  const [geminiAnnouncement, setGeminiAnnouncement] = useState('');
 
   // Allowlist management state
   const [allowlistEmails, setAllowlistEmails] = useState<string[]>([PRIMARY_OWNER_EMAIL]);
@@ -140,6 +156,19 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
       if (ov.usage.lastQuotaProbe) {
         setProbeSnapshot(ov.usage.lastQuotaProbe);
       }
+
+      const browserSelection = getStoredGeminiModelSelection();
+      if (browserSelection && ov.geminiModelSelection !== browserSelection) {
+        // Re-hydrate server default after cold restart or refresh
+        updateAdminGeminiModel(browserSelection)
+          .then(() => fetchAdminOverview())
+          .then((syncedOv) => setOverview(syncedOv))
+          .catch(() => null);
+      } else if (!browserSelection && ov.geminiModelSelection) {
+        setStoredGeminiModelSelection(ov.geminiModelSelection);
+        setSelectedGeminiModel(ov.geminiModelSelection);
+      }
+
       if (firestoreEmails && firestoreEmails.length > 0) {
         setAllowlistEmails(firestoreEmails);
       } else {
@@ -215,11 +244,23 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
       );
     };
 
+    const handleGeminiModelChangeEvent = (event: Event) => {
+      const modelId = (event as CustomEvent<{ modelId?: string | null }>).detail?.modelId || '';
+      setSelectedGeminiModel(modelId);
+      setGeminiAnnouncement(
+        modelId
+          ? `Gemini model changed to ${modelId}.`
+          : 'Gemini routing returned to Auto mode.'
+      );
+    };
+
     window.addEventListener('wesai-local-preference-change', handlePreferenceChange);
     window.addEventListener('wesai-local-model-change', handleModelChange);
+    window.addEventListener(GEMINI_MODEL_CHANGE_EVENT, handleGeminiModelChangeEvent);
     return () => {
       window.removeEventListener('wesai-local-preference-change', handlePreferenceChange);
       window.removeEventListener('wesai-local-model-change', handleModelChange);
+      window.removeEventListener(GEMINI_MODEL_CHANGE_EVENT, handleGeminiModelChangeEvent);
     };
   }, []);
 
@@ -242,6 +283,53 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
         : `Local AI returned to automatic model selection${activeModel ? ` using ${activeModel}` : ''}.`
     );
     addToast(modelId ? 'Local AI model changed' : 'Automatic local model selection restored', 'success');
+  };
+
+  const geminiModels = useMemo<GeminiAvailableModelStatus[]>(() => {
+    if (probeSnapshot) {
+      return buildGeminiModelAvailabilityList(probeSnapshot);
+    }
+    return overview?.availableGeminiModels ?? buildGeminiModelAvailabilityList(null);
+  }, [overview?.availableGeminiModels, probeSnapshot]);
+
+  const verifiedAvailableGeminiCount = useMemo(() => {
+    if (!probeSnapshot) return null;
+    return geminiModels.filter((m) => m.availability === 'available').length;
+  }, [geminiModels, probeSnapshot]);
+
+  const bestAvailableGeminiModel = useMemo(
+    () => pickFirstAvailableGeminiModel(geminiModels),
+    [geminiModels]
+  );
+
+  const handleGeminiModelChange = async (rawModelId: string | null) => {
+    const previous = selectedGeminiModel || null;
+    const normalized = normalizeGeminiModelSelection(rawModelId);
+    setSelectedGeminiModel(normalized || '');
+    setStoredGeminiModelSelection(normalized);
+    setIsSavingGeminiModel(true);
+    setGeminiAnnouncement(
+      normalized
+        ? `Gemini model changed to ${normalized}.`
+        : 'Gemini routing returned to Auto mode.'
+    );
+    try {
+      await updateAdminGeminiModel(normalized);
+      const updatedOverview = await fetchAdminOverview().catch(() => null);
+      if (updatedOverview) {
+        setOverview(updatedOverview);
+      }
+      addToast(
+        normalized ? `Gemini routed to ${normalized}` : 'Gemini Auto routing restored',
+        'success'
+      );
+    } catch (err: any) {
+      setSelectedGeminiModel(previous || '');
+      setStoredGeminiModelSelection(previous);
+      addToast(err?.message || 'Failed to update Gemini model selection', 'error');
+    } finally {
+      setIsSavingGeminiModel(false);
+    }
   };
 
   const handleAdminTabKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
@@ -436,6 +524,11 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
       workspaceInsights,
       probeSnapshot,
       dailyMetrics,
+      geminiAi: {
+        selectedModel: selectedGeminiModel || 'auto',
+        availableModels: geminiModels,
+        keyPool: overview?.keyPool ?? null,
+      },
       localAi: { status: localStatus, preferLocal },
     };
     const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' });
@@ -509,7 +602,7 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
             type="button"
             onClick={handleRunLiveProbe}
             disabled={isProbing}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-zinc-900 dark:bg-[#34d399] text-white dark:text-[#020202] hover:opacity-90 disabled:opacity-50 transition-opacity whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-accent-solid hover:opacity-90 disabled:opacity-50 transition-opacity whitespace-nowrap shrink-0"
           >
             <Activity size={13} className={clsx(isProbing && 'animate-spin')} />
             <span>{isProbing ? 'Probing Quotas…' : 'Probe Live Quotas'}</span>
@@ -575,6 +668,9 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               : localStatus?.available
                 ? `Connected. Active model ${localStatus.activeModel || 'automatic selection'}.`
                 : localStatus?.detail || 'Local model server unavailable.')}
+          </p>
+          <p className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+            {geminiAnnouncement}
           </p>
           {loadError && (
             <div className="p-4 rounded-xl border border-red-500/30 bg-red-500/10 text-xs text-red-700 dark:text-red-300 flex items-center gap-2.5">
@@ -770,7 +866,7 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                           id="persisted-rollup-heading"
                           className="text-sm font-semibold text-zinc-950 dark:text-white flex items-center gap-2"
                         >
-                          <BarChart3 size={15} className="text-emerald-600 dark:text-[#34d399]" aria-hidden="true" />
+                          <BarChart3 size={15} className="text-accent-ink" aria-hidden="true" />
                           <span>Persisted 14-Day Usage Rollup</span>
                         </h2>
                         <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 tabular-nums">
@@ -895,6 +991,208 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 );
               })()}
 
+              {/* Gemini AI Status & Model Selection */}
+              <section
+                className="rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] overflow-hidden"
+                aria-labelledby="gemini-ai-heading"
+              >
+                <div className="px-6 py-4.5 border-b border-zinc-200 dark:border-white/10 flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 id="gemini-ai-heading" className="text-sm font-semibold text-zinc-950 dark:text-white flex items-center gap-2">
+                      <Sparkles size={15} className="text-accent-ink" aria-hidden="true" />
+                      <span>Gemini AI</span>
+                    </h2>
+                    <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                      Choose Auto mode-based routing or pin an available Gemini model.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleRunLiveProbe}
+                    disabled={isProbing}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.06] disabled:opacity-50 transition-colors"
+                  >
+                    <RefreshCw size={13} className={clsx(isProbing && 'animate-spin')} aria-hidden="true" />
+                    <span>{isProbing ? 'Checking…' : 'Check available models'}</span>
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-6 px-6 py-5">
+                  <div className="md:col-span-2 space-y-4">
+                    <div className="flex items-center gap-2 text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                      {overview.environment.geminiConfigured ? (
+                        <CheckCircle2 size={16} className="text-emerald-600 dark:text-[#34d399]" aria-hidden="true" />
+                      ) : (
+                        <AlertTriangle size={16} className="text-amber-600 dark:text-amber-400" aria-hidden="true" />
+                      )}
+                      <span>{overview.environment.geminiConfigured ? 'Configured' : 'API key missing'}</span>
+                      <span className="text-xs font-normal text-zinc-500 dark:text-zinc-400">
+                        {selectedGeminiModel ? '· Pinned override' : '· Auto routing'}
+                      </span>
+                    </div>
+                    <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 text-xs">
+                      <div>
+                        <dt className="text-zinc-500 dark:text-zinc-400">Routing mode</dt>
+                        <dd className="text-zinc-800 dark:text-zinc-200 mt-0.5">
+                          {selectedGeminiModel ? 'Pinned model + fallback' : 'Auto (Mode-based + fallback)'}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="text-zinc-500 dark:text-zinc-400">Active primary</dt>
+                        <dd className="font-mono text-zinc-800 dark:text-zinc-200 truncate mt-0.5">
+                          {selectedGeminiModel || 'gemini-helium / flash-lite'}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="text-zinc-500 dark:text-zinc-400">Available models</dt>
+                        <dd className="font-mono tabular-nums text-zinc-800 dark:text-zinc-200 mt-0.5">
+                          {verifiedAvailableGeminiCount !== null
+                            ? `${verifiedAvailableGeminiCount} / ${geminiModels.length} verified available`
+                            : `${geminiModels.length} supported (unprobed)`}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="text-zinc-500 dark:text-zinc-400">API key pool</dt>
+                        <dd className="font-mono tabular-nums text-zinc-800 dark:text-zinc-200 mt-0.5">
+                          {overview.keyPool.configuredCount}{' '}
+                          {overview.keyPool.configuredCount === 1 ? 'key' : 'keys'}
+                          {overview.keyPool.rotationEnabled ? ' · Rotating' : ' · Single key'}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="text-zinc-500 dark:text-zinc-400">Last checked</dt>
+                        <dd className="text-zinc-800 dark:text-zinc-200 mt-0.5">
+                          {probeSnapshot ? new Date(probeSnapshot.probedAt).toLocaleTimeString() : '—'}
+                        </dd>
+                      </div>
+                    </dl>
+                    {overview.keyPool.slots.length > 0 && (
+                      <div className="space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                          <span className="font-medium text-zinc-700 dark:text-zinc-300">
+                            Configured API Key Rotation ({overview.keyPool.readyCount}/{overview.keyPool.configuredCount} ready)
+                          </span>
+                          <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                            Set <code className="font-mono">GEMINI_API_KEY</code>, <code className="font-mono">GEMINI_API_KEY_2</code>, <code className="font-mono">GEMINI_API_KEY_3</code> in Render ENV
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          {overview.keyPool.slots.map((slot) => (
+                            <div
+                              key={slot.slotId}
+                              className="inline-flex items-center gap-2 rounded-md border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-white/[0.03] px-2.5 py-1.5 text-[11px] font-mono tabular-nums"
+                            >
+                              <span
+                                aria-hidden="true"
+                                className={clsx(
+                                  'w-1.5 h-1.5 rounded-full',
+                                  slot.status === 'ready'
+                                    ? 'bg-emerald-500'
+                                    : slot.status === 'cooldown'
+                                      ? 'bg-amber-500'
+                                      : 'bg-red-500'
+                                )}
+                              />
+                              <span className="text-zinc-800 dark:text-zinc-200">
+                                {slot.label} ({slot.envVar})
+                              </span>
+                              <span className="text-zinc-500 dark:text-zinc-400">
+                                {slot.status === 'ready'
+                                  ? 'Ready'
+                                  : slot.status === 'cooldown'
+                                    ? `Cooldown ${slot.cooldownRemainingSec}s`
+                                    : 'Auth/Billing'}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                    {overview.keyPool.activeModelCooldowns.length > 0 && (
+                      <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-900 dark:text-amber-200">
+                        Quota cooldown active:{' '}
+                        {overview.keyPool.activeModelCooldowns
+                          .map((c) => `${c.model} (${c.cooldownRemainingSec}s)`)
+                          .join(', ')}{' '}
+                        — Auto routing switches back automatically after reset.
+                      </div>
+                    )}
+                    <div className="space-y-2">
+                      <label htmlFor="gemini-ai-model" className="block text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                        Gemini model
+                      </label>
+                      <select
+                        id="gemini-ai-model"
+                        value={selectedGeminiModel}
+                        onChange={(e) => handleGeminiModelChange(e.target.value || null)}
+                        disabled={!overview.environment.geminiConfigured || isSavingGeminiModel}
+                        aria-describedby="gemini-ai-model-help"
+                        className="w-full rounded-lg border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] px-3 py-2 text-xs font-mono text-zinc-800 dark:text-zinc-200 focus:border-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        <option value="">Auto (Mode-based routing &amp; fallback)</option>
+                        {geminiModels.map((model) => {
+                          const statusLabel =
+                            model.availability === 'untested'
+                              ? ''
+                              : ` — ${formatGeminiAvailabilityLabel(model)}`;
+                          const isBlocked =
+                            model.availability === 'unavailable' ||
+                            model.availability === 'billing_required';
+                          return (
+                            <option key={model.id} value={model.id} disabled={isBlocked}>
+                              {model.id}
+                              {statusLabel}
+                            </option>
+                          );
+                        })}
+                      </select>
+                      <p id="gemini-ai-model-help" className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
+                        Used for Gemini Chat, Fast, Thinking, Search, Title, and Memory calls.
+                        {selectedGeminiModel && !supportsThinkingForGeminiModel(selectedGeminiModel)
+                          ? ' Deep thinking budget is omitted while this lightweight model is pinned.'
+                          : ''}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="rounded-lg border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-white/[0.03] p-4 flex flex-col justify-between gap-4">
+                    <div>
+                      <p className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                        {selectedGeminiModel ? 'Pinned Model Active' : 'Auto Routing & Recovery'}
+                      </p>
+                      <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1.5 leading-relaxed">
+                        {selectedGeminiModel
+                          ? `Tries ${selectedGeminiModel} first across ready API keys, falling back automatically if rate-limited.`
+                          : `Routes by mode across ${overview.keyPool.configuredCount} key${overview.keyPool.configuredCount === 1 ? '' : 's'}, skips 429 cooldowns (${overview.keyPool.defaultCooldownSec}s), and auto-recovers once quota resets.`}
+                      </p>
+                    </div>
+                    {selectedGeminiModel ? (
+                      <button
+                        type="button"
+                        onClick={() => handleGeminiModelChange(null)}
+                        disabled={isSavingGeminiModel}
+                        className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-medium bg-primary/10 text-accent-ink hover:opacity-90 disabled:opacity-50 transition-opacity focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                      >
+                        <span>Use Auto Routing</span>
+                      </button>
+                    ) : bestAvailableGeminiModel && probeSnapshot ? (
+                      <button
+                        type="button"
+                        onClick={() => handleGeminiModelChange(bestAvailableGeminiModel.id)}
+                        disabled={isSavingGeminiModel}
+                        className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-medium border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/[0.06] disabled:opacity-50 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                      >
+                        <span>Pin {bestAvailableGeminiModel.id}</span>
+                      </button>
+                    ) : (
+                      <div className="w-full rounded-lg px-3.5 py-2 text-xs font-medium bg-primary/10 text-accent-ink text-center">
+                        Auto mode active
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </section>
+
               {/* Local AI Status & Routing Preference */}
               <section
                 className="rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] overflow-hidden"
@@ -903,7 +1201,7 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 <div className="px-6 py-4.5 border-b border-zinc-200 dark:border-white/10 flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <h2 id="local-ai-heading" className="text-sm font-semibold text-zinc-950 dark:text-white flex items-center gap-2">
-                      <Cpu size={15} className="text-emerald-600 dark:text-[#34d399]" aria-hidden="true" />
+                      <Cpu size={15} className="text-accent-ink" aria-hidden="true" />
                       <span>Local AI</span>
                     </h2>
                     <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
@@ -967,7 +1265,7 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                         onChange={handleLocalModelChange}
                         disabled={!localStatus?.available || isCheckingLocal || localStatus.models.length === 0}
                         aria-describedby="local-ai-model-help"
-                        className="w-full rounded-lg border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] px-3 py-2 text-xs font-mono text-zinc-800 dark:text-zinc-200 focus:border-emerald-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 dark:focus:border-[#34d399] dark:focus-visible:outline-[#34d399] disabled:cursor-not-allowed disabled:opacity-50"
+                        className="w-full rounded-lg border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] px-3 py-2 text-xs font-mono text-zinc-800 dark:text-zinc-200 focus:border-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         <option value="">Automatic (preferred available model)</option>
                         {localStatus?.models.length ? (
@@ -999,14 +1297,14 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       aria-describedby="local-ai-preference-help"
                       onClick={handleToggleLocalPreference}
                       className={clsx(
-                        'w-full inline-flex items-center justify-between gap-3 rounded-lg px-3.5 py-2.5 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500',
+                        'w-full inline-flex items-center justify-between gap-3 rounded-lg px-3.5 py-2.5 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary',
                         preferLocal
-                          ? 'bg-emerald-500/10 text-emerald-700 dark:text-[#34d399]'
+                          ? 'bg-primary/10 text-accent-ink'
                           : 'bg-zinc-200/70 text-zinc-600 dark:bg-white/10 dark:text-zinc-300'
                       )}
                     >
                       <span>{preferLocal ? 'Enabled' : 'Automatic only'}</span>
-                      <span aria-hidden="true" className={clsx('w-8 h-4 rounded-full p-0.5 transition-colors', preferLocal ? 'bg-emerald-500' : 'bg-zinc-400 dark:bg-zinc-600')}>
+                      <span aria-hidden="true" className={clsx('w-8 h-4 rounded-full p-0.5 transition-colors', preferLocal ? 'bg-primary' : 'bg-zinc-400 dark:bg-zinc-600')}>
                         <span className={clsx('block w-3 h-3 rounded-full bg-white shadow-sm transition-transform', preferLocal && 'translate-x-4')} />
                       </span>
                     </button>
@@ -1148,7 +1446,7 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   <div>
                     <div className="flex items-center justify-between gap-2">
                       <h2 className="text-sm font-semibold text-zinc-950 dark:text-white flex items-center gap-2">
-                        <Database size={15} className="text-emerald-600 dark:text-[#34d399]" />
+                        <Database size={15} className="text-accent-ink" />
                         <span>Firestore Free-Tier Quotas</span>
                       </h2>
                       {overview.firebase.consoleUsageUrl && (
@@ -1156,7 +1454,7 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                           href={overview.firebase.consoleUsageUrl}
                           target="_blank"
                           rel="noreferrer"
-                          className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 dark:text-[#34d399] hover:underline"
+                          className="inline-flex items-center gap-1 text-xs font-medium text-accent-ink hover:underline"
                         >
                           <span>Console</span>
                           <span className="sr-only"> (opens in a new tab)</span>
@@ -1179,7 +1477,7 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                         </div>
                         <div className="h-1.5 rounded-full bg-zinc-100 dark:bg-white/[0.06] overflow-hidden">
                           <div
-                            className="h-full rounded-full bg-emerald-500"
+                            className="h-full rounded-full bg-primary"
                             style={{
                               width: `${Math.min(
                                 100,
@@ -1402,7 +1700,7 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                             </div>
                             <div className="h-1.5 rounded-full bg-zinc-100 dark:bg-white/[0.06] overflow-hidden">
                               <div
-                                className="h-full rounded-full bg-zinc-900 dark:bg-[#22d3ee]"
+                                className="h-full rounded-full bg-accent"
                                 style={{ width: `${Math.max(4, item.pct)}%` }}
                               />
                             </div>
@@ -1535,13 +1833,13 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       autoComplete="email"
                       aria-invalid={Boolean(allowlistError)}
                       aria-describedby={allowlistError ? 'admin-email-error' : undefined}
-                      className="w-full px-3.5 py-2 rounded-lg bg-zinc-50 dark:bg-[#1a1a1f] border border-zinc-200 dark:border-white/10 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:border-[#34d399] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 dark:focus-visible:outline-[#34d399]"
+                      className="w-full px-3.5 py-2 rounded-lg bg-zinc-50 dark:bg-[#1a1a1f] border border-zinc-200 dark:border-white/10 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:border-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                     />
                   </div>
                   <button
                     type="submit"
                     disabled={isSavingAllowlist}
-                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-zinc-900 dark:bg-[#34d399] text-white dark:text-[#020202] hover:opacity-90 disabled:opacity-50 transition-opacity whitespace-nowrap shrink-0"
+                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-accent-solid hover:opacity-90 disabled:opacity-50 transition-opacity whitespace-nowrap shrink-0"
                   >
                     <Plus size={14} />
                     <span>{isSavingAllowlist ? 'Saving…' : 'Add Email'}</span>

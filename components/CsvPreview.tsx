@@ -53,7 +53,7 @@ const CsvPreview = memo(({ content }: { content: string }) => {
             className={clsx(
                 "my-6 rounded-xl border bg-white dark:bg-[#0d0d0d] shadow-sm overflow-hidden group transition-colors",
                 isActiveInPanel
-                    ? "border-emerald-500/60 dark:border-emerald-400/50 ring-1 ring-emerald-500/20"
+                    ? "border-primary/60 ring-1 ring-primary/20"
                     : "border-zinc-200 dark:border-white/10"
             )}
         >
@@ -78,7 +78,7 @@ const CsvPreview = memo(({ content }: { content: string }) => {
                             className={clsx(
                                 "flex items-center gap-1.5 px-2 py-1 rounded transition-all text-xs font-medium",
                                 isActiveInPanel
-                                    ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                                    ? "bg-primary/15 text-accent-ink"
                                     : "hover:bg-zinc-200 dark:hover:bg-white/10 text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100"
                             )}
                             aria-label="Open CSV in side panel"

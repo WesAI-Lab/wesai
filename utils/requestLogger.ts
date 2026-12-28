@@ -6,7 +6,7 @@ export const REQUEST_ID_HEADER = 'x-request-id';
 const SAFE_REQUEST_ID_RE = /^[a-zA-Z0-9._\-]{1,64}$/;
 
 const SENSITIVE_KEY_RE =
-  /^(authorization|proxy-authorization|cookie|set-cookie|password|passwd|secret|client_secret|apikey|api_key|api-key|x-api-key|token|idtoken|id_token|accesstoken|access_token|refreshtoken|refresh_token|credential|credentials|private_key|gemini_api_key)$/i;
+  /^(authorization|proxy-authorization|cookie|set-cookie|password|passwd|secret|client_secret|apikey|api_key|api-key|x-api-key|token|idtoken|id_token|accesstoken|access_token|refreshtoken|refresh_token|credential|credentials|private_key|gemini_api_key(?:_[0-9]+|s)?)$/i;
 
 const BEARER_VALUE_RE = /\bBearer\s+[A-Za-z0-9\-._~+/]+=*/gi;
 const GOOGLE_API_KEY_RE = /\bAIza[0-9A-Za-z\-_]{20,}/g;

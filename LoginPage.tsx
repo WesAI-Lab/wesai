@@ -68,7 +68,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
           </div>
           
           <div className="mt-6 md:mt-12 space-y-4">
-            <div className="inline-flex items-center gap-2 rounded-full bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-700 dark:text-[#34d399] w-fit">
+            <div className="inline-flex items-center gap-2 rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-accent-ink w-fit">
               Strategic AI Partner
             </div>
             <h1 className="text-3xl md:text-4xl lg:text-5xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50 leading-[1.15]">
@@ -81,7 +81,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
 
           <div className="mt-10 space-y-5 hidden md:block">
              <div className="flex items-start gap-3.5">
-                <div className="p-2 rounded-lg bg-zinc-100 dark:bg-white/5 text-zinc-900 dark:text-[#34d399] shrink-0">
+                <div className="p-2 rounded-lg bg-primary/10 text-accent-ink shrink-0">
                     <Brain size={18} />
                 </div>
                 <div>
@@ -90,7 +90,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
                 </div>
              </div>
              <div className="flex items-start gap-3.5">
-                <div className="p-2 rounded-lg bg-zinc-100 dark:bg-white/5 text-zinc-900 dark:text-[#34d399] shrink-0">
+                <div className="p-2 rounded-lg bg-primary/10 text-accent-ink shrink-0">
                     <LayoutTemplate size={18} />
                 </div>
                 <div>
@@ -102,7 +102,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
         </div>
         
         <div className="relative z-10 mt-auto hidden md:flex items-center gap-2 text-xs text-zinc-400 dark:text-zinc-500">
-             <ShieldCheck size={14} className="text-[#34d399]" aria-hidden="true" />
+             <ShieldCheck size={14} className="text-accent-ink" aria-hidden="true" />
              <span>Private, Account-Protected Workspace</span>
         </div>
       </div>
@@ -130,7 +130,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
                 <button
                     type="button"
                     onClick={handleGoogleSignIn}
-                    className="group relative w-full flex items-center justify-center gap-3 py-2.5 px-4 rounded-lg text-zinc-900 dark:text-white bg-zinc-50 dark:bg-white/5 hover:bg-zinc-100 dark:hover:bg-white/10 border border-zinc-200 dark:border-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#34d399] transition-all duration-150"
+                    className="group relative w-full flex items-center justify-center gap-3 py-2.5 px-4 rounded-lg text-zinc-900 dark:text-white bg-zinc-50 dark:bg-white/5 hover:bg-zinc-100 dark:hover:bg-white/10 border border-zinc-200 dark:border-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-all duration-150"
                 >
                     <svg aria-hidden="true" focusable="false" className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
                     <path

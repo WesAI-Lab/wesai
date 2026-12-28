@@ -118,7 +118,7 @@ const SidebarCustomizeModal: React.FC<SidebarCustomizeModalProps> = ({
                 className={clsx('flex w-full min-w-0 items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-xs text-zinc-700 dark:text-zinc-300', HOVER_TOKENS.focusRing, HOVER_TOKENS.sidebarRow)}
               >
                 <span className="truncate">{item.label}</span>
-                <span className={clsx('flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors', checked ? 'border-emerald-600 bg-emerald-600 text-white dark:border-[#34d399] dark:bg-[#34d399] dark:text-zinc-950' : 'border-zinc-300 bg-white text-transparent dark:border-zinc-600 dark:bg-transparent')}>
+                <span className={clsx('flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors', checked ? 'border-primary bg-accent-solid' : 'border-zinc-300 bg-white text-transparent dark:border-zinc-600 dark:bg-transparent')}>
                   <Check size={11} strokeWidth={3} />
                 </span>
               </button>
@@ -148,7 +148,7 @@ const SidebarCustomizeModal: React.FC<SidebarCustomizeModalProps> = ({
             className={clsx('flex w-full min-w-0 items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-xs text-zinc-700 dark:text-zinc-300', HOVER_TOKENS.focusRing, HOVER_TOKENS.sidebarRow)}
           >
             <span>Auto-collapse long lists</span>
-            <span className={clsx('flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors', prefs.autoCollapseLargeLists ? 'border-emerald-600 bg-emerald-600 text-white dark:border-[#34d399] dark:bg-[#34d399] dark:text-zinc-950' : 'border-zinc-300 bg-white text-transparent dark:border-zinc-600 dark:bg-transparent')}>
+            <span className={clsx('flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors', prefs.autoCollapseLargeLists ? 'border-primary bg-accent-solid' : 'border-zinc-300 bg-white text-transparent dark:border-zinc-600 dark:bg-transparent')}>
               <Check size={11} strokeWidth={3} />
             </span>
           </button>

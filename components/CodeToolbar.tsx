@@ -31,7 +31,7 @@ const formatCodeSize = (characters: number): string => {
     return `${(characters / 1000).toFixed(characters >= 10000 ? 0 : 1)}k chars`;
 };
 
-const FOCUS_RING_CLASSES = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#34d399]';
+const FOCUS_RING_CLASSES = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary';
 
 const CodeToolbar: React.FC<CodeToolbarProps> = ({
     language,
@@ -99,7 +99,7 @@ const CodeToolbar: React.FC<CodeToolbarProps> = ({
                         "flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-medium transition-colors whitespace-nowrap",
                         FOCUS_RING_CLASSES,
                         viewMode === 'preview' || isActiveInPanel
-                            ? "bg-zinc-700/80 text-[#34d399]"
+                            ? "bg-primary/15 text-primary"
                             : "text-zinc-400 hover:text-zinc-200"
                     )}
                 >
@@ -135,7 +135,7 @@ const CodeToolbar: React.FC<CodeToolbarProps> = ({
                             "flex items-center gap-1 p-1.5 rounded-lg transition-colors",
                             FOCUS_RING_CLASSES,
                             isActiveInPanel
-                                ? "bg-emerald-500/15 text-[#34d399]"
+                                ? "bg-primary/15 text-primary"
                                 : "hover:bg-white/10 text-zinc-400 hover:text-zinc-100"
                         )}
                         aria-label="Open in side panel"
@@ -149,7 +149,7 @@ const CodeToolbar: React.FC<CodeToolbarProps> = ({
                 <button
                     type="button"
                     onClick={() => (window as any).__openCodeSandbox?.()}
-                    className={clsx("flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-medium text-emerald-400 hover:bg-emerald-500/15 transition-colors whitespace-nowrap", FOCUS_RING_CLASSES)}
+                    className={clsx("flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-medium text-primary hover:bg-primary/15 transition-colors whitespace-nowrap", FOCUS_RING_CLASSES)}
                     aria-label="Run in code sandbox"
                 >
                     <Play size={12} fill="currentColor" />

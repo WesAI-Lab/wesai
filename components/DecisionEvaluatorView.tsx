@@ -1082,7 +1082,7 @@ const DecisionEvaluatorView: React.FC<DecisionEvaluatorViewProps> = ({
             type="button"
             onClick={handleRunEvaluation}
             disabled={isEvaluating}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-zinc-900 dark:bg-[#34d399] text-white dark:text-[#020202] hover:opacity-90 disabled:opacity-50 transition-opacity whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-accent-solid hover:opacity-90 disabled:opacity-50 transition-opacity whitespace-nowrap shrink-0"
           >
             {isEvaluating ? (
               <Loader2 size={13} className="animate-spin" />
@@ -1165,7 +1165,7 @@ const DecisionEvaluatorView: React.FC<DecisionEvaluatorViewProps> = ({
                 rows={4}
                 placeholder="Paste customer feedback, a competitor profile, support ticket, contract clause, or attach a PDF/Word/Excel/image file..."
                 aria-label="Evaluation input"
-                className="w-full rounded-xl bg-zinc-50 dark:bg-[#18181c] border border-zinc-200 dark:border-white/10 px-3.5 py-2.5 text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-600 dark:placeholder:text-zinc-400 focus:outline-none focus:border-[#34d399] resize-y"
+                className="w-full rounded-xl bg-zinc-50 dark:bg-[#18181c] border border-zinc-200 dark:border-white/10 px-3.5 py-2.5 text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-600 dark:placeholder:text-zinc-400 focus:outline-none focus:border-primary resize-y"
               />
 
               {attachments.length > 0 && (
@@ -1221,7 +1221,7 @@ const DecisionEvaluatorView: React.FC<DecisionEvaluatorViewProps> = ({
                     <button
                       type="button"
                       onClick={handleAddBatchItem}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium text-emerald-700 dark:text-[#34d399] hover:bg-emerald-500/10 transition-colors whitespace-nowrap"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium text-accent-ink hover:bg-primary/10 transition-colors whitespace-nowrap"
                     >
                       <Plus size={13} />
                       <span>Add item</span>
@@ -1244,7 +1244,7 @@ const DecisionEvaluatorView: React.FC<DecisionEvaluatorViewProps> = ({
                       'Acme Cloud: $49/seat enterprise tool with strong SSO\nSwiftApp: $12/seat freemium, fast setup but weak analytics'
                     }
                     aria-label="Paste multiple items"
-                    className="w-full rounded-lg bg-zinc-50 dark:bg-[#18181c] border border-zinc-200 dark:border-white/10 px-3 py-2 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-[#34d399]"
+                    className="w-full rounded-lg bg-zinc-50 dark:bg-[#18181c] border border-zinc-200 dark:border-white/10 px-3 py-2 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-primary"
                   />
                   <div className="flex items-center justify-end gap-2">
                     <button
@@ -1257,7 +1257,7 @@ const DecisionEvaluatorView: React.FC<DecisionEvaluatorViewProps> = ({
                     <button
                       type="button"
                       onClick={handleImportBulkLines}
-                      className="px-3 py-1 rounded-lg text-xs font-medium bg-zinc-900 dark:bg-[#34d399] text-white dark:text-[#020202]"
+                      className="px-3 py-1 rounded-lg text-xs font-medium bg-accent-solid"
                     >
                       Replace items
                     </button>
@@ -1289,7 +1289,7 @@ const DecisionEvaluatorView: React.FC<DecisionEvaluatorViewProps> = ({
                         }
                         placeholder={`Item ${idx + 1} label (e.g. Competitor A or Customer #1)`}
                         aria-label={`Batch item ${idx + 1} label`}
-                        className="flex-1 px-2.5 py-1 rounded-lg bg-zinc-50 dark:bg-[#18181c] border border-zinc-200 dark:border-white/10 text-xs font-medium text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-[#34d399]"
+                        className="flex-1 px-2.5 py-1 rounded-lg bg-zinc-50 dark:bg-[#18181c] border border-zinc-200 dark:border-white/10 text-xs font-medium text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-primary"
                       />
                       {batchItems.length > 2 && (
                         <button
@@ -1316,7 +1316,7 @@ const DecisionEvaluatorView: React.FC<DecisionEvaluatorViewProps> = ({
                       rows={2}
                       placeholder="Paste review, customer feedback, or competitor notes..."
                       aria-label={`Batch item ${idx + 1} text`}
-                      className="w-full px-2.5 py-1.5 rounded-lg bg-zinc-50 dark:bg-[#18181c] border border-zinc-200 dark:border-white/10 text-xs text-zinc-800 dark:text-zinc-200 focus:outline-none focus:border-[#34d399] resize-y"
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-zinc-50 dark:bg-[#18181c] border border-zinc-200 dark:border-white/10 text-xs text-zinc-800 dark:text-zinc-200 focus:outline-none focus:border-primary resize-y"
                     />
                   </div>
                 ))}
@@ -1334,7 +1334,7 @@ const DecisionEvaluatorView: React.FC<DecisionEvaluatorViewProps> = ({
                 <button
                   type="button"
                   onClick={handleAddRule}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium text-emerald-700 dark:text-[#34d399] hover:bg-emerald-500/10 transition-colors whitespace-nowrap"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium text-accent-ink hover:bg-primary/10 transition-colors whitespace-nowrap"
                 >
                   <Plus size={13} />
                   <span>Add rule</span>
@@ -1360,7 +1360,7 @@ const DecisionEvaluatorView: React.FC<DecisionEvaluatorViewProps> = ({
                       }
                       placeholder="field_name"
                       aria-label={`Rule ${idx + 1} key`}
-                      className="w-40 sm:w-48 px-2.5 py-1 rounded-lg bg-zinc-50 dark:bg-[#18181c] border border-zinc-200 dark:border-white/10 font-mono text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-[#34d399]"
+                      className="w-40 sm:w-48 px-2.5 py-1 rounded-lg bg-zinc-50 dark:bg-[#18181c] border border-zinc-200 dark:border-white/10 font-mono text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-primary"
                     />
                   </div>
 
@@ -1404,7 +1404,7 @@ const DecisionEvaluatorView: React.FC<DecisionEvaluatorViewProps> = ({
                   }
                   placeholder="Question or instruction for the evaluator..."
                   aria-label="Evaluation instruction"
-                  className="w-full px-3 py-1.5 rounded-lg bg-zinc-50 dark:bg-[#18181c] border border-zinc-200 dark:border-white/10 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-[#34d399]"
+                  className="w-full px-3 py-1.5 rounded-lg bg-zinc-50 dark:bg-[#18181c] border border-zinc-200 dark:border-white/10 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-primary"
                 />
 
                 {rule.type === 'noul' && (
@@ -1417,7 +1417,7 @@ const DecisionEvaluatorView: React.FC<DecisionEvaluatorViewProps> = ({
                       }
                       placeholder="Optional: When True / Yes..."
                       aria-label="True outcome description"
-                      className="px-2.5 py-1.5 rounded-lg bg-zinc-50 dark:bg-[#18181c] border border-zinc-200 dark:border-white/10 text-xs text-zinc-800 dark:text-zinc-200 focus:outline-none focus:border-[#34d399]"
+                      className="px-2.5 py-1.5 rounded-lg bg-zinc-50 dark:bg-[#18181c] border border-zinc-200 dark:border-white/10 text-xs text-zinc-800 dark:text-zinc-200 focus:outline-none focus:border-primary"
                     />
                     <input
                       type="text"
@@ -1427,7 +1427,7 @@ const DecisionEvaluatorView: React.FC<DecisionEvaluatorViewProps> = ({
                       }
                       placeholder="Optional: When False / No..."
                       aria-label="False outcome description"
-                      className="px-2.5 py-1.5 rounded-lg bg-zinc-50 dark:bg-[#18181c] border border-zinc-200 dark:border-white/10 text-xs text-zinc-800 dark:text-zinc-200 focus:outline-none focus:border-[#34d399]"
+                      className="px-2.5 py-1.5 rounded-lg bg-zinc-50 dark:bg-[#18181c] border border-zinc-200 dark:border-white/10 text-xs text-zinc-800 dark:text-zinc-200 focus:outline-none focus:border-primary"
                     />
                   </div>
                 )}
@@ -1603,7 +1603,7 @@ const DecisionEvaluatorView: React.FC<DecisionEvaluatorViewProps> = ({
 
           {isEvaluating ? (
             <div className="h-72 flex flex-col items-center justify-center text-center gap-2.5 text-zinc-500 rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-white/10">
-              <Loader2 size={22} className="animate-spin text-emerald-500" />
+              <Loader2 size={22} className="animate-spin text-primary" />
               <p className="text-xs">
                 {evaluationMode === 'batch'
                   ? `Evaluating and ranking ${batchItems.filter((i) => i.input.trim()).length} items…`
@@ -1695,7 +1695,7 @@ const DecisionEvaluatorView: React.FC<DecisionEvaluatorViewProps> = ({
                     onChange={(e) => setBatchFilterQuery(e.target.value)}
                     placeholder="Filter ranked items..."
                     aria-label="Filter ranked items"
-                    className="w-full pl-7 pr-2.5 py-1.5 rounded-lg bg-white dark:bg-[#111114] border border-zinc-200 dark:border-white/10 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-[#34d399]"
+                    className="w-full pl-7 pr-2.5 py-1.5 rounded-lg bg-white dark:bg-[#111114] border border-zinc-200 dark:border-white/10 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-primary"
                   />
                 </div>
 
@@ -1704,7 +1704,7 @@ const DecisionEvaluatorView: React.FC<DecisionEvaluatorViewProps> = ({
                     value={effectiveSortKey}
                     onChange={(e) => setSortByKey(e.target.value)}
                     aria-label="Sort by evaluation rule"
-                    className="px-2.5 py-1.5 rounded-lg bg-white dark:bg-[#111114] border border-zinc-200 dark:border-white/10 font-mono text-xs text-zinc-800 dark:text-zinc-200 focus:outline-none focus:border-[#34d399]"
+                    className="px-2.5 py-1.5 rounded-lg bg-white dark:bg-[#111114] border border-zinc-200 dark:border-white/10 font-mono text-xs text-zinc-800 dark:text-zinc-200 focus:outline-none focus:border-primary"
                   >
                     {ruleKeysInResults.map((k) => (
                       <option key={k} value={k}>

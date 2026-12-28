@@ -66,7 +66,7 @@ const ModeSelector = memo(({
                         type="button"
                         onClick={onClose}
                         aria-label="Close tools and modes menu"
-                        className="p-1 rounded-md text-zinc-500 hover:text-zinc-900 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-white/10 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#34d399]"
+                        className="p-1 rounded-md text-zinc-500 hover:text-zinc-900 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-white/10 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                     >
                         <X size={14} aria-hidden="true" />
                     </button>
@@ -81,7 +81,7 @@ const ModeSelector = memo(({
                         }}
                         className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-zinc-100 dark:hover:bg-white/10 text-left transition-colors text-sm text-zinc-800 dark:text-zinc-200 group border border-transparent hover:border-zinc-200 dark:hover:border-white/5"
                     >
-                        <div className="p-2 rounded-lg bg-zinc-100 text-zinc-500 group-hover:bg-zinc-900 group-hover:text-white dark:bg-white/5 dark:text-zinc-400 dark:group-hover:bg-[#34d399] dark:group-hover:text-[#020202] transition-colors">
+                        <div className="p-2 rounded-lg bg-zinc-100 text-zinc-500 group-hover:bg-primary group-hover:text-accent-on-solid dark:bg-white/5 dark:text-zinc-400 transition-colors">
                             <Upload size={16} />
                         </div>
                         <div>
@@ -99,7 +99,7 @@ const ModeSelector = memo(({
                             }}
                             className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-zinc-100 dark:hover:bg-white/10 text-left transition-colors text-sm text-zinc-800 dark:text-zinc-200 group border border-transparent hover:border-zinc-200 dark:hover:border-white/5"
                         >
-                            <div className="p-2 rounded-lg bg-zinc-100 text-zinc-500 group-hover:bg-zinc-900 group-hover:text-white dark:bg-white/5 dark:text-zinc-400 dark:group-hover:bg-[#34d399] dark:group-hover:text-[#020202] transition-colors">
+                            <div className="p-2 rounded-lg bg-zinc-100 text-zinc-500 group-hover:bg-primary group-hover:text-accent-on-solid dark:bg-white/5 dark:text-zinc-400 transition-colors">
                                 <LayoutTemplate size={16} />
                             </div>
                             <div>
@@ -118,7 +118,7 @@ const ModeSelector = memo(({
                             }}
                             className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-zinc-100 dark:hover:bg-white/10 text-left transition-colors text-sm text-zinc-800 dark:text-zinc-200 group border border-transparent hover:border-zinc-200 dark:hover:border-white/5"
                         >
-                            <div className="p-2 rounded-lg bg-zinc-100 text-zinc-500 group-hover:bg-zinc-900 group-hover:text-white dark:bg-white/5 dark:text-zinc-400 dark:group-hover:bg-[#34d399] dark:group-hover:text-[#020202] transition-colors">
+                            <div className="p-2 rounded-lg bg-zinc-100 text-zinc-500 group-hover:bg-primary group-hover:text-accent-on-solid dark:bg-white/5 dark:text-zinc-400 transition-colors">
                                 <Scale size={16} />
                             </div>
                             <div>
@@ -137,8 +137,8 @@ const ModeSelector = memo(({
                             }}
                             className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-zinc-100 dark:hover:bg-white/10 text-left transition-colors text-sm text-zinc-800 dark:text-zinc-200 group mb-2 border border-transparent hover:border-zinc-200 dark:hover:border-white/5"
                         >
-                            <div className="p-2 rounded-lg bg-zinc-100 text-zinc-500 group-hover:bg-zinc-900 group-hover:text-white dark:bg-white/5 dark:text-zinc-400 dark:group-hover:bg-[#34d399] dark:group-hover:text-[#020202] transition-colors">
-                                <Sparkles size={16} className="text-[#34d399]" />
+                            <div className="p-2 rounded-lg bg-zinc-100 text-zinc-500 group-hover:bg-primary group-hover:text-accent-on-solid dark:bg-white/5 dark:text-zinc-400 transition-colors">
+                                <Sparkles size={16} className="text-accent-ink group-hover:text-accent-on-solid transition-colors" />
                             </div>
                             <div>
                                 <div className="font-medium">WesAI Skills &amp; Templates</div>

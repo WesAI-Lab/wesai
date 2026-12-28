@@ -205,7 +205,7 @@ export const CodeSandboxRunner: React.FC<CodeSandboxRunnerProps> = ({
         {/* Header */}
         <div className="flex flex-wrap items-center justify-between gap-2 px-4 sm:px-5 py-3 bg-[#141418] border-b border-white/10 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-[#34d399] shrink-0">
+            <div className="w-8 h-8 rounded-xl bg-primary/15 border border-primary/30 flex items-center justify-center text-primary shrink-0">
               <Terminal size={16} />
             </div>
             <div className="min-w-0">
@@ -221,7 +221,7 @@ export const CodeSandboxRunner: React.FC<CodeSandboxRunnerProps> = ({
                 type="button"
                 onClick={handleFixWithAI}
                 disabled={isFixing}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-gradient-to-r from-[#34d399] to-[#22d3ee] text-[#020202] hover:opacity-90 transition-opacity disabled:opacity-50 shadow-md"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-accent-gradient hover:opacity-90 transition-opacity disabled:opacity-50 shadow-md"
               >
                 {isFixing ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} />}
                 <span>Fix with AI</span>
@@ -231,7 +231,7 @@ export const CodeSandboxRunner: React.FC<CodeSandboxRunnerProps> = ({
               type="button"
               onClick={runCode}
               disabled={isRunning}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-[#34d399] text-[#020202] hover:opacity-90 transition-opacity disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-accent-solid hover:opacity-90 transition-opacity disabled:opacity-50"
             >
               <RefreshCw size={13} className={clsx(isRunning && 'animate-spin')} />
               <span>Rerun &amp; Preview</span>
@@ -240,7 +240,7 @@ export const CodeSandboxRunner: React.FC<CodeSandboxRunnerProps> = ({
               ref={closeButtonRef}
               type="button"
               onClick={onClose}
-              className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-white/10 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#34d399]"
+              className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-white/10 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
               aria-label="Close Sandbox"
             >
               <X size={18} />
@@ -260,7 +260,7 @@ export const CodeSandboxRunner: React.FC<CodeSandboxRunnerProps> = ({
               aria-label="Live source editor"
               value={editableCode}
               onChange={(e) => setEditableCode(e.target.value)}
-              className="flex-1 w-full bg-transparent p-4 font-mono text-xs text-zinc-200 resize-none focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#34d399] custom-scrollbar leading-relaxed"
+              className="flex-1 w-full bg-transparent p-4 font-mono text-xs text-zinc-200 resize-none focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary custom-scrollbar leading-relaxed"
               spellCheck={false}
             />
           </div>
@@ -307,7 +307,7 @@ export const CodeSandboxRunner: React.FC<CodeSandboxRunnerProps> = ({
                     {log.type === 'error' ? (
                       <AlertTriangle size={14} className="text-red-400 shrink-0 mt-0.5" />
                     ) : (
-                      <Play size={14} className="text-[#34d399] shrink-0 mt-0.5" />
+                      <Play size={14} className="text-primary shrink-0 mt-0.5" />
                     )}
                     <div className="flex-1 min-w-0 break-words">
                       <p>{log.text}</p>

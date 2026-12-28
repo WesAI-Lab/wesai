@@ -8,13 +8,13 @@ import Tooltip, { TooltipSide } from './Tooltip';
  */
 export const HOVER_TOKENS = {
   focusRing:
-    'focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 dark:focus-visible:ring-[#34d399]',
+    'focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-ink dark:focus-visible:ring-primary',
   sidebarNavItem:
     'w-full min-w-0 flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-sm font-medium transition-colors whitespace-nowrap',
   sidebarNavIdle:
     'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-white/[0.06]',
   sidebarNavActive:
-    'bg-emerald-500/10 text-emerald-700 dark:text-[#34d399]',
+    'bg-primary/10 text-accent-ink',
   sidebarRow:
     'transition-colors hover:bg-zinc-100 dark:hover:bg-white/[0.06]',
   sidebarRowActive:
@@ -24,7 +24,7 @@ export const HOVER_TOKENS = {
   iconNeutral:
     'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-200/70 dark:hover:bg-white/[0.09]',
   iconBrand:
-    'text-zinc-500 dark:text-zinc-400 hover:text-emerald-700 dark:hover:text-[#34d399] hover:bg-emerald-500/10',
+    'text-zinc-500 dark:text-zinc-400 hover:text-accent-ink hover:bg-primary/10',
   iconDanger:
     'text-zinc-500 dark:text-zinc-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-500/10',
 } as const;
@@ -75,7 +75,7 @@ export const HoverIconButton = React.forwardRef<HTMLButtonElement, HoverIconButt
         HOVER_TOKENS.focusRing,
         SIZE_CLASSES[size],
         active
-          ? 'bg-emerald-500/10 text-emerald-700 dark:text-[#34d399]'
+          ? 'bg-primary/10 text-accent-ink'
           : TONE_CLASSES[tone],
         className
       )}

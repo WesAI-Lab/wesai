@@ -434,7 +434,7 @@ const InputArea: React.FC<InputAreaProps> = ({
                   className={clsx(
                     'flex items-center h-8 rounded-full transition-colors',
                     activeSkill
-                      ? 'bg-emerald-500/15 text-emerald-700 dark:text-[#34d399] border border-emerald-500/30'
+                      ? 'bg-primary/15 text-accent-ink border border-primary/30'
                       : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-white/10 hover:text-zinc-800 dark:hover:text-zinc-200'
                   )}
                 >
@@ -444,20 +444,20 @@ const InputArea: React.FC<InputAreaProps> = ({
                       type="button"
                       onClick={() => setIsSkillPickerOpen((prev) => !prev)}
                       className={clsx(
-                        'flex items-center gap-1.5 h-full text-[13px] font-medium whitespace-nowrap rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 dark:focus-visible:ring-[#34d399]',
+                        'flex items-center gap-1.5 h-full text-[13px] font-medium whitespace-nowrap rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-ink dark:focus-visible:ring-primary',
                         activeSkill && onSelectSkill ? 'pl-2.5 pr-1' : 'px-2.5'
                       )}
                       aria-label={activeSkill ? `Active skill: ${activeSkill.name}. Change skill` : 'Select WesAI skill'}
                       aria-haspopup="dialog"
                       aria-expanded={isSkillPickerOpen}
                     >
-                      <Sparkles size={14} className={clsx('shrink-0', activeSkill && 'text-emerald-700 dark:text-[#34d399]')} aria-hidden="true" />
+                      <Sparkles size={14} className={clsx('shrink-0', activeSkill && 'text-accent-ink')} aria-hidden="true" />
                       <span className="hidden md:inline truncate max-w-[110px]">
                         {activeSkill ? activeSkill.name : 'Skills'}
                       </span>
                       {activeSkill && (
                         <span
-                          className="md:hidden w-1.5 h-1.5 rounded-full bg-emerald-500 dark:bg-[#34d399] shrink-0"
+                          className="md:hidden w-1.5 h-1.5 rounded-full bg-primary shrink-0"
                           aria-hidden="true"
                         />
                       )}
@@ -467,7 +467,7 @@ const InputArea: React.FC<InputAreaProps> = ({
                     <button
                       type="button"
                       onClick={() => onSelectSkill(null)}
-                      className="mr-1 hover:bg-black/10 dark:hover:bg-white/20 rounded-full p-0.5 transition-colors cursor-pointer shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 dark:focus-visible:ring-[#34d399]"
+                      className="mr-1 hover:bg-black/10 dark:hover:bg-white/20 rounded-full p-0.5 transition-colors cursor-pointer shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-ink dark:focus-visible:ring-primary"
                       aria-label={`Clear active skill ${activeSkill.name}`}
                     >
                       <X size={11} aria-hidden="true" />
@@ -498,7 +498,7 @@ const InputArea: React.FC<InputAreaProps> = ({
                 className={clsx(
                   'flex items-center gap-1.5 px-2.5 h-8 rounded-full text-[13px] font-medium transition-colors whitespace-nowrap',
                   isThinking
-                    ? 'bg-[#34d399]/15 text-emerald-700 dark:text-[#34d399]'
+                    ? 'bg-primary/15 text-accent-ink'
                     : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-white/10 hover:text-zinc-800 dark:hover:text-zinc-200'
                 )}
                 aria-pressed={isThinking}
@@ -538,8 +538,8 @@ const InputArea: React.FC<InputAreaProps> = ({
                     className={clsx(
                       'w-9 h-9 flex items-center justify-center rounded-full transition-all duration-200',
                       canSend
-                        ? 'bg-gradient-to-br from-[#34d399] to-[#22d3ee] text-[#020202] hover:opacity-90 hover:scale-105 active:scale-95 shadow-sm'
-                        : 'bg-[#34d399]/35 dark:bg-[#22d3ee]/25 text-white dark:text-[#020202]/70 cursor-not-allowed'
+                        ? 'bg-accent-gradient hover:opacity-90 hover:scale-105 active:scale-95 shadow-sm'
+                        : 'bg-primary/30 dark:bg-accent/25 text-white/90 dark:text-zinc-300/70 cursor-not-allowed'
                     )}
                   >
                     <ArrowUp size={18} strokeWidth={2.25} />

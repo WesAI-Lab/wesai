@@ -43,7 +43,7 @@ const AttachmentPreviewList = memo(({
                             {isImage && (
                                 <button 
                                     type="button"
-                                    className="absolute inset-0 cursor-zoom-in focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#34d399]"
+                                    className="absolute inset-0 cursor-zoom-in focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
                                     onClick={() => onPreview(`data:${att.mimeType};base64,${att.data}`)}
                                     aria-label={att.fileName ? `Preview attachment ${att.fileName}` : `Preview attachment ${idx + 1}`}
                                 >

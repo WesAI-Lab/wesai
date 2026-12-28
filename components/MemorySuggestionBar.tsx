@@ -27,7 +27,7 @@ const MemorySuggestionBar: React.FC<MemorySuggestionBarProps> = ({
       <div className="max-w-3xl mx-auto rounded-2xl bg-white/95 dark:bg-[#111113]/95 backdrop-blur-md border border-zinc-200/90 dark:border-white/10 shadow-sm px-3.5 py-2.5">
         <div className="flex items-center justify-between gap-3 pb-2 border-b border-zinc-200/70 dark:border-white/[0.06]">
           <div className="flex items-center gap-2 min-w-0">
-            <Brain size={14} className="text-emerald-600 dark:text-[#34d399] shrink-0" />
+            <Brain size={14} className="text-accent-ink shrink-0" />
             <span className="text-xs font-semibold text-zinc-800 dark:text-zinc-200 truncate">
               Save to Personal Intelligence?
             </span>
@@ -37,7 +37,7 @@ const MemorySuggestionBar: React.FC<MemorySuggestionBarProps> = ({
               <button
                 type="button"
                 onClick={onSaveAll}
-                className="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-zinc-900 dark:bg-[#34d399] text-white dark:text-[#020202] hover:opacity-90 transition-opacity whitespace-nowrap shrink-0"
+                className="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-accent-solid hover:opacity-90 transition-opacity whitespace-nowrap shrink-0"
               >
                 Save all
               </button>
@@ -65,7 +65,7 @@ const MemorySuggestionBar: React.FC<MemorySuggestionBarProps> = ({
                 <button
                   type="button"
                   onClick={() => onSave(idx)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium text-emerald-700 dark:text-[#34d399] bg-emerald-500/10 hover:bg-emerald-500/20 transition-colors whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium text-accent-ink bg-primary/10 hover:bg-primary/20 transition-colors whitespace-nowrap shrink-0"
                 >
                   <Check size={12} />
                   <span>Save</span>

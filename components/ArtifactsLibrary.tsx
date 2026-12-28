@@ -236,7 +236,7 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
           <button
             type="button"
             onClick={() => setIsSynthesisOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-500/10 text-emerald-700 dark:text-[#34d399] border border-emerald-500/20 hover:bg-emerald-500/25 transition-colors whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-primary/10 text-accent-ink border border-primary/20 hover:bg-primary/20 transition-colors whitespace-nowrap"
           >
             <Sparkles size={13} />
             <span>Synthesize Insights</span>
@@ -252,7 +252,7 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search artifacts..."
               aria-label="Search artifacts"
-              className="w-full bg-zinc-100 dark:bg-white/5 border border-zinc-500 dark:border-zinc-400 focus:bg-white dark:focus:bg-[#121215] focus:border-[#34d399] rounded-xl pl-9 pr-8 py-2 text-sm text-zinc-900 dark:text-zinc-100 placeholder-zinc-600 dark:placeholder-zinc-400 focus:outline-none transition-colors"
+              className="w-full bg-zinc-100 dark:bg-white/5 border border-zinc-500 dark:border-zinc-400 focus:bg-white dark:focus:bg-[#121215] focus:border-primary rounded-xl pl-9 pr-8 py-2 text-sm text-zinc-900 dark:text-zinc-100 placeholder-zinc-600 dark:placeholder-zinc-400 focus:outline-none transition-colors"
             />
             {search && (
               <button
@@ -306,8 +306,8 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
     >
           {filteredItems.length === 0 ? (
             <div className="flex flex-col items-center justify-center text-center py-20 px-4">
-              <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-[#34d399]/15 to-[#22d3ee]/15 border border-[#34d399]/20 flex items-center justify-center mb-4">
-                <FolderOpen size={24} className="text-[#34d399]" />
+              <div className="w-14 h-14 rounded-2xl bg-accent-gradient-soft border border-primary/20 flex items-center justify-center mb-4">
+                <FolderOpen size={24} className="text-accent-ink" />
               </div>
               <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
                 {allItems.length === 0 ? 'No artifacts yet' : 'No matching artifacts'}
@@ -321,7 +321,7 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
                 <button
                   type="button"
                   onClick={onNewSession}
-                  className="mt-5 px-4 py-2 rounded-lg text-sm font-medium bg-gradient-to-r from-[#34d399] to-[#22d3ee] text-[#020202] hover:opacity-90 transition-opacity"
+                  className="mt-5 px-4 py-2 rounded-lg text-sm font-medium bg-accent-gradient hover:opacity-90 transition-opacity"
                 >
                   Start a New Thread
                 </button>
@@ -343,7 +343,7 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
                     className={clsx(
                       'group flex flex-col rounded-xl border bg-white dark:bg-[#111114] overflow-hidden cursor-pointer transition-colors',
                       isSelected
-                        ? 'border-[#34d399] ring-1 ring-[#34d399]/30'
+                        ? 'border-primary ring-1 ring-primary/30'
                         : 'border-zinc-200 dark:border-white/10 hover:border-zinc-300 dark:hover:border-white/20'
                     )}
                   >
@@ -435,7 +435,7 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
                                 e.stopPropagation();
                                 handleOpenItem(item);
                               }}
-                              className="p-1.5 rounded-md text-zinc-400 hover:text-emerald-600 dark:hover:text-[#34d399] hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors"
+                              className="p-1.5 rounded-md text-zinc-400 hover:text-accent-ink hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors"
                               aria-label="Open artifact preview"
                             >
                               <PanelRightOpen size={13} />
@@ -467,7 +467,7 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
           <div className="modal-surface relative z-10 flex flex-col w-full max-w-lg max-h-[calc(100dvh-2rem)] overflow-hidden">
             <div className="shrink-0 flex items-center justify-between gap-3 px-5 sm:px-6 py-4 border-b border-zinc-200 dark:border-white/10">
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-[#34d399] shrink-0">
+                <div className="p-2 rounded-xl bg-primary/10 text-accent-ink shrink-0">
                   <Brain size={18} />
                 </div>
                 <div className="min-w-0">
@@ -483,7 +483,7 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
                 ref={synthesisCloseRef}
                 type="button"
                 onClick={closeSynthesis}
-                className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#34d399]"
+                className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 aria-label="Close modal"
               >
                 <X size={16} />
@@ -506,7 +506,7 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
                 </div>
                 <div className="p-3 rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-[#15151a]">
                   <div className="text-[11px] text-zinc-500">Code Files</div>
-                  <div className="text-lg font-semibold font-mono tabular-nums text-emerald-600 dark:text-[#34d399] mt-1">
+                  <div className="text-lg font-semibold font-mono tabular-nums text-accent-ink mt-1">
                     {synthesisReport.codeCount}
                   </div>
                 </div>

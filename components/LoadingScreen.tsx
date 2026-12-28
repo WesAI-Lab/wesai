@@ -38,7 +38,7 @@ const LoadingScreen: React.FC<LoadingScreenProps> = ({ status = "Initializing Pr
       
       {/* Centered Logo with Pulse */}
       <div className="relative mb-12">
-        <div className="absolute inset-0 bg-[#34d399]/20 dark:bg-[#22d3ee]/20 rounded-full blur-3xl animate-pulse" />
+        <div className="absolute inset-0 bg-primary/20 dark:bg-accent/20 rounded-full blur-3xl animate-pulse" />
         <div className="relative animate-in fade-in zoom-in-95 duration-700">
             <WesAILogo variant="icon" size="large" />
         </div>
@@ -65,7 +65,7 @@ const LoadingScreen: React.FC<LoadingScreenProps> = ({ status = "Initializing Pr
         {/* Progress Bar */}
         <div className="h-0.5 w-full bg-zinc-200 dark:bg-white/10 rounded-full overflow-hidden">
             <div 
-                className="h-full bg-gradient-to-r from-[#34d399] to-[#22d3ee] transition-all duration-75 ease-linear shadow-[0_0_10px_rgba(34,211,238,0.45)]"
+                className="h-full bg-accent-gradient transition-all duration-75 ease-linear shadow-[0_0_10px_rgb(var(--accent-secondary-rgb)/0.45)]"
                 style={{ width: `${progress}%` }}
             />
         </div>
@@ -86,7 +86,7 @@ const LoadingScreen: React.FC<LoadingScreenProps> = ({ status = "Initializing Pr
           </span>
           <span aria-hidden="true" className="text-zinc-300 dark:text-zinc-700">·</span>
           <span className="inline-flex items-center gap-1" title="ChatGPT">
-            <span className="text-[10px] leading-none text-emerald-500" aria-hidden="true">✳</span>
+            <span className="text-[10px] leading-none text-accent-ink" aria-hidden="true">✳</span>
             ChatGPT
           </span>
           <span aria-hidden="true" className="text-zinc-300 dark:text-zinc-700">·</span>

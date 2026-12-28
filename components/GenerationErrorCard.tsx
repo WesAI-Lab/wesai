@@ -45,7 +45,7 @@ const GenerationErrorCard: React.FC<GenerationErrorCardProps> = ({ message, onRe
                                     href="https://ai.google.dev/gemini-api/docs/billing"
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="flex items-center gap-2 px-3.5 py-1.5 bg-emerald-500/10 text-emerald-700 dark:text-[#34d399] rounded-lg text-xs font-medium hover:bg-emerald-500/20 transition-colors whitespace-nowrap"
+                                    className="flex items-center gap-2 px-3.5 py-1.5 bg-primary/10 text-accent-ink rounded-lg text-xs font-medium hover:bg-primary/20 transition-colors whitespace-nowrap"
                                 >
                                     <ExternalLink size={13} aria-hidden="true" />
                                     <span>Billing Setup</span>

@@ -16,6 +16,8 @@ import {
   mergeServerSnapshotIntoDailyRollup,
   type AdminDailyMetricRecord,
 } from '../utils/adminRollup';
+import type { GeminiAvailableModelStatus } from '../utils/geminiModelRouting';
+import type { GeminiKeyPoolSnapshot } from '../utils/geminiKeyPool';
 
 const LS_ADMIN_METRICS_KEY = 'wesai_admin_daily_metrics_v1';
 
@@ -74,6 +76,9 @@ export interface AdminOverviewResponse {
     serverStartedAt: number;
     uptimeSeconds: number;
   };
+  keyPool: GeminiKeyPoolSnapshot;
+  geminiModelSelection: string | null;
+  availableGeminiModels: GeminiAvailableModelStatus[];
   routingTable: Array<{
     feature: string;
     model: string;
@@ -212,6 +217,33 @@ export async function runLiveQuotaProbe(): Promise<AdminQuotaProbeSnapshot> {
     );
   }
   return payload as AdminQuotaProbeSnapshot;
+}
+
+export async function updateAdminGeminiModel(model: string | null): Promise<{
+  selectedModel: string | null;
+  availableGeminiModels: GeminiAvailableModelStatus[];
+}> {
+  const token = await getBearerToken();
+  const res = await fetch('/api/admin/gemini-model', {
+    method: 'PUT',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ model }),
+  });
+  const payload = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(
+      typeof payload?.error === 'string' && payload.error
+        ? payload.error
+        : `Failed to update Gemini model selection (${res.status}).`
+    );
+  }
+  return payload as {
+    selectedModel: string | null;
+    availableGeminiModels: GeminiAvailableModelStatus[];
+  };
 }
 
 export async function loadAdminAllowlistFromFirestore(): Promise<string[]> {

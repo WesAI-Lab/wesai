@@ -174,7 +174,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
       <div className="modal-surface relative w-full max-w-2xl overflow-hidden flex flex-col animate-in fade-in zoom-in-95 duration-150">
         {/* Search Input Bar */}
         <div className="flex items-center gap-2.5 px-4 py-3 border-b border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-[#141418]">
-          <Search size={18} className="text-emerald-600 dark:text-[#34d399] shrink-0" aria-hidden="true" />
+          <Search size={18} className="text-accent-ink shrink-0" aria-hidden="true" />
           <input
             ref={inputRef}
             type="text"
@@ -188,7 +188,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
             aria-autocomplete="list"
             placeholder="Search conversations, tags, and saved memories..."
             aria-label="Search conversations, tags, and saved memories"
-            className="flex-1 min-w-0 bg-transparent text-sm text-zinc-900 dark:text-white placeholder-zinc-400 rounded-md px-1 -mx-1 py-0.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 dark:focus-visible:ring-[#34d399]"
+            className="flex-1 min-w-0 bg-transparent text-sm text-zinc-900 dark:text-white placeholder-zinc-400 rounded-md px-1 -mx-1 py-0.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           />
           {query && (
             <button
@@ -271,13 +271,13 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
                       )}
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <div className="w-7 h-7 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-600 dark:text-[#34d399] shrink-0">
+                        <div className="w-7 h-7 rounded-lg bg-primary/10 border border-primary/20 flex items-center justify-center text-accent-ink shrink-0">
                           <MessageSquare size={14} aria-hidden="true" />
                         </div>
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5 min-w-0">
                             {session.pinned && (
-                              <Pin size={11} className="shrink-0 text-emerald-600 dark:text-[#34d399] rotate-45" aria-label="Pinned" />
+                              <Pin size={11} className="shrink-0 text-accent-ink rotate-45" aria-label="Pinned" />
                             )}
                             {session.archived && (
                               <Archive size={11} className="shrink-0 text-zinc-400" aria-label="Archived" />
@@ -286,7 +286,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
                               {session.title}
                             </p>
                             {tags.length > 0 && (
-                              <span className="shrink-0 text-[10px] font-medium text-emerald-700 dark:text-[#34d399] bg-emerald-500/10 px-1.5 py-0.5 rounded">
+                              <span className="shrink-0 text-[10px] font-medium text-accent-ink bg-primary/10 px-1.5 py-0.5 rounded">
                                 #{tags[0]}{tags.length > 1 ? ` +${tags.length - 1}` : ''}
                               </span>
                             )}
@@ -302,8 +302,8 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
                         className={clsx(
                           'shrink-0 transition-colors',
                           isHighlighted
-                            ? 'text-emerald-600 dark:text-[#34d399]'
-                            : 'text-zinc-400 group-hover:text-emerald-600 dark:group-hover:text-[#34d399]'
+                            ? 'text-accent-ink'
+                            : 'text-zinc-400 group-hover:text-accent-ink'
                         )}
                       />
                     </button>

@@ -499,7 +499,7 @@ const MemoryView: React.FC<MemoryViewProps> = ({
                   requestAnimationFrame(() => document.getElementById(`memory-tab-${nextTab.id}`)?.focus());
                 }}
                 className={clsx(
-                  'px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors border shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#34d399]',
+                  'px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors border shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary',
                   isActive
                     ? 'bg-zinc-900 dark:bg-white text-white dark:text-[#020202] border-transparent'
                     : 'bg-transparent text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/5'
@@ -537,14 +537,14 @@ const MemoryView: React.FC<MemoryViewProps> = ({
                         <button
                           type="button"
                           onClick={() => setSubView('manage')}
-                          className="font-medium text-zinc-900 dark:text-[#f3f4f7] underline decoration-dotted underline-offset-4 hover:text-[#34d399] transition-colors"
+                          className="font-medium text-zinc-900 dark:text-[#f3f4f7] underline decoration-dotted underline-offset-4 hover:text-accent-ink transition-colors"
                         >
                           Manage and delete ({memories.length})
                         </button>
                         <button
                           type="button"
                           onClick={() => setSubView('import')}
-                          className="font-medium text-zinc-900 dark:text-[#f3f4f7] underline decoration-dotted underline-offset-4 hover:text-[#22d3ee] transition-colors"
+                          className="font-medium text-zinc-900 dark:text-[#f3f4f7] underline decoration-dotted underline-offset-4 hover:text-accent transition-colors"
                         >
                           Import memory
                         </button>
@@ -561,7 +561,7 @@ const MemoryView: React.FC<MemoryViewProps> = ({
                     className={clsx(
                       'relative inline-flex h-7 w-12 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200',
                       enabled
-                        ? 'bg-gradient-to-r from-[#34d399] to-[#22d3ee]'
+                        ? 'bg-accent-gradient'
                         : 'bg-zinc-300 dark:bg-zinc-700'
                     )}
                   >
@@ -593,7 +593,7 @@ const MemoryView: React.FC<MemoryViewProps> = ({
                     className={clsx(
                       'relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 disabled:opacity-40 disabled:cursor-not-allowed',
                       autoExtract && enabled
-                        ? 'bg-zinc-900 dark:bg-[#34d399]'
+                        ? 'bg-accent-solid'
                         : 'bg-zinc-300 dark:bg-zinc-700'
                     )}
                   >
@@ -703,7 +703,7 @@ const MemoryView: React.FC<MemoryViewProps> = ({
               <div className="rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-white/10 p-5">
                 <div className="flex items-start justify-between gap-4">
                   <div className="space-y-2 min-w-0 flex-1">
-                    <Sparkles size={20} className="text-[#34d399]" />
+                    <Sparkles size={20} className="text-accent-ink" />
                     <h3 className="text-[15px] font-semibold text-zinc-900 dark:text-white">
                       Memory summary
                     </h3>
@@ -786,7 +786,7 @@ const MemoryView: React.FC<MemoryViewProps> = ({
                 </p>
               </div>
 
-              <div className="rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-white/10 p-4 focus-within:border-[#34d399] transition-colors">
+              <div className="rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-white/10 p-4 focus-within:border-primary transition-colors">
                 <textarea
                   value={importText}
                   onChange={(e) => setImportText(e.target.value)}
@@ -898,7 +898,7 @@ const MemoryView: React.FC<MemoryViewProps> = ({
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Search saved memories..."
                     aria-label="Search saved memories"
-                    className="w-full bg-white dark:bg-[#111114] border border-zinc-200 dark:border-white/10 rounded-xl pl-9 pr-8 py-2 text-sm text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none focus:border-[#34d399]"
+                    className="w-full bg-white dark:bg-[#111114] border border-zinc-200 dark:border-white/10 rounded-xl pl-9 pr-8 py-2 text-sm text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none focus:border-primary"
                   />
                   {searchQuery && (
                     <button
@@ -960,13 +960,13 @@ const MemoryView: React.FC<MemoryViewProps> = ({
                           onChange={(e) => setEditingText(e.target.value)}
                           rows={2}
                           aria-label="Edit memory"
-                          className="w-full rounded-lg bg-zinc-50 dark:bg-black/40 border border-zinc-200 dark:border-white/10 p-2 text-sm text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-[#34d399]"
+                          className="w-full rounded-lg bg-zinc-50 dark:bg-black/40 border border-zinc-200 dark:border-white/10 p-2 text-sm text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-primary"
                         />
                         <div className="flex items-center gap-2">
                           <button
                             type="button"
                             onClick={() => handleSaveEdit(item.id)}
-                            className="px-3 py-1 rounded-lg text-xs font-semibold bg-emerald-500 text-[#020202]"
+                            className="px-3 py-1 rounded-lg text-xs font-semibold bg-accent-solid hover:opacity-90 transition-opacity"
                           >
                             Save
                           </button>

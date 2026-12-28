@@ -38,9 +38,9 @@ export const ThemeOptionCard: React.FC<{
       onClick={onSelect}
       aria-pressed={selected}
       className={clsx(
-        'group text-left rounded-xl p-2.5 border transition-all duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#34d399]',
+        'group text-left rounded-xl p-2.5 border transition-all duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary',
         selected
-          ? 'border-zinc-900 dark:border-[#34d399] bg-zinc-50 dark:bg-white/[0.04]'
+          ? 'border-primary bg-primary/5 dark:bg-primary/10'
           : 'border-zinc-200 dark:border-white/10 hover:border-zinc-300 dark:hover:border-white/20'
       )}
     >
@@ -73,7 +73,7 @@ export const ThemeOptionCard: React.FC<{
               isLight ? 'bg-white border-zinc-200' : 'bg-[#18181b] border-white/10'
             )}
           >
-            <div className={clsx('w-2 h-2 rounded-full', isLight ? 'bg-zinc-900' : 'bg-[#34d399]')} />
+            <div className={clsx('w-2 h-2 rounded-full', isLight ? 'bg-accent-ink' : 'bg-primary')} />
           </div>
         </div>
       </div>
@@ -83,7 +83,7 @@ export const ThemeOptionCard: React.FC<{
           {isLight ? 'Light' : 'Dark'}
         </span>
         {selected && (
-          <span className="w-4 h-4 rounded-full bg-zinc-900 dark:bg-[#34d399] text-white dark:text-[#020202] flex items-center justify-center">
+          <span className="w-4 h-4 rounded-full bg-accent-solid flex items-center justify-center">
             <Check size={10} strokeWidth={3} />
           </span>
         )}

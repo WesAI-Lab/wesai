@@ -340,7 +340,7 @@ export const SlashCommandMenu: React.FC<SlashCommandMenuProps> = ({
                     cmd.category === 'mode'
                       ? 'bg-blue-500/10 text-blue-600 dark:text-blue-400'
                       : cmd.category === 'skill'
-                      ? 'bg-emerald-500/10 text-emerald-700 dark:text-[#34d399]'
+                      ? 'bg-primary/10 text-accent-ink'
                       : 'bg-purple-500/10 text-purple-600 dark:text-purple-400'
                   )}
                 >

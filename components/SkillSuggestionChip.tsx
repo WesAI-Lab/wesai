@@ -17,10 +17,10 @@ export const SkillSuggestionChip: React.FC<SkillSuggestionChipProps> = ({
     <div
       role="status"
       aria-live="polite"
-      className="absolute -top-11 left-0 right-0 mx-auto w-fit max-w-[calc(100%-2rem)] z-20 flex items-center gap-2 px-3 py-1.5 rounded-full bg-white dark:bg-[#18181b] border border-emerald-500/30 text-xs shadow-lg shadow-black/5 animate-in fade-in slide-in-from-bottom-2 duration-200"
+      className="absolute -top-11 left-0 right-0 mx-auto w-fit max-w-[calc(100%-2rem)] z-20 flex items-center gap-2 px-3 py-1.5 rounded-full bg-white dark:bg-[#18181b] border border-primary/30 text-xs shadow-lg shadow-black/5 animate-in fade-in slide-in-from-bottom-2 duration-200"
     >
       <div className="flex items-center gap-1.5 min-w-0">
-        <Sparkles size={13} className="text-emerald-700 dark:text-[#34d399] shrink-0" />
+        <Sparkles size={13} className="text-accent-ink shrink-0" />
         <span className="text-zinc-500 dark:text-zinc-400">Suggested skill:</span>
         <strong className="font-semibold text-zinc-900 dark:text-white truncate">
           {skill.name}
@@ -31,7 +31,7 @@ export const SkillSuggestionChip: React.FC<SkillSuggestionChipProps> = ({
         <button
           type="button"
           onClick={onApply}
-          className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-800 dark:text-[#34d399] font-medium text-[11px] transition-colors"
+          className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-primary/15 hover:bg-primary/25 text-accent-ink font-medium text-[11px] transition-colors"
           aria-label={`Activate skill ${skill.name}`}
         >
           <span>Apply</span>

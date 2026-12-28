@@ -237,9 +237,9 @@ const WelcomeTour: React.FC<WelcomeTourProps> = ({ onComplete, isOpen }) => {
              >
                 
                 {/* Header Image/Icon Area */}
-                <div className="shrink-0 bg-gradient-to-r from-[#34d399]/15 to-[#22d3ee]/15 p-6 pb-4 border-b border-zinc-100 dark:border-white/5">
+                <div className="shrink-0 bg-accent-gradient-soft p-6 pb-4 border-b border-zinc-100 dark:border-white/5">
                     <div className="flex items-start justify-between">
-                        <div className="p-2 rounded-lg bg-white dark:bg-white/10 shadow-sm text-emerald-700 dark:text-[#34d399]">
+                        <div className="p-2 rounded-lg bg-white dark:bg-white/10 shadow-sm text-accent-ink">
                              <Map size={20} />
                         </div>
                         <button 
@@ -272,7 +272,7 @@ const WelcomeTour: React.FC<WelcomeTourProps> = ({ onComplete, isOpen }) => {
                                 className={clsx(
                                     "w-1.5 h-1.5 rounded-full transition-all duration-300",
                                     idx === currentStep 
-                                        ? "bg-gradient-to-r from-[#34d399] to-[#22d3ee] w-3" 
+                                        ? "bg-accent-gradient w-3" 
                                         : "bg-zinc-300 dark:bg-zinc-700"
                                 )}
                             />

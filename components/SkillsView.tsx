@@ -227,7 +227,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                     aria-selected={isActive}
                     onClick={() => setActiveTab(tab.id as any)}
                     className={clsx(
-                      'px-3.5 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors border shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#34d399]',
+                      'px-3.5 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors border shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary',
                       isActive
                         ? 'bg-zinc-900 dark:bg-white text-white dark:text-[#020202] border-transparent'
                         : 'bg-transparent text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/5'
@@ -247,7 +247,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search skills..."
                 aria-label="Search skills"
-                className="w-full bg-zinc-100 dark:bg-black/30 border border-zinc-200 dark:border-white/10 rounded-xl pl-9 pr-8 py-1.5 text-xs text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none focus:border-[#34d399]"
+                className="w-full bg-zinc-100 dark:bg-black/30 border border-zinc-200 dark:border-white/10 rounded-xl pl-9 pr-8 py-1.5 text-xs text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none focus:border-primary"
               />
               {searchQuery && (
                 <button
@@ -274,7 +274,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                   className={clsx(
                     'px-3 py-1 rounded-full text-xs font-medium whitespace-nowrap transition-colors border',
                     isSelected
-                      ? 'border-emerald-600 bg-emerald-500/10 text-emerald-700 dark:text-[#34d399] dark:border-[#34d399]/40 font-semibold'
+                      ? 'border-primary/50 bg-primary/10 text-accent-ink font-semibold'
                       : 'border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-white/5'
                   )}
                 >
@@ -306,7 +306,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                       className={clsx(
                         'rounded-2xl bg-white dark:bg-[#111114] border p-5 flex flex-col justify-between transition-all duration-200 hover:shadow-md',
                         isDefault
-                          ? 'border-emerald-500/50 ring-1 ring-emerald-500/20 dark:border-[#34d399]/50'
+                          ? 'border-primary/50 ring-1 ring-primary/25'
                           : 'border-zinc-200 dark:border-white/10 hover:border-zinc-300 dark:hover:border-white/20'
                       )}
                     >
@@ -317,7 +317,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                             {skill.name}
                           </h3>
                           {isDefault && (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/10 text-emerald-700 dark:text-[#34d399]">
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-primary/10 text-accent-ink">
                               <Check size={11} />
                               Default
                             </span>
@@ -369,7 +369,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                           className={clsx(
                             'px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap',
                             isDefault
-                              ? 'bg-emerald-500/10 text-emerald-700 dark:text-[#34d399] hover:bg-emerald-500/20'
+                              ? 'bg-primary/10 text-accent-ink hover:bg-primary/20'
                               : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-white/5'
                           )}
                         >
@@ -431,7 +431,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                       className={clsx(
                         'rounded-2xl bg-white dark:bg-[#111114] border p-5 flex flex-col justify-between transition-all duration-200 hover:shadow-md',
                         isDefault
-                          ? 'border-emerald-500/50 ring-1 ring-emerald-500/20 dark:border-[#34d399]/50'
+                          ? 'border-primary/50 ring-1 ring-primary/25'
                           : 'border-zinc-200 dark:border-white/10 hover:border-zinc-300 dark:hover:border-white/20'
                       )}
                     >
@@ -442,7 +442,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                             {skill.name}
                           </h3>
                           {isDefault && (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/10 text-emerald-700 dark:text-[#34d399]">
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-primary/10 text-accent-ink">
                               <Check size={11} />
                               Default
                             </span>
@@ -495,7 +495,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                             className={clsx(
                               'px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap',
                               isDefault
-                                ? 'bg-emerald-500/10 text-emerald-700 dark:text-[#34d399] hover:bg-emerald-500/20'
+                                ? 'bg-primary/10 text-accent-ink hover:bg-primary/20'
                                 : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-white/5'
                             )}
                           >
@@ -589,7 +589,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                   onChange={(e) => setDraftName(e.target.value)}
                   maxLength={MAX_SKILL_NAME_LEN}
                   placeholder="e.g., Code Auditor & Security Guard"
-                  className="w-full bg-zinc-50 dark:bg-black/40 border border-zinc-200 dark:border-white/10 rounded-xl px-3.5 py-2.5 text-sm text-zinc-900 dark:text-white focus:outline-none focus:border-[#34d399]"
+                  className="w-full bg-zinc-50 dark:bg-black/40 border border-zinc-200 dark:border-white/10 rounded-xl px-3.5 py-2.5 text-sm text-zinc-900 dark:text-white focus:outline-none focus:border-primary"
                 />
                 <div className="mt-1 text-[11px] text-zinc-400 text-right tabular-nums">
                   {draftName.length} / {MAX_SKILL_NAME_LEN}
@@ -605,7 +605,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                     id="skill-category-select"
                     value={draftCategory}
                     onChange={(e) => setDraftCategory(e.target.value as SkillCategory)}
-                    className="w-full bg-zinc-50 dark:bg-black/40 border border-zinc-200 dark:border-white/10 rounded-xl px-3 py-2.5 text-sm text-zinc-900 dark:text-white focus:outline-none focus:border-[#34d399]"
+                    className="w-full bg-zinc-50 dark:bg-black/40 border border-zinc-200 dark:border-white/10 rounded-xl px-3 py-2.5 text-sm text-zinc-900 dark:text-white focus:outline-none focus:border-primary"
                   >
                     <option value="coding">Coding</option>
                     <option value="writing">Writing</option>
@@ -624,7 +624,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                     id="skill-mode-select"
                     value={draftMode}
                     onChange={(e) => setDraftMode(e.target.value as any)}
-                    className="w-full bg-zinc-50 dark:bg-black/40 border border-zinc-200 dark:border-white/10 rounded-xl px-3 py-2.5 text-sm text-zinc-900 dark:text-white focus:outline-none focus:border-[#34d399]"
+                    className="w-full bg-zinc-50 dark:bg-black/40 border border-zinc-200 dark:border-white/10 rounded-xl px-3 py-2.5 text-sm text-zinc-900 dark:text-white focus:outline-none focus:border-primary"
                   >
                     <option value="chat">Standard Chat</option>
                     <option value="thinking">Deep Reasoning (Thinking)</option>
@@ -647,7 +647,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                   onChange={(e) => setDraftDesc(e.target.value)}
                   maxLength={MAX_SKILL_DESC_LEN}
                   placeholder="Briefly describe what this skill helps accomplish..."
-                  className="w-full bg-zinc-50 dark:bg-black/40 border border-zinc-200 dark:border-white/10 rounded-xl px-3.5 py-2.5 text-sm text-zinc-900 dark:text-white focus:outline-none focus:border-[#34d399]"
+                  className="w-full bg-zinc-50 dark:bg-black/40 border border-zinc-200 dark:border-white/10 rounded-xl px-3.5 py-2.5 text-sm text-zinc-900 dark:text-white focus:outline-none focus:border-primary"
                 />
                 <div className="mt-1 text-[11px] text-zinc-400 text-right tabular-nums">
                   {draftDesc.length} / {MAX_SKILL_DESC_LEN}
@@ -665,7 +665,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                   maxLength={MAX_SKILL_INSTRUCTIONS_LEN}
                   rows={5}
                   placeholder="Detailed behavior rules, formatting constraints, and steps injected into the system prompt when this skill is active..."
-                  className="w-full min-h-[120px] max-h-[32vh] bg-zinc-50 dark:bg-black/40 border border-zinc-200 dark:border-white/10 rounded-xl p-3 text-xs font-mono text-zinc-900 dark:text-white focus:outline-none focus:border-[#34d399] resize-y custom-scrollbar"
+                  className="w-full min-h-[120px] max-h-[32vh] bg-zinc-50 dark:bg-black/40 border border-zinc-200 dark:border-white/10 rounded-xl p-3 text-xs font-mono text-zinc-900 dark:text-white focus:outline-none focus:border-primary resize-y custom-scrollbar"
                 />
                 <div className="mt-1 text-[11px] text-zinc-400 text-right tabular-nums">
                   {draftInstructions.length.toLocaleString()} / {MAX_SKILL_INSTRUCTIONS_LEN.toLocaleString()}
@@ -683,7 +683,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                   onChange={(e) => setDraftStarter(e.target.value)}
                   maxLength={MAX_SKILL_STARTER_LEN}
                   placeholder="Prefix pre-filled into message input when activating this skill..."
-                  className="w-full bg-zinc-50 dark:bg-black/40 border border-zinc-200 dark:border-white/10 rounded-xl px-3.5 py-2.5 text-sm text-zinc-900 dark:text-white focus:outline-none focus:border-[#34d399]"
+                  className="w-full bg-zinc-50 dark:bg-black/40 border border-zinc-200 dark:border-white/10 rounded-xl px-3.5 py-2.5 text-sm text-zinc-900 dark:text-white focus:outline-none focus:border-primary"
                 />
                 <div className="mt-1 text-[11px] text-zinc-400 text-right tabular-nums">
                   {draftStarter.length} / {MAX_SKILL_STARTER_LEN}

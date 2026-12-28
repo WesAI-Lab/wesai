@@ -149,7 +149,7 @@ export const SkillPickerPopover: React.FC<SkillPickerPopoverProps> = ({
         <div className="shrink-0 px-3 pt-2.5 pb-2 border-b border-zinc-100 dark:border-white/5">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-900 dark:text-white min-w-0">
-              <Sparkles size={14} className="shrink-0 text-emerald-600 dark:text-[#34d399]" aria-hidden="true" />
+              <Sparkles size={14} className="shrink-0 text-accent-ink" aria-hidden="true" />
               <span className="truncate">WesAI Skill</span>
             </div>
             <button
@@ -169,7 +169,7 @@ export const SkillPickerPopover: React.FC<SkillPickerPopoverProps> = ({
             <span
               className={clsx(
                 'w-1.5 h-1.5 rounded-full shrink-0',
-                activeSkill ? 'bg-emerald-500 dark:bg-[#34d399]' : 'bg-zinc-300 dark:bg-zinc-600'
+                activeSkill ? 'bg-primary' : 'bg-zinc-300 dark:bg-zinc-600'
               )}
               aria-hidden="true"
             />
@@ -177,7 +177,7 @@ export const SkillPickerPopover: React.FC<SkillPickerPopoverProps> = ({
               className={clsx(
                 'truncate',
                 activeSkill
-                  ? 'font-medium text-emerald-700 dark:text-[#34d399]'
+                  ? 'font-medium text-accent-ink'
                   : 'text-zinc-500 dark:text-zinc-400'
               )}
             >
@@ -199,18 +199,18 @@ export const SkillPickerPopover: React.FC<SkillPickerPopoverProps> = ({
               'flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-xs font-medium transition-colors text-left',
               HOVER_TOKENS.focusRing,
               !activeSkill
-                ? 'bg-emerald-500/10 text-emerald-700 dark:text-[#34d399]'
+                ? 'bg-primary/10 text-accent-ink'
                 : 'text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-white/5'
             )}
           >
             <span className="truncate">None (Standard chat)</span>
-            {!activeSkill && <Check size={13} className="shrink-0 text-emerald-700 dark:text-[#34d399]" aria-hidden="true" />}
+            {!activeSkill && <Check size={13} className="shrink-0 text-accent-ink" aria-hidden="true" />}
           </button>
 
           {/* Loading indicator when hydrating custom skills */}
           {isLoadingSkills && customSkills.length === 0 && (
             <div className="flex items-center gap-2 px-2.5 py-2 text-[11px] text-zinc-500 dark:text-zinc-400">
-              <Loader2 size={12} className="animate-spin shrink-0 text-emerald-600 dark:text-[#34d399]" aria-hidden="true" />
+              <Loader2 size={12} className="animate-spin shrink-0 text-accent-ink" aria-hidden="true" />
               <span>Loading custom skills…</span>
             </div>
           )}
@@ -235,7 +235,7 @@ export const SkillPickerPopover: React.FC<SkillPickerPopoverProps> = ({
                       'flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-xs font-medium transition-colors text-left',
                       HOVER_TOKENS.focusRing,
                       isSelected
-                        ? 'bg-emerald-500/10 text-emerald-700 dark:text-[#34d399]'
+                        ? 'bg-primary/10 text-accent-ink'
                         : 'text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-white/5'
                     )}
                   >
@@ -246,7 +246,7 @@ export const SkillPickerPopover: React.FC<SkillPickerPopoverProps> = ({
                       </div>
                     </div>
                     {isSelected && (
-                      <Check size={13} className="shrink-0 text-emerald-700 dark:text-[#34d399]" aria-hidden="true" />
+                      <Check size={13} className="shrink-0 text-accent-ink" aria-hidden="true" />
                     )}
                   </button>
                 );
@@ -273,7 +273,7 @@ export const SkillPickerPopover: React.FC<SkillPickerPopoverProps> = ({
                     'flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-xs font-medium transition-colors text-left',
                     HOVER_TOKENS.focusRing,
                     isSelected
-                      ? 'bg-emerald-500/10 text-emerald-700 dark:text-[#34d399]'
+                      ? 'bg-primary/10 text-accent-ink'
                       : 'text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-white/5'
                   )}
                 >
@@ -284,7 +284,7 @@ export const SkillPickerPopover: React.FC<SkillPickerPopoverProps> = ({
                     </div>
                   </div>
                   {isSelected && (
-                    <Check size={13} className="shrink-0 text-emerald-700 dark:text-[#34d399]" aria-hidden="true" />
+                    <Check size={13} className="shrink-0 text-accent-ink" aria-hidden="true" />
                   )}
                 </button>
               );

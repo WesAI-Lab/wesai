@@ -55,7 +55,7 @@ const UserAvatar: React.FC<UserAvatarProps> = ({
         onClick={onClick}
         aria-label={`Open ${trimmedName}'s profile`}
         className={clsx(
-          "relative block shrink-0 rounded-full overflow-hidden border border-zinc-200 dark:border-white/10 transition-all cursor-pointer group hover:brightness-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#34d399]",
+          "relative block shrink-0 rounded-full overflow-hidden border border-zinc-200 dark:border-white/10 transition-all cursor-pointer group hover:brightness-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary",
           sizeClasses[size],
           className
         )}

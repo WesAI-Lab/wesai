@@ -32,14 +32,14 @@ const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
     variant === 'warning'
       ? 'bg-amber-100 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400'
       : variant === 'primary'
-        ? 'bg-emerald-100 dark:bg-emerald-900/30 text-emerald-600 dark:text-[#34d399]'
+        ? 'bg-primary/15 text-accent-ink'
         : 'bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-400';
 
   const confirmClasses =
     variant === 'warning'
       ? 'bg-amber-600 text-white hover:bg-amber-700 focus:ring-amber-500'
       : variant === 'primary'
-        ? 'bg-zinc-900 dark:bg-[#34d399] text-white dark:text-[#020202] hover:opacity-90 focus:ring-emerald-500'
+        ? 'bg-accent-solid hover:opacity-90 focus:ring-primary'
         : 'bg-red-600 text-white hover:bg-red-700 focus:ring-red-500';
 
   useEffect(() => {

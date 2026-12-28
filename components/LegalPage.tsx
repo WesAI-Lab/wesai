@@ -106,7 +106,7 @@ const LegalPage: React.FC<LegalPageProps> = ({ document: initialDoc }) => {
                 }}
                 className={`rounded-md px-3 py-1.5 text-xs font-medium transition-all ${
                   activeDocKey === 'privacy'
-                    ? 'bg-white text-zinc-950 shadow-sm dark:bg-[#111114] dark:text-[#34d399]'
+                    ? 'bg-white text-accent-ink shadow-sm dark:bg-[#111114]'
                     : 'text-zinc-600 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-white'
                 }`}
               >
@@ -122,7 +122,7 @@ const LegalPage: React.FC<LegalPageProps> = ({ document: initialDoc }) => {
                 }}
                 className={`rounded-md px-3 py-1.5 text-xs font-medium transition-all ${
                   activeDocKey === 'terms'
-                    ? 'bg-white text-zinc-950 shadow-sm dark:bg-[#111114] dark:text-[#34d399]'
+                    ? 'bg-white text-accent-ink shadow-sm dark:bg-[#111114]'
                     : 'text-zinc-600 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-white'
                 }`}
               >
@@ -153,7 +153,7 @@ const LegalPage: React.FC<LegalPageProps> = ({ document: initialDoc }) => {
             <button
               type="button"
               onClick={toggleTheme}
-              className="rounded-lg p-2 text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-950 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#34d399] dark:text-zinc-400 dark:hover:bg-white/10 dark:hover:text-white"
+              className="rounded-lg p-2 text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-950 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary dark:text-zinc-400 dark:hover:bg-white/10 dark:hover:text-white"
               aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
               title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
             >
@@ -185,7 +185,7 @@ const LegalPage: React.FC<LegalPageProps> = ({ document: initialDoc }) => {
           {/* Header Section */}
           <div className="mb-8 border-b border-zinc-200/80 pb-6 dark:border-white/10">
             <div className="mb-3.5 flex flex-wrap items-center gap-2.5">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-700 dark:text-[#34d399]">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-accent-ink">
                 <ShieldCheck size={14} aria-hidden="true" />
                 Verified & Official Document
               </span>
@@ -228,7 +228,7 @@ const LegalPage: React.FC<LegalPageProps> = ({ document: initialDoc }) => {
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search topics in this document..."
                 aria-label="Search topics in this document"
-                className="w-full rounded-lg border border-zinc-200 bg-zinc-50 py-1.5 pl-9 pr-3 text-xs text-zinc-900 placeholder-zinc-400 transition-colors focus:border-[#34d399] focus:bg-white focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white dark:focus:bg-[#121215]"
+                className="w-full rounded-lg border border-zinc-200 bg-zinc-50 py-1.5 pl-9 pr-3 text-xs text-zinc-900 placeholder-zinc-400 transition-colors focus:border-primary focus:bg-white focus:outline-none dark:border-white/10 dark:bg-white/5 dark:text-white dark:focus:bg-[#121215]"
               />
               {searchQuery && (
                 <button
@@ -337,7 +337,7 @@ const LegalPage: React.FC<LegalPageProps> = ({ document: initialDoc }) => {
               e.preventDefault();
               handleSwitchTab(activeDocKey === 'privacy' ? 'terms' : 'privacy');
             }}
-            className="text-emerald-700 hover:underline dark:text-[#34d399]"
+            className="text-accent-ink hover:underline"
           >
             Switch to {activeDocKey === 'privacy' ? 'Terms of Service' : 'Privacy Policy'} &rarr;
           </a>
