@@ -4,7 +4,7 @@ import { useResizable } from '../hooks/useResizable';
 import { useSidebarLogic } from '../hooks/useSidebarLogic';
 import { useSidebarPreferences } from '../hooks/useSidebarPreferences';
 import { useDialogFocus } from '../hooks/useDialogFocus';
-import { useIsMobile } from '../hooks/useIsMobile';
+import { useIsCompactNav } from '../hooks/useIsMobile';
 import ConfirmationModal from './ConfirmationModal';
 import SessionList from './SessionList';
 import SidebarHeader from './SidebarHeader';
@@ -109,9 +109,9 @@ const Sidebar: React.FC<SidebarProps> = ({
       handleConfirmDelete
   } = useSidebarLogic({ onUpdateSessionTitle, onDeleteSession });
 
-  const isMobile = useIsMobile();
-  const isMobileDrawerActive = isMobile && isOpen && !isCustomizeOpen && !isMoreOpen && !sessionToDelete && !isSearchOpen;
-  useDialogFocus(isMobileDrawerActive, sidebarRef, onCloseMobile);
+  const isCompactNav = useIsCompactNav();
+  const isCompactDrawerActive = isCompactNav && isOpen && !isCustomizeOpen && !isMoreOpen && !sessionToDelete && !isSearchOpen;
+  useDialogFocus(isCompactDrawerActive, sidebarRef, onCloseMobile);
 
   const {
       prefs,
@@ -137,17 +137,21 @@ const Sidebar: React.FC<SidebarProps> = ({
       <div 
         id="tour-sidebar"
         ref={sidebarRef}
-        tabIndex={isMobile && isOpen ? -1 : undefined}
-        role={isMobile && isOpen ? 'dialog' : undefined}
-        aria-modal={isMobile && isOpen ? 'true' : undefined}
-        aria-label={isMobile && isOpen ? 'Navigation sidebar' : undefined}
+        tabIndex={isCompactNav && isOpen ? -1 : undefined}
+        role={isCompactNav && isOpen ? 'dialog' : undefined}
+        aria-modal={isCompactNav && isOpen ? 'true' : undefined}
+        aria-label={isCompactNav && isOpen ? 'Navigation sidebar' : undefined}
+        aria-hidden={isCompactNav && !isOpen ? true : undefined}
         className={clsx(
-            "relative h-full bg-[#fcfcfc] dark:bg-[#121212] flex flex-col transition-[width,opacity] ease-in-out shrink-0 z-40 border-r border-zinc-200 dark:border-white/5 overflow-hidden outline-none",
-            isOpen ? "w-[260px] opacity-100" : "w-0 opacity-0",
+            "fixed inset-y-0 left-0 lg:relative lg:inset-auto h-full bg-[#fcfcfc] dark:bg-[#121212] flex flex-col shrink-0 z-40 border-r border-zinc-200 dark:border-white/5 overflow-hidden outline-none pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] lg:pt-0 lg:pb-0",
+            "w-[min(280px,84vw)] transition-[transform,width,opacity] ease-out",
+            isOpen
+                ? "translate-x-0 opacity-100 pointer-events-auto shadow-2xl lg:shadow-none"
+                : "-translate-x-full opacity-0 pointer-events-none lg:translate-x-0 lg:pointer-events-auto",
             isDesktopOpen 
-                ? "md:w-[var(--sidebar-width)] md:opacity-100" 
-                : "md:w-0 md:opacity-0",
-            isResizing ? "duration-0" : "duration-300"
+                ? "lg:w-[var(--sidebar-width)] lg:opacity-100" 
+                : "lg:w-0 lg:opacity-0 lg:pointer-events-none",
+            isResizing ? "duration-0" : "duration-200"
         )}
         style={{ '--sidebar-width': `${width}px` } as React.CSSProperties}
       >
@@ -215,10 +219,10 @@ const Sidebar: React.FC<SidebarProps> = ({
             />
         </div>
 
-        {/* Drag Handle */}
+        {/* Drag Handle (desktop only) */}
         <div 
             className={clsx(
-                "absolute right-0 top-0 bottom-0 w-1 cursor-col-resize hover:bg-primary/50 transition-colors z-50",
+                "hidden lg:block absolute right-0 top-0 bottom-0 w-1 cursor-col-resize hover:bg-primary/50 transition-colors z-50",
                 isResizing && "bg-primary"
             )}
             onMouseDown={startResizing}

@@ -3,6 +3,7 @@ services:
     name: wesai
     runtime: node
     plan: free
+    healthCheckPath: /healthz
     buildCommand: npm install --include=dev && npm run build
     startCommand: npx tsx server.ts
     envVars:
@@ -10,9 +11,14 @@ services:
         value: production
       - key: NODE_VERSION
         value: "24"
+      - key: APP_URL
+        value: https://wesai.onrender.com
+      - key: GOOGLE_SITE_VERIFICATION
+        sync: false
       - key: GEMINI_API_KEY
         sync: false
       - key: GEMINI_API_KEY_2
         sync: false
       - key: GEMINI_API_KEY_3
         sync: false
+

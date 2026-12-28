@@ -58,22 +58,22 @@ const ChatMessage: React.FC<ChatMessageProps> = ({
   }
 
   return (
-    <div className={`w-full text-[15px] animate-in fade-in slide-in-from-bottom-2 duration-300 ${isUser ? 'py-6' : 'py-2'}`}>
-      <div className={`max-w-3xl mx-auto flex ${isUser ? 'justify-end' : 'gap-5'} px-4`}>
+    <div className={`w-full text-[15px] animate-in fade-in slide-in-from-bottom-2 duration-300 ${isUser ? 'py-4 sm:py-6' : 'py-2'}`}>
+      <div className={`max-w-3xl mx-auto flex min-w-0 ${isUser ? 'justify-end' : 'gap-2.5 sm:gap-5'} px-3 sm:px-4`}>
         
         {/* Avatar Area (Only for AI) */}
         {!isUser && (
-            <div className="flex-shrink-0 flex flex-col relative items-end">
+            <div className="flex-shrink-0 flex flex-col relative items-end pt-0.5">
                <WesAIIcon />
             </div>
         )}
 
         {/* Content Area */}
-        <div className={`relative max-w-[88%] ${isUser ? 'order-1 w-full flex justify-end' : 'order-2 w-full'} group layer-optimize`}>
+        <div className={`relative min-w-0 ${isUser ? 'order-1 max-w-[88%] sm:max-w-[82%] flex justify-end' : 'order-2 flex-1'} group layer-optimize`}>
            
            {/* Message Metadata (Timestamp) */}
            <div className={clsx(
-               "absolute -top-5 text-[10px] text-zinc-400 dark:text-zinc-500 opacity-0 group-hover:opacity-100 transition-opacity duration-200 select-none",
+               "absolute -top-5 text-[10px] text-zinc-400 dark:text-zinc-500 opacity-0 group-hover:opacity-100 transition-opacity duration-200 select-none tabular-nums",
                isUser ? "right-1" : "left-1"
            )}>
                {formattedTime}

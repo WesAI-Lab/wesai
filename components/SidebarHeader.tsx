@@ -246,7 +246,7 @@ const SidebarHeader: React.FC<SidebarHeaderProps> = ({
                         size="sm"
                         tone="neutral"
                         onClick={onCloseMobile}
-                        className="md:hidden"
+                        className="lg:hidden min-h-[40px] min-w-[40px] flex items-center justify-center"
                         aria-label="Close sidebar"
                     >
                         <PanelLeftClose size={18} />
@@ -258,7 +258,7 @@ const SidebarHeader: React.FC<SidebarHeaderProps> = ({
                         tooltip="Collapse sidebar (Cmd /)"
                         tooltipSide="right"
                         onClick={toggleSidebar}
-                        className="hidden md:inline-flex"
+                        className="hidden lg:inline-flex"
                         aria-label="Collapse sidebar"
                     >
                         <PanelLeftClose size={17} />

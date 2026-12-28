@@ -232,16 +232,16 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
       }
       isSidebarCollapsed={isSidebarCollapsed}
       headerActions={
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
           <button
             type="button"
             onClick={() => setIsSynthesisOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-primary/10 text-accent-ink border border-primary/20 hover:bg-primary/20 transition-colors whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-xl text-xs font-semibold bg-primary/10 text-accent-ink border border-primary/20 hover:bg-primary/20 transition-colors whitespace-nowrap shrink-0"
           >
             <Sparkles size={13} />
             <span>Synthesize Insights</span>
           </button>
-          <div className="relative w-full sm:w-56">
+          <div className="relative flex-1 min-w-[180px] sm:flex-initial sm:w-56">
             <Search
               size={14}
               className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400 pointer-events-none"
@@ -328,7 +328,7 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
               )}
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4">
               {filteredItems.map((item) => {
                 const meta = getKindMeta(item.kind);
                 const Icon = meta.icon;
@@ -341,7 +341,7 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
                     key={item.id}
                     onClick={() => handleOpenItem(item)}
                     className={clsx(
-                      'group flex flex-col rounded-xl border bg-white dark:bg-[#111114] overflow-hidden cursor-pointer transition-colors',
+                      'group min-w-0 flex flex-col rounded-xl border bg-white dark:bg-[#111114] overflow-hidden cursor-pointer transition-colors',
                       isSelected
                         ? 'border-primary ring-1 ring-primary/30'
                         : 'border-zinc-200 dark:border-white/10 hover:border-zinc-300 dark:hover:border-white/20'
@@ -407,7 +407,7 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
                               <button
                                 type="button"
                                 onClick={(e) => handleCopy(item, e)}
-                                className="p-1.5 rounded-md text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors"
+                                className="p-2 sm:p-1.5 rounded-md text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors"
                                 aria-label="Copy artifact"
                               >
                                 {copiedId === item.id ? (
@@ -422,7 +422,7 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
                             <button
                               type="button"
                               onClick={(e) => handleDownload(item, e)}
-                              className="p-1.5 rounded-md text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors"
+                              className="p-2 sm:p-1.5 rounded-md text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors"
                               aria-label="Download artifact"
                             >
                               <Download size={13} />
@@ -435,7 +435,7 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
                                 e.stopPropagation();
                                 handleOpenItem(item);
                               }}
-                              className="p-1.5 rounded-md text-zinc-400 hover:text-accent-ink hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors"
+                              className="p-2 sm:p-1.5 rounded-md text-zinc-400 hover:text-accent-ink hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors"
                               aria-label="Open artifact preview"
                             >
                               <PanelRightOpen size={13} />

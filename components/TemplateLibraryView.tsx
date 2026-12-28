@@ -86,7 +86,7 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
           </>
         }
       >
-        <div className="flex-1 min-h-0 my-4 rounded-xl overflow-hidden border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] mx-5 sm:mx-8">
+        <div className="flex-1 min-h-0 my-4 rounded-xl overflow-hidden border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] mx-4 sm:mx-6 lg:mx-8">
           <ArtifactPreview code={previewTemplate.html} language="html" fullHeight />
         </div>
       </WorkspaceViewShell>
@@ -207,13 +207,13 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
           </button>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4">
           {filteredTemplates.map((template) => {
             const Icon = TEMPLATE_ICONS[template.id] || BarChart3;
             return (
               <article
                 key={template.id}
-                className="flex flex-col justify-between p-5 rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-white/10 hover:border-zinc-300 dark:hover:border-white/20 transition-colors"
+                className="min-w-0 flex flex-col justify-between p-4 sm:p-5 rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-white/10 hover:border-zinc-300 dark:hover:border-white/20 transition-colors"
               >
                 <div>
                   <div className="flex items-start gap-3 min-w-0">
@@ -235,11 +235,11 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
                   </p>
                 </div>
 
-                <div className="mt-5 pt-3.5 border-t border-zinc-200/70 dark:border-white/[0.06] flex items-center justify-end gap-2">
+                <div className="mt-5 pt-3.5 border-t border-zinc-200/70 dark:border-white/[0.06] flex flex-wrap items-center justify-end gap-2">
                   <button
                     type="button"
                     onClick={() => setPreviewTemplate(template)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0"
+                    className="inline-flex items-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg text-xs font-medium text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0"
                   >
                     <Eye size={13} />
                     <span>Preview</span>
@@ -247,7 +247,7 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
                   <button
                     type="button"
                     onClick={() => onLoadTemplate(template)}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-accent-solid hover:opacity-90 transition-opacity whitespace-nowrap shrink-0"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 sm:py-1.5 rounded-lg text-xs font-semibold bg-accent-solid hover:opacity-90 transition-opacity whitespace-nowrap shrink-0"
                   >
                     <span>Load into chat</span>
                     <ArrowUpRight size={13} />

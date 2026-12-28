@@ -19,26 +19,26 @@ const contactEmail = 'nocapjustcarry@gmail.com';
 export const LEGAL_COPY: Record<'privacy' | 'terms', LegalDocument> = {
   privacy: {
     id: 'privacy',
-    title: 'Privacy Policy',
-    description: 'How WesAI collects, protects, processes, and manages your personal information, conversation threads, and personal intelligence.',
+    title: 'WesAI Privacy Policy',
+    description: 'How WesAI collects, protects, processes, and manages your Google Sign-In profile, conversation threads, uploaded files, and personal intelligence.',
     lastUpdated,
     sections: [
       {
         id: 'scope',
         heading: '1. Scope & Introduction',
         paragraphs: [
-          'This Privacy Policy describes how WesAI ("The Generalist Codex", "we", "our", or "the Service"), operated by Wesley Quintero, handles information collected when you access and use the WesAI workspace, web application, and related services.',
-          'By authenticating with your Google Account and using WesAI, you acknowledge the collection and handling of your information as outlined in this policy. If you do not agree with this policy, please discontinue use of the service.',
+          'This Privacy Policy explains how WesAI ("we", "our", or "the Service"), operated by Wesley Quintero at https://wesai.onrender.com/, handles information collected when you visit our public pages or sign in to use the WesAI workspace.',
+          'By signing in with your Google Account and using WesAI, you acknowledge the collection and handling of your information as outlined in this policy. You may review this policy at any time at https://wesai.onrender.com/privacy without signing in.',
         ],
       },
       {
         id: 'information-collected',
         heading: '2. Information We Handle',
         paragraphs: [
-          'WesAI is designed to provide a privacy-centric, unified workspace for research, code creation, and multimodal productivity. We handle only information necessary to deliver these capabilities:',
+          'WesAI is designed as a private, single-workspace productivity and AI research application. We collect only the minimum information required to operate your workspace:',
         ],
         bullets: [
-          'Account & Identity Information: When signing in via Google Authentication, we receive your unique Firebase Auth UID, verified email address, display name, and optional profile avatar URL.',
+          'Google Sign-In & Account Identity: When you choose to authenticate with Google via Firebase Authentication, WesAI receives only basic identity scopes (your Firebase Auth UID, verified email address, display name, and optional profile avatar URL). WesAI does not access your Gmail messages, Google Drive files, Calendar events, or Contacts.',
           'Conversations & Message Content: Text messages, conversation titles, app modes, and generated replies stored within your private workspace.',
           'Uploaded Attachments: Multimodal documents, source code, spreadsheets, presentations, and images uploaded for analysis or document parsing.',
           'Personal Intelligence (Neural Imprinting): Custom system instructions, saved memory items (facts, workflows, preferences), and generated About You summaries that you choose to store.',
@@ -58,6 +58,13 @@ export const LEGAL_COPY: Record<'privacy' | 'terms', LegalDocument> = {
           'Injecting your saved Personal Intelligence context (when enabled) to customize and improve model responses.',
           'Persisting and synchronizing your conversation threads, artifacts, and preferences across devices.',
           'Monitoring system health, debugging operational failures, and enforcing strict rate limits and security boundaries.',
+        ],
+      },
+      {
+        id: 'no-data-sale',
+        heading: '3a. Zero Data Selling & No Ad Tracking',
+        paragraphs: [
+          'WesAI does not sell, rent, or broker your Google account information, prompts, uploaded documents, or personal memories to third parties, data brokers, or advertising networks.',
         ],
       },
       {
@@ -114,7 +121,7 @@ export const LEGAL_COPY: Record<'privacy' | 'terms', LegalDocument> = {
   },
   terms: {
     id: 'terms',
-    title: 'Terms of Service',
+    title: 'WesAI Terms of Service',
     description: 'The terms, rules, and acceptable use guidelines governing your access to and interaction with the WesAI workspace.',
     lastUpdated,
     sections: [
@@ -122,7 +129,7 @@ export const LEGAL_COPY: Record<'privacy' | 'terms', LegalDocument> = {
         id: 'acceptance',
         heading: '1. Acceptance of Terms',
         paragraphs: [
-          'These Terms of Service ("Terms") constitute a legally binding agreement between you and WesAI ("The Generalist Codex", "we", "us", or "our"), operated by Wesley Quintero. By signing in, accessing, or using WesAI, you agree to comply with and be bound by these Terms.',
+          'These Terms of Service ("Terms") constitute a legally binding agreement between you and WesAI ("we", "us", or "our"), operated by Wesley Quintero. By signing in, accessing, or using WesAI, you agree to comply with and be bound by these Terms.',
           'If you are using WesAI on behalf of an organization or entity, you represent that you have the authority to bind that entity to these Terms. If you do not agree, you must not access or use the Service.',
         ],
       },

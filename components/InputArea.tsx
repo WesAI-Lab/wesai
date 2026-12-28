@@ -246,7 +246,9 @@ const InputArea: React.FC<InputAreaProps> = ({
       <div
         className={clsx(
           'w-full',
-          isHero ? 'px-0' : 'px-4 pt-2 pb-[calc(1.25rem+env(safe-area-inset-bottom))]'
+          isHero
+            ? 'px-0'
+            : 'px-3 sm:px-4 pt-1.5 sm:pt-2 pb-[calc(0.875rem+env(safe-area-inset-bottom))] sm:pb-[calc(1.25rem+env(safe-area-inset-bottom))]'
         )}
       >
         <div className={clsx('mx-auto w-full relative', isHero ? 'max-w-[680px]' : 'max-w-3xl')}>
@@ -255,15 +257,15 @@ const InputArea: React.FC<InputAreaProps> = ({
               id="attachment-upload-error"
               role="alert"
               aria-live="assertive"
-              className="absolute -top-14 left-0 right-0 mx-auto w-fit mb-3 p-2.5 rounded-lg bg-red-100 dark:bg-red-900/50 text-red-600 dark:text-red-200 text-xs border border-red-500/20 flex items-center gap-2 animate-in fade-in slide-in-from-bottom-2 shadow-sm z-10"
+              className="absolute -top-14 left-0 right-0 mx-auto w-fit max-w-full mb-3 p-2.5 rounded-lg bg-red-100 dark:bg-red-900/50 text-red-600 dark:text-red-200 text-xs border border-red-500/20 flex items-center gap-2 animate-in fade-in slide-in-from-bottom-2 shadow-sm z-10"
             >
-              <div className="w-1.5 h-1.5 rounded-full bg-red-500" aria-hidden="true" />
-              <span>{errorMsg}</span>
+              <div className="w-1.5 h-1.5 rounded-full bg-red-500 shrink-0" aria-hidden="true" />
+              <span className="truncate">{errorMsg}</span>
               <button
                 type="button"
                 onClick={() => setErrorMsg(null)}
                 aria-label="Dismiss error"
-                className="ml-1 text-red-500/70 hover:text-red-500"
+                className="ml-1 text-red-500/70 hover:text-red-500 shrink-0"
               >
                 <X size={10} />
               </button>
@@ -280,15 +282,15 @@ const InputArea: React.FC<InputAreaProps> = ({
             id="tour-input-container"
             {...dragHandlers}
             className={clsx(
-              'relative flex gap-1.5 px-2.5 transition-all duration-200',
+              'relative flex flex-wrap sm:flex-nowrap gap-1.5 px-3 sm:px-2.5 py-2 sm:py-0 rounded-3xl items-center transition-all duration-200',
               'bg-white dark:bg-[#111113]',
               'border',
               isFocused
                 ? 'border-zinc-300 dark:border-white/20 shadow-[0_6px_28px_-6px_rgba(0,0,0,0.12)] dark:shadow-[0_8px_30px_-8px_rgba(0,0,0,0.6)]'
                 : 'border-zinc-200/90 dark:border-white/10 shadow-[0_2px_16px_-4px_rgba(0,0,0,0.08)] dark:shadow-[0_4px_24px_-6px_rgba(0,0,0,0.5)] hover:border-zinc-300 dark:hover:border-white/15',
               text.includes('\n') || text.length > 72
-                ? 'rounded-3xl items-end py-2.5'
-                : 'rounded-full items-center h-14'
+                ? 'sm:rounded-3xl sm:items-end sm:py-2.5'
+                : 'sm:rounded-full sm:items-center sm:h-14'
             )}
           >
             <DragOverlay isDragging={isDragging} />
@@ -341,13 +343,14 @@ const InputArea: React.FC<InputAreaProps> = ({
             />
 
             {/* Left: Attach & Modes (+) */}
-            <div className="relative shrink-0">
+            <div className="relative shrink-0 order-2 sm:order-none">
               <Tooltip content="Attachments & Modes" side="top">
                 <button
                   id="tour-mode-selector"
+                  type="button"
                   onClick={() => setIsMenuOpen(!isMenuOpen)}
                   className={clsx(
-                    'w-9 h-9 flex items-center justify-center rounded-full transition-all duration-200',
+                    'w-10 h-10 sm:w-9 sm:h-9 flex items-center justify-center rounded-full transition-all duration-200',
                     isMenuOpen
                       ? 'bg-zinc-100 dark:bg-white/10 text-zinc-900 dark:text-white rotate-45'
                       : 'text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/10 hover:text-zinc-900 dark:hover:text-white'
@@ -373,7 +376,7 @@ const InputArea: React.FC<InputAreaProps> = ({
 
             {/* Active Non-Chat Mode Badge (except THINKING which is toggled inline on the right) */}
             {mode !== AppMode.CHAT && mode !== AppMode.THINKING && (
-              <div className="shrink-0 animate-in fade-in slide-in-from-left-2 duration-200">
+              <div className="shrink-0 order-2 sm:order-none animate-in fade-in slide-in-from-left-2 duration-200">
                 <Tooltip content="Reset to Chat Mode" side="top">
                   <div
                     className={clsx(
@@ -416,8 +419,8 @@ const InputArea: React.FC<InputAreaProps> = ({
               onBlur={() => setIsFocused(false)}
               placeholder={placeholder}
               className={clsx(
-                'flex-1 min-w-0 bg-transparent border-0 outline-none focus:ring-0 text-zinc-900 dark:text-[#f3f4f7] placeholder-zinc-400 dark:placeholder-zinc-500 resize-none py-0 px-1 h-6 leading-6 text-[15px] overflow-hidden',
-                (text.includes('\n') || text.length > 72) && 'mb-1.5'
+                'order-1 basis-full sm:order-none sm:basis-auto sm:flex-1 min-w-0 bg-transparent border-0 outline-none focus:ring-0 text-zinc-900 dark:text-[#f3f4f7] placeholder-zinc-400 dark:placeholder-zinc-500 resize-none py-1 sm:py-0 px-1 min-h-[28px] sm:min-h-0 h-7 sm:h-6 leading-6 text-[16px] sm:text-[15px] overflow-hidden',
+                (text.includes('\n') || text.length > 72) && 'sm:mb-1.5'
               )}
               rows={1}
               disabled={isLoading}
@@ -428,11 +431,11 @@ const InputArea: React.FC<InputAreaProps> = ({
             />
 
             {/* Right Controls: Skill picker, Think toggle, Mic (Live), Send / Stop */}
-            <div className="shrink-0 flex items-center gap-1">
+            <div className="shrink-0 order-3 ml-auto sm:order-none sm:ml-0 flex items-center gap-1">
               <div className="relative shrink-0">
                 <div
                   className={clsx(
-                    'flex items-center h-8 rounded-full transition-colors',
+                    'flex items-center h-9 sm:h-8 rounded-full transition-colors',
                     activeSkill
                       ? 'bg-primary/15 text-accent-ink border border-primary/30'
                       : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-white/10 hover:text-zinc-800 dark:hover:text-zinc-200'
@@ -496,7 +499,7 @@ const InputArea: React.FC<InputAreaProps> = ({
                 type="button"
                 onClick={handleToggleThink}
                 className={clsx(
-                  'flex items-center gap-1.5 px-2.5 h-8 rounded-full text-[13px] font-medium transition-colors whitespace-nowrap',
+                  'flex items-center justify-center gap-1.5 px-2.5 min-w-[36px] h-9 sm:h-8 rounded-full text-[13px] font-medium transition-colors whitespace-nowrap',
                   isThinking
                     ? 'bg-primary/15 text-accent-ink'
                     : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-white/10 hover:text-zinc-800 dark:hover:text-zinc-200'
@@ -512,7 +515,7 @@ const InputArea: React.FC<InputAreaProps> = ({
                 <button
                   type="button"
                   onClick={() => onSetMode(AppMode.LIVE)}
-                  className="w-8 h-8 flex items-center justify-center rounded-full text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-white/10 hover:text-zinc-900 dark:hover:text-white transition-colors"
+                  className="w-9 h-9 sm:w-8 sm:h-8 flex items-center justify-center rounded-full text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-white/10 hover:text-zinc-900 dark:hover:text-white transition-colors"
                   aria-label="Start voice mode"
                 >
                   <Mic size={17} strokeWidth={1.75} />
@@ -522,8 +525,9 @@ const InputArea: React.FC<InputAreaProps> = ({
               {isLoading ? (
                 <Tooltip content="Stop Generation" side="top">
                   <button
+                    type="button"
                     onClick={handleStop}
-                    className="w-9 h-9 flex items-center justify-center rounded-full bg-zinc-900 dark:bg-[#f3f4f7] text-white dark:text-[#020202] transition-all duration-200 hover:scale-105 active:scale-95"
+                    className="w-10 h-10 sm:w-9 sm:h-9 flex items-center justify-center rounded-full bg-zinc-900 dark:bg-[#f3f4f7] text-white dark:text-[#020202] transition-all duration-200 hover:scale-105 active:scale-95"
                     aria-label="Stop generation"
                   >
                     <Square size={12} fill="currentColor" />
@@ -532,11 +536,12 @@ const InputArea: React.FC<InputAreaProps> = ({
               ) : (
                 <Tooltip content={canSend ? 'Send Message' : 'Type to Send'} side="top">
                   <button
+                    type="button"
                     onClick={handleSend}
                     disabled={!canSend}
                     aria-label="Send message"
                     className={clsx(
-                      'w-9 h-9 flex items-center justify-center rounded-full transition-all duration-200',
+                      'w-10 h-10 sm:w-9 sm:h-9 flex items-center justify-center rounded-full transition-all duration-200',
                       canSend
                         ? 'bg-accent-gradient hover:opacity-90 hover:scale-105 active:scale-95 shadow-sm'
                         : 'bg-primary/30 dark:bg-accent/25 text-white/90 dark:text-zinc-300/70 cursor-not-allowed'

@@ -40,9 +40,9 @@ const LegalPage: React.FC<LegalPageProps> = ({ document: initialDoc }) => {
   const currentDoc = LEGAL_COPY[activeDocKey];
 
   useEffect(() => {
-    window.document.title = `${currentDoc.title} | WesAI`;
+    window.document.title = `${currentDoc.title} — WesAI`;
     return () => {
-      window.document.title = 'WesAI - The Generalist Codex';
+      window.document.title = 'WesAI — AI Research, Document & Artifact Workspace';
     };
   }, [currentDoc.title]);
 

@@ -38,10 +38,10 @@ const ChatStream: React.FC<ChatStreamProps> = ({
         <div 
             ref={scrollRef}
             onScroll={onScroll}
-            className="flex-1 overflow-y-auto custom-scrollbar relative flex flex-col items-center"
+            className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden custom-scrollbar relative flex flex-col items-center"
         >
-            <div className="w-full max-w-3xl flex-1 flex flex-col px-2">
-                <div className="h-12" />
+            <div className="w-full max-w-3xl min-w-0 flex-1 flex flex-col px-1 sm:px-2">
+                <div className="h-[calc(3.75rem+env(safe-area-inset-top))] lg:h-12 shrink-0" />
 
                 {messages.map((msg, index) => {
                     const isLast = index === messages.length - 1;

@@ -227,7 +227,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                     aria-selected={isActive}
                     onClick={() => setActiveTab(tab.id as any)}
                     className={clsx(
-                      'px-3.5 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors border shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary',
+                      'px-3.5 py-2 sm:py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors border shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary',
                       isActive
                         ? 'bg-zinc-900 dark:bg-white text-white dark:text-[#020202] border-transparent'
                         : 'bg-transparent text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/5'
@@ -304,7 +304,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                     <div
                       key={skill.id}
                       className={clsx(
-                        'rounded-2xl bg-white dark:bg-[#111114] border p-5 flex flex-col justify-between transition-all duration-200 hover:shadow-md',
+                        'min-w-0 rounded-2xl bg-white dark:bg-[#111114] border p-4 sm:p-5 flex flex-col justify-between transition-all duration-200 hover:shadow-md',
                         isDefault
                           ? 'border-primary/50 ring-1 ring-primary/25'
                           : 'border-zinc-200 dark:border-white/10 hover:border-zinc-300 dark:hover:border-white/20'
@@ -429,7 +429,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                     <div
                       key={skill.id}
                       className={clsx(
-                        'rounded-2xl bg-white dark:bg-[#111114] border p-5 flex flex-col justify-between transition-all duration-200 hover:shadow-md',
+                        'min-w-0 rounded-2xl bg-white dark:bg-[#111114] border p-4 sm:p-5 flex flex-col justify-between transition-all duration-200 hover:shadow-md',
                         isDefault
                           ? 'border-primary/50 ring-1 ring-primary/25'
                           : 'border-zinc-200 dark:border-white/10 hover:border-zinc-300 dark:hover:border-white/20'

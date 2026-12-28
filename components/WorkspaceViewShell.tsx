@@ -28,11 +28,11 @@ const WorkspaceViewShell: React.FC<WorkspaceViewShellProps> = ({
         <div
           className={clsx(
             maxWidthClass,
-            'mx-auto px-5 sm:px-8 pt-14 md:pt-6 pb-4 transition-[padding]',
-            isSidebarCollapsed && 'md:pl-14'
+            'mx-auto px-4 sm:px-6 lg:px-8 pt-[calc(3.75rem+env(safe-area-inset-top))] lg:pt-6 pb-4 transition-[padding]',
+            isSidebarCollapsed && 'lg:pl-14'
           )}
         >
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
             <div className="min-w-0">
               <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-zinc-950 dark:text-[#f3f4f7] truncate">
                 {title}
@@ -45,11 +45,13 @@ const WorkspaceViewShell: React.FC<WorkspaceViewShellProps> = ({
             </div>
 
             {headerActions && (
-              <div className="flex flex-wrap items-center gap-2 shrink-0">{headerActions}</div>
+              <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto sm:shrink-0">
+                {headerActions}
+              </div>
             )}
           </div>
 
-          {headerSubBar && <div className="mt-4">{headerSubBar}</div>}
+          {headerSubBar && <div className="mt-3.5 sm:mt-4">{headerSubBar}</div>}
         </div>
       </header>
 
@@ -60,7 +62,7 @@ const WorkspaceViewShell: React.FC<WorkspaceViewShellProps> = ({
           </div>
         </div>
       ) : (
-        <div className="flex-1 overflow-y-auto px-5 sm:px-8 py-6 custom-scrollbar">
+        <div className="flex-1 overflow-y-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6 custom-scrollbar">
           <div className={clsx(maxWidthClass, 'mx-auto')}>{children}</div>
         </div>
       )}

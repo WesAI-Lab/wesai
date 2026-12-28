@@ -1123,9 +1123,9 @@ const DecisionEvaluatorView: React.FC<DecisionEvaluatorViewProps> = ({
       }
     >
       {/* Split Workspace Inside max-w-6xl */}
-      <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-5 px-5 sm:px-8 py-6 overflow-y-auto lg:overflow-hidden">
+      <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-5 px-4 sm:px-6 lg:px-8 py-5 sm:py-6 overflow-y-auto lg:overflow-hidden">
         {/* Left Column: Inputs + Evaluation Rules */}
-        <div className="lg:col-span-6 lg:overflow-y-auto lg:pr-2 space-y-5 custom-scrollbar">
+        <div className="min-w-0 lg:col-span-6 lg:overflow-y-auto lg:pr-2 space-y-5 custom-scrollbar">
           {evaluationMode === 'single' ? (
             <section className="p-4 sm:p-5 rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-white/10">
               <div className="flex items-center justify-between gap-2 mb-2.5">
@@ -1360,7 +1360,7 @@ const DecisionEvaluatorView: React.FC<DecisionEvaluatorViewProps> = ({
                       }
                       placeholder="field_name"
                       aria-label={`Rule ${idx + 1} key`}
-                      className="w-40 sm:w-48 px-2.5 py-1 rounded-lg bg-zinc-50 dark:bg-[#18181c] border border-zinc-200 dark:border-white/10 font-mono text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-primary"
+                      className="w-full min-w-0 sm:w-48 px-2.5 py-1 rounded-lg bg-zinc-50 dark:bg-[#18181c] border border-zinc-200 dark:border-white/10 font-mono text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-primary"
                     />
                   </div>
 
@@ -1435,7 +1435,7 @@ const DecisionEvaluatorView: React.FC<DecisionEvaluatorViewProps> = ({
                 {rule.type === 'choice' && (
                   <div className="space-y-1.5">
                     {rule.choicePairs.map((pair, pIdx) => (
-                      <div key={pIdx} className="flex items-center gap-2">
+                      <div key={pIdx} className="flex flex-wrap sm:flex-nowrap items-center gap-2">
                         <input
                           type="text"
                           value={pair.label}
@@ -1462,7 +1462,7 @@ const DecisionEvaluatorView: React.FC<DecisionEvaluatorViewProps> = ({
                           }
                           placeholder="Category definition"
                           aria-label={`Choice ${pIdx + 1} definition`}
-                          className="flex-1 px-2.5 py-1 rounded-lg bg-zinc-50 dark:bg-[#18181c] border border-zinc-200 dark:border-white/10 text-xs text-zinc-800 dark:text-zinc-200"
+                          className="min-w-[140px] flex-1 px-2.5 py-1 rounded-lg bg-zinc-50 dark:bg-[#18181c] border border-zinc-200 dark:border-white/10 text-xs text-zinc-800 dark:text-zinc-200"
                         />
                         {rule.choicePairs.length > 2 && (
                           <button
@@ -1560,7 +1560,7 @@ const DecisionEvaluatorView: React.FC<DecisionEvaluatorViewProps> = ({
         </div>
 
         {/* Right Column: Calibrated Results / Sorted Leaderboard */}
-        <div className="lg:col-span-6 lg:overflow-y-auto lg:pl-2 pb-4 custom-scrollbar">
+        <div className="min-w-0 lg:col-span-6 lg:overflow-y-auto lg:pl-2 pb-4 custom-scrollbar">
           <div className="flex items-center justify-between mb-3 gap-2">
             <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
               {evaluationMode === 'batch' ? 'Sorted Leaderboard' : 'Calibrated Results'}
@@ -1657,7 +1657,7 @@ const DecisionEvaluatorView: React.FC<DecisionEvaluatorViewProps> = ({
           ) : (
             <div className="space-y-3.5">
               {batchSummaryStats && (
-                <div className="grid grid-cols-3 gap-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   <div className="p-3.5 rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-white/10">
                     <div className="text-[11px] text-zinc-500 dark:text-zinc-400">Evaluated</div>
                     <div className="text-sm font-semibold font-mono tabular-nums text-zinc-900 dark:text-zinc-100 mt-0.5">

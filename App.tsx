@@ -1,5 +1,4 @@
 import React from 'react';
-import LoadingScreen from './components/LoadingScreen';
 import Workspace from './components/Workspace';
 import { LoginPage } from './LoginPage';
 import { useAuth } from './hooks/useAuth';
@@ -9,7 +8,7 @@ import SharedArtifactView from './components/SharedArtifactView';
 import { parseShareIdFromPathname } from './utils/sharedArtifactUtils';
 
 const App: React.FC = () => {
-  const { user, authLoading, signOut, switchAccount } = useAuth();
+  const { user, signOut, switchAccount } = useAuth();
   const pathname = window.location.pathname.replace(/\/$/, '') || '/';
   const shareId = parseShareIdFromPathname(pathname);
 
@@ -37,15 +36,16 @@ const App: React.FC = () => {
     );
   }
 
-  // --- Render Gatekeeper ---
-  if (authLoading) return <LoadingScreen status="Authenticating Protocol..." />;
-  
-  if (!user) return (
-    <>
-      {skipLink}
-      <LoginPage onLoginSuccess={() => {}} />
-    </>
-  );
+  // Render public WesAI landing page immediately when signed out (or while Firebase resolves)
+  // so crawlers and visitors never hit a blocking login spinner on "/".
+  if (!user) {
+    return (
+      <>
+        {skipLink}
+        <LoginPage onLoginSuccess={() => {}} />
+      </>
+    );
+  }
 
   return (
     <>

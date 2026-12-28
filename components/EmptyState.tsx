@@ -120,9 +120,9 @@ const EmptyState: React.FC<EmptyStateProps> = ({
   const activeCapabilities = activeCategory ? capabilities[activeCategory] : [];
 
   return (
-    <div className="flex-1 flex flex-col items-center justify-center px-4 pb-16 animate-in fade-in duration-300">
-      <div className="w-full max-w-[680px] flex flex-col items-center">
-        <h2 className="text-[28px] sm:text-[32px] font-medium tracking-tight text-zinc-900 dark:text-[#f3f4f7] text-center mb-7">
+    <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar flex flex-col items-center justify-center px-3.5 sm:px-6 pt-[calc(4.25rem+env(safe-area-inset-top))] lg:pt-8 pb-[calc(1.5rem+env(safe-area-inset-bottom))] sm:pb-16 animate-in fade-in duration-300">
+      <div className="w-full max-w-[680px] flex flex-col items-center my-auto">
+        <h2 className="text-[26px] sm:text-[32px] font-medium tracking-tight text-zinc-900 dark:text-[#f3f4f7] text-center text-balance mb-6 sm:mb-7">
           What can I do for you?
         </h2>
 
@@ -159,7 +159,7 @@ const EmptyState: React.FC<EmptyStateProps> = ({
                   aria-expanded={isActive}
                   aria-controls={isActive ? 'empty-state-capabilities' : undefined}
                   onClick={() => setActiveCategory(isActive ? null : category)}
-                  className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:text-sm ${
+                  className={`min-h-[40px] sm:min-h-0 rounded-full border px-3.5 py-2 sm:py-1.5 text-xs font-medium transition-colors whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:text-sm ${
                     isActive
                       ? 'border-primary bg-accent-solid'
                       : 'border-zinc-200 bg-white/70 text-zinc-600 hover:border-zinc-300 hover:bg-white hover:text-zinc-950 dark:border-white/10 dark:bg-white/[0.03] dark:text-zinc-400 dark:hover:bg-white/10 dark:hover:text-white'

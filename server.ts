@@ -58,6 +58,7 @@ import {
   loadGeminiKeySlotsFromEnv,
   type GeminiKeySlotConfig,
 } from './utils/geminiKeyPool';
+import { renderPublicShellHtml } from './utils/publicHtmlRenderer';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -2009,22 +2010,66 @@ async function startServer() {
     });
   });
 
+  const resolvePublicAppUrl = (req: express.Request): string => {
+    const envUrl = (process.env.APP_URL || '').trim();
+    if (envUrl) return envUrl;
+    const forwardedProto = String(req.headers['x-forwarded-proto'] || req.protocol || 'https')
+      .split(',')[0]
+      .trim();
+    const forwardedHost = String(req.headers['x-forwarded-host'] || req.headers.host || '')
+      .split(',')[0]
+      .trim();
+    return forwardedHost ? `${forwardedProto}://${forwardedHost}` : '';
+  };
+
   if (!isProduction) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true, hmr: false },
       appType: 'spa',
     });
+
+    app.get(['/', '/privacy', '/terms'], async (req, res, next) => {
+      const acceptHeader = String(req.headers.accept || '');
+      if (acceptHeader && !acceptHeader.includes('text/html') && !acceptHeader.includes('*/*')) {
+        next();
+        return;
+      }
+      try {
+        const templatePath = path.resolve(__dirname, 'index.html');
+        const rawTemplate = readFileSync(templatePath, 'utf8');
+        const transformed = await vite.transformIndexHtml(req.originalUrl, rawTemplate);
+        const rendered = renderPublicShellHtml(transformed, {
+          pathname: req.path,
+          appUrl: resolvePublicAppUrl(req),
+          googleSiteVerification: process.env.GOOGLE_SITE_VERIFICATION,
+        });
+        res.status(200).set({ 'Content-Type': 'text/html; charset=utf-8' }).end(rendered);
+      } catch (err) {
+        vite.ssrFixStacktrace(err as Error);
+        next(err);
+      }
+    });
+
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(__dirname, 'dist');
-    app.use(express.static(distDir));
+    const distIndexPath = path.join(distDir, 'index.html');
+    const cachedDistIndex = existsSync(distIndexPath) ? readFileSync(distIndexPath, 'utf8') : '';
+
+    app.use(express.static(distDir, { index: false }));
     app.use((req, res) => {
       if (req.path.startsWith('/api/')) {
         res.status(404).json({ error: 'Not found' });
         return;
       }
-      res.sendFile(path.join(distDir, 'index.html'));
+      const template = cachedDistIndex || readFileSync(distIndexPath, 'utf8');
+      const rendered = renderPublicShellHtml(template, {
+        pathname: req.path,
+        appUrl: resolvePublicAppUrl(req),
+        googleSiteVerification: process.env.GOOGLE_SITE_VERIFICATION,
+      });
+      res.status(200).set({ 'Content-Type': 'text/html; charset=utf-8' }).end(rendered);
     });
   }
 

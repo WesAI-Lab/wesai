@@ -1,5 +1,6 @@
 import { useState, useCallback, useEffect } from 'react';
 import { UserProfile } from '../types';
+import { isCompactNavigationWidth } from '../utils/responsiveLayout';
 
 interface UseWorkspaceUIProps {
     user: UserProfile | null;
@@ -45,7 +46,7 @@ export const useWorkspaceUI = ({ user, isInitializing }: UseWorkspaceUIProps) =>
     // --- Actions ---
 
     const toggleSidebar = useCallback(() => {
-        if (window.innerWidth < 768) {
+        if (isCompactNavigationWidth(window.innerWidth)) {
             setSidebarOpen(prev => !prev);
         } else {
             setDesktopSidebarOpen(prev => !prev);
@@ -53,7 +54,7 @@ export const useWorkspaceUI = ({ user, isInitializing }: UseWorkspaceUIProps) =>
     }, []);
 
     const closeMobileSidebar = useCallback(() => {
-        if (window.innerWidth < 768) {
+        if (isCompactNavigationWidth(window.innerWidth)) {
             setSidebarOpen(false);
         }
     }, []);
@@ -71,7 +72,11 @@ export const useWorkspaceUI = ({ user, isInitializing }: UseWorkspaceUIProps) =>
     }, [avatarStorageKey, user?.id]);
 
     const handleRestartTour = useCallback(() => {
-        if (window.innerWidth >= 768) setDesktopSidebarOpen(true);
+        if (isCompactNavigationWidth(window.innerWidth)) {
+            setSidebarOpen(true);
+        } else {
+            setDesktopSidebarOpen(true);
+        }
         setIsTourOpen(true);
     }, []);
 

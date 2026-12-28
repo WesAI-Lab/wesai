@@ -434,31 +434,33 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAccount 
                 {ui.sidebarOpen && (
                     <div 
                         data-dialog-keep-alive="true"
-                        className="fixed inset-0 bg-black/50 z-30 md:hidden backdrop-blur-sm animate-in fade-in duration-200"
+                        className="fixed inset-0 bg-black/50 z-30 lg:hidden backdrop-blur-sm animate-in fade-in duration-200"
                         onClick={ui.closeMobileSidebar}
                         aria-hidden="true"
                     />
                 )}
 
-                <main id="main" ref={mainRef} tabIndex={-1} className="flex-1 flex flex-col h-full relative min-w-0 transition-all duration-300 outline-none">
+                <main id="main" ref={mainRef} tabIndex={-1} className="flex-1 flex flex-col h-full relative min-w-0 transition-all duration-300 outline-none overflow-hidden">
                     {!ui.desktopSidebarOpen && (
-                        <div className="absolute top-3 left-3 z-30 hidden md:block">
+                        <div className="fixed lg:absolute top-[calc(0.75rem+env(safe-area-inset-top))] left-3 z-30 hidden lg:block">
                             <button 
+                                type="button"
                                 onClick={ui.toggleSidebar}
-                                className="p-2 rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+                                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                                 aria-label="Open Sidebar"
                             >
-                                <PanelLeft size={24} />
+                                <PanelLeft size={22} />
                             </button>
                         </div>
                     )}
-                    <div className="absolute top-3 left-3 z-30 md:hidden">
+                    <div className="absolute top-[calc(0.625rem+env(safe-area-inset-top))] left-3 z-30 lg:hidden">
                         <button 
+                            type="button"
                             onClick={ui.toggleSidebar}
-                            className="p-2 rounded-lg text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+                            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-white/80 dark:bg-zinc-900/80 backdrop-blur-md border border-zinc-200/80 dark:border-white/10 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                             aria-label="Open Sidebar"
                         >
-                            <Menu size={24} />
+                            <Menu size={20} />
                         </button>
                     </div>
 

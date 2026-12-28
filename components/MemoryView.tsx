@@ -522,7 +522,7 @@ const MemoryView: React.FC<MemoryViewProps> = ({
               </h2>
 
               {/* Memory Toggle Card */}
-              <div className="rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-white/10 p-5">
+              <div className="rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-white/10 p-4 sm:p-5">
                 <div className="flex items-start justify-between gap-4">
                   <div className="space-y-2 min-w-0">
                     <Brain size={20} className="text-zinc-700 dark:text-zinc-300" />
@@ -611,7 +611,7 @@ const MemoryView: React.FC<MemoryViewProps> = ({
               <button
                 type="button"
                 onClick={() => setSubView('import')}
-                className="w-full text-left rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-white/10 p-5 hover:border-zinc-300 dark:hover:border-white/20 transition-colors flex items-center justify-between gap-4 group"
+                className="w-full text-left rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-white/10 p-4 sm:p-5 hover:border-zinc-300 dark:hover:border-white/20 transition-colors flex items-center justify-between gap-4 group"
               >
                 <div className="space-y-2 min-w-0">
                   <Upload size={20} className="text-zinc-700 dark:text-zinc-300" aria-hidden="true" />
@@ -632,7 +632,7 @@ const MemoryView: React.FC<MemoryViewProps> = ({
               </button>
 
               {/* Export Memory Card */}
-              <div className="rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-white/10 p-5">
+              <div className="rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-white/10 p-4 sm:p-5">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div className="space-y-2 min-w-0">
                     <Download size={20} className="text-zinc-700 dark:text-zinc-300" aria-hidden="true" />
@@ -672,7 +672,7 @@ const MemoryView: React.FC<MemoryViewProps> = ({
               <button
                 type="button"
                 onClick={() => setSubView('instructions')}
-                className="w-full text-left rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-white/10 p-5 hover:border-zinc-300 dark:hover:border-white/20 transition-colors flex items-center justify-between gap-4 group"
+                className="w-full text-left rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-white/10 p-4 sm:p-5 hover:border-zinc-300 dark:hover:border-white/20 transition-colors flex items-center justify-between gap-4 group"
               >
                 <div className="space-y-2 min-w-0">
                   <ClipboardList size={20} className="text-zinc-700 dark:text-zinc-300" />
@@ -700,8 +700,8 @@ const MemoryView: React.FC<MemoryViewProps> = ({
                 About you
               </h2>
 
-              <div className="rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-white/10 p-5">
-                <div className="flex items-start justify-between gap-4">
+              <div className="rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-white/10 p-4 sm:p-5">
+                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
                   <div className="space-y-2 min-w-0 flex-1">
                     <Sparkles size={20} className="text-accent-ink" />
                     <h3 className="text-[15px] font-semibold text-zinc-900 dark:text-white">
@@ -726,7 +726,7 @@ const MemoryView: React.FC<MemoryViewProps> = ({
                     type="button"
                     onClick={handleGenerateSummary}
                     disabled={isSummarizing || memories.length === 0}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/5 disabled:opacity-40 disabled:cursor-not-allowed transition-colors shrink-0"
+                    className="inline-flex items-center self-start gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg text-xs font-medium border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/5 disabled:opacity-40 disabled:cursor-not-allowed transition-colors shrink-0"
                   >
                     {isSummarizing ? (
                       <Loader2 size={13} className="animate-spin" />
@@ -756,22 +756,24 @@ const MemoryView: React.FC<MemoryViewProps> = ({
                 </p>
               </div>
 
-              <div className="relative rounded-xl bg-zinc-200/60 dark:bg-[#111114] border border-zinc-200 dark:border-white/10 p-4 pr-24">
+              <div className="rounded-xl bg-zinc-200/60 dark:bg-[#111114] border border-zinc-200 dark:border-white/10 p-4">
                 <p className="text-sm text-zinc-700 dark:text-zinc-300 leading-relaxed whitespace-pre-line max-h-40 overflow-y-auto custom-scrollbar">
                   {IMPORT_MEMORY_PROMPT}
                 </p>
-                <button
-                  type="button"
-                  onClick={handleCopyPrompt}
-                  className="absolute right-3 bottom-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-white/10 text-xs font-medium text-zinc-800 dark:text-zinc-100 hover:bg-zinc-50 dark:hover:bg-zinc-700 transition-colors whitespace-nowrap"
-                >
-                  {promptCopied ? (
-                    <Check size={13} className="text-emerald-500" />
-                  ) : (
-                    <Copy size={13} />
-                  )}
-                  <span>{promptCopied ? 'Copied' : 'Copy'}</span>
-                </button>
+                <div className="flex justify-end pt-3 mt-3 border-t border-zinc-300/60 dark:border-white/[0.06]">
+                  <button
+                    type="button"
+                    onClick={handleCopyPrompt}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-white/10 text-xs font-medium text-zinc-800 dark:text-zinc-100 hover:bg-zinc-50 dark:hover:bg-zinc-700 transition-colors whitespace-nowrap"
+                  >
+                    {promptCopied ? (
+                      <Check size={13} className="text-emerald-500" />
+                    ) : (
+                      <Copy size={13} />
+                    )}
+                    <span>{promptCopied ? 'Copied' : 'Copy prompt'}</span>
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -795,7 +797,7 @@ const MemoryView: React.FC<MemoryViewProps> = ({
                   rows={5}
                   className="w-full resize-none bg-transparent text-sm text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none leading-relaxed"
                 />
-                <div className="flex items-center justify-between gap-3 pt-3 border-t border-zinc-100 dark:border-white/5 mt-2">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-zinc-100 dark:border-white/5 mt-2">
                   <span className="text-xs text-zinc-400">
                     Bullet points are saved as individual editable memories.
                   </span>
@@ -871,7 +873,7 @@ const MemoryView: React.FC<MemoryViewProps> = ({
                 }}
                 placeholder="Add a fact, goal, or preference for WesAI to remember..."
                 aria-label="New memory"
-                className="flex-1 bg-transparent px-2 py-1.5 text-sm text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none"
+                className="min-w-0 flex-1 bg-transparent px-2 py-1.5 text-sm text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none"
               />
               <button
                 type="button"
@@ -886,8 +888,8 @@ const MemoryView: React.FC<MemoryViewProps> = ({
 
             {/* Search + Clear All */}
             {memories.length > 0 && (
-              <div className="flex items-center justify-between gap-3 mb-4">
-                <div className="relative flex-1">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 mb-4">
+                <div className="relative flex-1 min-w-0">
                   <Search
                     size={14}
                     className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400"
@@ -912,14 +914,14 @@ const MemoryView: React.FC<MemoryViewProps> = ({
                   )}
                 </div>
 
-                <div className="flex items-center gap-1.5 shrink-0">
+                <div className="flex items-center justify-end gap-1.5 shrink-0">
                   <button
                     type="button"
                     onClick={handleExportMemoryJson}
                     className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-200 px-2.5 py-2 rounded-lg border border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap"
                   >
                     <Download size={13} aria-hidden="true" />
-                    <span className="hidden sm:inline">Export</span>
+                    <span>Export</span>
                   </button>
                   <button
                     type="button"
@@ -1030,7 +1032,7 @@ const MemoryView: React.FC<MemoryViewProps> = ({
               'Tell WesAI how you want it to think, format, and respond across every conversation.'
             )}
 
-            <div className="rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-white/10 p-5">
+            <div className="rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-white/10 p-4 sm:p-5">
               <textarea
                 value={customInstruction}
                 onChange={(e) => setCustomInstruction(e.target.value)}

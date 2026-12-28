@@ -124,7 +124,7 @@ export const HoverActionGroup: React.FC<HoverActionGroupProps> = ({
         reveal === 'hover-collapse' &&
           'max-w-0 opacity-0 pointer-events-none overflow-hidden group-hover:max-w-[200px] group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:max-w-[200px] group-focus-within:opacity-100 group-focus-within:pointer-events-auto transition-all duration-150',
         reveal === 'hover' &&
-          'opacity-100 sm:opacity-0 sm:pointer-events-none sm:group-hover:opacity-100 sm:group-hover:pointer-events-auto sm:group-focus-within:opacity-100 sm:group-focus-within:pointer-events-auto transition-opacity duration-150',
+          'opacity-100 lg:opacity-0 lg:pointer-events-none lg:group-hover:opacity-100 lg:group-hover:pointer-events-auto lg:group-focus-within:opacity-100 lg:group-focus-within:pointer-events-auto [@media(hover:none)]:!opacity-100 [@media(hover:none)]:!pointer-events-auto transition-opacity duration-150',
         className
       )}
     >

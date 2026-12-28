@@ -57,7 +57,7 @@ const ModeSelector = memo(({
                 role="dialog"
                 aria-modal="true"
                 aria-label="Tools and chat modes"
-                className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] left-1/2 z-10 flex w-[min(20rem,calc(100vw-1.5rem))] max-h-[calc(100dvh-6rem)] -translate-x-1/2 flex-col overflow-hidden modal-surface animate-in slide-in-from-bottom-2 fade-in duration-200 origin-bottom-center"
+                className="fixed bottom-[calc(7rem+env(safe-area-inset-bottom))] sm:bottom-[calc(4.5rem+env(safe-area-inset-bottom))] left-1/2 z-10 flex w-[min(20rem,calc(100vw-1.5rem))] max-h-[calc(100dvh-8.5rem)] sm:max-h-[calc(100dvh-6rem)] -translate-x-1/2 flex-col overflow-hidden modal-surface animate-in slide-in-from-bottom-2 fade-in duration-200 origin-bottom-center"
             >
                 <div className="shrink-0 flex items-center justify-between gap-2 px-3 py-2 border-b border-zinc-100 dark:border-white/10">
                     <span className="text-xs font-semibold text-zinc-900 dark:text-white">Tools &amp; Modes</span>

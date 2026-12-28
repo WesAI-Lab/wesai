@@ -585,7 +585,7 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
             type="button"
             onClick={loadDashboard}
             disabled={isLoading}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg text-xs font-medium border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0"
           >
             <RefreshCw size={13} className={clsx(isLoading && 'animate-spin')} />
             <span>Refresh</span>
@@ -593,7 +593,7 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
           <button
             type="button"
             onClick={handleExportReport}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg text-xs font-medium border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0"
           >
             <Download size={13} />
             <span>Export JSON</span>
@@ -602,7 +602,7 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
             type="button"
             onClick={handleRunLiveProbe}
             disabled={isProbing}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-accent-solid hover:opacity-90 disabled:opacity-50 transition-opacity whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 sm:py-1.5 rounded-lg text-xs font-semibold bg-accent-solid hover:opacity-90 disabled:opacity-50 transition-opacity whitespace-nowrap shrink-0"
           >
             <Activity size={13} className={clsx(isProbing && 'animate-spin')} />
             <span>{isProbing ? 'Probing Quotas…' : 'Probe Live Quotas'}</span>
@@ -610,9 +610,9 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
         </>
       }
       headerSubBar={
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
           <div
-            className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar"
+            className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar max-w-full"
             role="tablist"
             aria-label="Admin sections"
           >
@@ -636,7 +636,7 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   onClick={() => setActiveTab(tab.id)}
                   onKeyDown={handleAdminTabKeyDown}
                   className={clsx(
-                    'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors border shrink-0',
+                    'inline-flex items-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors border shrink-0',
                     isActive
                       ? 'bg-zinc-900 dark:bg-white text-white dark:text-[#020202] border-transparent'
                       : 'bg-transparent text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/5'
@@ -767,8 +767,8 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               )}
 
               {/* Top KPI Strip */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5" role="list" aria-label="System usage key metrics">
-                <div role="listitem" className="p-5 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114]">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-5" role="list" aria-label="System usage key metrics">
+                <div role="listitem" className="p-4 sm:p-5 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114]">
                   <div className="text-xs text-zinc-500 dark:text-zinc-400">
                     Gemini API Calls (Uptime)
                   </div>
@@ -860,13 +860,13 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                     className="rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] overflow-hidden"
                     aria-labelledby="persisted-rollup-heading"
                   >
-                    <div className="px-6 py-4.5 border-b border-zinc-200 dark:border-white/10 flex flex-wrap items-center justify-between gap-3">
-                      <div>
+                    <div className="px-4 sm:px-6 py-4 sm:py-4.5 border-b border-zinc-200 dark:border-white/10 flex flex-wrap items-center justify-between gap-3">
+                      <div className="min-w-0">
                         <h2
                           id="persisted-rollup-heading"
                           className="text-sm font-semibold text-zinc-950 dark:text-white flex items-center gap-2"
                         >
-                          <BarChart3 size={15} className="text-accent-ink" aria-hidden="true" />
+                          <BarChart3 size={15} className="text-accent-ink shrink-0" aria-hidden="true" />
                           <span>Persisted 14-Day Usage Rollup</span>
                         </h2>
                         <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 tabular-nums">
@@ -892,7 +892,7 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                             onClick={() => setRollupMetric(opt.id)}
                             aria-pressed={rollupMetric === opt.id}
                             className={clsx(
-                              'px-2.5 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap',
+                              'px-2.5 py-1.5 sm:py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap',
                               rollupMetric === opt.id
                                 ? 'bg-white dark:bg-[#1c1c21] text-zinc-950 dark:text-white shadow-sm'
                                 : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
@@ -904,8 +904,8 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       </div>
                     </div>
 
-                    <div className="px-6 py-5 space-y-5">
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4" role="list" aria-label="Persisted 14-day usage totals">
+                    <div className="px-4 sm:px-6 py-4 sm:py-5 space-y-5">
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4" role="list" aria-label="Persisted 14-day usage totals">
                         <div role="listitem" className="rounded-lg bg-zinc-50 dark:bg-white/[0.03] border border-zinc-200/70 dark:border-white/[0.06] px-3.5 py-2.5">
                           <div className="text-[11px] text-zinc-500 dark:text-zinc-400">Persisted Calls</div>
                           <div className="text-base font-semibold font-mono tabular-nums text-zinc-950 dark:text-white mt-0.5">
@@ -996,7 +996,7 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 className="rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] overflow-hidden"
                 aria-labelledby="gemini-ai-heading"
               >
-                <div className="px-6 py-4.5 border-b border-zinc-200 dark:border-white/10 flex flex-wrap items-center justify-between gap-3">
+                <div className="px-4 sm:px-6 py-4 sm:py-4.5 border-b border-zinc-200 dark:border-white/10 flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <h2 id="gemini-ai-heading" className="text-sm font-semibold text-zinc-950 dark:text-white flex items-center gap-2">
                       <Sparkles size={15} className="text-accent-ink" aria-hidden="true" />
@@ -1010,15 +1010,15 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                     type="button"
                     onClick={handleRunLiveProbe}
                     disabled={isProbing}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.06] disabled:opacity-50 transition-colors"
+                    className="inline-flex items-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg text-xs font-medium border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.06] disabled:opacity-50 transition-colors"
                   >
                     <RefreshCw size={13} className={clsx(isProbing && 'animate-spin')} aria-hidden="true" />
                     <span>{isProbing ? 'Checking…' : 'Check available models'}</span>
                   </button>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-6 px-6 py-5">
-                  <div className="md:col-span-2 space-y-4">
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 sm:gap-6 px-4 sm:px-6 py-4 sm:py-5">
+                  <div className="lg:col-span-2 space-y-4 min-w-0">
                     <div className="flex items-center gap-2 text-sm font-medium text-zinc-900 dark:text-zinc-100">
                       {overview.environment.geminiConfigured ? (
                         <CheckCircle2 size={16} className="text-emerald-600 dark:text-[#34d399]" aria-hidden="true" />
@@ -1203,7 +1203,7 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 className="rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] overflow-hidden"
                 aria-labelledby="local-ai-heading"
               >
-                <div className="px-6 py-4.5 border-b border-zinc-200 dark:border-white/10 flex flex-wrap items-center justify-between gap-3">
+                <div className="px-4 sm:px-6 py-4 sm:py-4.5 border-b border-zinc-200 dark:border-white/10 flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <h2 id="local-ai-heading" className="text-sm font-semibold text-zinc-950 dark:text-white flex items-center gap-2">
                       <Cpu size={15} className="text-accent-ink" aria-hidden="true" />
@@ -1217,15 +1217,15 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                     type="button"
                     onClick={checkLocalAi}
                     disabled={isCheckingLocal}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.06] disabled:opacity-50 transition-colors"
+                    className="inline-flex items-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg text-xs font-medium border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.06] disabled:opacity-50 transition-colors"
                   >
                     <RefreshCw size={13} className={clsx(isCheckingLocal && 'animate-spin')} aria-hidden="true" />
                     <span>Check local server</span>
                   </button>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-6 px-6 py-5">
-                  <div className="md:col-span-2 space-y-4">
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 sm:gap-6 px-4 sm:px-6 py-4 sm:py-5">
+                  <div className="lg:col-span-2 space-y-4 min-w-0">
                     <div className="flex items-center gap-2 text-sm font-medium text-zinc-900 dark:text-zinc-100">
                       {localStatus?.available ? (
                         <CheckCircle2 size={16} className="text-emerald-600 dark:text-[#34d399]" aria-hidden="true" />
@@ -1321,7 +1321,7 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
 
               {/* Live Quota Probe Section */}
               <section className="rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] overflow-hidden">
-                <div className="px-6 py-4.5 border-b border-zinc-200 dark:border-white/10 flex flex-wrap items-center justify-between gap-3">
+                <div className="px-4 sm:px-6 py-4 sm:py-4.5 border-b border-zinc-200 dark:border-white/10 flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <h2 className="text-sm font-semibold text-zinc-950 dark:text-white">
                       Live Gemini Model &amp; Feature Quota Check
@@ -1395,7 +1395,7 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
                 <section className="lg:col-span-7 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] overflow-hidden flex flex-col justify-between">
                   <div>
-                    <div className="px-6 py-4.5 border-b border-zinc-200 dark:border-white/10">
+                    <div className="px-4 sm:px-6 py-4 sm:py-4.5 border-b border-zinc-200 dark:border-white/10">
                       <h2 className="text-sm font-semibold text-zinc-950 dark:text-white">
                         Runtime Token &amp; Call Ledger by Model
                       </h2>
@@ -1449,7 +1449,7 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 </section>
 
                 {/* Firestore Enterprise Daily Limits */}
-                <section className="lg:col-span-5 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] p-6 flex flex-col justify-between space-y-5">
+                <section className="lg:col-span-5 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] p-4 sm:p-6 flex flex-col justify-between space-y-5">
                   <div>
                     <div className="flex items-center justify-between gap-2">
                       <h2 className="text-sm font-semibold text-zinc-950 dark:text-white flex items-center gap-2">
@@ -1536,7 +1536,7 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
 
               {/* Active Routing Table */}
               <section className="rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] overflow-hidden">
-                <div className="px-6 py-4.5 border-b border-zinc-200 dark:border-white/10">
+                <div className="px-4 sm:px-6 py-4 sm:py-4.5 border-b border-zinc-200 dark:border-white/10">
                   <h2 className="text-sm font-semibold text-zinc-950 dark:text-white">
                     Configured Model Routing Policy
                   </h2>
@@ -1581,8 +1581,8 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
           ) : activeTab === 'insights' && overview ? (
             <div role="tabpanel" id="admin-panel-insights" aria-labelledby="admin-tab-insights" tabIndex={0} className="space-y-6">
               {/* Workspace Insights KPI Row */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5" role="list" aria-label="Workspace insights key metrics">
-                <div role="listitem" className="p-5 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114]">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-5" role="list" aria-label="Workspace insights key metrics">
+                <div role="listitem" className="p-4 sm:p-5 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114]">
                   <div className="text-xs text-zinc-500 dark:text-zinc-400">Conversations</div>
                   <div className="text-2xl font-semibold tabular-nums font-mono mt-2 text-zinc-950 dark:text-white">
                     {formatNumber(workspaceInsights.sessionCount)}
@@ -1646,8 +1646,8 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       </div>
                     </div>
 
-                    <div className="h-44 flex items-end gap-2 pt-4">
-                      {workspaceInsights.dailyActivity.map((day) => {
+                    <div className="h-44 flex items-end gap-1 sm:gap-2 pt-4">
+                      {workspaceInsights.dailyActivity.map((day, idx) => {
                         const heightPct =
                           day.count === 0
                             ? 4
@@ -1672,7 +1672,14 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                 style={{ height: `${heightPct}%` }}
                               />
                             </div>
-                            <span className="text-[10px] text-zinc-400 truncate max-w-full">
+                            <span
+                              className={clsx(
+                                'text-[10px] text-zinc-400 truncate max-w-full',
+                                idx % 2 === 1 && idx !== workspaceInsights.dailyActivity.length - 1
+                                  ? 'hidden sm:inline'
+                                  : ''
+                              )}
+                            >
                               {day.label.split(' ')[1]}
                             </span>
                           </div>
@@ -1864,7 +1871,7 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                     return (
                       <div
                         key={email}
-                        className="py-3 flex items-center justify-between gap-3"
+                        className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3"
                       >
                         <div className="min-w-0">
                           <div className="text-xs font-mono text-zinc-900 dark:text-zinc-100 truncate">
@@ -1882,7 +1889,7 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                             onClick={() => handleRemoveAllowlistEmail(email)}
                             disabled={isSavingAllowlist}
                             aria-label={`Remove ${email}`}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium text-zinc-600 dark:text-zinc-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-500/10 transition-colors shrink-0"
+                            className="inline-flex items-center self-start sm:self-auto gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium text-zinc-600 dark:text-zinc-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-500/10 transition-colors shrink-0"
                           >
                             <Trash2 size={13} />
                             <span>Remove</span>

@@ -55,10 +55,13 @@ import {
   type CachedSharePointer,
 } from '../services/sharedArtifactService';
 import { buildShareUrl, isShareableArtifactKind } from '../utils/sharedArtifactUtils';
+import {
+  ARTIFACT_MIN_WIDTH_PX,
+  clampArtifactSplitWidth,
+  getArtifactWidthBounds,
+} from '../utils/responsiveLayout';
 
-const MIN_WIDTH = 340;
-const DEFAULT_WIDTH_RATIO = 0.46;
-const MAX_WIDTH_RATIO = 0.72;
+const MIN_WIDTH = ARTIFACT_MIN_WIDTH_PX;
 
 function escapeHtml(text: string): string {
   return text
@@ -96,7 +99,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
   const [refreshKey, setRefreshKey] = useState(0);
   const [panelWidth, setPanelWidth] = useState<number>(() => {
     if (typeof window === 'undefined') return 560;
-    return Math.max(MIN_WIDTH, Math.round(window.innerWidth * DEFAULT_WIDTH_RATIO));
+    return clampArtifactSplitWidth(window.innerWidth);
   });
   const [isResizing, setIsResizing] = useState(false);
   const [pdfBlobUrl, setPdfBlobUrl] = useState<string | null>(null);
@@ -473,7 +476,17 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [activeArtifact, handleDialogEscape, isEditing, isHtmlArtifact, isModalOverlay, isRevokeShareModalOpen, versionToDelete, handleSaveVersion]);
 
-  // Drag-to-resize left handle on desktop
+  // Keep split width balanced when rotating or resizing between desktop and tablet
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const syncWidth = () => {
+      setPanelWidth((prev) => clampArtifactSplitWidth(window.innerWidth, prev));
+    };
+    window.addEventListener('resize', syncWidth);
+    return () => window.removeEventListener('resize', syncWidth);
+  }, []);
+
+  // Drag-to-resize left handle on tablet & desktop
   useEffect(() => {
     if (!isResizing) return;
     let animFrame: number | null = null;
@@ -481,9 +494,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
     const handleMouseMove = (e: MouseEvent) => {
       if (animFrame) cancelAnimationFrame(animFrame);
       animFrame = requestAnimationFrame(() => {
-        const maxWidth = Math.max(MIN_WIDTH, Math.round(window.innerWidth * MAX_WIDTH_RATIO));
-        const nextWidth = Math.min(maxWidth, Math.max(MIN_WIDTH, window.innerWidth - e.clientX));
-        setPanelWidth(nextWidth);
+        setPanelWidth(clampArtifactSplitWidth(window.innerWidth, window.innerWidth - e.clientX));
       });
     };
 
@@ -629,6 +640,11 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
           ? 'Markdown'
           : activeArtifact.language || 'text';
 
+  const activeBounds =
+    typeof window === 'undefined'
+      ? { minWidth: MIN_WIDTH, maxWidth: 960 }
+      : getArtifactWidthBounds(window.innerWidth);
+
   return (
     <aside
       ref={panelRef}
@@ -636,8 +652,8 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
       role={isModalOverlay ? 'dialog' : undefined}
       aria-modal={isModalOverlay ? 'true' : undefined}
       className={clsx(
-        'flex flex-col bg-white dark:bg-[#0b0b0b] border-l border-zinc-200 dark:border-white/10 shadow-xl z-40 shrink-0 outline-none',
-        'fixed inset-0 md:relative md:inset-auto',
+        'flex flex-col bg-white dark:bg-[#0b0b0b] md:border-l border-zinc-200 dark:border-white/10 shadow-xl z-40 shrink-0 outline-none',
+        'fixed inset-0 md:relative md:inset-auto pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] md:pt-0 md:pb-0',
         isMaximized ? 'md:fixed md:inset-0 md:w-full' : 'md:w-[var(--artifact-panel-w)]',
         !isResizing && 'transition-[width] duration-200 ease-out'
       )}
@@ -645,7 +661,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
       aria-label="Artifact Preview Panel"
       aria-keyshortcuts="Escape"
     >
-      {/* Resize handle (desktop only, when not maximized) */}
+      {/* Resize handle (tablet & desktop, when not maximized) */}
       {!isMaximized && (
         <div
           onMouseDown={() => setIsResizing(true)}
@@ -653,24 +669,24 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
           tabIndex={0}
           aria-orientation="vertical"
           aria-label="Resize preview panel"
-          aria-valuemin={MIN_WIDTH}
-          aria-valuemax={typeof window === 'undefined' ? 960 : Math.round(window.innerWidth * MAX_WIDTH_RATIO)}
+          aria-valuemin={activeBounds.minWidth}
+          aria-valuemax={activeBounds.maxWidth}
           aria-valuenow={Math.round(panelWidth)}
           onKeyDown={(e) => {
-            const maxWidth = typeof window === 'undefined' ? 960 : Math.round(window.innerWidth * MAX_WIDTH_RATIO);
+            const bounds = getArtifactWidthBounds(window.innerWidth);
             const step = e.shiftKey ? 64 : 24;
             if (e.key === 'ArrowLeft') {
               e.preventDefault();
-              setPanelWidth((prev) => Math.min(maxWidth, prev + step));
+              setPanelWidth((prev) => Math.min(bounds.maxWidth, prev + step));
             } else if (e.key === 'ArrowRight') {
               e.preventDefault();
-              setPanelWidth((prev) => Math.max(MIN_WIDTH, prev - step));
+              setPanelWidth((prev) => Math.max(bounds.minWidth, prev - step));
             } else if (e.key === 'Home') {
               e.preventDefault();
-              setPanelWidth(MIN_WIDTH);
+              setPanelWidth(bounds.minWidth);
             } else if (e.key === 'End') {
               e.preventDefault();
-              setPanelWidth(maxWidth);
+              setPanelWidth(bounds.maxWidth);
             }
           }}
           className={clsx(
@@ -682,7 +698,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
 
       {/* Header */}
       <header className="flex items-center justify-between gap-2 px-3 sm:px-4 h-14 border-b border-zinc-200 dark:border-white/10 bg-zinc-50/80 dark:bg-[#111111] shrink-0 select-none">
-        <div className="flex items-center gap-2.5 min-w-0">
+        <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1">
           <div className={clsx('p-1.5 rounded-lg shrink-0', kindColor)}>
             <KindIcon size={16} />
           </div>
@@ -690,13 +706,14 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
             <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate leading-tight">
               {activeArtifact.title}
             </h2>
-            <p className="text-[11px] text-zinc-600 dark:text-zinc-400 uppercase tracking-wider font-medium leading-tight">
+            <p className="text-[11px] text-zinc-600 dark:text-zinc-400 uppercase tracking-wider font-medium leading-tight truncate">
               {subtitleLabel}
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-1 shrink-0 overflow-x-auto no-scrollbar max-w-[calc(100vw-180px)] sm:max-w-none py-1">
+        <div className="flex items-center gap-1 shrink-0 min-w-0">
+          <div className="flex items-center gap-1 overflow-x-auto no-scrollbar max-w-[48vw] sm:max-w-none py-1">
           {isPreviewable && (
             <div className="flex items-center bg-zinc-200/70 dark:bg-white/5 p-0.5 rounded-lg border border-zinc-200 dark:border-white/10 mr-0.5">
               <button
@@ -875,14 +892,15 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
               {isMaximized ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
             </button>
           </Tooltip>
+          </div>
 
-          <div className="w-px h-4 bg-zinc-200 dark:bg-white/10 mx-0.5" />
+          <div className="w-px h-4 bg-zinc-200 dark:bg-white/10 mx-0.5 shrink-0" />
 
           <Tooltip content="Close (Esc)" side="bottom">
             <button
               type="button"
               onClick={closeArtifact}
-              className="p-1.5 rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-colors shrink-0"
+              className="min-h-[40px] min-w-[40px] sm:min-h-0 sm:min-w-0 p-1.5 flex items-center justify-center rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-colors shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
               aria-label="Close preview panel"
             >
               <X size={16} />

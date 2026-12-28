@@ -101,13 +101,14 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
     <>
       <h1 className="sr-only">WesAI Chat</h1>
       {/* Header / Thread Actions */}
-      <div className="absolute top-4 right-4 z-20 flex items-center gap-2">
+      <div className="absolute top-[calc(0.625rem+env(safe-area-inset-top))] right-3 sm:top-4 sm:right-4 z-20 flex items-center gap-2">
         {messages.length > 1 && !isLoading && onClearThread && (
           <Tooltip content="Reset Thread Context" side="left">
             <button
+              type="button"
               onClick={onClearThread}
               aria-label="Reset thread context"
-              className="p-2 rounded-lg bg-white/50 dark:bg-zinc-800/50 backdrop-blur-md border border-zinc-200 dark:border-white/5 text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 transition-all shadow-sm"
+              className="min-h-[44px] min-w-[44px] sm:min-h-[38px] sm:min-w-[38px] flex items-center justify-center rounded-xl sm:rounded-lg bg-white/80 dark:bg-zinc-900/80 sm:bg-white/50 sm:dark:bg-zinc-800/50 backdrop-blur-md border border-zinc-200/80 dark:border-white/10 text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 transition-all shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             >
               <RotateCcw size={16} />
             </button>
@@ -158,7 +159,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
           {showScrollButton && <ScrollToBottomButton onClick={onScrollToBottom} />}
 
           {/* Input Area */}
-          <div className="w-full bg-gradient-to-t from-[#f3f4f7] dark:from-[#020202] via-[#f3f4f7]/85 dark:via-[#020202]/85 to-transparent pt-6">
+          <div className="w-full shrink-0 bg-gradient-to-t from-[#f3f4f7] dark:from-[#020202] via-[#f3f4f7]/90 dark:via-[#020202]/90 to-transparent pt-3 sm:pt-5">
             {memorySuggestions.length > 0 &&
               onSaveMemorySuggestion &&
               onSaveAllMemorySuggestions &&

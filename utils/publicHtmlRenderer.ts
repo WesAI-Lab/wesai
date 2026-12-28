@@ -1,0 +1,213 @@
+import { LEGAL_COPY, type LegalDocument } from '../data/legalCopy';
+
+export interface PublicHtmlOptions {
+  pathname: string;
+  appUrl?: string;
+  googleSiteVerification?: string;
+}
+
+export interface RouteMeta {
+  title: string;
+  description: string;
+  canonicalPath: string;
+  ogType: 'website' | 'article';
+}
+
+const DEFAULT_DESCRIPTION =
+  'WesAI is a private AI workspace for research, multimodal document analysis, code and HTML artifact building, voice sessions, and personal memory.';
+
+export function escapeHtml(raw: string): string {
+  return raw
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+export function normalizePathname(rawPath: string): string {
+  const pathOnly = rawPath.split('?')[0]?.split('#')[0] || '/';
+  const trimmed = pathOnly.replace(/\/+$/, '');
+  return trimmed || '/';
+}
+
+export function getRouteMeta(pathname: string): RouteMeta {
+  const normalized = normalizePathname(pathname);
+  if (normalized === '/privacy') {
+    return {
+      title: 'Privacy Policy — WesAI',
+      description: LEGAL_COPY.privacy.description,
+      canonicalPath: '/privacy',
+      ogType: 'article',
+    };
+  }
+  if (normalized === '/terms') {
+    return {
+      title: 'Terms of Service — WesAI',
+      description: LEGAL_COPY.terms.description,
+      canonicalPath: '/terms',
+      ogType: 'article',
+    };
+  }
+  return {
+    title: 'WesAI — AI Research, Document & Artifact Workspace',
+    description: DEFAULT_DESCRIPTION,
+    canonicalPath: '/',
+    ogType: 'website',
+  };
+}
+
+function buildCanonicalUrl(appUrl: string | undefined, canonicalPath: string): string | null {
+  const base = (appUrl || '').trim().replace(/\/+$/, '');
+  if (!base) return null;
+  if (!/^https?:\/\//i.test(base)) return null;
+  return canonicalPath === '/' ? `${base}/` : `${base}${canonicalPath}`;
+}
+
+function renderLegalDocumentHtml(doc: LegalDocument): string {
+  const otherSlug = doc.id === 'privacy' ? 'terms' : 'privacy';
+  const otherTitle = doc.id === 'privacy' ? 'Terms of Service' : 'Privacy Policy';
+
+  const sectionsHtml = doc.sections
+    .map((sec) => {
+      const paragraphs = (sec.paragraphs || [])
+        .map((p) => `<p>${escapeHtml(p)}</p>`)
+        .join('');
+      const bullets = sec.bullets?.length
+        ? `<ul>${sec.bullets.map((b) => `<li>${escapeHtml(b)}</li>`).join('')}</ul>`
+        : '';
+      return `<section id="${escapeHtml(sec.id || '')}"><h2>${escapeHtml(sec.heading)}</h2>${paragraphs}${bullets}</section>`;
+    })
+    .join('');
+
+  return `<div data-ssr="wesai-legal" style="max-width:820px;margin:0 auto;padding:32px 20px;font-family:'Plus Jakarta Sans',system-ui,sans-serif;line-height:1.65;">
+  <header style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:16px;padding-bottom:20px;border-bottom:1px solid rgba(128,128,128,0.25);">
+    <a href="/" style="font-weight:700;font-size:20px;text-decoration:none;color:inherit;">WesAI</a>
+    <nav aria-label="Legal navigation" style="display:flex;gap:16px;font-size:14px;">
+      <a href="/">Home</a>
+      <a href="/privacy">Privacy Policy</a>
+      <a href="/terms">Terms of Service</a>
+    </nav>
+  </header>
+  <main id="main" style="margin-top:28px;">
+    <p style="font-size:13px;opacity:0.75;">WesAI · Effective ${escapeHtml(doc.lastUpdated)}</p>
+    <h1 style="font-size:32px;line-height:1.2;margin:8px 0 12px;">${escapeHtml(doc.title)}</h1>
+    <p>${escapeHtml(doc.description)}</p>
+    ${sectionsHtml}
+  </main>
+  <footer style="margin-top:40px;padding-top:20px;border-top:1px solid rgba(128,128,128,0.25);display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;font-size:14px;">
+    <span>WesAI · Contact: <a href="mailto:nocapjustcarry@gmail.com">nocapjustcarry@gmail.com</a></span>
+    <a href="/${otherSlug}">View ${otherTitle}</a>
+  </footer>
+</div>`;
+}
+
+function renderPublicHomeHtml(): string {
+  return `<div data-ssr="wesai-home" style="max-width:1120px;margin:0 auto;padding:32px 20px;font-family:'Plus Jakarta Sans',system-ui,sans-serif;line-height:1.6;">
+  <header style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:24px;padding-bottom:20px;border-bottom:1px solid rgba(128,128,128,0.25);">
+    <a href="/" style="font-weight:700;font-size:20px;text-decoration:none;color:inherit;">WesAI</a>
+    <nav aria-label="Primary navigation" style="display:flex;flex-wrap:wrap;gap:20px;font-size:14px;">
+      <a href="#capabilities">Capabilities</a>
+      <a href="#data-privacy">Google Sign-In</a>
+      <a href="/privacy">Privacy Policy</a>
+      <a href="/terms">Terms of Service</a>
+    </nav>
+  </header>
+  <main id="main" style="margin-top:40px;">
+    <section>
+      <p style="font-size:13px;opacity:0.75;">WesAI · Multi-Model AI Workspace</p>
+      <h1 style="font-size:40px;line-height:1.15;margin:10px 0 16px;">WesAI is your unified workspace for research, code, and interactive tools.</h1>
+      <p style="max-width:680px;font-size:17px;">WesAI helps individuals and teams ask complex questions, analyze PDFs, Word documents, spreadsheets, and slides, generate runnable HTML applications and code artifacts, collaborate via Live voice streaming, and manage personal intelligence memory inside a private Google account workspace.</p>
+      <p style="margin-top:20px;">
+        <a href="/privacy">Privacy Policy</a> · <a href="/terms">Terms of Service</a>
+      </p>
+    </section>
+    <section id="capabilities" style="margin-top:40px;">
+      <h2>What You Can Build &amp; Research with WesAI</h2>
+      <ul>
+        <li><strong>01. Multi-Mode AI Reasoning &amp; Search Grounding:</strong> Switch between fast answers, deep reasoning, cited web search, image generation, and real-time voice chat.</li>
+        <li><strong>02. Interactive HTML &amp; Code Artifacts:</strong> Build single-file dashboards, calculators, charts, and code outputs with live preview and version history.</li>
+        <li><strong>03. Document &amp; Spreadsheet Analysis:</strong> Upload PDF, DOCX, XLSX, PPTX, CSV, and image files for structured extraction and synthesis.</li>
+        <li><strong>04. Personal Memory &amp; Reusable Skills:</strong> Customize response instructions and saved facts with full export and deletion control.</li>
+      </ul>
+    </section>
+    <section id="data-privacy" style="margin-top:40px;">
+      <h2>How WesAI Uses Google Sign-In &amp; Protects Your Data</h2>
+      <p>WesAI uses Google Sign-In (via Firebase Authentication) solely to authenticate your workspace identity (email address, display name, and optional profile photo) and isolate your private threads, uploaded files, artifacts, and personal memories under your account.</p>
+      <p>WesAI does not access your Gmail, Google Drive, or Calendar without explicit opt-in, does not display third-party advertising, and does not sell user data. You can export or delete your data at any time inside Settings or by emailing <a href="mailto:nocapjustcarry@gmail.com">nocapjustcarry@gmail.com</a>.</p>
+    </section>
+  </main>
+  <footer style="margin-top:48px;padding-top:20px;border-top:1px solid rgba(128,128,128,0.25);display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;font-size:14px;">
+    <span>WesAI · Private AI Workspace</span>
+    <nav aria-label="Footer legal links" style="display:flex;gap:16px;">
+      <a href="/privacy">Privacy Policy</a>
+      <a href="/terms">Terms of Service</a>
+      <a href="mailto:nocapjustcarry@gmail.com">nocapjustcarry@gmail.com</a>
+    </nav>
+  </footer>
+</div>`;
+}
+
+export function renderPublicShellHtml(templateHtml: string, options: PublicHtmlOptions): string {
+  const normalizedPath = normalizePathname(options.pathname);
+  const meta = getRouteMeta(normalizedPath);
+  const canonicalUrl = buildCanonicalUrl(options.appUrl, meta.canonicalPath);
+  const verificationToken = (options.googleSiteVerification || '').trim();
+
+  let html = templateHtml;
+
+  html = html.replace(/<title>[\s\S]*?<\/title>/i, `<title>${escapeHtml(meta.title)}</title>`);
+  html = html.replace(
+    /<meta\s+name="description"\s+content="[^"]*"\s*\/?>/i,
+    `<meta name="description" content="${escapeHtml(meta.description)}" />`
+  );
+  html = html.replace(
+    /<meta\s+property="og:title"\s+content="[^"]*"\s*\/?>/i,
+    `<meta property="og:title" content="${escapeHtml(meta.title)}" />`
+  );
+  html = html.replace(
+    /<meta\s+property="og:description"\s+content="[^"]*"\s*\/?>/i,
+    `<meta property="og:description" content="${escapeHtml(meta.description)}" />`
+  );
+  html = html.replace(
+    /<meta\s+property="og:type"\s+content="[^"]*"\s*\/?>/i,
+    `<meta property="og:type" content="${meta.ogType}" />`
+  );
+
+  const headInjections: string[] = [];
+  if (verificationToken && !/name="google-site-verification"/i.test(html)) {
+    headInjections.push(
+      `    <meta name="google-site-verification" content="${escapeHtml(verificationToken)}" />`
+    );
+  }
+  if (canonicalUrl) {
+    if (!/rel="canonical"/i.test(html)) {
+      headInjections.push(`    <link rel="canonical" href="${escapeHtml(canonicalUrl)}" />`);
+    }
+    if (!/property="og:url"/i.test(html)) {
+      headInjections.push(`    <meta property="og:url" content="${escapeHtml(canonicalUrl)}" />`);
+    }
+  }
+
+  if (headInjections.length > 0) {
+    html = html.replace('</head>', `${headInjections.join('\n')}\n  </head>`);
+  }
+
+  let ssrRootContent = '';
+  if (normalizedPath === '/') {
+    ssrRootContent = renderPublicHomeHtml();
+  } else if (normalizedPath === '/privacy') {
+    ssrRootContent = renderLegalDocumentHtml(LEGAL_COPY.privacy);
+  } else if (normalizedPath === '/terms') {
+    ssrRootContent = renderLegalDocumentHtml(LEGAL_COPY.terms);
+  }
+
+  if (ssrRootContent) {
+    html = html.replace(
+      /<div id="root"><\/div>/i,
+      `<div id="root">${ssrRootContent}</div>`
+    );
+  }
+
+  return html;
+}
