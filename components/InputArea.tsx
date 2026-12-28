@@ -28,6 +28,7 @@ interface InputAreaProps {
   customSkills?: Skill[];
   defaultSkillId?: string | null;
   activeSkillId?: string | null;
+  isLoadingSkills?: boolean;
   onSelectSkill?: (skillId: string | null) => void;
   onClearThread?: () => void;
 }
@@ -45,8 +46,8 @@ const InputArea: React.FC<InputAreaProps> = ({
   onOpenDecisions,
   onOpenSkills,
   customSkills = [],
-  defaultSkillId = null,
   activeSkillId = null,
+  isLoadingSkills = false,
   onSelectSkill,
   onClearThread,
 }) => {
@@ -94,7 +95,7 @@ const InputArea: React.FC<InputAreaProps> = ({
   const ModeIcon = MODE_ICONS[mode];
   const activeModeColor = MODE_COLORS[mode];
 
-  const activeSkill = resolveSkillById(activeSkillId || defaultSkillId, customSkills);
+  const activeSkill = resolveSkillById(activeSkillId, customSkills);
   const [isSkillPickerOpen, setIsSkillPickerOpen] = useState(false);
   const skillButtonRef = useRef<HTMLButtonElement>(null);
 
@@ -429,40 +430,50 @@ const InputArea: React.FC<InputAreaProps> = ({
             {/* Right Controls: Skill picker, Think toggle, Mic (Live), Send / Stop */}
             <div className="shrink-0 flex items-center gap-1">
               <div className="relative shrink-0">
-                <Tooltip content={activeSkill ? `Active Skill: ${activeSkill.name}` : 'Select WesAI Skill'} side="top">
-                  <button
-                    ref={skillButtonRef}
-                    type="button"
-                    onClick={() => setIsSkillPickerOpen((prev) => !prev)}
-                    className={clsx(
-                      'flex items-center gap-1.5 px-2.5 h-8 rounded-full text-[13px] font-medium transition-colors whitespace-nowrap',
-                      activeSkill
-                        ? 'bg-emerald-500/15 text-emerald-700 dark:text-[#34d399] border border-emerald-500/30'
-                        : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-white/10 hover:text-zinc-800 dark:hover:text-zinc-200'
-                    )}
-                    aria-label="Select WesAI skill"
-                    aria-expanded={isSkillPickerOpen}
-                  >
-                    <Sparkles size={14} className={activeSkill ? 'text-emerald-700 dark:text-[#34d399]' : ''} />
-                    <span className="hidden md:inline truncate max-w-[110px]">
-                      {activeSkill ? activeSkill.name : 'Skills'}
-                    </span>
-                    {activeSkill && onSelectSkill && (
-                      <span
-                        role="button"
-                        tabIndex={0}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onSelectSkill(null);
-                        }}
-                        className="ml-0.5 hover:bg-black/10 dark:hover:bg-white/20 rounded-full p-0.5 transition-colors cursor-pointer"
-                        aria-label="Clear active skill"
-                      >
-                        <X size={11} />
+                <div
+                  className={clsx(
+                    'flex items-center h-8 rounded-full transition-colors',
+                    activeSkill
+                      ? 'bg-emerald-500/15 text-emerald-700 dark:text-[#34d399] border border-emerald-500/30'
+                      : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-white/10 hover:text-zinc-800 dark:hover:text-zinc-200'
+                  )}
+                >
+                  <Tooltip content={activeSkill ? `Skill loaded: ${activeSkill.name}` : 'Select WesAI Skill'} side="top">
+                    <button
+                      ref={skillButtonRef}
+                      type="button"
+                      onClick={() => setIsSkillPickerOpen((prev) => !prev)}
+                      className={clsx(
+                        'flex items-center gap-1.5 h-full text-[13px] font-medium whitespace-nowrap rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 dark:focus-visible:ring-[#34d399]',
+                        activeSkill && onSelectSkill ? 'pl-2.5 pr-1' : 'px-2.5'
+                      )}
+                      aria-label={activeSkill ? `Active skill: ${activeSkill.name}. Change skill` : 'Select WesAI skill'}
+                      aria-haspopup="dialog"
+                      aria-expanded={isSkillPickerOpen}
+                    >
+                      <Sparkles size={14} className={clsx('shrink-0', activeSkill && 'text-emerald-700 dark:text-[#34d399]')} aria-hidden="true" />
+                      <span className="hidden md:inline truncate max-w-[110px]">
+                        {activeSkill ? activeSkill.name : 'Skills'}
                       </span>
-                    )}
-                  </button>
-                </Tooltip>
+                      {activeSkill && (
+                        <span
+                          className="md:hidden w-1.5 h-1.5 rounded-full bg-emerald-500 dark:bg-[#34d399] shrink-0"
+                          aria-hidden="true"
+                        />
+                      )}
+                    </button>
+                  </Tooltip>
+                  {activeSkill && onSelectSkill && (
+                    <button
+                      type="button"
+                      onClick={() => onSelectSkill(null)}
+                      className="mr-1 hover:bg-black/10 dark:hover:bg-white/20 rounded-full p-0.5 transition-colors cursor-pointer shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 dark:focus-visible:ring-[#34d399]"
+                      aria-label={`Clear active skill ${activeSkill.name}`}
+                    >
+                      <X size={11} aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
 
                 <SkillPickerPopover
                   isOpen={isSkillPickerOpen}
@@ -470,6 +481,7 @@ const InputArea: React.FC<InputAreaProps> = ({
                   onClose={() => setIsSkillPickerOpen(false)}
                   customSkills={customSkills}
                   activeSkillId={activeSkillId}
+                  isLoadingSkills={isLoadingSkills}
                   onSelectSkill={(skillId) => {
                     if (onSelectSkill) onSelectSkill(skillId);
                   }}

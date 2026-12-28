@@ -122,7 +122,7 @@ export const HoverActionGroup: React.FC<HoverActionGroupProps> = ({
       className={clsx(
         'flex items-center gap-0.5 shrink-0',
         reveal === 'hover-collapse' &&
-          'max-w-0 opacity-0 pointer-events-none overflow-hidden group-hover:max-w-[96px] group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:max-w-[96px] group-focus-within:opacity-100 group-focus-within:pointer-events-auto transition-all duration-150',
+          'max-w-0 opacity-0 pointer-events-none overflow-hidden group-hover:max-w-[200px] group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:max-w-[200px] group-focus-within:opacity-100 group-focus-within:pointer-events-auto transition-all duration-150',
         reveal === 'hover' &&
           'opacity-100 sm:opacity-0 sm:pointer-events-none sm:group-hover:opacity-100 sm:group-hover:pointer-events-auto sm:group-focus-within:opacity-100 sm:group-focus-within:pointer-events-auto transition-opacity duration-150',
         className

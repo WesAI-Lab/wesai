@@ -5,7 +5,6 @@ import {
     Search,
     MoreHorizontal,
     PanelLeftClose,
-    X,
     LayoutGrid,
     Brain,
     LayoutTemplate,
@@ -24,9 +23,8 @@ interface SidebarHeaderProps {
     onCloseMobile: () => void;
     toggleSidebar: () => void;
     onNewSession: () => void;
-    searchQuery: string;
-    setSearchQuery: (query: string) => void;
-    clearSearch: () => void;
+    onOpenSearch: () => void;
+    isSearchOpen?: boolean;
     onOpenLibrary?: () => void;
     isLibraryOpen?: boolean;
     artifactCount?: number;
@@ -115,9 +113,8 @@ const SidebarHeader: React.FC<SidebarHeaderProps> = ({
     onCloseMobile,
     toggleSidebar,
     onNewSession,
-    searchQuery,
-    setSearchQuery,
-    clearSearch,
+    onOpenSearch,
+    isSearchOpen = false,
     onOpenLibrary,
     isLibraryOpen = false,
     artifactCount = 0,
@@ -135,9 +132,7 @@ const SidebarHeader: React.FC<SidebarHeaderProps> = ({
     onOpenCustomize,
 }) => {
     const [isMoreOpen, setIsMoreOpen] = useState(false);
-    const [isSearchOpen, setIsSearchOpen] = useState(false);
     const moreButtonRef = useRef<HTMLButtonElement>(null);
-    const searchButtonRef = useRef<HTMLButtonElement>(null);
 
     return (
         <div className="px-3 pt-3.5 pb-2 shrink-0 overflow-x-hidden">
@@ -152,12 +147,12 @@ const SidebarHeader: React.FC<SidebarHeaderProps> = ({
                         size="sm"
                         tone="neutral"
                         active={isSearchOpen}
-                        tooltip="Search chats"
+                        tooltip="Search chats & memories (Cmd K)"
                         tooltipSide="bottom"
-                        onClick={() => setIsSearchOpen((v) => !v)}
+                        onClick={onOpenSearch}
+                        aria-haspopup="dialog"
                         aria-expanded={isSearchOpen}
-                        aria-label="Search chats"
-                        ref={searchButtonRef}
+                        aria-label="Search chats and memories"
                     >
                         <Search size={16} />
                     </HoverIconButton>
@@ -291,37 +286,6 @@ const SidebarHeader: React.FC<SidebarHeaderProps> = ({
                     )}
                 </div>
             </nav>
-
-            {/* Search popover */}
-            {isSearchOpen && (
-                <SidebarPopover isOpen={isSearchOpen} anchorRef={searchButtonRef} onClose={() => setIsSearchOpen(false)} label="Search chats" placement="right">
-                <div className="relative group">
-                    <Search
-                        size={14}
-                        className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400 group-focus-within:text-zinc-600 dark:group-focus-within:text-zinc-300 transition-colors pointer-events-none"
-                    />
-                    <input
-                        type="text"
-                        value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
-                        autoFocus
-                        placeholder="Search chats..."
-                        aria-label="Search chats"
-                        className="w-full bg-zinc-100/90 dark:bg-white/[0.05] border border-transparent focus:bg-white dark:focus:bg-[#1a1a1d] focus:border-zinc-300 dark:focus:border-white/15 rounded-lg pl-8 pr-7 py-1.5 text-[13px] text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none transition-colors"
-                    />
-                    {searchQuery && (
-                        <button
-                            type="button"
-                            onClick={clearSearch}
-                            aria-label="Clear search"
-                            className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
-                        >
-                            <X size={13} />
-                        </button>
-                    )}
-                </div>
-                </SidebarPopover>
-            )}
         </div>
     );
 };

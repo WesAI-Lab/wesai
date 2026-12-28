@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useCallback, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import clsx from 'clsx';
 import {
   Sparkles,
@@ -7,7 +8,6 @@ import {
   Check,
   Edit3,
   Trash2,
-  Bookmark,
   Layers,
   X,
   Loader2,
@@ -362,7 +362,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                       </div>
 
                       {/* Action footer */}
-                      <div className="pt-3 border-t border-zinc-100 dark:border-white/[0.06] flex items-center justify-between gap-2">
+                      <div className="pt-3 border-t border-zinc-100 dark:border-white/[0.06] flex flex-wrap items-center justify-between gap-2">
                         <button
                           type="button"
                           onClick={() => handleToggleDefault(skill)}
@@ -487,7 +487,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                       </div>
 
                       {/* Action footer */}
-                      <div className="pt-3 border-t border-zinc-100 dark:border-white/[0.06] flex items-center justify-between gap-2">
+                      <div className="pt-3 border-t border-zinc-100 dark:border-white/[0.06] flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-1">
                           <button
                             type="button"
@@ -537,43 +537,47 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
       </div>
 
       {/* Skill Editor Modal */}
-      {isEditorOpen && (
-        <div
-          ref={editorDialogRef}
-          tabIndex={-1}
-          className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto p-4 outline-none"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="skill-editor-title"
-        >
+      {isEditorOpen &&
+        createPortal(
           <div
-            className="modal-backdrop absolute inset-0 transition-opacity animate-in fade-in duration-200"
-            onClick={() => setIsEditorOpen(false)}
-            aria-hidden="true"
-          />
+            ref={editorDialogRef}
+            tabIndex={-1}
+            className="fixed inset-0 z-[100] flex items-center justify-center overflow-hidden p-3 sm:p-4 outline-none"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="skill-editor-title"
+          >
+            <div
+              className="modal-backdrop fixed inset-0 transition-opacity animate-in fade-in duration-200"
+              onClick={() => setIsEditorOpen(false)}
+              aria-hidden="true"
+            />
 
-          <div className="modal-surface relative my-auto w-full max-w-2xl max-h-[calc(100dvh-2rem)] overflow-y-auto animate-in fade-in zoom-in-95 duration-200 custom-scrollbar p-6">
-            <div className="flex items-center justify-between pb-4 mb-5 border-b border-zinc-200 dark:border-white/10">
-              <h2 id="skill-editor-title" className="text-lg font-bold text-zinc-950 dark:text-white">
-                {editingSkillId ? 'Edit custom skill' : 'Create custom skill'}
-              </h2>
-              <button
-                type="button"
-                onClick={() => setIsEditorOpen(false)}
-                className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors"
-                aria-label="Close skill editor"
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            {editorError && (
-              <div role="alert" className="mb-4 p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-xs text-red-600 dark:text-red-400">
-                {editorError}
+            <div className="modal-surface relative z-10 flex flex-col w-full max-w-2xl max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-2.5rem)] overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+              {/* Pinned Header */}
+              <div className="shrink-0 flex items-center justify-between gap-3 px-5 sm:px-6 py-4 border-b border-zinc-200 dark:border-white/10">
+                <h2 id="skill-editor-title" className="text-base sm:text-lg font-bold text-zinc-950 dark:text-white truncate">
+                  {editingSkillId ? 'Edit custom skill' : 'Create custom skill'}
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setIsEditorOpen(false)}
+                  className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors shrink-0"
+                  aria-label="Close skill editor"
+                >
+                  <X size={18} aria-hidden="true" />
+                </button>
               </div>
-            )}
 
-            <div className="space-y-4">
+              {/* Scrollable Form Body */}
+              <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 sm:px-6 py-4 custom-scrollbar">
+                {editorError && (
+                  <div role="alert" className="mb-4 p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-xs text-red-600 dark:text-red-400">
+                    {editorError}
+                  </div>
+                )}
+
+                <div className="space-y-4 min-w-0">
               <div>
                 <label htmlFor="skill-name-input" className="block text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 mb-1.5">
                   Skill Name <span className="text-red-500">*</span>
@@ -659,9 +663,9 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                   value={draftInstructions}
                   onChange={(e) => setDraftInstructions(e.target.value)}
                   maxLength={MAX_SKILL_INSTRUCTIONS_LEN}
-                  rows={6}
+                  rows={5}
                   placeholder="Detailed behavior rules, formatting constraints, and steps injected into the system prompt when this skill is active..."
-                  className="w-full bg-zinc-50 dark:bg-black/40 border border-zinc-200 dark:border-white/10 rounded-xl p-3 text-xs font-mono text-zinc-900 dark:text-white focus:outline-none focus:border-[#34d399] resize-none custom-scrollbar"
+                  className="w-full min-h-[120px] max-h-[32vh] bg-zinc-50 dark:bg-black/40 border border-zinc-200 dark:border-white/10 rounded-xl p-3 text-xs font-mono text-zinc-900 dark:text-white focus:outline-none focus:border-[#34d399] resize-y custom-scrollbar"
                 />
                 <div className="mt-1 text-[11px] text-zinc-400 text-right tabular-nums">
                   {draftInstructions.length.toLocaleString()} / {MAX_SKILL_INSTRUCTIONS_LEN.toLocaleString()}
@@ -685,29 +689,32 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                   {draftStarter.length} / {MAX_SKILL_STARTER_LEN}
                 </div>
               </div>
-            </div>
+                </div>
+              </div>
 
-            <div className="mt-6 pt-4 border-t border-zinc-200 dark:border-white/10 flex items-center justify-end gap-3">
-              <button
-                type="button"
-                onClick={() => setIsEditorOpen(false)}
-                className="px-4 py-2 rounded-xl text-sm font-medium text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/5 transition-colors"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleSaveSkill}
-                disabled={isSaving || !draftName.trim() || !draftInstructions.trim()}
-                className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl text-sm font-semibold bg-zinc-900 dark:bg-white text-white dark:text-[#020202] hover:opacity-90 disabled:opacity-40 transition-opacity shadow-sm"
-              >
-                {isSaving && <Loader2 size={14} className="animate-spin" />}
-                <span>{editingSkillId ? 'Save changes' : 'Create skill'}</span>
-              </button>
+              {/* Pinned Footer */}
+              <div className="shrink-0 px-5 sm:px-6 py-3.5 border-t border-zinc-200 dark:border-white/10 bg-zinc-50/70 dark:bg-white/[0.02] flex items-center justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={() => setIsEditorOpen(false)}
+                  className="px-4 py-2 rounded-xl text-sm font-medium text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/5 transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSaveSkill}
+                  disabled={isSaving || !draftName.trim() || !draftInstructions.trim()}
+                  className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl text-sm font-semibold bg-zinc-900 dark:bg-white text-white dark:text-[#020202] hover:opacity-90 disabled:opacity-40 transition-opacity shadow-sm"
+                >
+                  {isSaving && <Loader2 size={14} className="animate-spin" aria-hidden="true" />}
+                  <span>{editingSkillId ? 'Save changes' : 'Create skill'}</span>
+                </button>
+              </div>
             </div>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
 
       {/* Delete Confirmation Modal */}
       <ConfirmationModal

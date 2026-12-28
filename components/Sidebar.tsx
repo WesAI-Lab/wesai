@@ -40,6 +40,8 @@ interface SidebarProps {
   toggleSidebar?: () => void;
   onRestartTour?: () => void;
   onOpenSettings?: () => void;
+  onOpenSearch?: () => void;
+  isSearchOpen?: boolean;
   onOpenLibrary?: () => void;
   isLibraryOpen?: boolean;
   artifactCount?: number;
@@ -74,6 +76,8 @@ const Sidebar: React.FC<SidebarProps> = ({
   userAvatar,
   toggleSidebar,
   onOpenSettings,
+  onOpenSearch,
+  isSearchOpen = false,
   onOpenLibrary,
   isLibraryOpen,
   artifactCount,
@@ -92,10 +96,6 @@ const Sidebar: React.FC<SidebarProps> = ({
   const sidebarRef = React.useRef<HTMLDivElement>(null);
   // Logic extracted to hook
   const {
-      searchQuery,
-      setSearchQuery,
-      debouncedSearchQuery,
-      clearSearch,
       editingSessionId,
       editTitle,
       setEditTitle,
@@ -109,7 +109,7 @@ const Sidebar: React.FC<SidebarProps> = ({
   } = useSidebarLogic({ onUpdateSessionTitle, onDeleteSession });
 
   const isMobile = useIsMobile();
-  const isMobileDrawerActive = isMobile && isOpen && !isCustomizeOpen && !sessionToDelete;
+  const isMobileDrawerActive = isMobile && isOpen && !isCustomizeOpen && !sessionToDelete && !isSearchOpen;
   useDialogFocus(isMobileDrawerActive, sidebarRef, onCloseMobile);
 
   const {
@@ -156,9 +156,8 @@ const Sidebar: React.FC<SidebarProps> = ({
                 onCloseMobile={onCloseMobile}
                 toggleSidebar={() => toggleSidebar && toggleSidebar()}
                 onNewSession={onNewSession}
-                searchQuery={searchQuery}
-                setSearchQuery={setSearchQuery}
-                clearSearch={clearSearch}
+                onOpenSearch={() => onOpenSearch?.()}
+                isSearchOpen={isSearchOpen}
                 onOpenLibrary={onOpenLibrary}
                 isLibraryOpen={isLibraryOpen}
                 artifactCount={artifactCount}
@@ -180,7 +179,7 @@ const Sidebar: React.FC<SidebarProps> = ({
             <div className="flex-1 overflow-y-auto overflow-x-hidden px-2 pb-2 custom-scrollbar">
                 <SessionList 
                     sessions={sessions}
-                    searchQuery={debouncedSearchQuery}
+                    searchQuery=""
                     currentSessionId={currentSessionId}
                     editingSessionId={editingSessionId}
                     editTitle={editTitle}
@@ -268,6 +267,7 @@ function areSidebarPropsEqual(prev: SidebarProps, next: SidebarProps) {
       prev.theme !== next.theme ||
       prev.userAvatar !== next.userAvatar ||
       prev.user?.id !== next.user?.id ||
+      prev.isSearchOpen !== next.isSearchOpen ||
       prev.isLibraryOpen !== next.isLibraryOpen ||
       prev.isTemplatesOpen !== next.isTemplatesOpen ||
       prev.isDecisionsOpen !== next.isDecisionsOpen ||

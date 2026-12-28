@@ -52,6 +52,7 @@ interface ChatInterfaceProps {
   customSkills?: Skill[];
   defaultSkillId?: string | null;
   activeSkillId?: string | null;
+  isLoadingSkills?: boolean;
   onSelectSessionSkill?: (skillId: string | null) => Promise<void>;
 }
 
@@ -86,6 +87,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
   customSkills,
   defaultSkillId,
   activeSkillId,
+  isLoadingSkills,
   onSelectSessionSkill,
 }) => {
   const [prefill, setPrefill] = useState<{ text: string; seq: number } | null>(null);
@@ -129,6 +131,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
           customSkills={customSkills}
           defaultSkillId={defaultSkillId}
           activeSkillId={activeSkillId}
+          isLoadingSkills={isLoadingSkills}
           onSelectSkill={onSelectSessionSkill}
           onClearThread={onClearThread}
         />
@@ -183,6 +186,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
               customSkills={customSkills}
               defaultSkillId={defaultSkillId}
               activeSkillId={activeSkillId}
+              isLoadingSkills={isLoadingSkills}
               onSelectSkill={onSelectSessionSkill}
               onClearThread={onClearThread}
             />

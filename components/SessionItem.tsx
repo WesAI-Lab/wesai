@@ -100,7 +100,10 @@ const SessionItem: React.FC<SessionItemProps> = ({
                     "group relative flex items-center gap-1.5 min-w-0 overflow-hidden px-2.5 py-1.5 rounded-lg text-[13px] transition-colors duration-150",
                     isActive
                         ? HOVER_TOKENS.sidebarRowActive
-                        : clsx("text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100", HOVER_TOKENS.sidebarRow),
+                        : clsx(
+                              "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 focus-within:bg-zinc-100 dark:focus-within:bg-white/[0.06]",
+                              HOVER_TOKENS.sidebarRow
+                          ),
                     session.archived && "opacity-75"
                 )}
                 title={tags.length > 0 ? `${session.title} · #${tags.join(' #')}` : session.title}
@@ -162,7 +165,7 @@ const SessionItem: React.FC<SessionItemProps> = ({
 
                             {tags.length > 0 && !isRenaming && (
                                 <span
-                                    className="shrink-0 inline-flex items-center px-1.5 py-0.5 rounded bg-zinc-200/70 dark:bg-white/[0.08] text-[10px] font-medium text-zinc-600 dark:text-zinc-300 group-hover:hidden max-w-[68px] truncate"
+                                    className="shrink-0 inline-flex items-center px-1.5 py-0.5 rounded bg-zinc-200/70 dark:bg-white/[0.08] text-[10px] font-medium text-zinc-600 dark:text-zinc-300 group-hover:hidden group-focus-within:hidden max-w-[68px] truncate"
                                 >
                                     <span className="sr-only">Tags: {tags.join(', ')}. </span>
                                     #{tags[0]}
@@ -178,83 +181,90 @@ const SessionItem: React.FC<SessionItemProps> = ({
                                 aria-label="Generating title"
                             />
                         ) : (
-                            <HoverActionGroup
-                                reveal="hover-collapse"
+                            <div
                                 onClick={(e) => e.stopPropagation()}
+                                className={clsx(
+                                    "absolute right-0 inset-y-0 flex items-center pl-6 pr-1.5 opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto transition-opacity duration-150",
+                                    isActive
+                                        ? "bg-gradient-to-l from-[#eaeaec] via-[#eaeaec] via-85% to-transparent dark:from-[#272727] dark:via-[#272727] dark:via-85% dark:to-transparent"
+                                        : "bg-gradient-to-l from-[#f4f4f5] via-[#f4f4f5] via-85% to-transparent dark:from-[#202020] dark:via-[#202020] dark:via-85% dark:to-transparent"
+                                )}
                             >
-                                {onTogglePin && !session.archived && (
-                                    <HoverIconButton
-                                        size="xs"
-                                        tone="brand"
-                                        tooltip={session.pinned ? 'Unpin' : 'Pin'}
-                                        tooltipSide="top"
-                                        onClick={(e) => onTogglePin(session.id, e)}
-                                        aria-label={session.pinned ? `Unpin ${session.title}` : `Pin ${session.title}`}
-                                    >
-                                        {session.pinned ? <PinOff size={12} /> : <Pin size={12} />}
-                                    </HoverIconButton>
-                                )}
-                                {onUpdateTags && (
-                                    <HoverIconButton
-                                        size="xs"
-                                        tone="neutral"
-                                        tooltip="Tags"
-                                        tooltipSide="top"
-                                        onClick={(e) => {
-                                            e.stopPropagation();
-                                            setIsTagEditorOpen((prev) => !prev);
-                                        }}
-                                        aria-label={`Manage tags for ${session.title}`}
-                                        aria-expanded={isTagEditorOpen}
-                                    >
-                                        <Tag size={12} />
-                                    </HoverIconButton>
-                                )}
-                                {onAutoRename && !session.archived && (
-                                    <HoverIconButton
-                                        size="xs"
-                                        tone="brand"
-                                        tooltip="Auto-rename"
-                                        tooltipSide="top"
-                                        onClick={(e) => onAutoRename(session.id, e)}
-                                        aria-label={`Auto-rename ${session.title}`}
-                                    >
-                                        <Wand2 size={12} />
-                                    </HoverIconButton>
-                                )}
-                                <HoverIconButton
-                                    size="xs"
-                                    tone="neutral"
-                                    tooltip="Rename"
-                                    tooltipSide="top"
-                                    onClick={(e) => onStartEdit(e, session)}
-                                    aria-label={`Rename ${session.title}`}
-                                >
-                                    <Pencil size={12} />
-                                </HoverIconButton>
-                                {onToggleArchive && (
+                                <HoverActionGroup reveal="always">
+                                    {onTogglePin && !session.archived && (
+                                        <HoverIconButton
+                                            size="xs"
+                                            tone="brand"
+                                            tooltip={session.pinned ? 'Unpin' : 'Pin'}
+                                            tooltipSide="top"
+                                            onClick={(e) => onTogglePin(session.id, e)}
+                                            aria-label={session.pinned ? `Unpin ${session.title}` : `Pin ${session.title}`}
+                                        >
+                                            {session.pinned ? <PinOff size={12} /> : <Pin size={12} />}
+                                        </HoverIconButton>
+                                    )}
+                                    {onUpdateTags && (
+                                        <HoverIconButton
+                                            size="xs"
+                                            tone="neutral"
+                                            tooltip="Tags"
+                                            tooltipSide="top"
+                                            onClick={(e) => {
+                                                e.stopPropagation();
+                                                setIsTagEditorOpen((prev) => !prev);
+                                            }}
+                                            aria-label={`Manage tags for ${session.title}`}
+                                            aria-expanded={isTagEditorOpen}
+                                        >
+                                            <Tag size={12} />
+                                        </HoverIconButton>
+                                    )}
+                                    {onAutoRename && !session.archived && (
+                                        <HoverIconButton
+                                            size="xs"
+                                            tone="brand"
+                                            tooltip="Auto-rename"
+                                            tooltipSide="top"
+                                            onClick={(e) => onAutoRename(session.id, e)}
+                                            aria-label={`Auto-rename ${session.title}`}
+                                        >
+                                            <Wand2 size={12} />
+                                        </HoverIconButton>
+                                    )}
                                     <HoverIconButton
                                         size="xs"
                                         tone="neutral"
-                                        tooltip={session.archived ? 'Restore' : 'Archive'}
+                                        tooltip="Rename"
                                         tooltipSide="top"
-                                        onClick={(e) => onToggleArchive(session.id, e)}
-                                        aria-label={session.archived ? `Restore ${session.title}` : `Archive ${session.title}`}
+                                        onClick={(e) => onStartEdit(e, session)}
+                                        aria-label={`Rename ${session.title}`}
                                     >
-                                        {session.archived ? <ArchiveRestore size={12} /> : <Archive size={12} />}
+                                        <Pencil size={12} />
                                     </HoverIconButton>
-                                )}
-                                <HoverIconButton
-                                    size="xs"
-                                    tone="danger"
-                                    tooltip="Delete"
-                                    tooltipSide="top"
-                                    onClick={(e) => onDelete(session.id, e)}
-                                    aria-label={`Delete ${session.title}`}
-                                >
-                                    <Trash2 size={12} />
-                                </HoverIconButton>
-                            </HoverActionGroup>
+                                    {onToggleArchive && (
+                                        <HoverIconButton
+                                            size="xs"
+                                            tone="neutral"
+                                            tooltip={session.archived ? 'Restore' : 'Archive'}
+                                            tooltipSide="top"
+                                            onClick={(e) => onToggleArchive(session.id, e)}
+                                            aria-label={session.archived ? `Restore ${session.title}` : `Archive ${session.title}`}
+                                        >
+                                            {session.archived ? <ArchiveRestore size={12} /> : <Archive size={12} />}
+                                        </HoverIconButton>
+                                    )}
+                                    <HoverIconButton
+                                        size="xs"
+                                        tone="danger"
+                                        tooltip="Delete"
+                                        tooltipSide="top"
+                                        onClick={(e) => onDelete(session.id, e)}
+                                        aria-label={`Delete ${session.title}`}
+                                    >
+                                        <Trash2 size={12} />
+                                    </HoverIconButton>
+                                </HoverActionGroup>
+                            </div>
                         )}
                     </>
                 )}

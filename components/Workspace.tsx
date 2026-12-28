@@ -94,6 +94,7 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
         customSkills,
         builtInSkills,
         defaultSkillId,
+        isLoading: isSkillsLoading,
         saveDefaultSkill,
         addSkill,
         editSkill,
@@ -387,6 +388,11 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
                     toggleSidebar={ui.toggleSidebar}
                     onRestartTour={ui.handleRestartTour}
                     onOpenSettings={() => ui.setIsSettingsOpen(true)}
+                    onOpenSearch={() => {
+                        ui.closeMobileSidebar();
+                        setIsGlobalSearchOpen(true);
+                    }}
+                    isSearchOpen={isGlobalSearchOpen}
                     onOpenLibrary={() => {
                         setActiveView('library');
                         ui.closeMobileSidebar();
@@ -558,9 +564,25 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
                             onOpenSkills={() => setActiveView('skills')}
                             customSkills={customSkills}
                             defaultSkillId={defaultSkillId}
+                            activeSkillId={currentSession?.skillId ?? null}
+                            isLoadingSkills={isSkillsLoading}
                             onSelectSessionSkill={async (skillId) => {
-                                if (!currentSessionId) return;
-                                await sessionActions.updateSessionSkill(currentSessionId, skillId);
+                                let targetSessionId = currentSessionId;
+                                if (!targetSessionId) {
+                                    const { session } = await sessionActions.openOrReuseEmptySession(userName, AppMode.CHAT);
+                                    targetSessionId = session.id;
+                                }
+                                if (!targetSessionId) return;
+                                await sessionActions.updateSessionSkill(targetSessionId, skillId);
+                                if (skillId) {
+                                    const chosen = resolveSkillById(skillId, customSkills, builtInSkills);
+                                    addToast(
+                                        chosen ? `Skill loaded: "${chosen.name}"` : 'Skill loaded',
+                                        'success'
+                                    );
+                                } else {
+                                    addToast('Skill cleared (standard chat)', 'info');
+                                }
                             }}
                         />
                     )}

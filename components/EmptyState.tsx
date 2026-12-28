@@ -18,6 +18,7 @@ interface EmptyStateProps {
   customSkills?: Skill[];
   defaultSkillId?: string | null;
   activeSkillId?: string | null;
+  isLoadingSkills?: boolean;
   onSelectSkill?: (skillId: string | null) => void;
   onClearThread?: () => void;
 }
@@ -53,6 +54,7 @@ const EmptyState: React.FC<EmptyStateProps> = ({
   customSkills = [],
   defaultSkillId = null,
   activeSkillId = null,
+  isLoadingSkills = false,
   onSelectSkill,
   onClearThread,
 }) => {
@@ -140,6 +142,7 @@ const EmptyState: React.FC<EmptyStateProps> = ({
             customSkills={customSkills}
             defaultSkillId={defaultSkillId}
             activeSkillId={activeSkillId}
+            isLoadingSkills={isLoadingSkills}
             onSelectSkill={onSelectSkill}
             onClearThread={onClearThread}
           />
