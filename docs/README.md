@@ -11,6 +11,7 @@ This directory contains the working documentation for WesAI's architecture, deli
 | [Architecture](./ARCHITECTURE.md) | System boundaries, workspace views, server routes, data ownership, and deployment topology. |
 | [Roadmap](./ROADMAP.md) | Completed milestones and prioritized product and engineering outcomes. |
 | [Operations guide](./OPERATIONS.md) | Local development, CI, Render deployment, admin access, quota probes, and incident response. |
+| [Firebase Auth Template](./FIREBASE-AUTH-TEMPLATE.md) | Google sign-in branding checklist, custom `authDomain` migration steps, and copy-paste email templates. |
 
 ## Documentation guidelines
 
