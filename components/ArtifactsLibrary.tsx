@@ -18,9 +18,12 @@ import {
   FolderOpen,
   Sparkles,
   Brain,
+  Trash2,
 } from 'lucide-react';
-import { Session } from '../types';
+import { Session, Message, MessageType } from '../types';
 import { useArtifact } from '../contexts/ArtifactContext';
+import { useConfirm } from '../contexts/ConfirmationContext';
+import { useToast } from '../contexts/ToastContext';
 import {
   extractArtifactsFromSessions,
   LibraryArtifactItem,
@@ -34,6 +37,9 @@ import { useDialogFocus } from '../hooks/useDialogFocus';
 
 interface ArtifactsLibraryProps {
   sessions: Session[];
+  sessionActions: {
+    setSessionMessages: (sessionId: string, messages: Message[]) => Promise<void>;
+  };
   onJumpToSession: (sessionId: string) => void;
   onPreviewImage: (src: string) => void;
   onNewSession: () => void;
@@ -107,12 +113,15 @@ function formatRelativeDate(ts: number): string {
 
 const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
   sessions,
+  sessionActions,
   onJumpToSession,
   onPreviewImage,
   onNewSession,
   isSidebarCollapsed = false,
 }) => {
   const { activeArtifact, openArtifact } = useArtifact();
+  const confirm = useConfirm();
+  const { addToast } = useToast();
   const [filter, setFilter] = useState<FilterKey>('all');
   const [search, setSearch] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -174,6 +183,7 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
         initialView: item.kind === 'code' ? 'code' : 'preview',
         sessionId: item.sessionId,
         sessionTitle: item.sessionTitle,
+        messageId: item.messageId,
         timestamp: item.timestamp,
       });
     },
@@ -222,6 +232,48 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
       console.error('Failed to download artifact:', err);
     }
   }, []);
+
+  const handleDeleteArtifact = useCallback((item: LibraryArtifactItem, e: React.MouseEvent) => {
+    e.stopPropagation();
+    void confirm({
+      title: 'Delete Artifact',
+      message: `Are you sure you want to delete "${item.title}"? This will remove the generated output from the chat thread.`,
+      confirmLabel: 'Delete',
+      variant: 'danger',
+      onConfirm: async () => {
+        const session = sessions.find((s) => s.id === item.sessionId);
+        if (!session) return;
+
+        const updatedMessages = session.messages.map((msg) => {
+          if (msg.id !== item.messageId) return msg;
+
+          if (item.kind === 'image') {
+            if (msg.type === MessageType.IMAGE) return null;
+            return msg;
+          }
+
+          let newContent = msg.content;
+          if (item.kind === 'markdown') {
+            if (newContent.trim() === item.content.trim()) {
+              newContent = '(Artifact deleted from library)';
+            }
+          } else {
+            const escapedContent = item.content.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            const fencePattern = new RegExp(`\`\`\`[a-zA-Z0-9_+\\-.:/]*\\n${escapedContent}\\n?.*?\`\`\``, 's');
+            if (fencePattern.test(newContent)) {
+              newContent = newContent.replace(fencePattern, '').trim();
+            } else {
+              newContent = newContent.replace(item.content, '').trim();
+            }
+          }
+          return { ...msg, content: newContent };
+        }).filter(Boolean) as Message[];
+
+        await sessionActions.setSessionMessages(session.id, updatedMessages);
+        addToast(`Deleted artifact "${item.title}"`, 'success');
+      },
+    });
+  }, [confirm, sessions, sessionActions, addToast]);
 
   return (
     <WorkspaceViewShell
@@ -426,6 +478,16 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
                               aria-label="Download artifact"
                             >
                               <Download size={13} />
+                            </button>
+                          </Tooltip>
+                          <Tooltip content="Delete Artifact" side="top">
+                            <button
+                              type="button"
+                              onClick={(e) => handleDeleteArtifact(item, e)}
+                              className="min-h-[44px] min-w-[44px] sm:min-h-[32px] sm:min-w-[32px] flex items-center justify-center rounded-md text-zinc-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors"
+                              aria-label="Delete artifact"
+                            >
+                              <Trash2 size={13} />
                             </button>
                           </Tooltip>
                           <Tooltip content="Open Preview" side="top">

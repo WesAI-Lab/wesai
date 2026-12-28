@@ -24,8 +24,10 @@ export interface DiffResult {
  * Optimized for code and text artifacts.
  */
 export function computeLineDiff(originalText: string, modifiedText: string): DiffResult {
-  const oldLines = originalText ? originalText.split('\n') : [];
-  const newLines = modifiedText ? modifiedText.split('\n') : [];
+  const normalizedOriginal = (originalText || '').replace(/\r\n?/g, '\n');
+  const normalizedModified = (modifiedText || '').replace(/\r\n?/g, '\n');
+  const oldLines = normalizedOriginal ? normalizedOriginal.split('\n') : [];
+  const newLines = normalizedModified ? normalizedModified.split('\n') : [];
 
   if (oldLines.length === 0 && newLines.length === 0) {
     return {

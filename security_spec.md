@@ -10,7 +10,8 @@
 7. **PII Isolation**: User email is stored only in `/users/{userId}`, readable solely by the owner (`request.auth.uid == userId`).
 8. **Admin-Only Config & Allowlist Integrity**: `/adminConfig/allowlist` can only be read, created, or updated by verified admins (`tsumikageno@gmail.com` or an email already present in `/adminConfig/allowlist.emails`), with `tsumikageno@gmail.com` permanently retained in `emails` (bounded 1..25) and `list` / `delete` blocked.
 9. **Custom Skills Isolation**: Documents under `/users/{userId}/skills/{skillId}` are strictly owner-only, verified-email required for writes, validated by `isValidSkill`, and bounded in string sizes (`name` 1..80, `description` <= 240, `instructions` 1..4000, `starterPrompt` <= 1000).
-10. **Project Folders Isolation**: Documents under `/users/{userId}/projects/{projectId}` are strictly owner-only, verified-email required for writes, validated by `isValidProject`, and bounded (`name` 1..80, `description` <= 300, `instructions` <= 4000, `notes` <= 8000, `color` in approved palette).
+10. **Project Folders Isolation**: Documents under `/users/{userId}/projects/{projectId}` are strictly owner-only, verified-email required for writes, validated by `isValidProject`, and bounded (`name` 1..80, `description` <= 300, `instructions` <= 4000, `notes` <= 8000, `color` in approved palette, optional `presetTags` <= 5 strings 1..24 chars).
+11. **Memory Tagging & Context Connections**: Documents under `/users/{userId}/memories/{memoryId}` validate optional `tag` against `['Preference', 'Context', 'Goal', 'Work', 'Personal']` and optional `contextTags` (`<= 5` items, 1..24 chars each).
 
 ## 2. The "Dirty Dozen" Adversarial Payloads
 1. **Identity Spoofing (User Create)**: Alice creates `/users/bob` with `{ userId: 'alice', ... }` → `PERMISSION_DENIED`.
@@ -28,4 +29,5 @@
 13. **Cross-User Skill Write**: Bob creates or updates `/users/alice/skills/sk1` → `PERMISSION_DENIED`.
 14. **SharedArtifact Unauthorized List / Cross-User Update & Delete**: Anyone lists `/sharedArtifacts` without `ownerId == auth.uid`, or Bob updates/deletes Alice's `/sharedArtifacts/sh_1` → `PERMISSION_DENIED`.
 15. **SharedArtifact Shadow Field / Oversized Content / Invalid Kind**: Creating `/sharedArtifacts/sh_1` with `{ ownerEmail: 'a@b.com' }`, `kind: 'pdf'`, or `content` > 100,000 chars → `PERMISSION_DENIED`.
-16. **Cross-User Project Read/Write & Invalid Color**: Bob reads or writes `/users/alice/projects/p1`, or Alice sets `color: 'rainbow'` or `notes` > 8000 chars → `PERMISSION_DENIED`.
+16. **Cross-User Project Read/Write & Invalid Color / Unbounded PresetTags**: Bob reads or writes `/users/alice/projects/p1`, or Alice sets `color: 'rainbow'`, `notes` > 8000 chars, or `presetTags` > 5 items → `PERMISSION_DENIED`.
+17. **Invalid Memory Tag / Unbounded ContextTags**: Alice sets `tag: 'Secret'` or `contextTags` > 5 items on `/users/alice/memories/m1` → `PERMISSION_DENIED`.

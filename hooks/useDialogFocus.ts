@@ -8,7 +8,7 @@ function acquireBackgroundInert(dialog: HTMLElement): HTMLElement[] {
   const modified: HTMLElement[] = [];
   let node: HTMLElement | null = dialog;
   while (node && node !== document.body) {
-    const parent = node.parentElement;
+    const parent: HTMLElement | null = node.parentElement;
     if (!parent) break;
     for (const child of Array.from(parent.children)) {
       if (!(child instanceof HTMLElement)) continue;
@@ -81,6 +81,11 @@ export const useDialogFocus = (
     const frame = requestAnimationFrame(focusInitialControl);
 
     const handleKeyDown = (event: KeyboardEvent) => {
+      const dialog = dialogRef.current;
+      if (dialog && (dialog.inert || dialog.closest('[inert], [aria-hidden="true"]'))) {
+        return;
+      }
+
       if (event.key === 'Escape') {
         event.preventDefault();
         onClose();
@@ -88,7 +93,6 @@ export const useDialogFocus = (
       }
 
       if (event.key !== 'Tab') return;
-      const dialog = dialogRef.current;
       if (!dialog) return;
       const focusable = Array.from(
         dialog.querySelectorAll<HTMLElement>(

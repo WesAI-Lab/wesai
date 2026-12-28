@@ -45,14 +45,23 @@ const sessionSaveQueues = new Map<string, Promise<void>>();
 
 // Track whether messages have been loaded from Firestore for a given session
 const loadedSessionMessages = new Set<string>();
+const pendingNewSessions = new Set<string>();
+let hasCloudSessionsSync = false;
+
+export function isSessionMessagesLoaded(sessionId: string): boolean {
+  if (!sessionId) return false;
+  return loadedSessionMessages.has(sanitizeId(sessionId));
+}
 
 export function resetTracking() {
   knownSessions.clear();
   knownMessages.clear();
   sessionSaveQueues.clear();
   loadedSessionMessages.clear();
+  pendingNewSessions.clear();
   memoryCache = null;
   cacheOwnerUid = null;
+  hasCloudSessionsSync = false;
 }
 
 function getCacheKeyForUser(uid: string) {
@@ -280,7 +289,7 @@ export const loadSessions = async (
     cacheOwnerUid = uid;
   }
 
-  if (!forceRefresh && memoryCache && memoryCache.length > 0) {
+  if (!forceRefresh && hasCloudSessionsSync && memoryCache && memoryCache.length > 0) {
     // If active session needs messages loaded, load only that active session
     if (activeSessionId && !loadedSessionMessages.has(activeSessionId)) {
       await loadSessionMessages(activeSessionId);
@@ -360,6 +369,7 @@ export const loadSessions = async (
       });
     }
 
+    hasCloudSessionsSync = true;
     updateCache(sessions, uid);
 
     // Eagerly fetch messages ONLY for the single active session (or first session if none specified)
@@ -454,12 +464,85 @@ export const loadSessionsPage = async (options: {
   }
 };
 
+export interface SaveSessionOptions {
+  metadataOnly?: boolean;
+}
+
+type KnownSessionMeta = {
+  title: string;
+  mode: string;
+  pinned: boolean;
+  archived: boolean;
+  tagsKey: string;
+  skillId: string;
+  projectId: string;
+};
+
+async function lookupExistingSessionMeta(
+  uid: string,
+  sessionId: string
+): Promise<KnownSessionMeta | null> {
+  try {
+    const q = query(
+      collection(db, 'users', uid, 'sessions'),
+      where('userId', '==', uid),
+      where('id', '==', sessionId),
+      limit(1)
+    );
+    const snap = await getDocs(q);
+    trackFirestoreOps('read', 1);
+    if (snap.empty) return null;
+    const data = snap.docs[0].data();
+    const meta: KnownSessionMeta = {
+      title: sanitizeTitle(String(data.title || 'New Conversation')),
+      mode: sanitizeMode(String(data.mode || 'chat')),
+      pinned: Boolean(data.pinned),
+      archived: Boolean(data.archived),
+      tagsKey: tagsKey(sanitizeTags(data.tags)),
+      skillId: sanitizeSkillId(data.skillId),
+      projectId: sanitizeProjectId(data.projectId),
+    };
+    knownSessions.set(sessionId, meta);
+    return meta;
+  } catch {
+    return null;
+  }
+}
+
+async function hydrateKnownMessagesForSession(uid: string, sessionId: string): Promise<void> {
+  try {
+    const q = query(
+      collection(db, 'users', uid, 'sessions', sessionId, 'messages'),
+      where('userId', '==', uid),
+      limit(MAX_CLOUD_MESSAGES)
+    );
+    const snap = await getDocs(q);
+    trackFirestoreOps('read', Math.max(1, snap.docs.length));
+    const msgMap =
+      knownMessages.get(sessionId) ?? new Map<string, { content: string; groundingHash: string }>();
+    for (const mDoc of snap.docs) {
+      const md = mDoc.data();
+      const grounding = sanitizeGrounding(md.groundingMetadata);
+      const content = typeof md.content === 'string' ? md.content : '';
+      msgMap.set(mDoc.id, { content, groundingHash: groundingFingerprint(grounding) });
+    }
+    knownMessages.set(sessionId, msgMap);
+    loadedSessionMessages.add(sessionId);
+  } catch {
+    // Let normal write error handling surface any real permission/network failures
+  }
+}
+
 /**
- * Saves a session and its messages atomically in a single writeBatch.
+ * Saves a session and (unless metadataOnly) its messages atomically in a single writeBatch.
  * All writes (session set/update, message additions/updates/deletions, and updatedAt)
  * are committed together in one atomic round-trip.
  */
-export const saveSession = async (session: Session, userId?: string): Promise<void> => {
+export const saveSession = async (
+  session: Session,
+  userId?: string,
+  options?: SaveSessionOptions
+): Promise<void> => {
   const uid = getAuthenticatedUid(userId);
 
   // Optimistic local cache write-through
@@ -492,11 +575,32 @@ export const saveSession = async (session: Session, userId?: string): Promise<vo
       // Keep the queue moving even if a prior write failed
     })
     .then(async () => {
+      // Ensure we never issue batch.set() with createdAt on an existing Firestore session doc
+      let existingMeta = knownSessions.get(sessionId);
+      if (!existingMeta && !pendingNewSessions.has(sessionId)) {
+        existingMeta = (await lookupExistingSessionMeta(uid, sessionId)) ?? undefined;
+      }
+
+      const skipMessages = Boolean(options?.metadataOnly && existingMeta);
+
+      // Ensure existing cloud message IDs are known before diffing messages so we update rather than overwrite with set()
+      if (!skipMessages && existingMeta && !loadedSessionMessages.has(sessionId)) {
+        await hydrateKnownMessagesForSession(uid, sessionId);
+      }
+
       const batch = writeBatch(db);
       let batchOpsCount = 0;
 
       // 1. Stage parent session doc write into the batch
-      const existingMeta = knownSessions.get(sessionId);
+      const nextMeta: KnownSessionMeta = {
+        title,
+        mode,
+        pinned,
+        archived,
+        tagsKey: tKey,
+        skillId,
+        projectId,
+      };
       const metaChanged =
         !existingMeta ||
         existingMeta.title !== title ||
@@ -521,7 +625,6 @@ export const saveSession = async (session: Session, userId?: string): Promise<vo
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
-        knownSessions.set(sessionId, { title, mode, pinned, archived, tagsKey: tKey, skillId, projectId });
         batchOpsCount++;
       } else if (metaChanged) {
         batch.update(sessionRef, {
@@ -534,82 +637,74 @@ export const saveSession = async (session: Session, userId?: string): Promise<vo
           projectId,
           updatedAt: serverTimestamp(),
         });
-        knownSessions.set(sessionId, { title, mode, pinned, archived, tagsKey: tKey, skillId, projectId });
         batchOpsCount++;
       }
 
       // 2. Stage messages subcollection changes (create new, update changed, delete removed)
-      const msgMap = knownMessages.get(sessionId) ?? new Map<string, { content: string; groundingHash: string }>();
-      knownMessages.set(sessionId, msgMap);
+      const baseMsgMap = knownMessages.get(sessionId);
+      const stagedMsgMap = new Map(baseMsgMap ?? []);
 
-      const activeMessageIds = new Set<string>();
+      if (!skipMessages) {
+        const activeMessageIds = new Set<string>();
 
-      for (const msg of session.messages.slice(-MAX_CLOUD_MESSAGES)) {
-        const messageId = sanitizeId(msg.id);
-        activeMessageIds.add(messageId);
-        const content = sanitizeContentForCloud(msg);
-        const role = ALLOWED_ROLES.has(msg.role) ? msg.role : Role.MODEL;
-        const type = ALLOWED_TYPES.has(msg.type) ? msg.type : MessageType.TEXT;
-        const grounding = sanitizeGrounding(msg.groundingMetadata);
-        const gHash = groundingFingerprint(grounding);
-        const timestamp =
-          typeof msg.timestamp === 'number' && Number.isFinite(msg.timestamp) && msg.timestamp >= 0
-            ? msg.timestamp
-            : Date.now();
+        for (const msg of session.messages.slice(-MAX_CLOUD_MESSAGES)) {
+          const messageId = sanitizeId(msg.id);
+          activeMessageIds.add(messageId);
+          const content = sanitizeContentForCloud(msg);
+          const role = ALLOWED_ROLES.has(msg.role) ? msg.role : Role.MODEL;
+          const type = ALLOWED_TYPES.has(msg.type) ? msg.type : MessageType.TEXT;
+          const grounding = sanitizeGrounding(msg.groundingMetadata);
+          const gHash = groundingFingerprint(grounding);
+          const timestamp =
+            typeof msg.timestamp === 'number' && Number.isFinite(msg.timestamp) && msg.timestamp >= 0
+              ? msg.timestamp
+              : Date.now();
 
-        const msgRef = doc(db, 'users', uid, 'sessions', sessionId, 'messages', messageId);
-        const prev = msgMap.get(messageId);
+          const msgRef = doc(db, 'users', uid, 'sessions', sessionId, 'messages', messageId);
+          const prev = stagedMsgMap.get(messageId);
 
-        if (!prev) {
-          const attachments = sanitizeAttachmentsForCloud(msg);
-          batch.set(msgRef, {
-            id: messageId,
-            userId: uid,
-            sessionId,
-            role,
-            type,
-            content,
-            timestamp,
-            ...(grounding ? { groundingMetadata: grounding } : {}),
-            ...(attachments ? { attachments } : {}),
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
-          msgMap.set(messageId, { content, groundingHash: gHash });
-          batchOpsCount++;
-        } else if (prev.content !== content || prev.groundingHash !== gHash) {
-          batch.update(msgRef, {
-            content,
-            ...(grounding ? { groundingMetadata: grounding } : {}),
-            updatedAt: serverTimestamp(),
-          });
-          msgMap.set(messageId, { content, groundingHash: gHash });
-          batchOpsCount++;
+          if (!prev) {
+            const attachments = sanitizeAttachmentsForCloud(msg);
+            batch.set(msgRef, {
+              id: messageId,
+              userId: uid,
+              sessionId,
+              role,
+              type,
+              content,
+              timestamp,
+              ...(grounding ? { groundingMetadata: grounding } : {}),
+              ...(attachments ? { attachments } : {}),
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            });
+            stagedMsgMap.set(messageId, { content, groundingHash: gHash });
+            batchOpsCount++;
+          } else if (prev.content !== content || prev.groundingHash !== gHash) {
+            batch.update(msgRef, {
+              content,
+              ...(grounding ? { groundingMetadata: grounding } : {}),
+              updatedAt: serverTimestamp(),
+            });
+            stagedMsgMap.set(messageId, { content, groundingHash: gHash });
+            batchOpsCount++;
+          }
         }
-      }
 
-      // Stage deletions for messages removed by edit/retry/clear thread
-      for (const existingMsgId of Array.from(msgMap.keys())) {
-        if (!activeMessageIds.has(existingMsgId)) {
-          const msgRef = doc(db, 'users', uid, 'sessions', sessionId, 'messages', existingMsgId);
-          batch.delete(msgRef);
-          msgMap.delete(existingMsgId);
-          batchOpsCount++;
+        // Stage deletions for messages removed by edit/retry/clear thread
+        for (const existingMsgId of Array.from(stagedMsgMap.keys())) {
+          if (!activeMessageIds.has(existingMsgId)) {
+            const msgRef = doc(db, 'users', uid, 'sessions', sessionId, 'messages', existingMsgId);
+            batch.delete(msgRef);
+            stagedMsgMap.delete(existingMsgId);
+            batchOpsCount++;
+          }
         }
       }
 
       // If messages were added or updated, bump parent session updatedAt in the same batch
       if (batchOpsCount > 0) {
-        if (
-          existingMeta &&
-          existingMeta.title === title &&
-          existingMeta.mode === mode &&
-          existingMeta.pinned === pinned &&
-          existingMeta.archived === archived &&
-          existingMeta.tagsKey === tKey &&
-          existingMeta.skillId === skillId &&
-          existingMeta.projectId === projectId
-        ) {
+        if (!skipMessages && existingMeta && !metaChanged) {
           batch.update(sessionRef, { updatedAt: serverTimestamp() });
           batchOpsCount++;
         }
@@ -617,7 +712,12 @@ export const saveSession = async (session: Session, userId?: string): Promise<vo
         try {
           await batch.commit();
           trackFirestoreOps('write', batchOpsCount);
-          loadedSessionMessages.add(sessionId);
+          knownSessions.set(sessionId, nextMeta);
+          pendingNewSessions.delete(sessionId);
+          if (!skipMessages) {
+            knownMessages.set(sessionId, stagedMsgMap);
+            loadedSessionMessages.add(sessionId);
+          }
         } catch (err) {
           trackFirestoreOps('error', 1);
           handleFirestoreError(err, OperationType.WRITE, `${sessionPath}`);
@@ -706,28 +806,33 @@ export const deleteAllSessions = async (): Promise<void> => {
 export const createNewSession = (
   mode: 'chat' | 'image' | 'video' | 'thinking' | 'search' | 'fast' = 'chat',
   skillId?: string,
-  projectId?: string
+  projectId?: string,
+  tags?: string[]
 ): Session => {
+  const id = uuidv4();
+  pendingNewSessions.add(id);
   const cleanSkillId = sanitizeSkillId(skillId);
   const cleanProjectId = sanitizeProjectId(projectId);
+  const cleanTags = sanitizeTags(tags);
   return {
-    id: uuidv4(),
+    id,
     title: 'New Conversation',
     messages: [],
     createdAt: Date.now(),
     updatedAt: Date.now(),
     mode,
+    ...(cleanTags.length > 0 ? { tags: cleanTags } : {}),
     ...(cleanSkillId ? { skillId: cleanSkillId } : {}),
     ...(cleanProjectId ? { projectId: cleanProjectId } : {}),
   };
 };
 
 export const updateSessionTitle = async (
-  id: string,
+  _id: string,
   newTitle: string,
   currentSession: Session,
   userId?: string
 ) => {
   const updatedSession = { ...currentSession, title: sanitizeTitle(newTitle) };
-  await saveSession(updatedSession, userId);
+  await saveSession(updatedSession, userId, { metadataOnly: true });
 };

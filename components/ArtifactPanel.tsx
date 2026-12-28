@@ -28,16 +28,18 @@ import {
   ExternalLink,
   Link2Off,
   Sparkles,
-  Undo2,
-  ArrowUp,
-  Loader2,
-  Square,
+  GitCompareArrows,
   MoreHorizontal,
+  Terminal,
+  ChevronUp,
+  ChevronDown,
+  AlertCircle,
 } from 'lucide-react';
-import { useArtifact } from '../contexts/ArtifactContext';
+import { useArtifact, type ArtifactItem } from '../contexts/ArtifactContext';
 import { useToast } from '../contexts/ToastContext';
+import { useConfirm, useIsConfirmOpen } from '../contexts/ConfirmationContext';
 import ArtifactPreview from './ArtifactPreview';
-import ConfirmationModal from './ConfirmationModal';
+import ArtifactDiffView from './ArtifactDiffView';
 import Tooltip from './Tooltip';
 import { useClipboard } from '../hooks/useClipboard';
 import { getFileExtensionForLanguage } from '../utils/fileUtils';
@@ -54,6 +56,7 @@ import {
   saveArtifactVersion,
   type ArtifactVersion,
 } from '../services/artifactVersionService';
+import { hasVersionContentChanged } from '../utils/artifactVersionUtils';
 import {
   getCachedSharePointer,
   publishSharedArtifact,
@@ -66,12 +69,9 @@ import {
   clampArtifactSplitWidth,
   getArtifactWidthBounds,
 } from '../utils/responsiveLayout';
-import { editArtifactWithAI } from '../services/geminiService';
-import {
-  formatAiEditVersionLabel,
-  isAiEditableArtifactKind,
-  MAX_ARTIFACT_EDIT_INSTRUCTION_LEN,
-} from '../utils/artifactEditUtils';
+import { isAiEditableArtifactKind } from '../utils/artifactEditUtils';
+import { buildFixErrorChatPrompt } from '../utils/artifactContextUtils';
+import { isScriptRunnableLanguage } from '../utils/sandboxUtils';
 
 const MIN_WIDTH = ARTIFACT_MIN_WIDTH_PX;
 
@@ -85,41 +85,76 @@ function escapeHtml(text: string): string {
 
 interface ArtifactPanelProps {
   userId?: string;
+  onSaveToLibrary?: (artifact: ArtifactItem, newContent: string) => Promise<void>;
 }
 
-const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
-  const { activeArtifact, closeArtifact, updateActiveArtifactContent } = useArtifact();
+const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId, onSaveToLibrary }) => {
+  const {
+    activeArtifact,
+    isPanelOpen,
+    closeArtifact,
+    minimizeArtifact,
+    updateActiveArtifactContent,
+    consoleLogs,
+    pushConsoleLog,
+    clearConsoleLogs,
+    setArtifactContextEnabled,
+    diffBaseline,
+    setDiffBaseline,
+    refreshKey,
+    bumpRefreshKey,
+    requestChatFocus,
+    requestChatSend,
+  } = useArtifact();
   const { isCopied, copyToClipboard } = useClipboard();
   const { addToast } = useToast();
+  const confirm = useConfirm();
+  const isConfirmOpen = useIsConfirmOpen();
 
-  const [viewMode, setViewMode] = useState<'preview' | 'code'>('preview');
+  const [viewMode, setViewMode] = useState<'preview' | 'code' | 'diff'>('preview');
   const [isEditing, setIsEditing] = useState(false);
   const [draftContent, setDraftContent] = useState('');
+  const [isSavingToLibrary, setIsSavingToLibrary] = useState(false);
   const [versionNote, setVersionNote] = useState('');
   const [versions, setVersions] = useState<ArtifactVersion[]>([]);
   const [activeVersionId, setActiveVersionId] = useState<string | null>(null);
   const [isVersionsOpen, setIsVersionsOpen] = useState(false);
   const [isSavingVersion, setIsSavingVersion] = useState(false);
-  const [versionToDelete, setVersionToDelete] = useState<ArtifactVersion | null>(null);
   const [isShareOpen, setIsShareOpen] = useState(false);
   const [sharePointer, setSharePointer] = useState<CachedSharePointer | null>(null);
   const [isPublishingShare, setIsPublishingShare] = useState(false);
-  const [isRevokeShareModalOpen, setIsRevokeShareModalOpen] = useState(false);
   const [shareCopied, setShareCopied] = useState(false);
   const [isWrapped, setIsWrapped] = useState(false);
   const [isMaximized, setIsMaximized] = useState(false);
-  const [refreshKey, setRefreshKey] = useState(0);
   const [panelWidth, setPanelWidth] = useState<number>(() => {
     if (typeof window === 'undefined') return 560;
     return clampArtifactSplitWidth(window.innerWidth);
   });
   const [isResizing, setIsResizing] = useState(false);
   const [pdfBlobUrl, setPdfBlobUrl] = useState<string | null>(null);
-  const [isAskAiOpen, setIsAskAiOpen] = useState(false);
-  const [aiPrompt, setAiPrompt] = useState('');
-  const [isAiEditing, setIsAiEditing] = useState(false);
-  const [aiError, setAiError] = useState<string | null>(null);
-  const [aiUndoStack, setAiUndoStack] = useState<Array<{ content: string; label: string }>>([]);
+  const [isConsoleOpen, setIsConsoleOpen] = useState(false);
+
+  useEffect(() => {
+    setIsConsoleOpen(false);
+  }, [activeArtifact?.id]);
+
+  const handleConsoleLogEntry = useCallback(
+    (entry: { level: 'log' | 'warn' | 'error'; message: string; timestamp: number }) => {
+      pushConsoleLog(entry);
+      if (entry.level === 'error') {
+        setIsConsoleOpen(true);
+      }
+    },
+    [pushConsoleLog]
+  );
+
+  const errorCount = useMemo(() => consoleLogs.filter((l) => l.level === 'error').length, [consoleLogs]);
+
+  const handleReloadPreview = useCallback(() => {
+    clearConsoleLogs();
+    setIsConsoleOpen(false);
+    bumpRefreshKey();
+  }, [clearConsoleLogs, bumpRefreshKey]);
 
   const [isMobileActionsOpen, setIsMobileActionsOpen] = useState(false);
   const mobileActionsButtonRef = useRef<HTMLButtonElement>(null);
@@ -127,8 +162,6 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
 
   const codeRef = useRef<HTMLElement>(null);
   const editorRef = useRef<HTMLTextAreaElement>(null);
-  const aiInputRef = useRef<HTMLInputElement>(null);
-  const aiAbortRef = useRef<AbortController | null>(null);
   const originalContentRef = useRef<string>('');
   const markdownContainerRef = useRef<HTMLDivElement>(null);
   const hydratedArtifactKeyRef = useRef<string | null>(null);
@@ -136,24 +169,25 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
   const triggerRef = useRef<HTMLElement | null>(null);
   const wasOpenRef = useRef(false);
   const isOverlayViewport = useIsCompactNav();
-  const isModalOverlay = Boolean(activeArtifact) && (isOverlayViewport || isMaximized);
+  const isVisible = Boolean(activeArtifact && isPanelOpen);
+  const isModalOverlay = isVisible && (isOverlayViewport || isMaximized);
 
   // Remember the triggering element when opening on desktop and restore focus on close (KB-019)
   useEffect(() => {
-    const isOpen = Boolean(activeArtifact);
-    if (isOpen && !wasOpenRef.current) {
+    if (isVisible && !wasOpenRef.current) {
       triggerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    } else if (!isOpen && wasOpenRef.current) {
+    } else if (!isVisible && wasOpenRef.current) {
       const target = triggerRef.current;
       triggerRef.current = null;
       if (target && target.isConnected) {
         requestAnimationFrame(() => target.focus());
       }
     }
-    wasOpenRef.current = isOpen;
-  }, [activeArtifact]);
+    wasOpenRef.current = isVisible;
+  }, [isVisible]);
 
   const isHtmlArtifact = activeArtifact?.kind === 'html';
+  const isEditableArtifact = Boolean(activeArtifact && activeArtifact.kind !== 'pdf');
   const artifactKey = useMemo(() => {
     if (!activeArtifact) return '';
     return computeArtifactKey({
@@ -161,20 +195,44 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
       sessionId: activeArtifact.sessionId,
       fileName: activeArtifact.fileName,
       title: activeArtifact.title,
+      messageId: activeArtifact.messageId,
     });
-  }, [activeArtifact?.id, activeArtifact?.sessionId, activeArtifact?.fileName, activeArtifact?.title]);
+  }, [activeArtifact?.id, activeArtifact?.sessionId, activeArtifact?.fileName, activeArtifact?.title, activeArtifact?.messageId]);
 
-  const isDirty = isEditing && draftContent !== (activeArtifact?.content ?? '');
+  const latestSavedContent = useMemo(() => {
+    if (versions.length > 0) return versions[0].content;
+    return originalContentRef.current || activeArtifact?.content || '';
+  }, [versions, activeArtifact?.content]);
+
+  const currentEditableContent = isEditing ? draftContent : (activeArtifact?.content ?? '');
+  const hasUnsavedChanges = hasVersionContentChanged(
+    currentEditableContent,
+    originalContentRef.current || activeArtifact?.content || ''
+  );
+  const hasUnsavedVersionChanges =
+    isHtmlArtifact && hasVersionContentChanged(currentEditableContent, latestSavedContent);
+  const isDirty = isEditing && (hasUnsavedVersionChanges || hasUnsavedChanges);
+
   const activeVersion = useMemo(
     () => versions.find((v) => v.id === activeVersionId) || null,
     [versions, activeVersionId]
   );
 
+  const isRunnableScriptArtifact =
+    activeArtifact?.kind === 'code' &&
+    isScriptRunnableLanguage(activeArtifact.language, activeArtifact.fileName);
+
+  const isRunnablePreviewArtifact =
+    activeArtifact?.kind === 'html' ||
+    activeArtifact?.kind === 'svg' ||
+    isRunnableScriptArtifact;
+
   const isPreviewable =
     activeArtifact?.kind === 'html' ||
     activeArtifact?.kind === 'svg' ||
     activeArtifact?.kind === 'csv' ||
-    activeArtifact?.kind === 'markdown';
+    activeArtifact?.kind === 'markdown' ||
+    isRunnableScriptArtifact;
 
   const canExportPdf =
     activeArtifact?.kind === 'markdown' ||
@@ -183,15 +241,101 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
 
   const canAskAiEdit = isAiEditableArtifactKind(activeArtifact?.kind);
 
+  const [selectedDiffVersionId, setSelectedDiffVersionId] = useState<string | null>(null);
+
+  useEffect(() => {
+    setSelectedDiffVersionId(null);
+  }, [activeArtifact?.id, diffBaseline?.content]);
+
+  const diffVersionOptions = useMemo(() => {
+    if (!activeArtifact || activeArtifact.kind === 'pdf') return [];
+    const current = isEditing ? draftContent : activeArtifact.content;
+    const options: Array<{ id: string; label: string; content: string }> = [];
+
+    if (isEditing && hasVersionContentChanged(draftContent, latestSavedContent)) {
+      options.push({
+        id: '__latest_saved__',
+        label: versions.length > 0 ? `v${versions[0].versionNumber} (saved)` : 'Saved',
+        content: latestSavedContent,
+      });
+    }
+
+    if (diffBaseline && hasVersionContentChanged(current, diffBaseline.content)) {
+      const matchesVersion = versions.some(
+        (v) => !hasVersionContentChanged(v.content, diffBaseline.content)
+      );
+      if (!matchesVersion) {
+        options.push({
+          id: '__diff_baseline__',
+          label: diffBaseline.label,
+          content: diffBaseline.content,
+        });
+      }
+    }
+
+    if (isHtmlArtifact && versions.length > 0) {
+      for (const ver of versions) {
+        // When not editing, skip the currently active version if identical to displayed content
+        if (!isEditing && activeVersionId === ver.id && !hasVersionContentChanged(current, ver.content)) {
+          continue;
+        }
+        options.push({
+          id: ver.id,
+          label: ver.label ? `v${ver.versionNumber} · ${ver.label}` : `v${ver.versionNumber}`,
+          content: ver.content,
+        });
+      }
+    }
+
+    return options;
+  }, [
+    activeArtifact,
+    isEditing,
+    draftContent,
+    latestSavedContent,
+    diffBaseline,
+    isHtmlArtifact,
+    versions,
+    activeVersionId,
+  ]);
+
+  const effectiveDiffBaseline = useMemo(() => {
+    if (diffVersionOptions.length === 0) return null;
+    if (selectedDiffVersionId) {
+      const picked = diffVersionOptions.find((opt) => opt.id === selectedDiffVersionId);
+      if (picked) return picked;
+    }
+    return diffVersionOptions[0];
+  }, [diffVersionOptions, selectedDiffVersionId]);
+
+  const canShowDiff = Boolean(effectiveDiffBaseline);
+
+  // Sync draftContent when activeArtifact updates externally (e.g. from chat auto-sync)
+  useEffect(() => {
+    if (activeArtifact && !isEditing) {
+      setDraftContent(activeArtifact.content);
+    }
+  }, [activeArtifact?.content, isEditing]);
+
+  // Refresh local version badge list whenever a chat update sets a new diff baseline
+  useEffect(() => {
+    if (!activeArtifact || !isHtmlArtifact || !artifactKey || !diffBaseline) return;
+    const cached = getCachedArtifactVersions(userId, artifactKey);
+    if (cached.length > 0) {
+      setVersions(cached);
+      setActiveVersionId(cached[0].id);
+    }
+  }, [activeArtifact, isHtmlArtifact, artifactKey, diffBaseline, userId]);
+
+  // Leave diff view if no comparison baseline remains
+  useEffect(() => {
+    if (viewMode === 'diff' && !effectiveDiffBaseline) {
+      setViewMode(isPreviewable ? 'preview' : 'code');
+    }
+  }, [viewMode, effectiveDiffBaseline, isPreviewable]);
+
   // Reset view mode & load saved versions when opening a new artifact
   useEffect(() => {
-    aiAbortRef.current?.abort();
-    aiAbortRef.current = null;
-    setIsAiEditing(false);
-    setAiError(null);
-    setAiPrompt('');
-    setIsAskAiOpen(false);
-    setAiUndoStack([]);
     if (!activeArtifact) return;
     setIsMaximized(false);
     setIsEditing(false);
@@ -201,19 +345,17 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
     setVersionNote('');
     setDraftContent(activeArtifact.content);
     originalContentRef.current = activeArtifact.content;
-    if (activeArtifact.kind === 'code') {
+    if (activeArtifact.kind === 'code' && !isScriptRunnableLanguage(activeArtifact.language, activeArtifact.fileName)) {
       setViewMode('code');
     } else if (activeArtifact.kind === 'pdf') {
       setViewMode('preview');
+    } else if (activeArtifact.kind === 'code') {
+      setViewMode(activeArtifact.initialView || 'code');
     } else {
       setViewMode(activeArtifact.initialView || 'preview');
     }
-    setRefreshKey((k) => k + 1);
-    return () => {
-      aiAbortRef.current?.abort();
-      aiAbortRef.current = null;
-    };
-  }, [activeArtifact?.id, activeArtifact?.initialView, activeArtifact?.kind]);
+    bumpRefreshKey();
+  }, [activeArtifact?.id, activeArtifact?.initialView, activeArtifact?.kind, bumpRefreshKey]);
 
   const canShareArtifact = Boolean(activeArtifact && isShareableArtifactKind(activeArtifact.kind));
 
@@ -246,7 +388,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
         title: activeArtifact.title,
         kind: activeArtifact.kind,
         language: activeArtifact.language,
-        fileName: activeArtifact.fileName,
+        fileName: activeArtifact.fileName ?? undefined,
         content: contentToShare,
       });
       setSharePointer({ shareId: published.id, updatedAt: published.updatedAt });
@@ -289,18 +431,28 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
     }
   }, [shareUrl, addToast]);
 
-  const handleConfirmRevokeShare = useCallback(async () => {
+  const handleRequestRevokeShare = useCallback(() => {
     if (!sharePointer || !artifactKey) return;
-    try {
-      await revokeSharedArtifact(userId, artifactKey, sharePointer.shareId);
-      setSharePointer(null);
-      setIsRevokeShareModalOpen(false);
-      setIsShareOpen(false);
-      addToast('Share link revoked.', 'info');
-    } catch (err: any) {
-      addToast(err?.message || 'Could not revoke share link.', 'error');
-    }
-  }, [sharePointer, artifactKey, userId, addToast]);
+    const targetPointer = sharePointer;
+    const targetKey = artifactKey;
+    void confirm({
+      title: 'Revoke shared link?',
+      message: 'Anyone using this link will no longer be able to view the artifact snapshot.',
+      confirmLabel: 'Revoke Link',
+      variant: 'danger',
+      onConfirm: async () => {
+        try {
+          await revokeSharedArtifact(userId, targetKey, targetPointer.shareId);
+          setSharePointer(null);
+          setIsShareOpen(false);
+          addToast('Share link revoked.', 'info');
+        } catch (err: any) {
+          addToast(err?.message || 'Could not revoke share link.', 'error');
+          throw err;
+        }
+      },
+    });
+  }, [sharePointer, artifactKey, confirm, userId, addToast]);
 
   // Hydrate saved HTML artifact versions from local cache + Firestore
   useEffect(() => {
@@ -335,14 +487,14 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
         setActiveVersionId(latest.id);
         setDraftContent(latest.content);
         updateActiveArtifactContent(latest.content);
-        setRefreshKey((k) => k + 1);
+        bumpRefreshKey();
       }
     }).catch(() => {});
 
     return () => {
       cancelled = true;
     };
-  }, [activeArtifact?.id, artifactKey, isHtmlArtifact, userId, updateActiveArtifactContent]);
+  }, [activeArtifact?.id, artifactKey, isHtmlArtifact, userId, updateActiveArtifactContent, bumpRefreshKey]);
 
   // Convert base64 PDF data URLs to Blob URLs for reliable embedded browser viewing
   useEffect(() => {
@@ -398,6 +550,12 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
   const handleSaveVersion = useCallback(async () => {
     if (!activeArtifact || !isHtmlArtifact || !artifactKey || isSavingVersion) return;
     const nextContent = isEditing ? draftContent : activeArtifact.content;
+    const baseline = versions.length > 0 ? versions[0].content : (originalContentRef.current || activeArtifact.content);
+    if (!hasVersionContentChanged(nextContent, baseline)) {
+      addToast('No changes to save', 'info');
+      return;
+    }
+
     setIsSavingVersion(true);
     try {
       let currentVersions = [...versions];
@@ -432,43 +590,51 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
       updateActiveArtifactContent(saved.content);
       setDraftContent(saved.content);
       setVersionNote('');
-      setRefreshKey((k) => k + 1);
+      bumpRefreshKey();
       addToast(`Saved version v${saved.versionNumber}`, 'success');
     } catch (err) {
       addToast(err instanceof Error ? err.message : 'Failed to save version', 'error');
     } finally {
       setIsSavingVersion(false);
     }
-  }, [activeArtifact, isHtmlArtifact, artifactKey, isSavingVersion, isEditing, draftContent, versions, userId, versionNote, updateActiveArtifactContent, addToast]);
+  }, [activeArtifact, isHtmlArtifact, artifactKey, isSavingVersion, isEditing, draftContent, versions, userId, versionNote, updateActiveArtifactContent, bumpRefreshKey, addToast]);
 
   const handleRestoreVersion = useCallback((ver: ArtifactVersion) => {
     setActiveVersionId(ver.id);
     setDraftContent(ver.content);
     updateActiveArtifactContent(ver.content);
-    setRefreshKey((k) => k + 1);
+    bumpRefreshKey();
     setIsVersionsOpen(false);
     addToast(`Restored v${ver.versionNumber}${ver.label ? ` · ${ver.label}` : ''}`, 'info');
-  }, [updateActiveArtifactContent, addToast]);
+  }, [updateActiveArtifactContent, bumpRefreshKey, addToast]);
 
-  const handleConfirmDeleteVersion = useCallback(async () => {
-    if (!versionToDelete || !artifactKey) return;
-    const target = versionToDelete;
-    setVersionToDelete(null);
-    try {
-      await deleteArtifactVersion(userId, artifactKey, target.id);
-      setVersions((prev) => prev.filter((v) => v.id !== target.id));
-      if (activeVersionId === target.id) {
-        const remaining = versions.filter((v) => v.id !== target.id);
-        setActiveVersionId(remaining[0]?.id ?? null);
-      }
-      addToast(`Deleted v${target.versionNumber}`, 'success');
-    } catch {
-      addToast('Failed to delete version', 'error');
-    }
-  }, [versionToDelete, artifactKey, userId, activeVersionId, versions, addToast]);
+  const handleRequestDeleteVersion = useCallback((ver: ArtifactVersion) => {
+    if (!artifactKey) return;
+    const targetKey = artifactKey;
+    void confirm({
+      title: `Delete Version v${ver.versionNumber}?`,
+      message: 'This saved snapshot will be permanently removed from your version history.',
+      confirmLabel: 'Delete Version',
+      variant: 'danger',
+      onConfirm: async () => {
+        try {
+          await deleteArtifactVersion(userId, targetKey, ver.id);
+          setVersions((prev) => prev.filter((v) => v.id !== ver.id));
+          if (activeVersionId === ver.id) {
+            const remaining = versions.filter((v) => v.id !== ver.id);
+            setActiveVersionId(remaining[0]?.id ?? null);
+          }
+          addToast(`Deleted v${ver.versionNumber}`, 'success');
+        } catch (err) {
+          addToast('Failed to delete version', 'error');
+          throw err;
+        }
+      },
+    });
+  }, [artifactKey, confirm, userId, activeVersionId, versions, addToast]);
 
   const handleToggleEdit = useCallback(() => {
-    if (!activeArtifact || !isHtmlArtifact) return;
+    if (!activeArtifact || !isEditableArtifact) return;
     if (!isEditing) {
       setDraftContent(activeArtifact.content);
       setIsEditing(true);
@@ -479,147 +645,120 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
       setDraftContent(activeArtifact.content);
       setVersionNote('');
     }
-  }, [activeArtifact, isHtmlArtifact, isEditing]);
+  }, [activeArtifact, isEditableArtifact, isEditing]);
 
-  const handleToggleAskAi = useCallback(() => {
+  const handleSaveToLibrary = useCallback(async () => {
+    if (!activeArtifact || !isEditableArtifact || isSavingToLibrary) return;
+    const contentToSave = isEditing ? draftContent : activeArtifact.content;
+
+    setIsSavingToLibrary(true);
+    try {
+      if (onSaveToLibrary) {
+        await onSaveToLibrary(activeArtifact, contentToSave);
+      }
+      originalContentRef.current = contentToSave;
+      updateActiveArtifactContent(contentToSave);
+      setDraftContent(contentToSave);
+      setIsEditing(false);
+      bumpRefreshKey();
+      addToast(`Saved "${activeArtifact.title}" to Library`, 'success');
+    } catch (err: any) {
+      addToast(err?.message || 'Failed to save artifact to library', 'error');
+    } finally {
+      setIsSavingToLibrary(false);
+    }
+  }, [
+    activeArtifact,
+    isEditableArtifact,
+    isSavingToLibrary,
+    isEditing,
+    draftContent,
+    onSaveToLibrary,
+    updateActiveArtifactContent,
+    bumpRefreshKey,
+    addToast,
+  ]);
+
+  const handleAskWesAIInChat = useCallback(() => {
     if (!activeArtifact || !canAskAiEdit) return;
     setIsVersionsOpen(false);
     setIsShareOpen(false);
-    setAiError(null);
-    setIsAskAiOpen((prev) => {
-      const next = !prev;
-      if (next) {
-        requestAnimationFrame(() => aiInputRef.current?.focus());
-      }
-      return next;
-    });
-  }, [activeArtifact, canAskAiEdit]);
+    setIsMobileActionsOpen(false);
+    setArtifactContextEnabled(true);
+    if (isMaximized) {
+      setIsMaximized(false);
+    }
+    if (isOverlayViewport) {
+      minimizeArtifact();
+    }
+    requestChatFocus();
+  }, [
+    activeArtifact,
+    canAskAiEdit,
+    isMaximized,
+    isOverlayViewport,
+    minimizeArtifact,
+    requestChatFocus,
+    setArtifactContextEnabled,
+  ]);
 
-  const handleCancelAiEdit = useCallback(() => {
-    aiAbortRef.current?.abort();
-    aiAbortRef.current = null;
-    setIsAiEditing(false);
-  }, []);
+  const handleFixWithWesAI = useCallback(() => {
+    if (!activeArtifact) return;
+    const errors = consoleLogs.filter((l) => l.level === 'error');
+    if (errors.length === 0) return;
+    const label = activeArtifact.fileName || activeArtifact.title;
+    const prompt = buildFixErrorChatPrompt(label, consoleLogs);
+    setArtifactContextEnabled(true);
+    if (isMaximized) {
+      setIsMaximized(false);
+    }
+    if (isOverlayViewport) {
+      minimizeArtifact();
+    }
+    requestChatSend(prompt);
+  }, [
+    activeArtifact,
+    consoleLogs,
+    isMaximized,
+    isOverlayViewport,
+    minimizeArtifact,
+    requestChatSend,
+    setArtifactContextEnabled,
+  ]);
 
-  const handleUndoAiEdit = useCallback(() => {
-    if (isAiEditing || aiUndoStack.length === 0) return;
-    const previous = aiUndoStack[aiUndoStack.length - 1];
-    setAiUndoStack((prev) => prev.slice(0, -1));
-    updateActiveArtifactContent(previous.content);
-    setDraftContent(previous.content);
-    setRefreshKey((k) => k + 1);
-    setAiError(null);
-    addToast('Reverted last AI edit', 'info');
-  }, [isAiEditing, aiUndoStack, updateActiveArtifactContent, addToast]);
-
-  const handleSubmitAiEdit = useCallback(
-    async (e?: React.FormEvent) => {
-      e?.preventDefault();
-      if (!activeArtifact || !canAskAiEdit || isAiEditing) return;
-
-      const instruction = aiPrompt.trim();
-      if (!instruction) {
-        setAiError('Describe what you want WesAI to change.');
-        return;
-      }
-
-      const currentContent = isEditing ? draftContent : activeArtifact.content;
-      const controller = new AbortController();
-      aiAbortRef.current?.abort();
-      aiAbortRef.current = controller;
-
-      setIsAiEditing(true);
-      setAiError(null);
-
-      try {
-        const res = await editArtifactWithAI({
-          instruction,
-          content: currentContent,
-          kind: activeArtifact.kind,
-          language: activeArtifact.language,
-          title: activeArtifact.title,
-          signal: controller.signal,
-        });
-
-        if (controller.signal.aborted) return;
-
-        if (res.content === currentContent) {
-          setAiPrompt('');
-          addToast('No changes were needed.', 'info');
-          return;
-        }
-
-        const label = formatAiEditVersionLabel(instruction);
-        setAiUndoStack((prev) => [...prev.slice(-9), { content: currentContent, label }]);
-        updateActiveArtifactContent(res.content);
-        setDraftContent(res.content);
-        setRefreshKey((k) => k + 1);
-        setAiPrompt('');
-
-        if (isHtmlArtifact && artifactKey) {
-          try {
-            let currentVersions = [...versions];
-            if (currentVersions.length === 0) {
-              const original = await saveArtifactVersion({
-                userId,
-                artifactKey,
-                title: activeArtifact.title,
-                language: activeArtifact.language || 'html',
-                content: originalContentRef.current || currentContent,
-                label: 'Original',
-                versionNumber: 1,
-              });
-              currentVersions = [original];
-            }
-            const nextNum = getNextVersionNumber(currentVersions);
-            const saved = await saveArtifactVersion({
-              userId,
-              artifactKey,
-              title: activeArtifact.title,
-              language: activeArtifact.language || 'html',
-              content: res.content,
-              label,
-              versionNumber: nextNum,
-            });
-            const updatedList = [saved, ...currentVersions].sort(
-              (a, b) => b.versionNumber - a.versionNumber
-            );
-            setVersions(updatedList);
-            setActiveVersionId(saved.id);
-            addToast(`Updated · saved v${saved.versionNumber}`, 'success');
-          } catch {
-            addToast('Artifact updated.', 'success');
-          }
-        } else {
-          addToast('Artifact updated.', 'success');
-        }
-      } catch (err: any) {
-        if (controller.signal.aborted || err?.name === 'AbortError') {
-          return;
-        }
-        setAiError(err?.message || 'Could not apply AI edit right now.');
-      } finally {
-        if (aiAbortRef.current === controller) {
-          aiAbortRef.current = null;
-        }
-        setIsAiEditing(false);
-      }
-    },
-    [
-      activeArtifact,
-      canAskAiEdit,
-      isAiEditing,
-      aiPrompt,
-      isEditing,
-      draftContent,
-      addToast,
-      updateActiveArtifactContent,
-      isHtmlArtifact,
-      artifactKey,
-      versions,
-      userId,
-    ]
-  );
+  const handleRevertDiff = useCallback(() => {
+    if (!activeArtifact || !effectiveDiffBaseline) return;
+    const prevContent = effectiveDiffBaseline.content;
+    const prevLabel = effectiveDiffBaseline.label;
+    const matchedVersion =
+      versions.find((v) => v.id === effectiveDiffBaseline.id) ||
+      versions.find((v) => !hasVersionContentChanged(v.content, prevContent)) ||
+      null;
+    setIsEditing(false);
+    setVersionNote('');
+    updateActiveArtifactContent(prevContent);
+    setDraftContent(prevContent);
+    if (matchedVersion) {
+      setActiveVersionId(matchedVersion.id);
+    }
+    setSelectedDiffVersionId(null);
+    clearConsoleLogs();
+    setIsConsoleOpen(false);
+    bumpRefreshKey();
+    setDiffBaseline(null);
+    setViewMode(isPreviewable ? 'preview' : 'code');
+    addToast(`Reverted to ${prevLabel}`, 'info');
+  }, [
+    activeArtifact,
+    effectiveDiffBaseline,
+    versions,
+    updateActiveArtifactContent,
+    clearConsoleLogs,
+    bumpRefreshKey,
+    setDiffBaseline,
+    isPreviewable,
+    addToast,
+  ]);
 
   const handleDialogEscape = useCallback(() => {
     if (isMobileActionsOpen) {
@@ -628,35 +767,32 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
       setIsShareOpen(false);
     } else if (isVersionsOpen) {
       setIsVersionsOpen(false);
-    } else if (isAskAiOpen) {
-      setIsAskAiOpen(false);
-      setAiError(null);
     } else if (isMaximized) {
       setIsMaximized(false);
     } else {
       closeArtifact();
     }
-  }, [closeArtifact, isAskAiOpen, isMaximized, isMobileActionsOpen, isShareOpen, isVersionsOpen]);
+  }, [closeArtifact, isMaximized, isMobileActionsOpen, isShareOpen, isVersionsOpen]);
 
-  useDialogFocus(isModalOverlay && !versionToDelete && !isRevokeShareModalOpen && !isMobileActionsOpen, panelRef, handleDialogEscape);
+  useDialogFocus(isModalOverlay && !isConfirmOpen && !isMobileActionsOpen, panelRef, handleDialogEscape);
   useDialogFocus(isMobileActionsOpen, mobileActionsDialogRef, () => setIsMobileActionsOpen(false), mobileActionsButtonRef);
 
   // Close on Escape key & Save version on Cmd/Ctrl+S while editing
   useEffect(() => {
     if (!activeArtifact) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's' && isEditing && isHtmlArtifact) {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's' && isEditing && isEditableArtifact) {
         e.preventDefault();
-        handleSaveVersion();
+        void handleSaveToLibrary();
         return;
       }
-      if (e.key === 'Escape' && !isModalOverlay && !versionToDelete && !isRevokeShareModalOpen) {
+      if (e.key === 'Escape' && !isModalOverlay && !isConfirmOpen) {
         handleDialogEscape();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [activeArtifact, handleDialogEscape, isEditing, isHtmlArtifact, isModalOverlay, isRevokeShareModalOpen, versionToDelete, handleSaveVersion]);
+  }, [activeArtifact, handleDialogEscape, isEditing, isEditableArtifact, isModalOverlay, isConfirmOpen, handleSaveToLibrary]);
 
   // Keep split width balanced when rotating or resizing between desktop and tablet
   useEffect(() => {
@@ -791,7 +927,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
     }
   }, [activeArtifact, pdfBlobUrl]);
 
-  if (!activeArtifact) return null;
+  if (!activeArtifact || !isPanelOpen) return null;
 
   const KindIcon =
     activeArtifact.kind === 'html'
@@ -895,22 +1031,24 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
         </div>
 
         <div className="flex items-center gap-1 shrink-0 min-w-0">
-          {/* View Mode Toggle (kept visible on mobile and desktop) */}
-          {isPreviewable && (
+          {/* View Mode Toggle (Preview | Code | Diff) */}
+          {(isPreviewable || canShowDiff) && (
             <div className="flex items-center bg-zinc-200/70 dark:bg-white/5 p-0.5 rounded-lg border border-zinc-200 dark:border-white/10 mr-0.5 shrink-0">
-              <button
-                type="button"
-                onClick={() => setViewMode('preview')}
-                className={clsx(
-                  'flex items-center gap-1 px-2.5 min-h-[36px] lg:min-h-0 lg:py-1 rounded-md text-[11px] font-semibold transition-all whitespace-nowrap',
-                  viewMode === 'preview'
-                    ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-sm'
-                    : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
-                )}
-              >
-                <Eye size={12} />
-                <span className="hidden sm:inline">Preview</span>
-              </button>
+              {isPreviewable && (
+                <button
+                  type="button"
+                  onClick={() => setViewMode('preview')}
+                  className={clsx(
+                    'flex items-center gap-1 px-2.5 min-h-[36px] lg:min-h-0 lg:py-1 rounded-md text-[11px] font-semibold transition-all whitespace-nowrap',
+                    viewMode === 'preview'
+                      ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-sm'
+                      : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+                  )}
+                >
+                  <Eye size={12} />
+                  <span className="hidden sm:inline">Preview</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setViewMode('code')}
@@ -924,6 +1062,22 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
                 <Code2 size={12} />
                 <span className="hidden sm:inline">Code</span>
               </button>
+              {canShowDiff && (
+                <button
+                  type="button"
+                  onClick={() => setViewMode('diff')}
+                  className={clsx(
+                    'flex items-center gap-1 px-2.5 min-h-[36px] lg:min-h-0 lg:py-1 rounded-md text-[11px] font-semibold transition-all whitespace-nowrap',
+                    viewMode === 'diff'
+                      ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-sm'
+                      : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+                  )}
+                  aria-label="Compare changes diff"
+                >
+                  <GitCompareArrows size={12} />
+                  <span className="hidden sm:inline">Diff</span>
+                </button>
+              )}
             </div>
           )}
 
@@ -945,70 +1099,60 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
           {/* Desktop Toolbar: Hidden on mobile, full strip on desktop (>=1024px) */}
           <div className="hidden lg:flex items-center gap-1 shrink-0 py-1">
           {canAskAiEdit && (
-            <Tooltip content={isAskAiOpen ? 'Hide Ask WesAI' : 'Ask WesAI to edit'} side="bottom">
+            <Tooltip content="Ask WesAI in main chat (artifact attached)" side="bottom">
               <button
                 type="button"
-                onClick={handleToggleAskAi}
-                className={clsx(
-                  'flex items-center gap-1 px-2.5 min-h-[40px] lg:min-h-0 lg:py-1 rounded-lg text-[11px] font-semibold transition-colors border whitespace-nowrap shrink-0',
-                  isAskAiOpen || isAiEditing
-                    ? 'bg-primary/15 border-primary/30 text-accent-ink'
-                    : 'border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200/70 dark:hover:bg-white/10'
-                )}
-                aria-label="Ask WesAI to edit this artifact"
-                aria-expanded={isAskAiOpen}
+                onClick={handleAskWesAIInChat}
+                className="flex items-center gap-1 px-2.5 min-h-[40px] lg:min-h-0 lg:py-1 rounded-lg text-[11px] font-semibold transition-colors border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200/70 dark:hover:bg-white/10 whitespace-nowrap shrink-0"
+                aria-label="Ask WesAI in chat about this artifact"
               >
-                {isAiEditing ? (
-                  <Loader2 size={12} className="animate-spin" />
-                ) : (
-                  <Sparkles size={12} />
+                <Sparkles size={12} />
+                <span>Ask WesAI</span>
+              </button>
+            </Tooltip>
+          )}
+
+          {isEditableArtifact && (
+            <Tooltip content={isEditing ? 'Exit Editor' : 'Edit Source'} side="bottom">
+              <button
+                type="button"
+                onClick={handleToggleEdit}
+                className={clsx(
+                  'flex items-center justify-center gap-1 px-2.5 lg:px-2 min-h-[40px] min-w-[40px] lg:min-h-0 lg:min-w-0 lg:py-1 rounded-lg text-[11px] font-semibold transition-colors border shrink-0',
+                  isEditing
+                    ? 'bg-primary/15 border-primary/30 text-accent-ink'
+                    : 'border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-white/10'
                 )}
-                <span>{isAiEditing ? 'Editing…' : 'Ask WesAI'}</span>
+                aria-label={isEditing ? 'Exit source editor' : 'Edit artifact source'}
+                aria-pressed={isEditing}
+              >
+                <Pencil size={12} />
+                <span className="hidden sm:inline">{isEditing ? 'Editing' : 'Edit'}</span>
               </button>
             </Tooltip>
           )}
 
           {isHtmlArtifact && (
-            <>
-              <Tooltip content={isEditing ? 'Exit Editor' : 'Edit HTML'} side="bottom">
-                <button
-                  type="button"
-                  onClick={handleToggleEdit}
-                  className={clsx(
-                    'flex items-center justify-center gap-1 px-2.5 lg:px-2 min-h-[40px] min-w-[40px] lg:min-h-0 lg:min-w-0 lg:py-1 rounded-lg text-[11px] font-semibold transition-colors border shrink-0',
-                    isEditing
-                      ? 'bg-primary/15 border-primary/30 text-accent-ink'
-                      : 'border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-white/10'
-                  )}
-                  aria-label={isEditing ? 'Exit HTML editor' : 'Edit HTML artifact'}
-                  aria-pressed={isEditing}
-                >
-                  <Pencil size={12} />
-                  <span className="hidden sm:inline">{isEditing ? 'Editing' : 'Edit'}</span>
-                </button>
-              </Tooltip>
-
-              <Tooltip content="Version History" side="bottom">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsShareOpen(false);
-                    setIsVersionsOpen((prev) => !prev);
-                  }}
-                  className={clsx(
-                    'flex items-center justify-center gap-1 px-2.5 lg:px-2 min-h-[40px] lg:min-h-0 lg:py-1 rounded-lg text-[11px] font-semibold transition-colors border tabular-nums whitespace-nowrap shrink-0',
-                    isVersionsOpen
-                      ? 'bg-zinc-900 dark:bg-white text-white dark:text-[#020202] border-transparent'
-                      : 'border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-white/10'
-                  )}
-                  aria-label="Toggle version history"
-                  aria-expanded={isVersionsOpen}
-                >
-                  <History size={12} />
-                  <span>{activeVersion ? `v${activeVersion.versionNumber}` : versions.length > 0 ? `v${versions[0].versionNumber}` : 'History'}</span>
-                </button>
-              </Tooltip>
-            </>
+            <Tooltip content="Version History" side="bottom">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsShareOpen(false);
+                  setIsVersionsOpen((prev) => !prev);
+                }}
+                className={clsx(
+                  'flex items-center justify-center gap-1 px-2.5 lg:px-2 min-h-[40px] lg:min-h-0 lg:min-w-0 lg:py-1 rounded-lg text-[11px] font-semibold transition-colors border tabular-nums whitespace-nowrap shrink-0',
+                  isVersionsOpen
+                    ? 'bg-zinc-900 dark:bg-white text-white dark:text-[#020202] border-transparent'
+                    : 'border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-white/10'
+                )}
+                aria-label="Toggle version history"
+                aria-expanded={isVersionsOpen}
+              >
+                <History size={12} />
+                <span>{activeVersion ? `v${activeVersion.versionNumber}` : versions.length > 0 ? `v${versions[0].versionNumber}` : 'History'}</span>
+              </button>
+            </Tooltip>
           )}
 
           {canShareArtifact && (
@@ -1036,12 +1180,32 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
             </Tooltip>
           )}
 
-          {viewMode === 'preview' &&
-            (activeArtifact.kind === 'html' || activeArtifact.kind === 'svg') && (
+          {/* Save to Library in Place Button */}
+          {isEditableArtifact && (
+            <Tooltip content="Save to Library (updates thread in place)" side="bottom">
+              <button
+                type="button"
+                onClick={handleSaveToLibrary}
+                disabled={isSavingToLibrary}
+                className={clsx(
+                  'flex items-center justify-center gap-1 px-2.5 lg:px-2 min-h-[40px] min-w-[40px] lg:min-h-0 lg:min-w-0 lg:py-1 rounded-lg text-[11px] font-semibold transition-colors border shrink-0',
+                  hasUnsavedChanges
+                    ? 'bg-primary/20 text-accent-ink border-primary/35 hover:bg-primary/30'
+                    : 'border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-white/10'
+                )}
+                aria-label="Save artifact to library"
+              >
+                <Save size={12} />
+                <span className="hidden sm:inline">{isSavingToLibrary ? 'Saving…' : 'Save to Library'}</span>
+              </button>
+            </Tooltip>
+          )}
+
+          {viewMode === 'preview' && isRunnablePreviewArtifact && (
               <Tooltip content="Reload Preview" side="bottom">
                 <button
                   type="button"
-                  onClick={() => setRefreshKey((k) => k + 1)}
+                  onClick={handleReloadPreview}
                   className="min-h-[40px] min-w-[40px] lg:min-h-0 lg:min-w-0 p-2 lg:p-1.5 flex items-center justify-center rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-colors shrink-0"
                   aria-label="Reload preview"
                 >
@@ -1169,30 +1333,22 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
             </div>
 
             <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-2 space-y-1 custom-scrollbar">
-              {/* Ask WesAI */}
+              {/* Ask WesAI in main chat */}
               {canAskAiEdit && (
                 <button
                   type="button"
-                  onClick={() => {
-                    setIsMobileActionsOpen(false);
-                    handleToggleAskAi();
-                  }}
-                  className={clsx(
-                    'w-full min-h-[44px] flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium text-left transition-colors',
-                    isAskAiOpen || isAiEditing
-                      ? 'bg-primary/15 text-accent-ink font-semibold'
-                      : 'text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/5 active:bg-zinc-200 dark:active:bg-white/10'
-                  )}
+                  onClick={handleAskWesAIInChat}
+                  className="w-full min-h-[44px] flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium text-left text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/5 active:bg-zinc-200 dark:active:bg-white/10 transition-colors"
                 >
                   <div className="p-2 rounded-lg bg-primary/10 text-accent-ink shrink-0">
-                    {isAiEditing ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}
+                    <Sparkles size={16} />
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="font-semibold text-zinc-900 dark:text-white truncate">
-                      {isAiEditing ? 'Editing Artifact…' : isAskAiOpen ? 'Hide Ask WesAI Editor' : 'Ask WesAI'}
+                      Ask WesAI in Chat
                     </div>
                     <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
-                      Request AI edits, additions, or redesigns
+                      Focus main chat with this file and console attached
                     </div>
                   </div>
                 </button>
@@ -1277,13 +1433,38 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
                 </button>
               )}
 
-              {/* Reload Preview */}
-              {viewMode === 'preview' && (activeArtifact.kind === 'html' || activeArtifact.kind === 'svg') && (
+              {/* Save to Library on Mobile */}
+              {isEditableArtifact && (
                 <button
                   type="button"
                   onClick={() => {
                     setIsMobileActionsOpen(false);
-                    setRefreshKey((k) => k + 1);
+                    void handleSaveToLibrary();
+                  }}
+                  disabled={isSavingToLibrary}
+                  className="w-full min-h-[44px] flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium text-left text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/5 active:bg-zinc-200 dark:active:bg-white/10 transition-colors"
+                >
+                  <div className="p-2 rounded-lg bg-primary/10 text-accent-ink shrink-0">
+                    <Save size={16} />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="font-semibold text-zinc-900 dark:text-white truncate">
+                      {isSavingToLibrary ? 'Saving to Library…' : 'Save to Library'}
+                    </div>
+                    <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                      Update existing library entry in place
+                    </div>
+                  </div>
+                </button>
+              )}
+
+              {/* Reload Preview */}
+              {viewMode === 'preview' && isRunnablePreviewArtifact && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsMobileActionsOpen(false);
+                    handleReloadPreview();
                   }}
                   className="w-full min-h-[44px] flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium text-left text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/5 active:bg-zinc-200 dark:active:bg-white/10 transition-colors"
                 >
@@ -1295,7 +1476,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
                       Reload Preview
                     </div>
                     <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
-                      Rerender current view frame
+                      Rerun preview and clear console logs
                     </div>
                   </div>
                 </button>
@@ -1400,80 +1581,6 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
         </div>
       )}
 
-      {/* Ask WesAI Inline Editor Bar */}
-      {canAskAiEdit && isAskAiOpen && (
-        <div className="px-3 sm:px-4 py-2.5 border-b border-zinc-200 dark:border-white/10 bg-zinc-50/95 dark:bg-[#141416] shrink-0 space-y-2">
-          <form onSubmit={handleSubmitAiEdit} className="flex flex-wrap sm:flex-nowrap items-center gap-2">
-            <div className="relative flex-1 min-w-[180px] flex items-center">
-              <Sparkles
-                size={13}
-                className="absolute left-2.5 text-accent-ink pointer-events-none"
-                aria-hidden="true"
-              />
-              <input
-                ref={aiInputRef}
-                type="text"
-                value={aiPrompt}
-                onChange={(e) => {
-                  setAiPrompt(e.target.value);
-                  if (aiError) setAiError(null);
-                }}
-                disabled={isAiEditing}
-                maxLength={MAX_ARTIFACT_EDIT_INSTRUCTION_LEN}
-                placeholder={`Ask WesAI to edit this ${activeArtifact.kind === 'code' ? activeArtifact.language || 'code' : activeArtifact.kind}...`}
-                aria-label="Describe changes for WesAI"
-                className="w-full pl-8 pr-3 py-1.5 min-h-[44px] sm:min-h-[38px] rounded-lg border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#0d0d0d] text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:border-primary disabled:opacity-60"
-              />
-            </div>
-
-            <div className="flex items-center gap-1.5 ml-auto shrink-0">
-              {aiUndoStack.length > 0 && !isAiEditing && (
-                <Tooltip content="Revert last AI edit" side="bottom">
-                  <button
-                    type="button"
-                    onClick={handleUndoAiEdit}
-                    aria-label="Revert last AI edit"
-                    className="inline-flex items-center gap-1 px-2.5 min-h-[44px] sm:min-h-[38px] rounded-lg border border-zinc-200 dark:border-white/10 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-colors"
-                  >
-                    <Undo2 size={12} />
-                    <span>Undo</span>
-                  </button>
-                </Tooltip>
-              )}
-
-              {isAiEditing ? (
-                <button
-                  type="button"
-                  onClick={handleCancelAiEdit}
-                  className="inline-flex items-center gap-1.5 px-3 min-h-[36px] rounded-lg border border-zinc-300 dark:border-white/15 bg-white dark:bg-[#0d0d0d] text-xs font-semibold text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors"
-                >
-                  <Square size={11} className="fill-current" />
-                  <span>Stop</span>
-                </button>
-              ) : (
-                <button
-                  type="submit"
-                  disabled={!aiPrompt.trim()}
-                  className="inline-flex items-center gap-1.5 px-3 min-h-[36px] rounded-lg text-xs font-semibold bg-accent-solid hover:opacity-90 disabled:opacity-45 transition-opacity whitespace-nowrap"
-                >
-                  <ArrowUp size={13} />
-                  <span>Apply</span>
-                </button>
-              )}
-            </div>
-          </form>
-
-          {aiError && (
-            <p
-              role="alert"
-              className="text-[11px] font-medium text-red-600 dark:text-red-400 leading-snug"
-            >
-              {aiError}
-            </p>
-          )}
-        </div>
-      )}
-
       {/* Save Version Bar (visible while editing HTML) */}
       {isHtmlArtifact && isEditing && (
         <div className="px-3 sm:px-4 py-2 border-b border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-[#141416] flex flex-wrap items-center gap-2 shrink-0">
@@ -1496,7 +1603,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
             onClick={() => {
               updateActiveArtifactContent(draftContent);
               setViewMode('preview');
-              setRefreshKey((k) => k + 1);
+              bumpRefreshKey();
             }}
             className="px-2.5 py-1 rounded-md text-xs font-medium border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/60 dark:hover:bg-white/10 transition-colors whitespace-nowrap"
           >
@@ -1505,8 +1612,9 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
           <button
             type="button"
             onClick={handleSaveVersion}
-            disabled={isSavingVersion}
-            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-semibold bg-accent-solid hover:opacity-90 disabled:opacity-50 transition-opacity whitespace-nowrap"
+            disabled={isSavingVersion || !hasUnsavedVersionChanges}
+            title={!hasUnsavedVersionChanges ? 'No changes to save' : undefined}
+            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-semibold bg-accent-solid hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed transition-opacity whitespace-nowrap"
           >
             <Save size={12} />
             <span>{isSavingVersion ? 'Saving…' : 'Save Version'}</span>
@@ -1587,7 +1695,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
                     </a>
                     <button
                       type="button"
-                      onClick={() => setIsRevokeShareModalOpen(true)}
+                      onClick={handleRequestRevokeShare}
                       aria-label="Revoke shared link"
                       className="p-1.5 rounded-lg border border-red-500/20 text-red-600 dark:text-red-400 hover:bg-red-500/10 transition-colors"
                     >
@@ -1691,7 +1799,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
                           </button>
                           <button
                             type="button"
-                            onClick={() => setVersionToDelete(ver)}
+                            onClick={() => handleRequestDeleteVersion(ver)}
                             aria-label={`Delete version v${ver.versionNumber}`}
                             className="p-1 rounded text-zinc-400 hover:text-red-500 hover:bg-red-500/10 transition-colors"
                           >
@@ -1719,14 +1827,154 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
               Loading PDF preview...
             </div>
           )
-        ) : viewMode === 'preview' &&
-          (activeArtifact.kind === 'html' || activeArtifact.kind === 'svg') ? (
-          <ArtifactPreview
-            key={refreshKey}
-            code={activeArtifact.content}
-            language={activeArtifact.kind === 'svg' ? 'svg' : activeArtifact.language}
-            fullHeight
+        ) : viewMode === 'diff' && effectiveDiffBaseline ? (
+          <ArtifactDiffView
+            originalContent={effectiveDiffBaseline.content}
+            modifiedContent={isEditing ? draftContent : activeArtifact.content}
+            originalLabel={effectiveDiffBaseline.label}
+            modifiedLabel={isEditing ? 'Draft' : 'Current'}
+            onRestoreOriginal={handleRevertDiff}
+            language={activeArtifact.language || 'text'}
+            versionOptions={diffVersionOptions}
+            selectedVersionId={effectiveDiffBaseline.id}
+            onSelectVersionId={setSelectedDiffVersionId}
           />
+        ) : viewMode === 'preview' && isRunnablePreviewArtifact ? (
+          <div className="w-full h-full flex flex-col overflow-hidden">
+            <div className="flex-1 min-h-0">
+              <ArtifactPreview
+                key={refreshKey}
+                code={activeArtifact.content}
+                language={activeArtifact.kind === 'svg' ? 'svg' : activeArtifact.language}
+                fileName={activeArtifact.fileName}
+                fullHeight
+                onLogEntry={handleConsoleLogEntry}
+              />
+            </div>
+
+            {/* Docked Collapsible Runtime Console Bar */}
+            <section
+              aria-label="Runtime Console"
+              className="shrink-0 bg-zinc-50 dark:bg-[#141418] border-t border-zinc-200 dark:border-white/10 text-zinc-800 dark:text-zinc-200 flex flex-col"
+            >
+              <div className="flex items-center justify-between gap-2 px-3 min-h-[44px] lg:min-h-[38px] bg-zinc-100/80 dark:bg-[#18181d] border-b border-zinc-200/70 dark:border-white/[0.06]">
+                <button
+                  type="button"
+                  onClick={() => setIsConsoleOpen((prev) => !prev)}
+                  aria-expanded={isConsoleOpen}
+                  aria-controls="artifact-runtime-console-log"
+                  className="flex-1 min-w-0 flex items-center gap-2 py-2 text-left text-xs focus:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded"
+                >
+                  <Terminal
+                    size={14}
+                    aria-hidden="true"
+                    className={clsx(
+                      'shrink-0',
+                      errorCount > 0 ? 'text-red-600 dark:text-red-400' : 'text-emerald-600 dark:text-emerald-400'
+                    )}
+                  />
+                  <span className="font-semibold text-zinc-900 dark:text-zinc-100 whitespace-nowrap">
+                    Runtime Console
+                  </span>
+                  <span className="text-zinc-400 dark:text-zinc-600 select-none" aria-hidden="true">·</span>
+                  {errorCount > 0 ? (
+                    <span className="inline-flex items-center gap-1 font-mono tabular-nums text-[11px] font-medium text-red-600 dark:text-red-400 whitespace-nowrap">
+                      <AlertCircle size={12} aria-hidden="true" />
+                      {errorCount} {errorCount === 1 ? 'error' : 'errors'}
+                    </span>
+                  ) : consoleLogs.length > 0 ? (
+                    <span className="font-mono tabular-nums text-[11px] text-zinc-600 dark:text-zinc-400 whitespace-nowrap">
+                      {consoleLogs.length} {consoleLogs.length === 1 ? 'log' : 'logs'}
+                    </span>
+                  ) : (
+                    <span className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                      No logs
+                    </span>
+                  )}
+                </button>
+
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {errorCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleFixWithWesAI}
+                      className="inline-flex items-center gap-1.5 px-2.5 min-h-[32px] lg:min-h-[28px] rounded-md bg-accent-solid text-[11px] font-semibold hover:opacity-90 transition-opacity whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                      aria-label="Fix runtime error with WesAI in main chat"
+                    >
+                      <Sparkles size={12} aria-hidden="true" />
+                      <span>Fix with WesAI</span>
+                    </button>
+                  )}
+
+                  {consoleLogs.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={clearConsoleLogs}
+                      className="min-h-[32px] min-w-[32px] lg:min-h-[28px] lg:min-w-[28px] flex items-center justify-center rounded-md text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                      title="Clear console"
+                      aria-label="Clear console logs"
+                    >
+                      <Trash2 size={13} aria-hidden="true" />
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => setIsConsoleOpen((prev) => !prev)}
+                    aria-expanded={isConsoleOpen}
+                    aria-controls="artifact-runtime-console-log"
+                    aria-label={isConsoleOpen ? 'Collapse runtime console' : 'Expand runtime console'}
+                    className="min-h-[32px] min-w-[32px] lg:min-h-[28px] lg:min-w-[28px] flex items-center justify-center rounded-md text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  >
+                    {isConsoleOpen ? (
+                      <ChevronDown size={14} aria-hidden="true" />
+                    ) : (
+                      <ChevronUp size={14} aria-hidden="true" />
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              {isConsoleOpen && (
+                <div
+                  id="artifact-runtime-console-log"
+                  role="log"
+                  aria-live="polite"
+                  aria-relevant="additions text"
+                  className="overflow-y-auto p-3 space-y-1.5 max-h-48 custom-scrollbar font-mono text-[11px] bg-white dark:bg-[#0d0d0f]"
+                >
+                  {consoleLogs.length === 0 ? (
+                    <div className="text-zinc-500 dark:text-zinc-400 font-sans py-3 text-center">
+                      Console output and runtime errors will appear here when running the artifact.
+                    </div>
+                  ) : (
+                    consoleLogs.map((log, i) => (
+                      <div
+                        key={i}
+                        className={clsx(
+                          'px-2.5 py-1.5 rounded-md border break-words leading-relaxed flex items-start gap-2.5',
+                          log.level === 'error'
+                            ? 'bg-red-50 dark:bg-red-500/10 border-red-200 dark:border-red-500/30 text-red-800 dark:text-red-300'
+                            : log.level === 'warn'
+                              ? 'bg-amber-50 dark:bg-amber-500/10 border-amber-200 dark:border-amber-500/30 text-amber-800 dark:text-amber-300'
+                              : 'bg-zinc-50 dark:bg-white/[0.03] border-zinc-200/80 dark:border-white/[0.07] text-zinc-800 dark:text-zinc-200'
+                        )}
+                      >
+                        <span className="text-[10px] tabular-nums text-zinc-500 dark:text-zinc-400 shrink-0 select-none pt-0.5">
+                          {new Date(log.timestamp).toLocaleTimeString([], {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                            second: '2-digit',
+                          })}
+                        </span>
+                        <span className="flex-1 min-w-0 whitespace-pre-wrap">{log.message}</span>
+                      </div>
+                    ))
+                  )}
+                </div>
+              )}
+            </section>
+          </div>
         ) : viewMode === 'preview' && activeArtifact.kind === 'csv' ? (
           <div className="w-full h-full overflow-auto custom-scrollbar" role="region" aria-label="Scrollable CSV preview" tabIndex={0}>
             <table className="min-w-full text-left text-sm whitespace-nowrap">
@@ -1878,7 +2126,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
               </ReactMarkdown>
             </div>
           </div>
-        ) : isHtmlArtifact && isEditing && viewMode === 'code' ? (
+        ) : isEditableArtifact && isEditing && viewMode === 'code' ? (
           <textarea
             ref={editorRef}
             value={draftContent}
@@ -1922,26 +2170,6 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
           </div>
         )}
       </div>
-
-      <ConfirmationModal
-        isOpen={Boolean(versionToDelete)}
-        onClose={() => setVersionToDelete(null)}
-        onConfirm={handleConfirmDeleteVersion}
-        title={versionToDelete ? `Delete Version v${versionToDelete.versionNumber}?` : 'Delete Version?'}
-        message="This saved snapshot will be permanently removed from your version history."
-        confirmLabel="Delete Version"
-        variant="danger"
-      />
-
-      <ConfirmationModal
-        isOpen={isRevokeShareModalOpen}
-        onClose={() => setIsRevokeShareModalOpen(false)}
-        onConfirm={handleConfirmRevokeShare}
-        title="Revoke shared link?"
-        message="Anyone using this link will no longer be able to view the artifact snapshot."
-        confirmLabel="Revoke Link"
-        variant="danger"
-      />
     </aside>
   );
 };

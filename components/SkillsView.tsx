@@ -14,24 +14,27 @@ import {
   Copy,
   ChevronDown,
   ChevronUp,
+  Wand2,
 } from 'lucide-react';
 import WorkspaceViewShell from './WorkspaceViewShell';
 import Tooltip from './Tooltip';
 import IconTabBar from './IconTabBar';
-import ConfirmationModal from './ConfirmationModal';
 import { useDialogFocus } from '../hooks/useDialogFocus';
 import { SKILL_CATEGORIES, SKILL_CATEGORY_LABELS, SKILL_TEMPLATES } from '../data/skills';
 import { Skill, SkillCategory, SkillModeHint } from '../types';
 import {
+  AUTO_SKILL_ID,
   MAX_SKILL_NAME_LEN,
   MAX_SKILL_DESC_LEN,
   MAX_SKILL_INSTRUCTIONS_LEN,
   MAX_SKILL_STARTER_LEN,
   cloneTemplateToSkillDraft,
   filterSkills,
+  isAutoSkillMode,
   SkillDraftInput,
 } from '../utils/skillUtils';
 import { useToast } from '../contexts/ToastContext';
+import { useConfirm } from '../contexts/ConfirmationContext';
 
 interface SkillsViewProps {
   userId?: string;
@@ -42,6 +45,7 @@ interface SkillsViewProps {
   onEditSkill: (id: string, draft: SkillDraftInput) => Promise<Skill>;
   onRemoveSkill: (id: string) => Promise<void>;
   onUseSkillInChat: (skill: Skill) => void;
+  onUseAutoSkillInChat?: () => void;
   isSidebarCollapsed?: boolean;
 }
 
@@ -53,9 +57,12 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
   onEditSkill,
   onRemoveSkill,
   onUseSkillInChat,
+  onUseAutoSkillInChat,
   isSidebarCollapsed = false,
 }) => {
   const { addToast } = useToast();
+  const confirm = useConfirm();
+  const isAutoDefault = isAutoSkillMode(defaultSkillId);
   const [activeTab, setActiveTab] = useState<'templates' | 'custom'>('templates');
   const [selectedCategory, setSelectedCategory] = useState<'all' | SkillCategory>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -74,9 +81,6 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
 
   // Expanded card instructions preview
   const [expandedSkillIds, setExpandedSkillIds] = useState<Record<string, boolean>>({});
-
-  // Delete Confirmation Modal State
-  const [skillToDelete, setSkillToDelete] = useState<Skill | null>(null);
 
   const editorDialogRef = useRef<HTMLDivElement>(null);
   useDialogFocus(isEditorOpen, editorDialogRef, () => setIsEditorOpen(false));
@@ -192,6 +196,28 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
     setExpandedSkillIds((prev) => ({ ...prev, [id]: !prev[id] }));
   }, []);
 
+  const handleRequestDeleteSkill = useCallback(
+    (skill: Skill) => {
+      void confirm({
+        title: `Delete "${skill.name}"?`,
+        message:
+          'This permanently removes this custom skill from your account. Existing conversation threads using this skill will revert to the default setting.',
+        confirmLabel: 'Delete skill',
+        variant: 'danger',
+        onConfirm: async () => {
+          try {
+            await onRemoveSkill(skill.id);
+            addToast('Custom skill deleted', 'success');
+          } catch (err) {
+            addToast('Could not delete skill', 'error');
+            throw err;
+          }
+        },
+      });
+    },
+    [confirm, onRemoveSkill, addToast]
+  );
+
   return (
     <WorkspaceViewShell
       title="WesAI Skills"
@@ -273,6 +299,73 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
       }
     >
       <div className="max-w-6xl pb-12">
+        {/* Agentic Auto Skill Routing Default Banner */}
+        <section
+          aria-label="Auto skill picking configuration"
+          className={clsx(
+            'mb-6 rounded-2xl border p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 transition-colors',
+            isAutoDefault
+              ? 'bg-primary/[0.06] border-primary/40'
+              : 'bg-white dark:bg-[#111114] border-zinc-200 dark:border-white/10'
+          )}
+        >
+          <div className="flex items-start gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-primary/15 text-accent-ink flex items-center justify-center shrink-0">
+              <Wand2 size={18} aria-hidden="true" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-sm sm:text-base font-semibold text-zinc-950 dark:text-white tracking-tight">
+                  Auto Skill Picking
+                </h2>
+                {isAutoDefault && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-primary/15 text-accent-ink">
+                    <Check size={11} aria-hidden="true" />
+                    Default for new chats
+                  </span>
+                )}
+              </div>
+              <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 mt-1 leading-relaxed">
+                Let WesAI evaluate each message and pick the best template or custom skill automatically—while still letting you override manually in any thread.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={async () => {
+                const nextId = isAutoDefault ? null : AUTO_SKILL_ID;
+                await onSaveDefaultSkill(nextId);
+                addToast(
+                  isAutoDefault
+                    ? 'Cleared Auto skill default'
+                    : 'Auto skill picking set as default for new chats',
+                  'success'
+                );
+              }}
+              className={clsx(
+                'min-h-[44px] lg:min-h-0 px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap',
+                isAutoDefault
+                  ? 'bg-primary/15 text-accent-ink hover:bg-primary/25'
+                  : 'border border-zinc-200 dark:border-white/10 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-white/[0.06]'
+              )}
+            >
+              {isAutoDefault ? 'Auto default active ✓' : 'Set Auto as default'}
+            </button>
+            {onUseAutoSkillInChat && (
+              <button
+                type="button"
+                onClick={onUseAutoSkillInChat}
+                className="inline-flex items-center gap-1.5 min-h-[44px] lg:min-h-0 px-3.5 py-2 rounded-xl text-xs font-semibold bg-zinc-900 dark:bg-white text-white dark:text-[#020202] hover:opacity-90 transition-opacity whitespace-nowrap"
+              >
+                <Wand2 size={13} aria-hidden="true" />
+                <span>Enable in active chat</span>
+              </button>
+            )}
+          </div>
+        </section>
+
         {activeTab === 'templates' && (
           <div role="tabpanel" aria-label="Templates" className="outline-none">
             {filteredTemplates.length === 0 ? (
@@ -497,7 +590,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                           </button>
                           <button
                             type="button"
-                            onClick={() => setSkillToDelete(skill)}
+                            onClick={() => handleRequestDeleteSkill(skill)}
                             aria-label={`Delete skill ${skill.name}`}
                             className="min-h-[44px] min-w-[44px] lg:min-h-[32px] lg:min-w-[32px] flex items-center justify-center rounded-lg text-zinc-400 hover:text-red-500 hover:bg-red-500/10 transition-colors"
                           >
@@ -701,27 +794,6 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
           </div>,
           document.body
         )}
-
-      {/* Delete Confirmation Modal */}
-      <ConfirmationModal
-        isOpen={Boolean(skillToDelete)}
-        onClose={() => setSkillToDelete(null)}
-        onConfirm={async () => {
-          if (!skillToDelete) return;
-          const id = skillToDelete.id;
-          setSkillToDelete(null);
-          try {
-            await onRemoveSkill(id);
-            addToast('Custom skill deleted', 'success');
-          } catch {
-            addToast('Could not delete skill', 'error');
-          }
-        }}
-        title={`Delete "${skillToDelete?.name}"?`}
-        message="This permanently removes this custom skill from your account. Existing conversation threads using this skill will revert to the default setting."
-        confirmLabel="Delete skill"
-        variant="danger"
-      />
     </WorkspaceViewShell>
   );
 };

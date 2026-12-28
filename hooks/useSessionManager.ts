@@ -1,14 +1,23 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { Session, AppMode, Message, UserProfile, Role, MessageType, GroundingSource } from '../types';
-import { loadSessions, loadSessionMessages, saveSession, createNewSession, deleteSession, deleteAllSessions, updateSessionTitle } from '../services/storageService';
+import {
+    loadSessions,
+    loadSessionMessages,
+    isSessionMessagesLoaded,
+    saveSession,
+    createNewSession,
+    deleteSession,
+    deleteAllSessions,
+    updateSessionTitle,
+} from '../services/storageService';
 import { generateChatTitle } from '../services/geminiService';
 import { mapSessionModeToAppMode, mapAppModeToSessionMode, createMessage } from '../utils/appUtils';
 import { getInitialGreeting } from '../utils/promptUtils';
 import { isSessionEmpty, normalizeSessionTags } from '../utils/sessionUtils';
 import { getCachedDefaultSkillId } from '../services/skillsService';
 import { sanitizeSkillId } from '../utils/skillUtils';
-import { sanitizeProjectId } from '../utils/projectUtils';
+import { computeMissingPresetTags, sanitizeProjectId } from '../utils/projectUtils';
 
 export interface AutoRenameOptions {
     userMessage?: string;
@@ -83,13 +92,14 @@ export const useSessionManager = (user: UserProfile | null) => {
         return sessionsRef.current.find(s => s.id === currentSessionIdRef.current);
     }, []);
 
-    const createSession = useCallback(async (userName: string = 'Partner', mode?: AppMode, projectId?: string) => {
+    const createSession = useCallback(async (userName: string = 'Partner', mode?: AppMode, projectId?: string, initialTags?: string[]) => {
         const targetMode = mode || currentModeRef.current;
         const modeStr = mapAppModeToSessionMode(targetMode);
         const defaultSkillId = getCachedDefaultSkillId(userRef.current?.id);
         const cleanProjectId = sanitizeProjectId(projectId);
+        const cleanTags = normalizeSessionTags(initialTags);
         
-        const newSession = createNewSession(modeStr as any, defaultSkillId, cleanProjectId || undefined);
+        const newSession = createNewSession(modeStr as any, defaultSkillId, cleanProjectId || undefined, cleanTags);
         newSession.messages.push(createMessage(Role.MODEL, getInitialGreeting(userName)));
         
         sessionsRef.current = [newSession, ...sessionsRef.current];
@@ -129,7 +139,7 @@ export const useSessionManager = (user: UserProfile | null) => {
         if (session) {
             setCurrentSessionId(id);
             setCurrentMode(mapSessionModeToAppMode(session.mode));
-            if (!session.messages || session.messages.length === 0) {
+            if (!isSessionMessagesLoaded(id)) {
                 const msgs = await loadSessionMessages(id);
                 if (msgs && msgs.length > 0) {
                     setSessions(prev =>
@@ -153,14 +163,15 @@ export const useSessionManager = (user: UserProfile | null) => {
             };
             sessionsRef.current = sessionsRef.current.map(s => s.id === session.id ? updatedSession : s);
             setSessions(prev => prev.map(s => s.id === session.id ? updatedSession : s));
-            saveSession(updatedSession, userRef.current?.id);
+            saveSession(updatedSession, userRef.current?.id, { metadataOnly: true });
         }
     }, [getCurrentSession]);
 
     const openOrReuseEmptySession = useCallback(async (
         userName: string = 'Partner',
         mode: AppMode = AppMode.CHAT,
-        projectId?: string | null
+        projectId?: string | null,
+        projectPresetTags?: string[]
     ): Promise<{ session: Session; reused: boolean; wasCurrent: boolean }> => {
         const targetModeStr = mapAppModeToSessionMode(mode) as Session['mode'];
         const hasExplicitProject = projectId !== undefined;
@@ -170,16 +181,21 @@ export const useSessionManager = (user: UserProfile | null) => {
         if (isSessionEmpty(current) && current) {
             let active = current;
             const needsProjectUpdate = hasExplicitProject && (current.projectId || '') !== targetProjectId;
-            if (current.mode !== targetModeStr || needsProjectUpdate) {
+            const presetMerge = hasExplicitProject && targetProjectId && projectPresetTags?.length
+                ? computeMissingPresetTags(current.tags, projectPresetTags)
+                : null;
+            const needsTagsUpdate = Boolean(presetMerge && presetMerge.added.length > 0);
+            if (current.mode !== targetModeStr || needsProjectUpdate || needsTagsUpdate) {
                 active = {
                     ...current,
                     mode: targetModeStr,
                     ...(hasExplicitProject ? { projectId: targetProjectId || undefined } : {}),
+                    ...(needsTagsUpdate && presetMerge ? { tags: presetMerge.merged } : {}),
                     updatedAt: Date.now(),
                 };
                 sessionsRef.current = sessionsRef.current.map(s => s.id === current.id ? active : s);
                 setSessions(prev => prev.map(s => s.id === current.id ? active : s));
-                await saveSession(active, userRef.current?.id);
+                await saveSession(active, userRef.current?.id, { metadataOnly: true });
             }
             setCurrentMode(mode);
             return { session: active, reused: true, wasCurrent: true };
@@ -193,16 +209,21 @@ export const useSessionManager = (user: UserProfile | null) => {
         if (existingEmpty) {
             let active = existingEmpty;
             const needsProjectUpdate = hasExplicitProject && (existingEmpty.projectId || '') !== targetProjectId;
-            if (existingEmpty.mode !== targetModeStr || needsProjectUpdate) {
+            const presetMerge = hasExplicitProject && targetProjectId && projectPresetTags?.length
+                ? computeMissingPresetTags(existingEmpty.tags, projectPresetTags)
+                : null;
+            const needsTagsUpdate = Boolean(presetMerge && presetMerge.added.length > 0);
+            if (existingEmpty.mode !== targetModeStr || needsProjectUpdate || needsTagsUpdate) {
                 active = {
                     ...existingEmpty,
                     mode: targetModeStr,
                     ...(hasExplicitProject ? { projectId: targetProjectId || undefined } : {}),
+                    ...(needsTagsUpdate && presetMerge ? { tags: presetMerge.merged } : {}),
                     updatedAt: Date.now(),
                 };
                 sessionsRef.current = sessionsRef.current.map(s => s.id === existingEmpty.id ? active : s);
                 setSessions(prev => prev.map(s => s.id === existingEmpty.id ? active : s));
-                await saveSession(active, userRef.current?.id);
+                await saveSession(active, userRef.current?.id, { metadataOnly: true });
             }
             currentSessionIdRef.current = active.id;
             setCurrentSessionId(active.id);
@@ -210,7 +231,12 @@ export const useSessionManager = (user: UserProfile | null) => {
             return { session: active, reused: true, wasCurrent: false };
         }
 
-        const created = await createSession(userName, mode, targetProjectId || undefined);
+        const created = await createSession(
+            userName,
+            mode,
+            targetProjectId || undefined,
+            targetProjectId ? projectPresetTags : undefined
+        );
         return { session: created, reused: false, wasCurrent: false };
     }, [createSession, getCurrentSession]);
 
@@ -237,7 +263,7 @@ export const useSessionManager = (user: UserProfile | null) => {
         };
         sessionsRef.current = sessionsRef.current.map(s => s.id === id ? updatedSession : s);
         setSessions(prev => prev.map(s => s.id === id ? updatedSession : s));
-        await saveSession(updatedSession, userRef.current?.id);
+        await saveSession(updatedSession, userRef.current?.id, { metadataOnly: true });
         return nextPinned;
     }, [getSession]);
 
@@ -253,7 +279,7 @@ export const useSessionManager = (user: UserProfile | null) => {
         };
         sessionsRef.current = sessionsRef.current.map(s => s.id === id ? updatedSession : s);
         setSessions(prev => prev.map(s => s.id === id ? updatedSession : s));
-        await saveSession(updatedSession, userRef.current?.id);
+        await saveSession(updatedSession, userRef.current?.id, { metadataOnly: true });
         return nextArchived;
     }, [getSession]);
 
@@ -268,7 +294,7 @@ export const useSessionManager = (user: UserProfile | null) => {
         };
         sessionsRef.current = sessionsRef.current.map(s => s.id === id ? updatedSession : s);
         setSessions(prev => prev.map(s => s.id === id ? updatedSession : s));
-        await saveSession(updatedSession, userRef.current?.id);
+        await saveSession(updatedSession, userRef.current?.id, { metadataOnly: true });
         return cleanTags;
     }, [getSession]);
 
@@ -283,7 +309,7 @@ export const useSessionManager = (user: UserProfile | null) => {
         };
         sessionsRef.current = sessionsRef.current.map(s => s.id === id ? updatedSession : s);
         setSessions(prev => prev.map(s => s.id === id ? updatedSession : s));
-        await saveSession(updatedSession, userRef.current?.id);
+        await saveSession(updatedSession, userRef.current?.id, { metadataOnly: true });
         return cleanSkillId;
     }, [getSession]);
 
@@ -298,7 +324,7 @@ export const useSessionManager = (user: UserProfile | null) => {
         };
         sessionsRef.current = sessionsRef.current.map(s => s.id === id ? updatedSession : s);
         setSessions(prev => prev.map(s => s.id === id ? updatedSession : s));
-        await saveSession(updatedSession, userRef.current?.id);
+        await saveSession(updatedSession, userRef.current?.id, { metadataOnly: true });
         return cleanProjectId;
     }, [getSession]);
 
@@ -316,7 +342,9 @@ export const useSessionManager = (user: UserProfile | null) => {
         );
 
         await Promise.all(
-            affected.map((s) => saveSession({ ...s, projectId: undefined }, userRef.current?.id))
+            affected.map((s) =>
+                saveSession({ ...s, projectId: undefined }, userRef.current?.id, { metadataOnly: true })
+            )
         );
     }, []);
 

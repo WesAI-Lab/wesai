@@ -105,7 +105,7 @@ const NavTile: React.FC<NavTileProps> = ({
             <span className={clsx('truncate max-w-full leading-none lg:hidden')}>
                 {shortLabel || label}
             </span>
-            <span className={clsx('hidden leading-none lg:inline truncate')}>
+            <span className={clsx('hidden leading-none truncate', !isDesktopCollapsed && 'lg:inline')}>
                 {label}
             </span>
 
@@ -369,34 +369,31 @@ const SidebarHeader: React.FC<SidebarHeaderProps> = ({
                         <WesAILogo variant="full" size="small" />
                     </div>
                     {isDesktopCollapsed && (
-                        <button
-                            type="button"
-                            onClick={toggleSidebar}
-                            aria-label="Expand sidebar"
-                            className={clsx(
-                                'hidden lg:flex w-10 h-10 items-center justify-center rounded-lg hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors',
-                                HOVER_TOKENS.focusRing
-                            )}
-                        >
-                            <WesAILogo variant="icon" size="small" />
-                        </button>
+                        <Tooltip content="Expand sidebar (Cmd /)" side="right">
+                            <button
+                                type="button"
+                                onClick={toggleSidebar}
+                                aria-label="Expand sidebar"
+                                className={clsx(
+                                    'group relative hidden lg:flex w-10 h-10 items-center justify-center rounded-lg text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors',
+                                    HOVER_TOKENS.focusRing
+                                )}
+                            >
+                                <span className="flex items-center justify-center transition-opacity duration-150 group-hover:opacity-0 group-focus-visible:opacity-0">
+                                    <WesAILogo variant="icon" size="small" />
+                                </span>
+                                <span
+                                    aria-hidden="true"
+                                    className="pointer-events-none absolute inset-0 flex items-center justify-center opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100"
+                                >
+                                    <PanelLeftOpen size={17} />
+                                </span>
+                            </button>
+                        </Tooltip>
                     )}
                 </div>
 
                 <div className={clsx("flex items-center gap-0.5 shrink-0", isDesktopCollapsed && "lg:flex-col lg:gap-1")}>
-                    {isDesktopCollapsed && (
-                        <HoverIconButton
-                            size="sm"
-                            tone="neutral"
-                            tooltip="Expand sidebar (Cmd /)"
-                            tooltipSide="right"
-                            onClick={toggleSidebar}
-                            className="hidden lg:inline-flex"
-                            aria-label="Expand sidebar"
-                        >
-                            <PanelLeftOpen size={17} />
-                        </HoverIconButton>
-                    )}
 
                     <HoverIconButton
                         size="sm"

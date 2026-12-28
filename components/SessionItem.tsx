@@ -17,11 +17,13 @@ import clsx from 'clsx';
 import { Session, Project } from '../types';
 import { MAX_SESSION_TAGS, normalizeSessionTags, normalizeTag } from '../utils/sessionUtils';
 import { PROJECT_COLOR_META } from '../utils/projectUtils';
+import { generateSessionTemplateAutoTags } from '../utils/templateAutoTagUtils';
 import { HOVER_TOKENS, HoverActionGroup, HoverIconButton } from './HoverActions';
 
 interface SessionItemProps {
     session: Session;
     project?: Project;
+    projects?: Project[];
     isActive: boolean;
     isRenaming?: boolean;
     editingId: string | null;
@@ -41,6 +43,7 @@ interface SessionItemProps {
 const SessionItem: React.FC<SessionItemProps> = ({
     session,
     project,
+    projects,
     isActive,
     isRenaming = false,
     editingId,
@@ -96,6 +99,16 @@ const SessionItem: React.FC<SessionItemProps> = ({
         e.stopPropagation();
         if (!onUpdateTags) return;
         onUpdateTags(session.id, tags.filter((t) => t !== target));
+    };
+
+    const handleAutoTagSession = (e: React.MouseEvent) => {
+        e.stopPropagation();
+        if (!onUpdateTags) return;
+        const folderList = projects && projects.length > 0 ? projects : project ? [project] : [];
+        const result = generateSessionTemplateAutoTags(session, folderList);
+        if (result.added.length > 0) {
+            onUpdateTags(session.id, result.tags);
+        }
     };
 
     return (
@@ -430,14 +443,27 @@ const SessionItem: React.FC<SessionItemProps> = ({
                         <span className="text-xs lg:text-[11px] font-medium text-zinc-600 dark:text-zinc-300">
                             Tags ({tags.length}/{MAX_SESSION_TAGS})
                         </span>
-                        <button
-                            type="button"
-                            onClick={() => setIsTagEditorOpen(false)}
-                            aria-label="Close tag editor"
-                            className="w-9 h-9 lg:w-auto lg:h-auto -mr-1.5 lg:mr-0 flex items-center justify-center lg:p-0.5 rounded-lg lg:rounded text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
-                        >
-                            <X size={16} className="lg:w-3 lg:h-3" />
-                        </button>
+                        <div className="flex items-center gap-1">
+                            {tags.length < MAX_SESSION_TAGS && (
+                                <button
+                                    type="button"
+                                    onClick={handleAutoTagSession}
+                                    title="Suggest #tags from chat content and folder templates"
+                                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-medium text-accent-ink hover:bg-primary/10 transition-colors whitespace-nowrap"
+                                >
+                                    <Wand2 size={11} aria-hidden="true" />
+                                    <span>Auto-tag</span>
+                                </button>
+                            )}
+                            <button
+                                type="button"
+                                onClick={() => setIsTagEditorOpen(false)}
+                                aria-label="Close tag editor"
+                                className="w-9 h-9 lg:w-auto lg:h-auto -mr-1.5 lg:mr-0 flex items-center justify-center lg:p-0.5 rounded-lg lg:rounded text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
+                            >
+                                <X size={16} className="lg:w-3 lg:h-3" />
+                            </button>
+                        </div>
                     </div>
 
                     {tags.length > 0 && (

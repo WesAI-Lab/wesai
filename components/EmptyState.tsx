@@ -2,6 +2,7 @@ import React, { memo, useState } from 'react';
 import { Image as ImageIcon, Pencil, Globe, Wrench, LayoutTemplate, Scale } from 'lucide-react';
 import InputArea from './InputArea';
 import { AppMode, Attachment, Skill } from '../types';
+import type { TagSearchEntry } from '../utils/globalSearchUtils';
 
 interface EmptyStateProps {
   mode: AppMode;
@@ -22,9 +23,22 @@ interface EmptyStateProps {
   customSkills?: Skill[];
   defaultSkillId?: string | null;
   activeSkillId?: string | null;
+  lastAutoPickedSkill?: Skill | null;
   isLoadingSkills?: boolean;
   onSelectSkill?: (skillId: string | null) => void;
   onClearThread?: () => void;
+  artifactContextInfo?: {
+    title: string;
+    kindLabel: string;
+    errorCount: number;
+    logCount: number;
+    enabled: boolean;
+    isPanelOpen?: boolean;
+  } | null;
+  onToggleArtifactContext?: () => void;
+  onReopenArtifact?: () => void;
+  focusSignal?: number;
+  availableTags?: readonly TagSearchEntry[];
 }
 
 type CapabilityCategory = 'discover' | 'ask' | 'task' | 'create';
@@ -62,9 +76,15 @@ const EmptyState: React.FC<EmptyStateProps> = ({
   customSkills = [],
   defaultSkillId = null,
   activeSkillId = null,
+  lastAutoPickedSkill = null,
   isLoadingSkills = false,
   onSelectSkill,
   onClearThread,
+  artifactContextInfo = null,
+  onToggleArtifactContext,
+  onReopenArtifact,
+  focusSignal = 0,
+  availableTags = [],
 }) => {
   const [activeCategory, setActiveCategory] = useState<CapabilityCategory | null>(null);
 
@@ -128,7 +148,7 @@ const EmptyState: React.FC<EmptyStateProps> = ({
   const activeCapabilities = activeCategory ? capabilities[activeCategory] : [];
 
   return (
-    <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar flex flex-col items-center justify-center px-3.5 sm:px-6 pt-6 lg:pt-8 pb-[calc(1.5rem+env(safe-area-inset-bottom))] sm:pb-16 animate-in fade-in duration-300">
+    <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar flex flex-col items-center justify-center px-3.5 sm:px-6 pt-[calc(4.25rem+env(safe-area-inset-top))] lg:pt-8 pb-[calc(1.5rem+env(safe-area-inset-bottom))] sm:pb-16 animate-in fade-in duration-300">
       <div className="w-full max-w-[680px] flex flex-col items-center my-auto">
         <h2 className="text-[26px] sm:text-[32px] font-medium tracking-tight text-zinc-900 dark:text-[#f3f4f7] text-center text-balance mb-6 sm:mb-7">
           What can I do for you?
@@ -154,9 +174,15 @@ const EmptyState: React.FC<EmptyStateProps> = ({
             customSkills={customSkills}
             defaultSkillId={defaultSkillId}
             activeSkillId={activeSkillId}
+            lastAutoPickedSkill={lastAutoPickedSkill}
             isLoadingSkills={isLoadingSkills}
             onSelectSkill={onSelectSkill}
             onClearThread={onClearThread}
+            artifactContextInfo={artifactContextInfo}
+            onToggleArtifactContext={onToggleArtifactContext}
+            onReopenArtifact={onReopenArtifact}
+            focusSignal={focusSignal}
+            availableTags={availableTags}
           />
         </div>
 

@@ -1,16 +1,19 @@
 import React, { useState, useCallback } from 'react';
 import { Session } from '../types';
 import { useDebounce } from './useDebounce';
+import { useConfirm } from '../contexts/ConfirmationContext';
 
 interface UseSidebarLogicProps {
     onUpdateSessionTitle: (id: string, newTitle: string) => void;
-    onDeleteSession: (id: string, e: React.MouseEvent) => void;
+    onDeleteSession: (id: string, e: React.MouseEvent) => void | Promise<void>;
 }
 
 export const useSidebarLogic = ({ 
     onUpdateSessionTitle, 
     onDeleteSession 
 }: UseSidebarLogicProps) => {
+    const confirm = useConfirm();
+
     // Search State
     const [searchQuery, setSearchQuery] = useState('');
     const debouncedSearchQuery = useDebounce(searchQuery, 300);
@@ -18,9 +21,6 @@ export const useSidebarLogic = ({
     // Editing State
     const [editingSessionId, setEditingSessionId] = useState<string | null>(null);
     const [editTitle, setEditTitle] = useState('');
-
-    // Deletion State
-    const [sessionToDelete, setSessionToDelete] = useState<string | null>(null);
 
     // --- Handlers ---
 
@@ -46,17 +46,15 @@ export const useSidebarLogic = ({
 
     const handleDeleteClick = useCallback((id: string, e: React.MouseEvent) => {
         e.stopPropagation();
-        setSessionToDelete(id);
-    }, []);
-
-    const handleConfirmDelete = useCallback(() => {
-        if (sessionToDelete) {
-            // Create a synthetic event for the parent handler
-            const dummyEvent = { stopPropagation: () => {} } as React.MouseEvent;
-            onDeleteSession(sessionToDelete, dummyEvent);
-            setSessionToDelete(null);
-        }
-    }, [sessionToDelete, onDeleteSession]);
+        const dummyEvent = { stopPropagation: () => {} } as React.MouseEvent;
+        void confirm({
+            title: 'Delete Conversation?',
+            message: 'This action cannot be undone. The conversation history will be permanently removed.',
+            confirmLabel: 'Delete Forever',
+            variant: 'danger',
+            onConfirm: () => onDeleteSession(id, dummyEvent),
+        });
+    }, [confirm, onDeleteSession]);
 
     return {
         // Search
@@ -74,9 +72,6 @@ export const useSidebarLogic = ({
         handleCancelEdit,
 
         // Delete
-        sessionToDelete,
-        setSessionToDelete,
         handleDeleteClick,
-        handleConfirmDelete
     };
 };

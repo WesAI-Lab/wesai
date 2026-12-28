@@ -1,33 +1,65 @@
 import { useRef, useEffect, useState, useCallback } from 'react';
+import {
+  INITIAL_SCROLL_HEADER_STATE,
+  computeScrollHeaderState,
+  type ScrollHeaderTrackerState,
+} from '../utils/scrollHeaderUtils';
 
 /**
- * Custom hook to handle intelligent auto-scrolling.
- * It stays at the bottom if the user was already there, but allows scrolling up 
- * without forcing the user back down during streaming.
+ * Custom hook to handle intelligent auto-scrolling and scroll-direction header visibility.
+ * It stays at the bottom if the user was already there, allows scrolling up without forcing
+ * back down during streaming, hides the chat header when scrolling up to read, and shows it
+ * again when scrolling down.
  */
 export const useAutoScroll = (
     dependencies: any[], 
-    shouldScroll: boolean = true
+    shouldScroll: boolean = true,
+    resetKey?: string | null
 ) => {
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const isAtBottomRef = useRef(true);
   const lastScrollTime = useRef(0);
   const isAutoScrollingRef = useRef(false);
+  const headerTrackerRef = useRef<ScrollHeaderTrackerState>(INITIAL_SCROLL_HEADER_STATE);
   
-  // New state to drive UI indicators (like a "Scroll to Bottom" button)
+  // UI indicators (like "Scroll to Bottom" button and scroll-responsive header visibility)
   const [showScrollButton, setShowScrollButton] = useState(false);
+  const [isHeaderHidden, setIsHeaderHidden] = useState(false);
+
+  const resetHeaderVisibility = useCallback(() => {
+      headerTrackerRef.current = INITIAL_SCROLL_HEADER_STATE;
+      setIsHeaderHidden(false);
+  }, []);
+
+  useEffect(() => {
+      resetHeaderVisibility();
+  }, [resetKey, resetHeaderVisibility]);
 
   // Monitor scroll position
   const handleScroll = useCallback(() => {
       if (!scrollContainerRef.current) return;
-      
+
+      const { scrollTop, scrollHeight, clientHeight } = scrollContainerRef.current;
+
+      // Update header visibility tracker smoothly on every tick (only updates React state on boolean flip)
+      const nextHeaderState = computeScrollHeaderState(headerTrackerRef.current, {
+          scrollTop,
+          scrollHeight,
+          clientHeight,
+      });
+      if (nextHeaderState !== headerTrackerRef.current) {
+          if (nextHeaderState.hidden !== headerTrackerRef.current.hidden) {
+              setIsHeaderHidden(nextHeaderState.hidden);
+          }
+          headerTrackerRef.current = nextHeaderState;
+      }
+
       const now = Date.now();
-      // Throttle: Check every 100ms for UI state updates to prevent excessive re-renders
+      // Throttle: Check every 100ms for scroll-to-bottom button UI state to prevent excessive re-renders
       if (now - lastScrollTime.current < 100) return;
       lastScrollTime.current = now;
 
-      const { scrollTop, scrollHeight, clientHeight } = scrollContainerRef.current;
       const distanceToBottom = scrollHeight - scrollTop - clientHeight;
       
       // Logic: If we are more than 100px from bottom, show the button
@@ -49,6 +81,7 @@ export const useAutoScroll = (
       isAutoScrollingRef.current = true;
       setShowScrollButton(false);
       isAtBottomRef.current = true;
+      resetHeaderVisibility();
 
       // Prefer element scrollIntoView for manual user actions as it's more precise
       // than calculated offsets when content might be shifting.
@@ -69,7 +102,7 @@ export const useAutoScroll = (
       setTimeout(() => {
           isAutoScrollingRef.current = false;
       }, 1000);
-  }, []);
+  }, [resetHeaderVisibility]);
 
   // Trigger scroll when dependencies change (e.g., new messages)
   useEffect(() => {
@@ -90,6 +123,8 @@ export const useAutoScroll = (
       isAtBottomRef, 
       handleScroll,
       showScrollButton,
+      isHeaderHidden,
+      resetHeaderVisibility,
       scrollToBottom 
   };
 };

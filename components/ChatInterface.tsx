@@ -9,6 +9,8 @@ import { RotateCcw, FolderKanban, History, ChevronDown, Check, Plus, Menu } from
 import clsx from 'clsx';
 import { Message, AppMode, Attachment, Skill, Project } from '../types';
 import { PROJECT_COLOR_META } from '../utils/projectUtils';
+import type { TagSearchEntry } from '../utils/globalSearchUtils';
+import type { AutoPickedSkillMeta } from '../hooks/useChatHandler';
 
 interface ChatInterfaceProps {
   // Stream Props
@@ -20,14 +22,16 @@ interface ChatInterfaceProps {
   currentMode: AppMode;
   onRetry: (id: string) => void;
   onEdit: (id: string, newText: string) => void;
+  onDelete?: (id: string) => void;
   onPreviewImage: (url: string) => void;
   onAction: (prompt: string) => void;
 
   // Scroll Props
-  scrollRef: React.RefObject<HTMLDivElement>;
-  bottomRef: React.RefObject<HTMLDivElement>;
+  scrollRef: React.RefObject<HTMLDivElement | null>;
+  bottomRef: React.RefObject<HTMLDivElement | null>;
   onScroll: () => void;
   showScrollButton: boolean;
+  isHeaderHidden?: boolean;
   onScrollToBottom: () => void;
 
   // Input Props
@@ -57,8 +61,12 @@ interface ChatInterfaceProps {
   customSkills?: Skill[];
   defaultSkillId?: string | null;
   activeSkillId?: string | null;
+  lastAutoPickedSkill?: Skill | null;
+  isRoutingSkill?: boolean;
+  autoPickedSkillsByMsgId?: Record<string, AutoPickedSkillMeta>;
   isLoadingSkills?: boolean;
   onSelectSessionSkill?: (skillId: string | null) => Promise<void>;
+  onLockAutoSkill?: (skillId: string) => void;
 
   // Projects & Cross-Chat Workspace Recall
   projects?: Project[];
@@ -66,6 +74,21 @@ interface ChatInterfaceProps {
   onSelectSessionProject?: (projectId: string | null) => Promise<void>;
   workspaceRecallEnabled?: boolean;
   onToggleWorkspaceRecall?: () => void;
+
+  // Open Artifact Context Strip
+  artifactContextInfo?: {
+    title: string;
+    kindLabel: string;
+    errorCount: number;
+    logCount: number;
+    enabled: boolean;
+    isPanelOpen?: boolean;
+  } | null;
+  onToggleArtifactContext?: () => void;
+  onReopenArtifact?: () => void;
+  focusSignal?: number;
+  externalPrefill?: { text: string; seq: number } | null;
+  availableTags?: readonly TagSearchEntry[];
 }
 
 const ChatInterface: React.FC<ChatInterfaceProps> = ({
@@ -77,12 +100,14 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
   currentMode,
   onRetry,
   onEdit,
+  onDelete,
   onPreviewImage,
   onAction,
   scrollRef,
   bottomRef,
   onScroll,
   showScrollButton,
+  isHeaderHidden = false,
   onScrollToBottom,
   onSend,
   onStop,
@@ -102,21 +127,37 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
   customSkills,
   defaultSkillId,
   activeSkillId,
+  lastAutoPickedSkill = null,
+  isRoutingSkill = false,
+  autoPickedSkillsByMsgId = {},
   isLoadingSkills,
   onSelectSessionSkill,
+  onLockAutoSkill,
   projects = [],
   activeProjectId = null,
   onSelectSessionProject,
   workspaceRecallEnabled = true,
   onToggleWorkspaceRecall,
+  artifactContextInfo = null,
+  onToggleArtifactContext,
+  onReopenArtifact,
+  focusSignal = 0,
+  externalPrefill = null,
+  availableTags = [],
 }) => {
   const [prefill, setPrefill] = useState<{ text: string; seq: number } | null>(null);
   const [isProjectMenuOpen, setIsProjectMenuOpen] = useState(false);
+  const [headerHasFocus, setHeaderHasFocus] = useState(false);
   const projectMenuRef = useRef<HTMLDivElement>(null);
 
   const handlePrefill = useCallback((text: string) => {
     setPrefill((prev) => ({ text, seq: (prev?.seq ?? 0) + 1 }));
   }, []);
+
+  useEffect(() => {
+    if (!externalPrefill) return;
+    setPrefill((prev) => ({ text: externalPrefill.text, seq: (prev?.seq ?? 0) + 1 }));
+  }, [externalPrefill]);
 
   useEffect(() => {
     if (!isProjectMenuOpen) return;
@@ -141,15 +182,32 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
     : null;
 
   const isEmptyState = !isLoading && messages.length <= 1 && currentMode !== AppMode.LIVE;
+  const shouldHideHeader =
+    Boolean(isHeaderHidden) && !isEmptyState && !isProjectMenuOpen && !headerHasFocus;
 
   return (
     <>
       <h1 className="sr-only">WesAI Chat</h1>
-      {/* Header / Thread Actions: slim top bar on mobile/tablet, compact floating actions on desktop */}
+      {/* Header / Thread Actions: slim overlay bar on mobile/tablet, compact floating actions on desktop; hides on scroll-up for distraction-free reading */}
       <header
         aria-label="Chat thread toolbar"
-        className="relative z-20 shrink-0 flex items-center justify-between gap-2 px-3 pb-2 pt-[calc(0.5rem+env(safe-area-inset-top))] border-b border-zinc-200/80 dark:border-white/10 bg-white/85 dark:bg-[#0a0a0c]/85 backdrop-blur-md lg:absolute lg:top-4 lg:right-4 lg:p-0 lg:border-b-0 lg:bg-transparent lg:dark:bg-transparent lg:backdrop-blur-none lg:justify-end"
+        onFocusCapture={() => setHeaderHasFocus(true)}
+        onBlurCapture={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+            setHeaderHasFocus(false);
+          }
+        }}
+        className={clsx(
+          'absolute top-0 inset-x-0 z-20 flex items-center justify-between gap-2 px-3 pb-2 pt-[calc(0.5rem+env(safe-area-inset-top))] lg:inset-x-auto lg:top-4 lg:right-4 lg:p-0 lg:justify-end transition-[transform,opacity] duration-200 ease-out motion-reduce:transition-none',
+          shouldHideHeader
+            ? '-translate-y-full lg:-translate-y-4 opacity-0 pointer-events-none'
+            : 'opacity-100'
+        )}
       >
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 -z-10 border-b border-zinc-200/80 dark:border-white/10 bg-white/85 dark:bg-[#0a0a0c]/85 backdrop-blur-md lg:hidden"
+        />
         <div className="flex items-center gap-2 min-w-0 lg:hidden">
           {onOpenMobileMenu && (
             <button
@@ -369,9 +427,15 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
           customSkills={customSkills}
           defaultSkillId={defaultSkillId}
           activeSkillId={activeSkillId}
+          lastAutoPickedSkill={lastAutoPickedSkill}
           isLoadingSkills={isLoadingSkills}
           onSelectSkill={onSelectSessionSkill}
           onClearThread={onClearThread}
+          artifactContextInfo={artifactContextInfo}
+          onToggleArtifactContext={onToggleArtifactContext}
+          onReopenArtifact={onReopenArtifact}
+          focusSignal={focusSignal}
+          availableTags={availableTags}
         />
       ) : (
         <>
@@ -379,17 +443,22 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
           <ChatStream
             messages={messages}
             isLoading={isLoading}
+            isRoutingSkill={isRoutingSkill}
             error={error}
             userName={userName}
             userAvatar={userAvatar}
             currentMode={currentMode}
             onRetry={onRetry}
             onEdit={onEdit}
+            onDelete={onDelete}
             onPreviewImage={onPreviewImage}
             onAction={onAction}
             scrollRef={scrollRef}
             bottomRef={bottomRef}
             onScroll={onScroll}
+            autoPickedSkillsByMsgId={autoPickedSkillsByMsgId}
+            activeSkillId={activeSkillId}
+            onLockAutoSkill={onLockAutoSkill}
           />
 
           {/* Scroll to Bottom Button */}
@@ -428,9 +497,15 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
               customSkills={customSkills}
               defaultSkillId={defaultSkillId}
               activeSkillId={activeSkillId}
+              lastAutoPickedSkill={lastAutoPickedSkill}
               isLoadingSkills={isLoadingSkills}
               onSelectSkill={onSelectSessionSkill}
               onClearThread={onClearThread}
+              artifactContextInfo={artifactContextInfo}
+              onToggleArtifactContext={onToggleArtifactContext}
+              onReopenArtifact={onReopenArtifact}
+              focusSignal={focusSignal}
+              availableTags={availableTags}
             />
           </div>
         </>

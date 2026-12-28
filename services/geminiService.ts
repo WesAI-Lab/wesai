@@ -13,17 +13,154 @@ import {
   executeWithLocalFallback,
   normalizeGeneratedChatTitle,
 } from '../utils/localFallbackRouting';
-import type { ArtifactKind } from '../contexts/ArtifactContext';
+import { matchSkillLocallyForAuto } from '../utils/skillSuggest';
 import {
-  buildArtifactEditPrompts,
-  stripCodeFenceFromArtifactEdit,
-  validateArtifactEditRequest,
-} from '../utils/artifactEditUtils';
+  buildSkillCandidateCatalog,
+  buildSkillRouterPrompt,
+  parseSkillRouterResponse,
+} from '../utils/skillRoutingUtils';
 
 export interface StreamFallbackNotice {
   reason: 'quota_cooldown' | 'key_rotation' | 'model_fallback' | 'local_fallback' | 'groq_fallback';
   fromModel?: string;
   toModel?: string;
+}
+
+export type AutoSkillSource = 'auto-local' | 'auto-ai' | 'manual' | 'none';
+
+export interface AutoSkillResolution {
+  skill: Skill | null;
+  source: AutoSkillSource;
+  reason?: string;
+}
+
+const AUTO_SKILL_ROUTE_TIMEOUT_MS = 2600;
+
+export async function resolveAutoSkillForPrompt(params: {
+  prompt: string;
+  allSkills: readonly Skill[];
+  recentUserMessages?: readonly string[];
+  mode?: AppMode;
+  hasAttachments?: boolean;
+  signal?: AbortSignal;
+}): Promise<AutoSkillResolution> {
+  const {
+    prompt,
+    allSkills,
+    recentUserMessages = [],
+    mode = AppMode.CHAT,
+    hasAttachments = false,
+    signal,
+  } = params;
+
+  const localMatch = matchSkillLocallyForAuto(prompt, allSkills, { hasAttachments });
+  if (localMatch.shouldSkipAiRouter) {
+    return { skill: null, source: 'none' };
+  }
+
+  if (localMatch.confidence === 'high' && localMatch.skill) {
+    return {
+      skill: localMatch.skill,
+      source: 'auto-local',
+      reason: localMatch.reason,
+    };
+  }
+
+  const catalog = buildSkillCandidateCatalog(allSkills);
+  if (catalog.length === 0) {
+    return { skill: null, source: 'none' };
+  }
+
+  const fallbackResult: AutoSkillResolution =
+    localMatch.confidence === 'medium' && localMatch.skill
+      ? { skill: localMatch.skill, source: 'auto-local', reason: localMatch.reason }
+      : { skill: null, source: 'none' };
+
+  const isOnline = typeof navigator === 'undefined' || navigator.onLine !== false;
+  const preferLocal = getLocalLlamaPreference();
+  const preferredModel = getStoredGeminiModelSelection() ?? undefined;
+
+  const timeoutController = new AbortController();
+  const timeoutId = setTimeout(() => timeoutController.abort('timeout'), AUTO_SKILL_ROUTE_TIMEOUT_MS);
+  const handleExternalAbort = () => timeoutController.abort('user_abort');
+
+  if (signal?.aborted) {
+    clearTimeout(timeoutId);
+    throw new Error('Aborted by user');
+  }
+  signal?.addEventListener('abort', handleExternalAbort, { once: true });
+
+  try {
+    const allowedIds = new Set(catalog.map((c) => c.id));
+    const canLocal = canUseLocalLlama(mode) || canFallbackToLocalLlama(mode);
+
+    const { result } = await executeWithLocalFallback({
+      preferLocal,
+      isOnline,
+      allowLocalPrimary: canUseLocalLlama(mode),
+      allowLocalFallback: canLocal,
+      signal: timeoutController.signal,
+      runRemote: async () => {
+        const response = await fetch('/api/gemini/skills/route', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            prompt: prompt.slice(0, 2500),
+            candidates: catalog,
+            recentUserMessages: recentUserMessages.slice(-3),
+            mode,
+            preferredModel,
+          }),
+          signal: timeoutController.signal,
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          throw new Error(data?.error || 'Skill routing request failed.');
+        }
+        const skillId = typeof data?.skillId === 'string' ? data.skillId : null;
+        const reason = typeof data?.reason === 'string' ? data.reason : undefined;
+        return { skillId, reason };
+      },
+      runLocal: async () => {
+        const routerPrompt = buildSkillRouterPrompt({
+          prompt: prompt.slice(0, 2500),
+          candidates: catalog,
+          recentUserMessages: recentUserMessages.slice(-3),
+          mode,
+        });
+        const completion = await completeLocalLlamaPrompt({
+          prompt: routerPrompt,
+          maxTokens: 96,
+          temperature: 0.1,
+          signal: timeoutController.signal,
+        });
+        return parseSkillRouterResponse(completion.text, allowedIds);
+      },
+    });
+
+    if (!result.skillId) {
+      return { skill: null, source: 'none', reason: result.reason };
+    }
+
+    const chosenSkill = allSkills.find((s) => s.id === result.skillId) ?? null;
+    if (!chosenSkill) {
+      return fallbackResult;
+    }
+
+    return {
+      skill: chosenSkill,
+      source: 'auto-ai',
+      reason: result.reason || `Selected ${chosenSkill.name}`,
+    };
+  } catch (err: any) {
+    if (signal?.aborted) {
+      throw new Error('Aborted by user');
+    }
+    return fallbackResult;
+  } finally {
+    clearTimeout(timeoutId);
+    signal?.removeEventListener('abort', handleExternalAbort);
+  }
 }
 
 export const streamChatResponse = async (
@@ -35,15 +172,28 @@ export const streamChatResponse = async (
   mode: AppMode = AppMode.CHAT,
   signal?: AbortSignal,
   activeSkill?: Pick<Skill, 'name' | 'instructions'> | null,
-  workspaceContext?: { projectContext?: string; recallContext?: string },
+  workspaceContext?: {
+    projectContext?: string;
+    recallContext?: string;
+    artifactContext?: string;
+    currentTags?: string[];
+    currentProjectTags?: string[];
+  },
   onFallback?: (notice: StreamFallbackNotice) => void
 ): Promise<{ text: string; metadata: GroundingSource[]; toolCalls: any[] }> => {
   const customInstruction =
     typeof window !== 'undefined' ? localStorage.getItem('wesai_custom_instruction') : null;
   const memoryContext =
-    typeof window !== 'undefined' ? buildMemoryPromptContext() : undefined;
+    typeof window !== 'undefined'
+      ? buildMemoryPromptContext({
+          currentTags: workspaceContext?.currentTags,
+          currentProjectTags: workspaceContext?.currentProjectTags,
+          query: newMessage,
+        })
+      : undefined;
   const projectContext = workspaceContext?.projectContext?.trim() || undefined;
   const recallContext = workspaceContext?.recallContext?.trim() || undefined;
+  const artifactContext = workspaceContext?.artifactContext?.trim() || undefined;
   const skillContext =
     activeSkill?.name?.trim() && activeSkill?.instructions?.trim()
       ? {
@@ -67,6 +217,7 @@ export const streamChatResponse = async (
       memoryContext,
       projectContext,
       recallContext,
+      artifactContext,
       skillContext,
       mode,
       isFallback,
@@ -94,6 +245,7 @@ export const streamChatResponse = async (
         memoryContext,
         projectContext,
         recallContext,
+        artifactContext,
         skillContext,
       }),
       signal,
@@ -282,85 +434,5 @@ User: ${clippedUser || '(attachment or short message)'}${clippedAssistant ? `\nA
   });
 
   return result;
-};
-
-export const editArtifactWithAI = async (params: {
-  instruction: string;
-  content: string;
-  kind: ArtifactKind;
-  language?: string;
-  title?: string;
-  signal?: AbortSignal;
-}): Promise<{ content: string; model?: string; route: 'remote' | 'local' | 'local_fallback' }> => {
-  const validated = validateArtifactEditRequest(params);
-  if (validated.ok === false) {
-    throw new Error(validated.error);
-  }
-
-  const preferredModel = getStoredGeminiModelSelection() ?? undefined;
-  const isOnline = typeof navigator === 'undefined' || navigator.onLine !== false;
-  const preferLocal = getLocalLlamaPreference();
-  const canLocal = typeof window !== 'undefined';
-
-  const { result, route } = await executeWithLocalFallback({
-    preferLocal,
-    isOnline,
-    allowLocalPrimary: canLocal,
-    allowLocalFallback: canLocal,
-    signal: params.signal,
-    runRemote: async () => {
-      const response = await fetch('/api/gemini/artifact/edit', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          instruction: validated.data.instruction,
-          content: validated.data.content,
-          kind: validated.data.kind,
-          language: validated.data.language,
-          title: validated.data.title,
-          preferredModel,
-        }),
-        signal: params.signal,
-      });
-
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok || !data?.content) {
-        throw new Error(data?.error || 'Could not apply AI edit to this artifact.');
-      }
-
-      return {
-        content: String(data.content),
-        model: typeof data.model === 'string' ? data.model : undefined,
-      };
-    },
-    runLocal: async () => {
-      const { systemInstruction, prompt } = buildArtifactEditPrompts(validated.data);
-      const completion = await completeLocalLlamaPrompt({
-        systemPrompt: systemInstruction,
-        prompt,
-        maxTokens: 4096,
-        temperature: 0.25,
-        signal: params.signal,
-      });
-      const cleaned = stripCodeFenceFromArtifactEdit(
-        completion.text,
-        validated.data.language,
-        validated.data.kind
-      );
-      if (!cleaned) {
-        throw new Error('Local model returned an empty artifact edit.');
-      }
-      return {
-        content: cleaned,
-        model: completion.model,
-      };
-    },
-  });
-
-  return {
-    content: result.content,
-    model: result.model,
-    route,
-  };
 };
 

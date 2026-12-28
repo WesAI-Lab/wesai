@@ -74,6 +74,7 @@ export interface Project {
   instructions: string;
   notes: string;
   color: ProjectColor;
+  presetTags?: string[];
   createdAt?: number;
   updatedAt?: number;
 }
@@ -84,6 +85,18 @@ export interface ProjectDraftInput {
   instructions?: string;
   notes?: string;
   color?: ProjectColor;
+  presetTags?: string[];
+}
+
+export interface ProjectTemplate {
+  id: string;
+  name: string;
+  categoryLabel: string;
+  description: string;
+  instructions: string;
+  notes: string;
+  color: ProjectColor;
+  presetTags: string[];
 }
 
 export interface Session {

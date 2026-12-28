@@ -67,4 +67,30 @@ describe('diffUtils', () => {
     assert.equal(fromEmpty.hasChanges, true);
     assert.equal(fromEmpty.summary.additions, 1);
   });
+
+  it('normalizes CRLF and CR line endings so identical content reports no changes', () => {
+    const crlf = 'line 1\r\nline 2\rline 3';
+    const lf = 'line 1\nline 2\nline 3';
+    const result = computeLineDiff(crlf, lf);
+
+    assert.equal(result.hasChanges, false);
+    assert.equal(result.summary.additions, 0);
+    assert.equal(result.summary.deletions, 0);
+    assert.equal(result.lines.length, 3);
+  });
+
+  it('uses chunk diff fallback accurately for files exceeding 1500 lines', () => {
+    const base = Array.from({ length: 1505 }, (_, i) => `row-${i + 1}`);
+    const next = [...base];
+    next[500] = 'row-501-updated';
+    next.splice(1200, 0, 'row-inserted');
+
+    const result = computeLineDiff(base.join('\n'), next.join('\n'));
+    assert.equal(result.hasChanges, true);
+    assert.equal(result.summary.deletions, 1);
+    assert.equal(result.summary.additions, 2);
+    assert.ok(result.lines.some((l) => l.type === 'removed' && l.value === 'row-501'));
+    assert.ok(result.lines.some((l) => l.type === 'added' && l.value === 'row-501-updated'));
+    assert.ok(result.lines.some((l) => l.type === 'added' && l.value === 'row-inserted'));
+  });
 });

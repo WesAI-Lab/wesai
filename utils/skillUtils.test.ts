@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { SKILL_TEMPLATES } from '../data/skills';
 import {
+  AUTO_SKILL_ID,
   MAX_COMBINED_INSTRUCTION_LEN,
   MAX_SKILL_INSTRUCTIONS_LEN,
   MAX_SKILL_NAME_LEN,
@@ -9,6 +10,7 @@ import {
   composeCombinedInstructions,
   composeSkillInstructionBlock,
   filterSkills,
+  isAutoSkillMode,
   resolveSkillById,
   sanitizeSkillDraft,
   sanitizeSkillId,
@@ -39,7 +41,14 @@ describe('skillUtils', () => {
     assert.equal(clean.sourceTemplateId, 'code-reviewer');
   });
 
-  it('rejects invalid skill IDs while allowing valid slug/UUID IDs', () => {
+  it('rejects invalid skill IDs while allowing valid slug/UUID IDs and auto sentinel', () => {
+    assert.equal(AUTO_SKILL_ID, 'auto');
+    assert.equal(isAutoSkillMode('auto'), true);
+    assert.equal(isAutoSkillMode(' auto '), true);
+    assert.equal(isAutoSkillMode('code-reviewer'), false);
+    assert.equal(isAutoSkillMode(null), false);
+
+    assert.equal(sanitizeSkillId('auto'), 'auto');
     assert.equal(sanitizeSkillId('code-reviewer'), 'code-reviewer');
     assert.equal(sanitizeSkillId('skill_123-abc'), 'skill_123-abc');
     assert.equal(sanitizeSkillId('../bad$id'), '');
@@ -47,7 +56,7 @@ describe('skillUtils', () => {
     assert.equal(sanitizeSkillId(''), '');
   });
 
-  it('resolves custom skills before templates and returns null for unknown IDs', () => {
+  it('resolves custom skills before templates and returns null for unknown or auto sentinel IDs', () => {
     const custom: Skill[] = [
       {
         id: 'custom-1',
@@ -60,12 +69,16 @@ describe('skillUtils', () => {
 
     assert.equal(resolveSkillById('custom-1', custom)?.name, 'My Release Notes');
     assert.equal(resolveSkillById('code-reviewer', custom)?.name, 'Code Reviewer');
+    assert.equal(resolveSkillById('auto', custom), null);
     assert.equal(resolveSkillById('deleted-skill', custom), null);
   });
 
   it('filters built-in templates cleanly by category and search query', () => {
+    const ids = new Set(SKILL_TEMPLATES.map((s) => s.id));
+    assert.equal(ids.size, SKILL_TEMPLATES.length);
+
     const codingOnly = filterSkills(SKILL_TEMPLATES, { category: 'coding' });
-    assert.ok(codingOnly.length >= 2);
+    assert.ok(codingOnly.length >= 7);
     assert.ok(codingOnly.every((s) => s.category === 'coding'));
 
     const sqlMatch = filterSkills(SKILL_TEMPLATES, { query: 'CTE' });

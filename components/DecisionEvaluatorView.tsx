@@ -30,6 +30,7 @@ import Tooltip from './Tooltip';
 import DecisionInputPanel from './decisions/DecisionInputPanel';
 import DecisionRulesBuilder from './decisions/DecisionRulesBuilder';
 import DecisionResultsPanel from './decisions/DecisionResultsPanel';
+import { useConfirm } from '../contexts/ConfirmationContext';
 
 interface DecisionEvaluatorViewProps {
   onSendSummaryToChat?: (summaryMarkdown: string) => void;
@@ -40,6 +41,7 @@ const DecisionEvaluatorView: React.FC<DecisionEvaluatorViewProps> = ({
   onSendSummaryToChat,
   isSidebarCollapsed = false,
 }) => {
+  const confirm = useConfirm();
   const [evaluationMode, setEvaluationMode] = useState<EvaluationMode>(
     DECISION_PRESETS[0].recommendedMode ?? 'batch'
   );
@@ -128,9 +130,20 @@ const DecisionEvaluatorView: React.FC<DecisionEvaluatorViewProps> = ({
   }, []);
 
   const handleRemoveRule = useCallback((id: string) => {
-    setSelectedPresetId('custom');
-    setRules((prev) => (prev.length <= 1 ? prev : prev.filter((r) => r.id !== id)));
-  }, []);
+    if (rules.length <= 1) return;
+    const targetRule = rules.find((r) => r.id === id);
+    const label = targetRule?.key?.trim() || 'this rule';
+    void confirm({
+      title: 'Remove evaluation rule?',
+      message: `Remove "${label}" and its rubric criteria from the current evaluator?`,
+      confirmLabel: 'Remove Rule',
+      variant: 'danger',
+      onConfirm: () => {
+        setSelectedPresetId('custom');
+        setRules((prev) => (prev.length <= 1 ? prev : prev.filter((r) => r.id !== id)));
+      },
+    });
+  }, [rules, confirm]);
 
   const handleAddBatchItem = useCallback(() => {
     setBatchItems((prev) =>
@@ -155,8 +168,26 @@ const DecisionEvaluatorView: React.FC<DecisionEvaluatorViewProps> = ({
   );
 
   const handleRemoveBatchItem = useCallback((id: string) => {
-    setBatchItems((prev) => prev.filter((row) => row.id !== id));
-  }, []);
+    const target = batchItems.find((row) => row.id === id);
+    if (!target) return;
+    const hasContent = target.input.trim().length > 0;
+    const label = target.label.trim() || 'this item';
+
+    if (!hasContent) {
+      setBatchItems((prev) => prev.filter((row) => row.id !== id));
+      return;
+    }
+
+    void confirm({
+      title: 'Remove comparison item?',
+      message: `Remove "${label}" and its pasted content from the comparison list?`,
+      confirmLabel: 'Remove Item',
+      variant: 'danger',
+      onConfirm: () => {
+        setBatchItems((prev) => prev.filter((row) => row.id !== id));
+      },
+    });
+  }, [batchItems, confirm]);
 
   const handleToggleBulkPaste = useCallback(() => {
     setShowBulkPaste((v) => !v);

@@ -25,6 +25,7 @@ import {
 } from '../utils/backgroundJobUtils';
 import { buildProjectPromptContext } from '../utils/projectUtils';
 import { useToast } from '../contexts/ToastContext';
+import { useConfirm } from '../contexts/ConfirmationContext';
 
 interface BackgroundTasksViewProps {
   jobs: BackgroundJobRecord[];
@@ -77,6 +78,7 @@ const BackgroundTasksView: React.FC<BackgroundTasksViewProps> = ({
   isSidebarCollapsed = false,
 }) => {
   const { addToast } = useToast();
+  const confirm = useConfirm();
   const [title, setTitle] = useState('');
   const [prompt, setPrompt] = useState('');
   const [preset, setPreset] = useState<BackgroundJobPreset>('deep_brief');
@@ -107,10 +109,35 @@ const BackgroundTasksView: React.FC<BackgroundTasksViewProps> = ({
     [projects, selectedProjectId]
   );
 
-  const hasCompleted = useMemo(
-    () => jobs.some((j) => j.status === 'completed' || j.status === 'failed' || j.status === 'cancelled'),
+  const completedCount = useMemo(
+    () => jobs.filter((j) => j.status === 'completed' || j.status === 'failed' || j.status === 'cancelled').length,
     [jobs]
   );
+  const hasCompleted = completedCount > 0;
+
+  const handleRequestClearCompleted = () => {
+    void confirm({
+      title: `Clear ${completedCount} finished ${completedCount === 1 ? 'task' : 'tasks'}?`,
+      message: 'This removes all completed, failed, and cancelled tasks from your task list. This cannot be undone.',
+      confirmLabel: 'Clear Finished',
+      variant: 'danger',
+      onConfirm: () => {
+        onClearCompleted();
+      },
+    });
+  };
+
+  const handleRequestRemoveJob = (job: BackgroundJobRecord) => {
+    void confirm({
+      title: 'Remove background task?',
+      message: `Remove "${job.title}" and its saved output from your task list? This cannot be undone.`,
+      confirmLabel: 'Remove Task',
+      variant: 'danger',
+      onConfirm: () => {
+        onRemoveJob(job.id);
+      },
+    });
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -160,7 +187,7 @@ const BackgroundTasksView: React.FC<BackgroundTasksViewProps> = ({
     <Tooltip content="Clear finished tasks" side="bottom">
       <button
         type="button"
-        onClick={onClearCompleted}
+        onClick={handleRequestClearCompleted}
         aria-label="Clear finished tasks"
         className="inline-flex items-center justify-center gap-1.5 min-w-[44px] min-h-[44px] sm:min-w-0 lg:min-h-0 px-2.5 sm:px-3 py-2 rounded-xl border border-zinc-200 dark:border-white/10 text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0"
       >
@@ -410,9 +437,9 @@ const BackgroundTasksView: React.FC<BackgroundTasksViewProps> = ({
                         ) : (
                           <button
                             type="button"
-                            onClick={() => onRemoveJob(job.id)}
+                            onClick={() => handleRequestRemoveJob(job)}
                             aria-label={`Remove ${job.title}`}
-                            className="min-h-[44px] min-w-[44px] lg:min-h-[30px] lg:min-w-[30px] flex items-center justify-center rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-200/60 dark:hover:bg-white/10 transition-colors"
+                            className="min-h-[44px] min-w-[44px] lg:min-h-[30px] lg:min-w-[30px] flex items-center justify-center rounded-lg text-zinc-400 hover:text-red-500 hover:bg-red-500/10 transition-colors"
                           >
                             <Trash2 size={13} />
                           </button>

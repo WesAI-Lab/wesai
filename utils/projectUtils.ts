@@ -1,4 +1,5 @@
-import type { Project, ProjectColor, ProjectDraftInput } from '../types';
+import type { Project, ProjectColor, ProjectDraftInput, ProjectTemplate } from '../types';
+import { MAX_SESSION_TAGS, normalizeSessionTags, normalizeTag } from './sessionUtils';
 
 export const MAX_PROJECTS = 30;
 export const MAX_PROJECT_ID_LEN = 128;
@@ -6,6 +7,7 @@ export const MAX_PROJECT_NAME_LEN = 80;
 export const MAX_PROJECT_DESC_LEN = 300;
 export const MAX_PROJECT_INSTRUCTIONS_LEN = 4000;
 export const MAX_PROJECT_NOTES_LEN = 8000;
+export const MAX_PROJECT_PRESET_TAGS = MAX_SESSION_TAGS;
 
 export const PROJECT_ID_REGEX = /^[a-zA-Z0-9_\-]+$/;
 
@@ -68,6 +70,7 @@ export interface SanitizedProjectDraft {
   instructions: string;
   notes: string;
   color: ProjectColor;
+  presetTags: string[];
 }
 
 export function sanitizeProjectId(raw: unknown): string {
@@ -83,6 +86,11 @@ export function sanitizeProjectColor(raw: unknown): ProjectColor {
     : 'indigo';
 }
 
+export function normalizeProjectPresetTags(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  return normalizeSessionTags(raw.filter((item): item is string => typeof item === 'string'));
+}
+
 export function sanitizeProjectDraft(input: ProjectDraftInput): SanitizedProjectDraft {
   const name = (input.name ?? '').trim().slice(0, MAX_PROJECT_NAME_LEN);
   if (!name) {
@@ -93,6 +101,7 @@ export function sanitizeProjectDraft(input: ProjectDraftInput): SanitizedProject
   const instructions = (input.instructions ?? '').trim().slice(0, MAX_PROJECT_INSTRUCTIONS_LEN);
   const notes = (input.notes ?? '').trim().slice(0, MAX_PROJECT_NOTES_LEN);
   const color = sanitizeProjectColor(input.color);
+  const presetTags = normalizeProjectPresetTags(input.presetTags);
 
   return {
     name,
@@ -100,7 +109,45 @@ export function sanitizeProjectDraft(input: ProjectDraftInput): SanitizedProject
     instructions,
     notes,
     color,
+    presetTags,
   };
+}
+
+export function cloneTemplateToProjectDraft(template: ProjectTemplate): ProjectDraftInput {
+  return {
+    name: template.name,
+    description: template.description,
+    instructions: template.instructions,
+    notes: template.notes,
+    color: template.color,
+    presetTags: normalizeProjectPresetTags(template.presetTags),
+  };
+}
+
+export function computeMissingPresetTags(
+  sessionTags: readonly string[] | undefined,
+  presetTags: readonly string[] | undefined
+): {
+  existing: string[];
+  missing: string[];
+  added: string[];
+  merged: string[];
+} {
+  const existing = normalizeSessionTags(sessionTags ? [...sessionTags] : []);
+  const presets = normalizeSessionTags(presetTags ? [...presetTags] : []);
+  const existingSet = new Set(existing);
+  const missing = presets.filter((t) => !existingSet.has(t));
+  const merged = normalizeSessionTags([...existing, ...missing]);
+  const added = merged.slice(existing.length);
+
+  return { existing, missing, added, merged };
+}
+
+export function parseTagInputTokens(raw: string): string[] {
+  return raw
+    .split(/[,\s]+/)
+    .map((part) => normalizeTag(part))
+    .filter(Boolean);
 }
 
 export function resolveProjectById(

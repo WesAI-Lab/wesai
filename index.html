@@ -229,6 +229,23 @@
       html {
         scroll-behavior: smooth;
         scrollbar-gutter: stable; /* Prevents layout shift when scrollbar appears */
+        color-scheme: light;
+      }
+
+      html.dark {
+        color-scheme: dark;
+      }
+
+      select option,
+      select optgroup {
+        background-color: #ffffff;
+        color: #18181b;
+      }
+
+      .dark select option,
+      .dark select optgroup {
+        background-color: #16161a;
+        color: #f4f4f5;
       }
 
       body { 

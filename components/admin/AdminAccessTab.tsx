@@ -1,6 +1,7 @@
 import React, { memo } from 'react';
 import { Lock, Plus, Trash2 } from 'lucide-react';
 import { PRIMARY_OWNER_EMAIL } from '../../services/adminService';
+import { useConfirm } from '../../contexts/ConfirmationContext';
 
 interface AdminAccessTabProps {
   userEmail: string;
@@ -11,7 +12,7 @@ interface AdminAccessTabProps {
   allowlistError: string | null;
   adminEmailInputRef: React.RefObject<HTMLInputElement | null>;
   onAddAllowlistEmail: (e: React.FormEvent) => void;
-  onRemoveAllowlistEmail: (email: string) => void;
+  onRemoveAllowlistEmail: (email: string) => void | Promise<void>;
 }
 
 const AdminAccessTab: React.FC<AdminAccessTabProps> = ({
@@ -25,6 +26,18 @@ const AdminAccessTab: React.FC<AdminAccessTabProps> = ({
   onAddAllowlistEmail,
   onRemoveAllowlistEmail,
 }) => {
+  const confirm = useConfirm();
+
+  const handleRequestRemoveEmail = (email: string) => {
+    void confirm({
+      title: 'Remove admin access?',
+      message: `Remove ${email} from authorized admins? They will immediately lose access to the Admin Panel and protected admin APIs.`,
+      confirmLabel: 'Remove Admin',
+      variant: 'danger',
+      onConfirm: () => onRemoveAllowlistEmail(email),
+    });
+  };
+
   return (
     <div role="tabpanel" id="admin-panel-access" aria-labelledby="admin-tab-access" tabIndex={0} className="grid grid-cols-1 lg:grid-cols-12 gap-5">
       <section className="lg:col-span-7 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] p-5 space-y-5">
@@ -93,7 +106,7 @@ const AdminAccessTab: React.FC<AdminAccessTabProps> = ({
                 {!isPrimary ? (
                   <button
                     type="button"
-                    onClick={() => onRemoveAllowlistEmail(email)}
+                    onClick={() => handleRequestRemoveEmail(email)}
                     disabled={isSavingAllowlist}
                     aria-label={`Remove ${email}`}
                     className="inline-flex items-center self-start sm:self-auto gap-1 min-h-[44px] lg:min-h-0 px-2.5 py-1.5 rounded-lg text-xs font-medium text-zinc-600 dark:text-zinc-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-500/10 transition-colors shrink-0"

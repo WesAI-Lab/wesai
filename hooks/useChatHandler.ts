@@ -1,25 +1,41 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 import { AppMode, Message, Role, MessageType, Attachment, GroundingSource, Skill, Project, Session } from '../types';
-import { streamChatResponse, type StreamFallbackNotice } from '../services/geminiService';
+import {
+    resolveAutoSkillForPrompt,
+    streamChatResponse,
+    type StreamFallbackNotice,
+} from '../services/geminiService';
 import {
     extractChatMemorySuggestions,
     addMemory,
     addMemoriesBulk,
 } from '../services/memoryService';
 import { resolveActiveSkill } from '../services/skillsService';
+import { SKILL_TEMPLATES } from '../data/skills';
 import { STREAMING_UPDATE_INTERVAL_MS } from '../constants';
 import { createMessage } from '../utils/appUtils';
+import { isAutoSkillMode } from '../utils/skillUtils';
 import { buildProjectPromptContext, resolveProjectById } from '../utils/projectUtils';
 import { buildWorkspaceRecallContext } from '../utils/workspaceRecallUtils';
 import { useToolHandler } from './useToolHandler';
 import { useToast } from '../contexts/ToastContext';
+import { removeUserMessageWithReply } from '../utils/messageUtils';
+import { generateSessionTemplateAutoTags } from '../utils/templateAutoTagUtils';
+
+export interface AutoPickedSkillMeta {
+    skill: Skill;
+    source: 'auto-local' | 'auto-ai';
+    reason?: string;
+}
 
 interface SessionActions {
-    getCurrentSession: () => any;
+    getSession?: (id: string) => Session | undefined;
+    getCurrentSession: () => Session | undefined;
     addMessage: (sessionId: string, message: Message, updateTitle?: boolean) => Promise<any>;
     updateMessageContent: (sessionId: string, messageId: string, content: string, isFinal: boolean, metadata?: GroundingSource[]) => void;
     setSessionMessages: (sessionId: string, messages: Message[]) => Promise<void>;
+    updateSessionTags?: (id: string, tags: string[]) => Promise<string[]>;
     autoRenameSession?: (sessionId: string, opts?: { userMessage?: string; assistantMessage?: string; onlyIfCurrentTitle?: string }) => Promise<string | null>;
 }
 
@@ -29,8 +45,11 @@ interface UseChatHandlerProps {
     currentMode: AppMode;
     sessions?: Session[];
     projects?: Project[];
+    customSkills?: Skill[];
     workspaceRecallEnabled?: boolean;
     resolveSkillForSession?: (skillId?: string) => Skill | null;
+    getArtifactContext?: () => string | undefined;
+    onAssistantReplyComplete?: (fullResponseText: string) => void | Promise<void>;
     onSendStart?: () => void;
 }
 
@@ -46,13 +65,19 @@ export const useChatHandler = ({
     currentMode,
     sessions = [],
     projects = [],
+    customSkills = [],
     workspaceRecallEnabled = true,
     resolveSkillForSession,
+    getArtifactContext,
+    onAssistantReplyComplete,
     onSendStart
 }: UseChatHandlerProps) => {
     const [isLoading, setIsLoading] = useState(false);
+    const [isRoutingSkill, setIsRoutingSkill] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [memorySuggestions, setMemorySuggestions] = useState<string[]>([]);
+    const [autoPickedSkillsByMsgId, setAutoPickedSkillsByMsgId] = useState<Record<string, AutoPickedSkillMeta>>({});
+    const [lastAutoPickedSkillBySession, setLastAutoPickedSkillBySession] = useState<Record<string, Skill | null>>({});
     const abortControllerRef = useRef<AbortController | null>(null);
     const extractSeqRef = useRef(0);
     const { addToast } = useToast();
@@ -67,8 +92,14 @@ export const useChatHandler = ({
     useEffect(() => { sessionsRef.current = sessions; }, [sessions]);
     const projectsRef = useRef(projects);
     useEffect(() => { projectsRef.current = projects; }, [projects]);
+    const customSkillsRef = useRef(customSkills);
+    useEffect(() => { customSkillsRef.current = customSkills; }, [customSkills]);
     const recallEnabledRef = useRef(workspaceRecallEnabled);
     useEffect(() => { recallEnabledRef.current = workspaceRecallEnabled; }, [workspaceRecallEnabled]);
+    const getArtifactContextRef = useRef(getArtifactContext);
+    useEffect(() => { getArtifactContextRef.current = getArtifactContext; }, [getArtifactContext]);
+    const onAssistantReplyCompleteRef = useRef(onAssistantReplyComplete);
+    useEffect(() => { onAssistantReplyCompleteRef.current = onAssistantReplyComplete; }, [onAssistantReplyComplete]);
 
     const clearMemorySuggestions = useCallback(() => {
         extractSeqRef.current += 1;
@@ -110,6 +141,7 @@ export const useChatHandler = ({
         if (abortControllerRef.current) {
             abortControllerRef.current.abort();
             abortControllerRef.current = null;
+            setIsRoutingSkill(false);
             setIsLoading(false);
         }
     }, []);
@@ -120,9 +152,19 @@ export const useChatHandler = ({
         updatedSessionId: string,
         currentMessages: Message[],
         activeSkill?: Skill | null,
-        workspaceContext?: { projectContext?: string; recallContext?: string }
+        autoSkillMeta?: AutoPickedSkillMeta | null,
+        workspaceContext?: {
+            projectContext?: string;
+            recallContext?: string;
+            artifactContext?: string;
+            currentTags?: string[];
+            currentProjectTags?: string[];
+        }
     ) => {
         const aiMsgId = uuidv4();
+        if (autoSkillMeta) {
+            setAutoPickedSkillsByMsgId((prev) => ({ ...prev, [aiMsgId]: autoSkillMeta }));
+        }
         // Use Factory for Placeholder
         const placeholderMsg = createMessage(Role.MODEL, '', MessageType.TEXT, undefined, aiMsgId);
 
@@ -217,9 +259,47 @@ export const useChatHandler = ({
 
         try {
             const sessionSkillId = updatedSession.skillId || session.skillId;
-            const activeSkill = sessionSkillId
-                ? (resolveSkillForSession ? resolveSkillForSession(sessionSkillId) : resolveActiveSkill(sessionSkillId))
-                : null;
+            let activeSkill: Skill | null = null;
+            let autoSkillMeta: AutoPickedSkillMeta | null = null;
+
+            if (isAutoSkillMode(sessionSkillId)) {
+                const availableSkills = [...customSkillsRef.current, ...SKILL_TEMPLATES];
+                const recentUserMessages = updatedSession.messages
+                    .slice(0, -1)
+                    .filter((m) => m.role === Role.USER && m.content?.trim())
+                    .slice(-3)
+                    .map((m) => m.content.trim());
+
+                setIsRoutingSkill(true);
+                try {
+                    const resolution = await resolveAutoSkillForPrompt({
+                        prompt: text,
+                        allSkills: availableSkills,
+                        recentUserMessages,
+                        mode: currentModeRef.current,
+                        hasAttachments: attachments.length > 0,
+                        signal: abortControllerRef.current?.signal,
+                    });
+                    activeSkill = resolution.skill;
+                    if (activeSkill && (resolution.source === 'auto-local' || resolution.source === 'auto-ai')) {
+                        autoSkillMeta = {
+                            skill: activeSkill,
+                            source: resolution.source,
+                            reason: resolution.reason,
+                        };
+                    }
+                    setLastAutoPickedSkillBySession((prev) => ({
+                        ...prev,
+                        [updatedSession.id]: activeSkill,
+                    }));
+                } finally {
+                    setIsRoutingSkill(false);
+                }
+            } else if (sessionSkillId) {
+                activeSkill = resolveSkillForSession
+                    ? resolveSkillForSession(sessionSkillId)
+                    : resolveActiveSkill(sessionSkillId);
+            }
 
             const sessionProjectId = updatedSession.projectId || session.projectId;
             const activeProject = sessionProjectId
@@ -231,10 +311,16 @@ export const useChatHandler = ({
                     ? buildWorkspaceRecallContext({
                           currentSessionId: updatedSession.id,
                           currentProjectId: sessionProjectId,
+                          currentTags: updatedSession.tags,
                           query: text,
                           sessions: sessionsRef.current,
                           projects: projectsRef.current,
                       })
+                    : undefined;
+
+            const artifactContext =
+                currentModeRef.current !== AppMode.IMAGE
+                    ? getArtifactContextRef.current?.()
                     : undefined;
 
             // For chat streaming, we use the updated session state
@@ -244,8 +330,23 @@ export const useChatHandler = ({
                 updatedSession.id,
                 updatedSession.messages,
                 activeSkill,
-                { projectContext, recallContext }
+                autoSkillMeta,
+                {
+                    projectContext,
+                    recallContext,
+                    artifactContext,
+                    currentTags: updatedSession.tags,
+                    currentProjectTags: activeProject?.presetTags,
+                }
             );
+
+            if (fullResponseText && onAssistantReplyCompleteRef.current) {
+                try {
+                    await onAssistantReplyCompleteRef.current(fullResponseText);
+                } catch (syncErr) {
+                    console.warn('Artifact reply auto-sync failed:', syncErr);
+                }
+            }
 
             // Auto-rename with a smart concise title after the first exchange
             if (isFirstUserMessage && fullResponseText && sessionActions.autoRenameSession) {
@@ -257,6 +358,28 @@ export const useChatHandler = ({
                         onlyIfCurrentTitle: fallbackTitle,
                     })
                     .catch(() => {});
+            }
+
+            // Auto-tag untagged chats after first exchange based on folder templates & custom folders
+            if (isFirstUserMessage && fullResponseText && sessionActions.updateSessionTags) {
+                const latestSession = sessionActions.getSession?.(updatedSession.id) ?? updatedSession;
+                if ((latestSession.tags?.length ?? 0) === 0) {
+                    const sessionWithReply: Session = {
+                        ...latestSession,
+                        messages: [
+                            ...updatedSession.messages,
+                            createMessage(Role.MODEL, fullResponseText),
+                        ],
+                    };
+                    const autoTagResult = generateSessionTemplateAutoTags(
+                        sessionWithReply,
+                        projectsRef.current,
+                        { maxTags: 3 }
+                    );
+                    if (autoTagResult.tags.length > 0) {
+                        sessionActions.updateSessionTags(updatedSession.id, autoTagResult.tags).catch(() => {});
+                    }
+                }
             }
 
             // Extract candidate facts to suggest for Personal Intelligence memory
@@ -290,6 +413,7 @@ export const useChatHandler = ({
             
             await sessionActions.addMessage(updatedSession.id, errorMsg);
         } finally {
+            setIsRoutingSkill(false);
             setIsLoading(false);
             abortControllerRef.current = null;
         }
@@ -333,7 +457,8 @@ export const useChatHandler = ({
         if (!session) return;
         
         const targetIndex = session.messages.findIndex(m => m.id === msgId);
-        if (targetIndex === -1) return;
+        if (targetIndex === -1 || session.messages[targetIndex].role !== Role.USER) return;
+        if (!newText.trim()) return;
 
         const originalAttachments = session.messages[targetIndex].attachments || [];
         // Rewind to just before the edited message
@@ -346,13 +471,28 @@ export const useChatHandler = ({
         }, 50);
     }, [sessionActions, sendMessage]);
 
+    const deleteMessage = useCallback(async (msgId: string) => {
+        const session = sessionActions.getCurrentSession();
+        if (!session) return { removedReply: false, removedCount: 0 };
+
+        const result = removeUserMessageWithReply(session.messages, msgId);
+        if (result.removedCount === 0) return result;
+
+        await sessionActions.setSessionMessages(session.id, result.nextMessages);
+        return result;
+    }, [sessionActions]);
+
     return {
         isLoading,
+        isRoutingSkill,
         error,
+        autoPickedSkillsByMsgId,
+        lastAutoPickedSkillBySession,
         sendMessage,
         stopGeneration,
         retryMessage,
         editMessage,
+        deleteMessage,
         memorySuggestions,
         saveMemorySuggestion,
         saveAllMemorySuggestions,

@@ -3,6 +3,12 @@ import clsx from 'clsx';
 import { Columns2, Rows2, Plus, Minus, Check } from 'lucide-react';
 import { computeLineDiff, type DiffResult, type DiffLine } from '../utils/diffUtils';
 
+export interface DiffVersionOption {
+  id: string;
+  label: string;
+  content: string;
+}
+
 interface ArtifactDiffViewProps {
   originalContent: string;
   modifiedContent: string;
@@ -10,6 +16,9 @@ interface ArtifactDiffViewProps {
   modifiedLabel?: string;
   onRestoreOriginal?: () => void;
   language?: string;
+  versionOptions?: DiffVersionOption[];
+  selectedVersionId?: string | null;
+  onSelectVersionId?: (id: string) => void;
 }
 
 export const ArtifactDiffView: React.FC<ArtifactDiffViewProps> = ({
@@ -19,6 +28,9 @@ export const ArtifactDiffView: React.FC<ArtifactDiffViewProps> = ({
   modifiedLabel = 'Modified',
   onRestoreOriginal,
   language = 'html',
+  versionOptions = [],
+  selectedVersionId = null,
+  onSelectVersionId,
 }) => {
   const [diffMode, setDiffMode] = useState<'split' | 'unified'>('unified');
 
@@ -31,10 +43,27 @@ export const ArtifactDiffView: React.FC<ArtifactDiffViewProps> = ({
   return (
     <div className="flex flex-col h-full bg-[#121215] text-zinc-100 font-mono text-xs select-text overflow-hidden">
       {/* Diff Toolbar */}
-      <div className="flex items-center justify-between px-4 py-2 border-b border-white/10 bg-[#18181c] shrink-0 font-sans">
-        <div className="flex items-center gap-3">
-          <span className="font-semibold text-xs text-zinc-300">Diff Comparison</span>
-          <div className="flex items-center gap-2 text-[11px] tabular-nums">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 border-b border-white/10 bg-[#18181c] shrink-0 font-sans">
+        <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+          <span className="font-semibold text-xs text-zinc-300 shrink-0">Diff</span>
+          {versionOptions.length > 1 && onSelectVersionId && (
+            <label className="inline-flex items-center gap-1.5 text-[11px] text-zinc-400 min-w-0">
+              <span className="hidden sm:inline shrink-0">vs</span>
+              <select
+                value={selectedVersionId ?? versionOptions[0].id}
+                onChange={(e) => onSelectVersionId(e.target.value)}
+                aria-label="Compare against version"
+                className="max-w-[180px] min-h-[30px] px-2 py-0.5 rounded-md bg-black/40 border border-white/15 text-[11px] font-medium text-zinc-100 focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary cursor-pointer"
+              >
+                {versionOptions.map((opt) => (
+                  <option key={opt.id} value={opt.id} className="bg-[#18181c] text-zinc-100">
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <div className="flex items-center gap-2 text-[11px] tabular-nums shrink-0">
             <span className="inline-flex items-center gap-0.5 text-emerald-400 font-medium bg-emerald-500/10 px-1.5 py-0.5 rounded">
               <Plus size={11} />
               {additions}
@@ -43,13 +72,13 @@ export const ArtifactDiffView: React.FC<ArtifactDiffViewProps> = ({
               <Minus size={11} />
               {deletions}
             </span>
-            <span className="text-zinc-500 text-[10px]">
+            <span className="text-zinc-500 text-[10px] hidden sm:inline">
               ({changes} {changes === 1 ? 'line changed' : 'lines changed'})
             </span>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0">
           {/* Unified / Split Toggle */}
           <div className="flex items-center bg-black/40 border border-white/10 rounded-lg p-0.5">
             <button
@@ -86,9 +115,10 @@ export const ArtifactDiffView: React.FC<ArtifactDiffViewProps> = ({
             <button
               type="button"
               onClick={onRestoreOriginal}
-              className="px-2.5 py-1 rounded-lg text-xs font-medium text-zinc-300 hover:text-white border border-white/10 hover:bg-white/5 transition-colors"
+              title={`Revert to ${originalLabel}`}
+              className="px-2.5 py-1 rounded-lg text-xs font-medium text-zinc-300 hover:text-white border border-white/10 hover:bg-white/5 transition-colors whitespace-nowrap max-w-[170px] truncate"
             >
-              Revert to Original
+              Revert to {originalLabel}
             </button>
           )}
         </div>

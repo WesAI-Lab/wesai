@@ -5,7 +5,7 @@ import { useSidebarLogic } from '../hooks/useSidebarLogic';
 import { useSidebarPreferences } from '../hooks/useSidebarPreferences';
 import { useDialogFocus } from '../hooks/useDialogFocus';
 import { useIsCompactNav } from '../hooks/useIsMobile';
-import ConfirmationModal from './ConfirmationModal';
+import { useIsConfirmOpen } from '../contexts/ConfirmationContext';
 import SessionList from './SessionList';
 import SidebarHeader from './SidebarHeader';
 import SidebarFooter from './SidebarFooter';
@@ -115,14 +115,12 @@ const Sidebar: React.FC<SidebarProps> = ({
       handleStartEdit,
       handleSaveEdit,
       handleCancelEdit,
-      sessionToDelete,
-      setSessionToDelete,
       handleDeleteClick,
-      handleConfirmDelete
   } = useSidebarLogic({ onUpdateSessionTitle, onDeleteSession });
 
+  const isConfirmOpen = useIsConfirmOpen();
   const isCompactNav = useIsCompactNav();
-  const isCompactDrawerActive = isCompactNav && isOpen && !isCustomizeOpen && !isMoreOpen && !sessionToDelete && !isSearchOpen;
+  const isCompactDrawerActive = isCompactNav && isOpen && !isCustomizeOpen && !isMoreOpen && !isConfirmOpen && !isSearchOpen;
   useDialogFocus(isCompactDrawerActive, sidebarRef, onCloseMobile);
 
   const {
@@ -276,16 +274,6 @@ const Sidebar: React.FC<SidebarProps> = ({
         onChangeSortMode={setSortMode}
         onToggleAutoCollapse={toggleAutoCollapse}
         onResetDefault={resetToDefault}
-      />
-
-      {/* Confirmation Modal */}
-      <ConfirmationModal 
-        isOpen={!!sessionToDelete}
-        onClose={() => setSessionToDelete(null)}
-        onConfirm={handleConfirmDelete}
-        title="Delete Conversation?"
-        message="This action cannot be undone. The conversation history will be permanently removed."
-        confirmLabel="Delete Forever"
       />
     </>
   );

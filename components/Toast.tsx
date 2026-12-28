@@ -47,8 +47,21 @@ const ToastItem: React.FC<{
                 <div className="shrink-0 mt-2.5 sm:mt-0.5">
                     <Icon className={clsx('h-5 w-5', ICON_COLORS[toast.type])} aria-hidden="true" />
                 </div>
-                <div className="min-w-0 flex-1 py-2.5 sm:py-0">
+                <div className="min-w-0 flex-1 py-2.5 sm:py-0 space-y-2">
                     <p className="text-sm font-medium leading-snug break-words">{toast.message}</p>
+                    {toast.action && (
+                        <button
+                            type="button"
+                            onClick={() => {
+                                const fn = toast.action?.onClick;
+                                onDismiss(toast.id);
+                                fn?.();
+                            }}
+                            className="inline-flex items-center min-h-[36px] sm:min-h-0 px-2.5 py-1 rounded-lg text-xs font-semibold bg-zinc-900 dark:bg-white text-white dark:text-zinc-950 hover:opacity-90 transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                        >
+                            {toast.action.label}
+                        </button>
+                    )}
                 </div>
                 <button
                     type="button"

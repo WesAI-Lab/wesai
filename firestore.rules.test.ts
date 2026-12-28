@@ -31,4 +31,6 @@ export const DIRTY_DOZEN_SCENARIOS = [
   { name: '24. Shadow Field / PII Injection on SharedArtifact Create', expected: 'PERMISSION_DENIED', path: 'sharedArtifacts/sh_1', op: 'create' },
   { name: '25. Cross-User Project Read & Write', expected: 'PERMISSION_DENIED', path: 'users/bob/projects/p1', op: 'create' },
   { name: '26. Invalid Color or Oversized Notes on Project', expected: 'PERMISSION_DENIED', path: 'users/alice/projects/p1', op: 'update' },
+  { name: '27. Unbounded PresetTags Array on Project Update', expected: 'PERMISSION_DENIED', path: 'users/alice/projects/p1', op: 'update' },
+  { name: '28. Invalid Memory Tag or Unbounded ContextTags Array', expected: 'PERMISSION_DENIED', path: 'users/alice/memories/m1', op: 'update' },
 ] as const;

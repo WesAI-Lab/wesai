@@ -1,6 +1,7 @@
 import type { Project, Session } from '../types';
 import { Role, MessageType } from '../types';
 import { sanitizeProjectId } from './projectUtils';
+import { normalizeSessionTags } from './sessionUtils';
 
 export const LS_WORKSPACE_RECALL_KEY = 'wesai_workspace_recall_enabled';
 
@@ -27,6 +28,7 @@ export interface WorkspaceRecallMatch {
 export interface BuildWorkspaceRecallParams {
   currentSessionId?: string | null;
   currentProjectId?: string | null;
+  currentTags?: readonly string[];
   query: string;
   sessions: readonly Session[];
   projects?: readonly Project[];
@@ -102,6 +104,7 @@ function buildSessionSnippet(session: Session, keywords: string[], maxSnippetCha
 export function findWorkspaceRecallMatches({
   currentSessionId,
   currentProjectId,
+  currentTags,
   query,
   sessions,
   projects = [],
@@ -109,10 +112,14 @@ export function findWorkspaceRecallMatches({
   now = Date.now(),
 }: Omit<BuildWorkspaceRecallParams, 'maxChars'> & { now?: number }): WorkspaceRecallMatch[] {
   const cleanProjectId = sanitizeProjectId(currentProjectId);
+  const cleanCurrentTags = normalizeSessionTags(
+    currentTags ? [...currentTags] : undefined
+  );
+  const activeTagSet = new Set(cleanCurrentTags);
   const keywords = extractQueryKeywords(query);
   const projectMap = new Map(projects.map((p) => [p.id, p]));
 
-  if (keywords.length === 0 && !cleanProjectId) {
+  if (keywords.length === 0 && !cleanProjectId && activeTagSet.size === 0) {
     return [];
   }
 
@@ -123,12 +130,13 @@ export function findWorkspaceRecallMatches({
 
     const sessionProjectId = sanitizeProjectId(session.projectId);
     const sameProject = Boolean(cleanProjectId && sessionProjectId === cleanProjectId);
+    const sessionTags = normalizeSessionTags(session.tags);
 
     const excerpt = buildSessionSnippet(session, keywords);
     if (!excerpt) continue;
 
     const titleLower = (session.title || '').toLowerCase();
-    const tagsLower = (session.tags || []).join(' ').toLowerCase();
+    const tagsLower = sessionTags.join(' ').toLowerCase();
     const corpusLower = (session.messages || [])
       .filter((m) => m.type !== MessageType.ERROR && typeof m.content === 'string')
       .map((m) => m.content)
@@ -140,6 +148,18 @@ export function findWorkspaceRecallMatches({
       if (titleLower.includes(kw)) score += 3.0;
       if (tagsLower.includes(kw)) score += 2.0;
       if (corpusLower.includes(kw)) score += 1.5;
+    }
+
+    let sharedTagCount = 0;
+    if (activeTagSet.size > 0 && sessionTags.length > 0) {
+      for (const tag of sessionTags) {
+        if (activeTagSet.has(tag)) {
+          sharedTagCount += 1;
+        }
+      }
+      if (sharedTagCount > 0) {
+        score += sharedTagCount * 3.5;
+      }
     }
 
     if (sameProject) {

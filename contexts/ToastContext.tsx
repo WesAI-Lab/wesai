@@ -4,15 +4,26 @@ import { v4 as uuidv4 } from 'uuid';
 
 export type ToastType = 'success' | 'error' | 'info' | 'warning';
 
+export interface ToastAction {
+  label: string;
+  onClick: () => void | Promise<void>;
+}
+
+export interface ToastOptions {
+  duration?: number;
+  action?: ToastAction;
+}
+
 export interface Toast {
   id: string;
   message: string;
   type: ToastType;
+  action?: ToastAction;
 }
 
 interface ToastContextType {
   toasts: Toast[];
-  addToast: (message: string, type?: ToastType, duration?: number) => void;
+  addToast: (message: string, type?: ToastType, durationOrOptions?: number | ToastOptions) => void;
   removeToast: (id: string) => void;
   pauseToast: (id: string) => void;
   resumeToast: (id: string) => void;
@@ -61,17 +72,25 @@ export const ToastProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     scheduleRemoval(id, entry.remaining);
   }, [scheduleRemoval]);
 
-  const addToast = useCallback((message: string, type: ToastType = 'info', duration?: number) => {
-    const id = uuidv4();
-    const effectiveDuration = duration ?? (type === 'error' || type === 'warning' ? 7000 : 5000);
-    const newToast: Toast = { id, message, type };
+  const addToast = useCallback(
+    (message: string, type: ToastType = 'info', durationOrOptions?: number | ToastOptions) => {
+      const id = uuidv4();
+      const opts: ToastOptions =
+        typeof durationOrOptions === 'number'
+          ? { duration: durationOrOptions }
+          : durationOrOptions ?? {};
+      const defaultDuration = opts.action ? 8500 : type === 'error' || type === 'warning' ? 7000 : 5000;
+      const effectiveDuration = opts.duration ?? defaultDuration;
+      const newToast: Toast = { id, message, type, ...(opts.action ? { action: opts.action } : {}) };
 
-    setToasts((prev) => [...prev, newToast]);
+      setToasts((prev) => [...prev, newToast]);
 
-    if (effectiveDuration > 0) {
-      scheduleRemoval(id, effectiveDuration);
-    }
-  }, [scheduleRemoval]);
+      if (effectiveDuration > 0) {
+        scheduleRemoval(id, effectiveDuration);
+      }
+    },
+    [scheduleRemoval]
+  );
 
   return (
     <ToastContext.Provider value={{ toasts, addToast, removeToast, pauseToast, resumeToast }}>

@@ -13,14 +13,15 @@ import { useWorkspaceController } from '../hooks/useWorkspaceController';
 import { useWorkspaceUI } from '../hooks/useWorkspaceUI';
 import { useTheme } from '../hooks/useTheme';
 import { useToast } from '../contexts/ToastContext';
+import { useConfirm } from '../contexts/ConfirmationContext';
 import { ArtifactProvider, useArtifact } from '../contexts/ArtifactContext';
 import ChatInterface from './ChatInterface';
 import { getInitialGreeting } from '../utils/promptUtils';
 import { createMessage } from '../utils/appUtils';
-import { extractArtifactsFromSessions } from '../utils/artifactExtractor';
-import { loadMemoryState } from '../services/memoryService';
+import { extractArtifactsFromSessions, updateArtifactInMessage } from '../utils/artifactExtractor';
+import { getCachedMemories, loadMemoryState, MEMORIES_CHANGE_EVENT } from '../services/memoryService';
 import { checkCurrentUserAdminAccess } from '../services/adminService';
-import { resolveSkillById } from '../utils/skillUtils';
+import { AUTO_SKILL_ID, isAutoSkillMode, resolveSkillById } from '../utils/skillUtils';
 import { useSkills } from '../hooks/useSkills';
 import { useProjects } from '../hooks/useProjects';
 import { useBackgroundTasks } from '../hooks/useBackgroundTasks';
@@ -29,7 +30,23 @@ import type { ArtifactTemplate } from '../data/artifactTemplates';
 import type { ArtifactItem } from '../contexts/ArtifactContext';
 import type { BackgroundJobRecord } from '../services/backgroundJobService';
 import type { BackgroundJobPreset } from '../utils/backgroundJobUtils';
-import ConfirmationModal from './ConfirmationModal';
+import { hasPairedModelReply } from '../utils/messageUtils';
+import {
+    buildArtifactPromptContext,
+    extractUpdatedArtifactCode,
+    isArtifactKindAutoSyncable,
+} from '../utils/artifactContextUtils';
+import { hasVersionContentChanged } from '../utils/artifactVersionUtils';
+import {
+    computeArtifactKey,
+    getCachedArtifactVersions,
+    getNextVersionNumber,
+    saveArtifactVersion,
+} from '../services/artifactVersionService';
+import { collectSearchTags } from '../utils/globalSearchUtils';
+import { buildUnifiedTagCatalog } from '../utils/templateAutoTagUtils';
+import { computeMissingPresetTags } from '../utils/projectUtils';
+import { isSessionEmpty } from '../utils/sessionUtils';
 import type { Project, Skill } from '../types';
 
 const ArtifactSessionSync: React.FC<{ sessionId: string | null }> = ({ sessionId }) => {
@@ -57,7 +74,10 @@ const ArtifactPanel = React.lazy(() => import('./ArtifactPanel'));
 const GlobalSearchModal = React.lazy(() => import('./GlobalSearchModal'));
 const ImagePreview = React.lazy(() => import('./ImagePreview'));
 
-const LazyArtifactPanel: React.FC<{ userId: string }> = ({ userId }) => {
+const LazyArtifactPanel: React.FC<{
+    userId: string;
+    onSaveToLibrary?: (artifact: ArtifactItem, newContent: string) => Promise<void>;
+}> = ({ userId, onSaveToLibrary }) => {
     const { activeArtifact } = useArtifact();
     const [hasEverOpened, setHasEverOpened] = useState(() => Boolean(activeArtifact));
 
@@ -73,7 +93,7 @@ const LazyArtifactPanel: React.FC<{ userId: string }> = ({ userId }) => {
 
     return (
         <Suspense fallback={null}>
-            <ArtifactPanel userId={userId} />
+            <ArtifactPanel userId={userId} onSaveToLibrary={onSaveToLibrary} />
         </Suspense>
     );
 };
@@ -150,7 +170,23 @@ interface WorkspaceProps {
     onSwitchAccount?: () => Promise<UserProfile>;
 }
 
-const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAccount }) => {
+const WorkspaceInner: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAccount }) => {
+    // --- Shared Artifact & Console Layer ---
+    const {
+        activeArtifact,
+        isPanelOpen,
+        reopenArtifact,
+        updateActiveArtifactContent,
+        consoleLogs,
+        clearConsoleLogs,
+        artifactContextEnabled,
+        setArtifactContextEnabled,
+        setDiffBaseline,
+        bumpRefreshKey,
+        pendingChatAction,
+        clearPendingChatAction,
+    } = useArtifact();
+
     // --- Data & Session Layer ---
     const { 
         sessions, 
@@ -165,14 +201,31 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAccount 
     const ui = useWorkspaceUI({ user, isInitializing });
     const { theme, toggleTheme } = useTheme();
     const { addToast } = useToast();
+    const confirm = useConfirm();
     const [activeView, setActiveView] = useState<'chat' | 'library' | 'projects' | 'tasks' | 'templates' | 'decisions' | 'memory' | 'skills' | 'admin'>('chat');
     const [isAdmin, setIsAdmin] = useState(false);
-    const [isClearThreadModalOpen, setIsClearThreadModalOpen] = useState(false);
+    const [focusSignal, setFocusSignal] = useState(0);
+    const [externalPrefill, setExternalPrefill] = useState<{ text: string; seq: number } | null>(null);
     const [taskInitialProjectId, setTaskInitialProjectId] = useState<string | null>(null);
+    const [memoryRefreshTick, setMemoryRefreshTick] = useState(0);
     const [workspaceRecallEnabled, setWorkspaceRecallEnabledState] = useState<boolean>(() =>
         getWorkspaceRecallEnabled(user?.id)
     );
+
+    useEffect(() => {
+        const handleMemoriesChange = () => setMemoryRefreshTick((t) => t + 1);
+        window.addEventListener(MEMORIES_CHANGE_EVENT, handleMemoriesChange);
+        return () => window.removeEventListener(MEMORIES_CHANGE_EVENT, handleMemoriesChange);
+    }, []);
     const mainRef = useRef<HTMLElement>(null);
+    const activeArtifactRef = useRef(activeArtifact);
+    const consoleLogsRef = useRef(consoleLogs);
+    const artifactContextEnabledRef = useRef(artifactContextEnabled);
+    const lastSentWithArtifactRef = useRef<string | null>(null);
+
+    useEffect(() => { activeArtifactRef.current = activeArtifact; }, [activeArtifact]);
+    useEffect(() => { consoleLogsRef.current = consoleLogs; }, [consoleLogs]);
+    useEffect(() => { artifactContextEnabledRef.current = artifactContextEnabled; }, [artifactContextEnabled]);
 
     const {
         customSkills,
@@ -285,10 +338,12 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAccount 
         isAtBottomRef, 
         handleScroll, 
         showScrollButton, 
+        isHeaderHidden,
         scrollToBottom 
     } = useAutoScroll(
         [currentSessionId, sessions], 
-        !!currentSession && currentMode !== AppMode.LIVE
+        !!currentSession && currentMode !== AppMode.LIVE,
+        currentSessionId
     );
 
     const resolveSkillForSession = useCallback(
@@ -300,28 +355,167 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAccount 
         isAtBottomRef.current = true;
     }, [isAtBottomRef]);
 
+    const getArtifactContext = useCallback(() => {
+        const artifact = activeArtifactRef.current;
+        if (!artifact || !artifactContextEnabledRef.current || artifact.kind === 'pdf') {
+            lastSentWithArtifactRef.current = null;
+            return undefined;
+        }
+        const ctx = buildArtifactPromptContext({
+            artifact,
+            consoleLogs: consoleLogsRef.current,
+        });
+        lastSentWithArtifactRef.current = ctx ? artifact.id : null;
+        return ctx;
+    }, []);
+
+    const onAssistantReplyComplete = useCallback(
+        async (fullResponseText: string) => {
+            const artifact = activeArtifactRef.current;
+            const sentForId = lastSentWithArtifactRef.current;
+            lastSentWithArtifactRef.current = null;
+            if (!artifact || !sentForId || artifact.id !== sentForId || !isArtifactKindAutoSyncable(artifact.kind)) {
+                return;
+            }
+            const nextCode = extractUpdatedArtifactCode(fullResponseText, artifact);
+            if (!nextCode || !hasVersionContentChanged(nextCode, artifact.content)) {
+                return;
+            }
+
+            const prevContent = artifact.content;
+            const artifactKey = computeArtifactKey({
+                id: artifact.id,
+                sessionId: artifact.sessionId,
+                fileName: artifact.fileName,
+                title: artifact.title,
+            });
+            let previousLabel = 'Previous';
+            let savedVersionNum: number | null = null;
+
+            if (artifact.kind === 'html' && artifactKey) {
+                try {
+                    let currentVersions = getCachedArtifactVersions(user?.id, artifactKey);
+                    if (currentVersions.length === 0) {
+                        const original = await saveArtifactVersion({
+                            userId: user?.id,
+                            artifactKey,
+                            title: artifact.title,
+                            language: artifact.language || 'html',
+                            content: prevContent,
+                            label: 'Original',
+                            versionNumber: 1,
+                        });
+                        currentVersions = [original];
+                    }
+                    const matchedPrevVersion = currentVersions.find(
+                        (v) => !hasVersionContentChanged(v.content, prevContent)
+                    );
+                    previousLabel = matchedPrevVersion
+                        ? `v${matchedPrevVersion.versionNumber}`
+                        : `v${currentVersions[0].versionNumber}`;
+                    if (hasVersionContentChanged(nextCode, currentVersions[0].content)) {
+                        const nextNum = getNextVersionNumber(currentVersions);
+                        const saved = await saveArtifactVersion({
+                            userId: user?.id,
+                            artifactKey,
+                            title: artifact.title,
+                            language: artifact.language || 'html',
+                            content: nextCode,
+                            label: 'Updated in chat',
+                            versionNumber: nextNum,
+                        });
+                        savedVersionNum = saved.versionNumber;
+                    }
+                } catch {
+                    // Continue applying live update even if version persistence fails
+                }
+            }
+
+            setDiffBaseline({ content: prevContent, label: previousLabel });
+            updateActiveArtifactContent(nextCode);
+            clearConsoleLogs();
+            bumpRefreshKey();
+            const label = artifact.fileName || artifact.title;
+            addToast(
+                savedVersionNum
+                    ? `Updated ${label} · saved v${savedVersionNum}`
+                    : `Updated ${label}`,
+                'success'
+            );
+        },
+        [user?.id, setDiffBaseline, updateActiveArtifactContent, clearConsoleLogs, bumpRefreshKey, addToast]
+    );
+
     const {
         isLoading,
+        isRoutingSkill,
         error,
         sendMessage,
         stopGeneration,
         retryMessage,
         editMessage,
+        deleteMessage,
         memorySuggestions,
         saveMemorySuggestion,
         saveAllMemorySuggestions,
         dismissMemorySuggestion,
         clearMemorySuggestions,
+        autoPickedSkillsByMsgId,
+        lastAutoPickedSkillBySession,
     } = useChatHandler({
         sessionActions,
         userName,
         currentMode,
         sessions,
         projects,
+        customSkills,
         workspaceRecallEnabled,
         resolveSkillForSession,
+        getArtifactContext,
+        onAssistantReplyComplete,
         onSendStart: handleSendStart
     });
+
+    const artifactContextInfo = useMemo(() => {
+        if (!activeArtifact || activeArtifact.kind === 'pdf') return null;
+        const errorCount = consoleLogs.filter((l) => l.level === 'error').length;
+        return {
+            title: activeArtifact.fileName || activeArtifact.title,
+            kindLabel: activeArtifact.kind === 'code' ? (activeArtifact.language || 'code') : activeArtifact.kind,
+            errorCount,
+            logCount: consoleLogs.length,
+            enabled: artifactContextEnabled,
+            isPanelOpen,
+        };
+    }, [activeArtifact, consoleLogs, artifactContextEnabled, isPanelOpen]);
+
+    const availableTags = useMemo(() => {
+        const memoryContextTags = getCachedMemories(user?.id).map((m) => m.contextTags ?? []);
+        return buildUnifiedTagCatalog({
+            sessionTags: collectSearchTags(sessions),
+            projects,
+            memoryContextTags,
+        });
+    }, [sessions, projects, user?.id, memoryRefreshTick]);
+
+    const handleToggleArtifactContext = useCallback(() => {
+        setArtifactContextEnabled(!artifactContextEnabled);
+    }, [artifactContextEnabled, setArtifactContextEnabled]);
+
+    useEffect(() => {
+        if (!pendingChatAction) return;
+        clearPendingChatAction();
+        setActiveView('chat');
+        if (pendingChatAction.type === 'focus') {
+            setFocusSignal((prev) => prev + 1);
+        } else if (pendingChatAction.type === 'send') {
+            if (isLoading) {
+                addToast('Wait for the current response to finish before sending a fix.', 'info');
+                return;
+            }
+            sendMessage(pendingChatAction.text, []);
+        }
+    }, [pendingChatAction, clearPendingChatAction, isLoading, sendMessage, addToast]);
 
     useEffect(() => {
         clearMemorySuggestions();
@@ -329,16 +523,47 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAccount 
 
     const handleClearThread = useCallback(() => {
         if (!currentSessionId) return;
-        setIsClearThreadModalOpen(true);
-    }, [currentSessionId]);
+        const targetSessionId = currentSessionId;
+        void confirm({
+            title: 'Reset thread context?',
+            message: "This clears the messages in this thread and restores the initial greeting. Your other chats and saved memories won't be affected.",
+            confirmLabel: 'Reset Thread',
+            variant: 'warning',
+            onConfirm: async () => {
+                const initialMsg = createMessage(Role.MODEL, getInitialGreeting(userName));
+                await sessionActions.setSessionMessages(targetSessionId, [initialMsg]);
+                addToast('Thread context reset', 'success');
+            },
+        });
+    }, [currentSessionId, confirm, userName, sessionActions, addToast]);
 
-    const handleConfirmClearThread = useCallback(async () => {
-        if (!currentSessionId) return;
-        setIsClearThreadModalOpen(false);
-        const initialMsg = createMessage(Role.MODEL, getInitialGreeting(userName));
-        await sessionActions.setSessionMessages(currentSessionId, [initialMsg]);
-        addToast('Thread context reset', 'success');
-    }, [currentSessionId, userName, sessionActions, addToast]);
+    const handleRequestDeleteMessage = useCallback((msgId: string) => {
+        if (isLoading) {
+            addToast('Stop generating before deleting messages.', 'info');
+            return;
+        }
+        const hasReply = currentSession
+            ? hasPairedModelReply(currentSession.messages, msgId)
+            : false;
+
+        void confirm({
+            title: hasReply ? 'Delete message and reply?' : 'Delete message?',
+            message: hasReply
+                ? 'This removes your message and its immediate assistant reply from this chat. Later messages will stay intact.'
+                : 'This permanently removes this message from the current chat. This cannot be undone.',
+            confirmLabel: 'Delete',
+            variant: 'danger',
+            onConfirm: async () => {
+                const result = await deleteMessage(msgId);
+                if (result.removedCount > 0) {
+                    addToast(
+                        result.removedReply ? 'Message and reply deleted' : 'Message deleted',
+                        'success'
+                    );
+                }
+            },
+        });
+    }, [isLoading, currentSession, confirm, deleteMessage, addToast]);
 
     const handleLoadTemplate = useCallback(async (
         template: ArtifactTemplate,
@@ -380,6 +605,8 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAccount 
             content: template.html,
             fileName: template.fileName,
             initialView: 'preview',
+            sessionId: targetSessionId,
+            messageId: modelMsg.id,
         };
         if (needsNewChatSession) {
             requestAnimationFrame(() => openArtifact(artifactItem));
@@ -388,6 +615,103 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAccount 
         }
         addToast(`Loaded ${template.title}`, 'success');
     }, [currentSessionId, currentMode, userName, sessionActions, ui, isAtBottomRef, addToast]);
+
+    const handleSaveArtifactToLibrary = useCallback(async (
+        artifact: ArtifactItem,
+        newContent: string
+    ) => {
+        const targetSessionId = artifact.sessionId || currentSessionId;
+        if (!targetSessionId) {
+            throw new Error('No active chat session found for this artifact.');
+        }
+
+        const session = sessionActions.getSession(targetSessionId);
+        if (!session) {
+            throw new Error('Target chat session could not be found.');
+        }
+
+        const messages = session.messages || [];
+        let targetMessageIndex = -1;
+
+        if (artifact.messageId) {
+            targetMessageIndex = messages.findIndex((m) => m.id === artifact.messageId);
+        }
+
+        if (targetMessageIndex === -1 && artifact.content) {
+            const cleanArtContent = artifact.content.trim();
+            targetMessageIndex = messages.findIndex(
+                (m) => m.content && (m.content.includes(artifact.content) || m.content.includes(cleanArtContent))
+            );
+        }
+
+        if (targetMessageIndex === -1) {
+            for (let i = messages.length - 1; i >= 0; i--) {
+                if (messages[i].content) {
+                    targetMessageIndex = i;
+                    break;
+                }
+            }
+        }
+
+        if (targetMessageIndex === -1) {
+            throw new Error('Could not find the original message to update.');
+        }
+
+        const targetMessage = messages[targetMessageIndex];
+        const updatedContent = updateArtifactInMessage(
+            targetMessage.content,
+            artifact.content,
+            newContent,
+            artifact.language,
+            artifact.fileName
+        );
+
+        const updatedMessages = [...messages];
+        updatedMessages[targetMessageIndex] = {
+            ...targetMessage,
+            content: updatedContent,
+        };
+
+        await sessionActions.setSessionMessages(targetSessionId, updatedMessages);
+
+        try {
+            const artifactKey = computeArtifactKey({
+                id: artifact.id,
+                sessionId: artifact.sessionId,
+                fileName: artifact.fileName,
+                title: artifact.title,
+            });
+            const existingVersions = getCachedArtifactVersions(user?.id, artifactKey);
+            const nextVersionNum = getNextVersionNumber(existingVersions);
+            await saveArtifactVersion({
+                userId: user?.id,
+                artifactKey,
+                title: artifact.fileName || artifact.title || 'artifact',
+                language: artifact.language || 'html',
+                content: newContent,
+                label: 'Saved to Library',
+                versionNumber: nextVersionNum,
+            });
+        } catch (verErr) {
+            console.warn('Failed to save version snapshot on library save:', verErr);
+        }
+
+        updateActiveArtifactContent(newContent);
+        setDiffBaseline({
+            content: newContent,
+            label: 'Saved to Library',
+        });
+        clearConsoleLogs();
+        bumpRefreshKey();
+    }, [
+        currentSessionId,
+        sessionActions,
+        user?.id,
+        updateActiveArtifactContent,
+        setDiffBaseline,
+        clearConsoleLogs,
+        bumpRefreshKey,
+    ]);
 
     const handleInsertDecisionSummary = useCallback(async (summaryMarkdown: string) => {
         setActiveView('chat');
@@ -428,38 +752,100 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAccount 
             sessionActions.updateMode(targetMode, userName);
         }
 
-        if (skill.starterPrompt) {
-            // Prefill starter prompt into input area via session or event
+        if (skill.starterPrompt?.trim()) {
+            const starter = skill.starterPrompt.trim();
+            setExternalPrefill((prev) => ({ text: starter, seq: (prev?.seq ?? 0) + 1 }));
+        } else {
+            setFocusSignal((prev) => prev + 1);
         }
 
         addToast(`Activated skill "${skill.name}"`, 'success');
     }, [currentSessionId, currentMode, userName, sessionActions, ui, addToast]);
 
+    const handleUseAutoSkillInChat = useCallback(async () => {
+        setActiveView('chat');
+        ui.closeMobileSidebar();
+
+        let targetSessionId = currentSessionId;
+        if (!targetSessionId || currentMode === AppMode.LIVE) {
+            const { session } = await sessionActions.openOrReuseEmptySession(userName, AppMode.CHAT);
+            targetSessionId = session.id;
+        }
+        if (!targetSessionId) return;
+
+        await sessionActions.updateSessionSkill(targetSessionId, AUTO_SKILL_ID);
+        if (currentMode === AppMode.LIVE) {
+            sessionActions.updateMode(AppMode.CHAT, userName);
+        }
+        setFocusSignal((prev) => prev + 1);
+        addToast('Auto skill picking enabled — WesAI picks per turn', 'success');
+    }, [currentSessionId, currentMode, userName, sessionActions, ui, addToast]);
+
     const handleToggleWorkspaceRecall = useCallback(() => {
-        setWorkspaceRecallEnabledState((prev) => {
-            const next = !prev;
-            setWorkspaceRecallEnabled(next, user?.id);
-            addToast(
-                next
-                    ? 'Cross-chat workspace recall enabled'
-                    : 'Cross-chat workspace recall paused',
-                'info'
-            );
-            return next;
-        });
-    }, [user?.id, addToast]);
+        const next = !workspaceRecallEnabled;
+        setWorkspaceRecallEnabledState(next);
+        setWorkspaceRecallEnabled(next, user?.id);
+        addToast(
+            next
+                ? 'Cross-chat workspace recall enabled'
+                : 'Cross-chat workspace recall paused',
+            'info'
+        );
+    }, [workspaceRecallEnabled, user?.id, addToast]);
+
+    const offerOrApplyProjectPresetTags = useCallback(
+        async (sessionId: string, proj: Project | undefined) => {
+            if (!proj) return;
+            const target = sessionActions.getSession(sessionId);
+            const { added, merged } = computeMissingPresetTags(target?.tags, proj.presetTags);
+            if (added.length === 0) {
+                addToast(`Assigned to project "${proj.name}"`, 'success');
+                return;
+            }
+            if (target && isSessionEmpty(target)) {
+                await sessionActions.updateSessionTags(sessionId, merged);
+                addToast(
+                    `Assigned to "${proj.name}" · Applied ${added.map((t) => `#${t}`).join(' ')}`,
+                    'success'
+                );
+                return;
+            }
+            addToast(`Assigned to project "${proj.name}"`, 'success', {
+                duration: 9000,
+                action: {
+                    label: `Apply ${added.map((t) => `#${t}`).join(' ')}`,
+                    onClick: async () => {
+                        await sessionActions.updateSessionTags(sessionId, merged);
+                        addToast(`Applied ${added.map((t) => `#${t}`).join(', ')}`, 'success');
+                    },
+                },
+            });
+        },
+        [sessionActions, addToast]
+    );
 
     const handleStartChatInProject = useCallback(
         async (projectId: string) => {
             setActiveView('chat');
             ui.closeMobileSidebar();
             const proj = projects.find((p) => p.id === projectId);
-            await sessionActions.openOrReuseEmptySession(userName, AppMode.CHAT, projectId);
+            await sessionActions.openOrReuseEmptySession(
+                userName,
+                AppMode.CHAT,
+                projectId,
+                proj?.presetTags
+            );
             requestAnimationFrame(() => {
                 document.getElementById('wesai-message-input')?.focus();
             });
             if (proj) {
-                addToast(`Started chat in "${proj.name}"`, 'success');
+                const tagCount = proj.presetTags?.length ?? 0;
+                addToast(
+                    tagCount > 0
+                        ? `Started chat in "${proj.name}" with ${tagCount} preset ${tagCount === 1 ? 'tag' : 'tags'}`
+                        : `Started chat in "${proj.name}"`,
+                    'success'
+                );
             }
         },
         [projects, sessionActions, userName, ui, addToast]
@@ -467,28 +853,42 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAccount 
 
     const handleSelectSessionProject = useCallback(
         async (projectId: string | null) => {
+            const chosen = projectId ? projects.find((p) => p.id === projectId) : undefined;
             let targetSessionId = currentSessionId;
             if (!targetSessionId) {
                 const { session } = await sessionActions.openOrReuseEmptySession(
                     userName,
                     AppMode.CHAT,
-                    projectId
+                    projectId,
+                    chosen?.presetTags
                 );
                 targetSessionId = session.id;
             }
             if (!targetSessionId) return;
             await sessionActions.updateSessionProject(targetSessionId, projectId);
             if (projectId) {
-                const chosen = projects.find((p) => p.id === projectId);
-                addToast(
-                    chosen ? `Assigned to project "${chosen.name}"` : 'Assigned to project',
-                    'success'
-                );
+                if (chosen) {
+                    await offerOrApplyProjectPresetTags(targetSessionId, chosen);
+                } else {
+                    addToast('Assigned to project', 'success');
+                }
             } else {
                 addToast('Removed from project', 'info');
             }
         },
-        [currentSessionId, sessionActions, userName, projects, addToast]
+        [currentSessionId, sessionActions, userName, projects, offerOrApplyProjectPresetTags, addToast]
+    );
+
+    const handleAssignSessionToProject = useCallback(
+        async (sessionId: string, projectId: string | null): Promise<string> => {
+            const result = await sessionActions.updateSessionProject(sessionId, projectId);
+            if (projectId) {
+                const chosen = projects.find((p) => p.id === projectId);
+                await offerOrApplyProjectPresetTags(sessionId, chosen);
+            }
+            return result;
+        },
+        [sessionActions, projects, offerOrApplyProjectPresetTags]
     );
 
     const handleScheduleTaskInProject = useCallback(
@@ -509,6 +909,7 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAccount 
             let targetSessionId = currentSessionId;
             const currentProjId = currentSession?.projectId || '';
             const jobProjId = job.projectId || '';
+            const jobProj = jobProjId ? projects.find((p) => p.id === jobProjId) : undefined;
             const needsNewOrMatchingSession =
                 !targetSessionId ||
                 currentMode === AppMode.LIVE ||
@@ -518,7 +919,8 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAccount 
                 const { session } = await sessionActions.openOrReuseEmptySession(
                     userName,
                     AppMode.CHAT,
-                    jobProjId || undefined
+                    jobProjId || undefined,
+                    jobProj?.presetTags
                 );
                 targetSessionId = session.id;
             }
@@ -569,7 +971,9 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAccount 
             }
             if (!targetSessionId) return;
             await sessionActions.updateSessionSkill(targetSessionId, skillId);
-            if (skillId) {
+            if (isAutoSkillMode(skillId)) {
+                addToast('Auto skill picking enabled — WesAI picks per turn', 'success');
+            } else if (skillId) {
                 const chosen = resolveSkillById(skillId, customSkills, builtInSkills);
                 addToast(
                     chosen ? `Skill loaded: "${chosen.name}"` : 'Skill loaded',
@@ -608,7 +1012,7 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAccount 
     if (isInitializing) return <LoadingScreen status="Decrypting Codex History..." />;
 
     return (
-        <ArtifactProvider>
+        <>
         <ArtifactSessionSync sessionId={currentSessionId} />
         <div 
             className="flex h-[100dvh] bg-background text-zinc-900 dark:text-zinc-100 overflow-hidden font-sans"
@@ -742,6 +1146,7 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAccount 
                             <MemoryView
                                 userId={user.id}
                                 userName={userName}
+                                projects={projects}
                                 onSessionsImported={(imported) => {
                                     sessionActions.prependSessions(imported);
                                 }}
@@ -759,6 +1164,7 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAccount 
                                 onEditSkill={editSkill}
                                 onRemoveSkill={removeSkill}
                                 onUseSkillInChat={handleUseSkillInChat}
+                                onUseAutoSkillInChat={handleUseAutoSkillInChat}
                                 isSidebarCollapsed={!ui.desktopSidebarOpen}
                             />
                         </Suspense>
@@ -779,7 +1185,8 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAccount 
                                     setActiveView('chat');
                                     controller.handleSelectSession(sessionId);
                                 }}
-                                onAssignSessionToProject={sessionActions.updateSessionProject}
+                                onAssignSessionToProject={handleAssignSessionToProject}
+                                onUpdateSessionTags={sessionActions.updateSessionTags}
                                 onScheduleTaskInProject={handleScheduleTaskInProject}
                                 isSidebarCollapsed={!ui.desktopSidebarOpen}
                             />
@@ -813,6 +1220,7 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAccount 
                         <Suspense fallback={<LoadingScreen status="Opening Artifacts Library..." />}>
                             <ArtifactsLibrary
                                 sessions={sessions}
+                                sessionActions={sessionActions}
                                 onJumpToSession={(sessionId) => {
                                     setActiveView('chat');
                                     controller.handleSelectSession(sessionId);
@@ -842,12 +1250,14 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAccount 
                             currentMode={currentMode}
                             onRetry={retryMessage}
                             onEdit={editMessage}
+                            onDelete={handleRequestDeleteMessage}
                             onPreviewImage={ui.setPreviewImage}
                             onAction={handleChatAction}
                             scrollRef={scrollContainerRef}
                             bottomRef={bottomRef}
                             onScroll={handleScroll}
                             showScrollButton={showScrollButton}
+                            isHeaderHidden={isHeaderHidden}
                             onScrollToBottom={scrollToBottom}
                             onSend={sendMessage}
                             onStop={stopGeneration}
@@ -866,20 +1276,32 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAccount 
                             onOpenTasks={handleOpenTasks}
                             customSkills={customSkills}
                             defaultSkillId={defaultSkillId}
-                            activeSkillId={currentSession?.skillId ?? null}
+                            activeSkillId={currentSession ? (currentSession.skillId ?? null) : (defaultSkillId ?? null)}
+                            lastAutoPickedSkill={currentSessionId ? (lastAutoPickedSkillBySession[currentSessionId] ?? null) : null}
+                            isRoutingSkill={isRoutingSkill}
+                            autoPickedSkillsByMsgId={autoPickedSkillsByMsgId}
                             isLoadingSkills={isSkillsLoading}
                             onSelectSessionSkill={handleSelectSessionSkill}
+                            onLockAutoSkill={(skillId) => {
+                                void handleSelectSessionSkill(skillId);
+                            }}
                             projects={projects}
                             activeProjectId={currentSession?.projectId ?? null}
                             onSelectSessionProject={handleSelectSessionProject}
                             workspaceRecallEnabled={workspaceRecallEnabled}
                             onToggleWorkspaceRecall={handleToggleWorkspaceRecall}
+                            artifactContextInfo={artifactContextInfo}
+                            onToggleArtifactContext={handleToggleArtifactContext}
+                            onReopenArtifact={reopenArtifact}
+                            focusSignal={focusSignal}
+                            externalPrefill={externalPrefill}
+                            availableTags={availableTags}
                         />
                     )}
                 </main>
 
                 {(activeView === 'library' || activeView === 'tasks' || (activeView === 'chat' && currentMode !== AppMode.LIVE)) && (
-                    <LazyArtifactPanel userId={user.id} />
+                    <LazyArtifactPanel userId={user.id} onSaveToLibrary={handleSaveArtifactToLibrary} />
                 )}
 
                 {ui.previewImage && (
@@ -916,16 +1338,6 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAccount 
                     </Suspense>
                 )}
 
-                <ConfirmationModal
-                    isOpen={isClearThreadModalOpen}
-                    onClose={() => setIsClearThreadModalOpen(false)}
-                    onConfirm={handleConfirmClearThread}
-                    title="Reset thread context?"
-                    message="This clears the messages in this thread and restores the initial greeting. Your other chats and saved memories won't be affected."
-                    confirmLabel="Reset Thread"
-                    variant="warning"
-                />
-
                 {ui.isSettingsOpen && (
                     <Suspense fallback={null}>
                         <SettingsModal
@@ -961,8 +1373,14 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAccount 
             </Suspense>
             </ErrorBoundary>
         </div>
-        </ArtifactProvider>
+        </>
     );
 };
+
+const Workspace: React.FC<WorkspaceProps> = (props) => (
+    <ArtifactProvider>
+        <WorkspaceInner {...props} />
+    </ArtifactProvider>
+);
 
 export default Workspace;

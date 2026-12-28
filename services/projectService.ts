@@ -15,6 +15,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { Project, ProjectDraftInput } from '../types';
 import {
   MAX_PROJECTS,
+  normalizeProjectPresetTags,
   sanitizeProjectColor,
   sanitizeProjectDraft,
   sanitizeProjectId,
@@ -111,6 +112,7 @@ function mapProjectDoc(id: string, data: Record<string, any>): Project {
     instructions: typeof data.instructions === 'string' ? data.instructions : '',
     notes: typeof data.notes === 'string' ? data.notes : '',
     color: sanitizeProjectColor(data.color),
+    presetTags: normalizeProjectPresetTags(data.presetTags),
     createdAt: toMillis(data.createdAt),
     updatedAt: toMillis(data.updatedAt),
   };
@@ -163,6 +165,7 @@ export async function createProject(draft: ProjectDraftInput): Promise<Project> 
     instructions: clean.instructions,
     notes: clean.notes,
     color: clean.color,
+    presetTags: clean.presetTags,
     createdAt: now,
     updatedAt: now,
   };
@@ -183,6 +186,7 @@ export async function createProject(draft: ProjectDraftInput): Promise<Project> 
       instructions: clean.instructions,
       notes: clean.notes,
       color: clean.color,
+      presetTags: clean.presetTags,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
@@ -211,6 +215,7 @@ export async function updateProject(id: string, draft: ProjectDraftInput): Promi
     instructions: clean.instructions,
     notes: clean.notes,
     color: clean.color,
+    presetTags: clean.presetTags,
     createdAt: prev?.createdAt ?? now,
     updatedAt: now,
   };
@@ -231,6 +236,7 @@ export async function updateProject(id: string, draft: ProjectDraftInput): Promi
       instructions: clean.instructions,
       notes: clean.notes,
       color: clean.color,
+      presetTags: clean.presetTags,
       updatedAt: serverTimestamp(),
     });
   } catch (err) {

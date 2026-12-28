@@ -129,3 +129,46 @@ test('buildWorkspaceRecallContext respects maxChars budget and formats scoped ex
   assert.ok(context.length <= 240);
   assert.ok(context.includes('[Same Project: Alpha Mobile]'));
 });
+
+test('findWorkspaceRecallMatches prioritizes threads sharing currentTags across folders', () => {
+  const taggedSessions: Session[] = [
+    {
+      id: 'curr',
+      title: 'Current Career Chat',
+      mode: 'chat',
+      tags: ['career', 'job-search'],
+      createdAt: now - 1000,
+      updatedAt: now - 1000,
+      messages: [{ id: 'c1', role: Role.USER, type: MessageType.TEXT, content: 'Help', timestamp: now - 1000 }],
+    },
+    {
+      id: 'unrelated_ops',
+      title: 'General Portfolio Update',
+      mode: 'chat',
+      tags: ['creative'],
+      createdAt: now - 2000,
+      updatedAt: now - 2000,
+      messages: [{ id: 'u1', role: Role.USER, type: MessageType.TEXT, content: 'Update summary bio for site', timestamp: now - 2000 }],
+    },
+    {
+      id: 'shared_career',
+      title: 'Marketplace Operations Summary',
+      mode: 'chat',
+      tags: ['career', 'operations'],
+      createdAt: now - 3000,
+      updatedAt: now - 3000,
+      messages: [{ id: 's1', role: Role.USER, type: MessageType.TEXT, content: 'Update summary metrics from Hungry Artisan', timestamp: now - 3000 }],
+    },
+  ];
+
+  const matches = findWorkspaceRecallMatches({
+    currentSessionId: 'curr',
+    currentTags: ['career', 'job-search'],
+    query: 'Update summary',
+    sessions: taggedSessions,
+    now,
+  });
+
+  assert.equal(matches[0].sessionId, 'shared_career');
+});
+

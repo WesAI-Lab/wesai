@@ -323,6 +323,7 @@ const SessionList: React.FC<SessionListProps> = ({
                                     key={session.id}
                                     session={session}
                                     project={session.projectId ? projectMap.get(session.projectId) : undefined}
+                                    projects={projects}
                                     isActive={currentSessionId === session.id}
                                     isRenaming={renamingSessionIds.includes(session.id)}
                                     editingId={editingSessionId}
@@ -411,6 +412,7 @@ const SessionList: React.FC<SessionListProps> = ({
                                             key={session.id}
                                             session={session}
                                             project={session.projectId ? projectMap.get(session.projectId) : undefined}
+                                            projects={projects}
                                             isActive={currentSessionId === session.id}
                                             isRenaming={renamingSessionIds.includes(session.id)}
                                             editingId={editingSessionId}
@@ -482,6 +484,7 @@ const SessionList: React.FC<SessionListProps> = ({
                                         key={session.id}
                                         session={session}
                                         project={session.projectId ? projectMap.get(session.projectId) : undefined}
+                                        projects={projects}
                                         isActive={currentSessionId === session.id}
                                         isRenaming={renamingSessionIds.includes(session.id)}
                                         editingId={editingSessionId}

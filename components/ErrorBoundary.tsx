@@ -24,6 +24,7 @@ interface State {
   incidentId: string;
   copiedDiagnostics: boolean;
   isClearingCache: boolean;
+  confirmingCacheReset: boolean;
 }
 
 function isChunkLoadError(error: Error | null): boolean {
@@ -59,6 +60,7 @@ class ErrorBoundary extends Component<Props, State> {
     incidentId: '',
     copiedDiagnostics: false,
     isClearingCache: false,
+    confirmingCacheReset: false,
   };
 
   static getDerivedStateFromError(error: Error): Partial<State> {
@@ -67,6 +69,7 @@ class ErrorBoundary extends Component<Props, State> {
       error,
       incidentId: createIncidentId(),
       copiedDiagnostics: false,
+      confirmingCacheReset: false,
     };
   }
 
@@ -97,6 +100,7 @@ class ErrorBoundary extends Component<Props, State> {
       error: null,
       componentStack: null,
       copiedDiagnostics: false,
+      confirmingCacheReset: false,
     });
     this.props.onReset?.();
   };
@@ -299,16 +303,41 @@ class ErrorBoundary extends Component<Props, State> {
           </div>
 
           {!chunkError && (
-            <div className="mt-4 flex justify-end border-t border-zinc-200/70 pt-3 dark:border-white/5">
-              <button
-                type="button"
-                onClick={this.handleClearCacheAndReload}
-                disabled={this.state.isClearingCache}
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-500 transition-colors hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white"
-              >
-                <Trash2 size={12} aria-hidden="true" />
-                <span>Clear cached app shell &amp; reset</span>
-              </button>
+            <div className="mt-4 flex flex-wrap items-center justify-end gap-2 border-t border-zinc-200/70 pt-3 dark:border-white/5">
+              {this.state.confirmingCacheReset ? (
+                <>
+                  <span className="text-xs text-zinc-600 dark:text-zinc-300 mr-auto">
+                    Reset cached app shell and reload?
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => this.setState({ confirmingCacheReset: false })}
+                    disabled={this.state.isClearingCache}
+                    className="min-h-[44px] sm:min-h-[34px] px-3 py-1.5 rounded-lg border border-zinc-200 dark:border-white/10 text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/5 transition-colors disabled:opacity-50"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={this.handleClearCacheAndReload}
+                    disabled={this.state.isClearingCache}
+                    className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[34px] px-3 py-1.5 rounded-lg bg-red-600 text-white text-xs font-semibold hover:bg-red-700 transition-colors disabled:opacity-60"
+                  >
+                    <Trash2 size={12} aria-hidden="true" />
+                    <span>{this.state.isClearingCache ? 'Clearing…' : 'Confirm reset'}</span>
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => this.setState({ confirmingCacheReset: true })}
+                  disabled={this.state.isClearingCache}
+                  className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-0 px-2 py-1 text-xs font-medium text-zinc-500 transition-colors hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white"
+                >
+                  <Trash2 size={12} aria-hidden="true" />
+                  <span>Clear cached app shell &amp; reset</span>
+                </button>
+              )}
             </div>
           )}
         </div>

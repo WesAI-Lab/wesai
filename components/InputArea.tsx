@@ -1,5 +1,5 @@
 import React, { memo, useEffect, useRef, useState } from 'react';
-import { ArrowUp, X, Square, Plus, Brain, Mic, Sparkles } from 'lucide-react';
+import { ArrowUp, X, Square, Plus, Brain, Mic, Sparkles, FileCode2, AlertCircle, Paperclip, Wand2 } from 'lucide-react';
 import { Attachment, AppMode, Skill } from '../types';
 import Tooltip from './Tooltip';
 import clsx from 'clsx';
@@ -9,10 +9,19 @@ import PastedSnippetList from './PastedSnippetList';
 import DragOverlay from './DragOverlay';
 import SkillPickerPopover from './SkillPickerPopover';
 import SlashCommandMenu, { buildSlashCommands, filterSlashCommands } from './SlashCommandMenu';
+import HashtagMenu from './HashtagMenu';
+import SkillSuggestionChip from './SkillSuggestionChip';
 import { SKILL_TEMPLATES } from '../data/skills';
 import { MODE_ICONS, MODE_COLORS, getPlaceholderForMode, getAcceptTypesForMode } from '../utils/uiConstants';
 import { useInputController } from '../hooks/useInputController';
-import { resolveSkillById } from '../utils/skillUtils';
+import { AUTO_SKILL_ID, isAutoSkillMode, resolveSkillById } from '../utils/skillUtils';
+import { suggestSkillForPrompt } from '../utils/skillSuggest';
+import {
+  applyHashtagSuggestion,
+  filterHashtagSuggestions,
+  findActiveHashtagToken,
+} from '../utils/hashtagUtils';
+import type { TagSearchEntry } from '../utils/globalSearchUtils';
 
 interface InputAreaProps {
   onSend: (text: string, attachments: Attachment[]) => void;
@@ -33,9 +42,22 @@ interface InputAreaProps {
   customSkills?: Skill[];
   defaultSkillId?: string | null;
   activeSkillId?: string | null;
+  lastAutoPickedSkill?: Skill | null;
   isLoadingSkills?: boolean;
   onSelectSkill?: (skillId: string | null) => void;
   onClearThread?: () => void;
+  artifactContextInfo?: {
+    title: string;
+    kindLabel: string;
+    errorCount: number;
+    logCount: number;
+    enabled: boolean;
+    isPanelOpen?: boolean;
+  } | null;
+  onToggleArtifactContext?: () => void;
+  onReopenArtifact?: () => void;
+  focusSignal?: number;
+  availableTags?: readonly TagSearchEntry[];
 }
 
 const InputArea: React.FC<InputAreaProps> = ({
@@ -56,9 +78,15 @@ const InputArea: React.FC<InputAreaProps> = ({
   workspaceRecallEnabled = true,
   customSkills = [],
   activeSkillId = null,
+  lastAutoPickedSkill = null,
   isLoadingSkills = false,
   onSelectSkill,
   onClearThread,
+  artifactContextInfo = null,
+  onToggleArtifactContext,
+  onReopenArtifact,
+  focusSignal = 0,
+  availableTags = [],
 }) => {
   const {
     text,
@@ -99,6 +127,17 @@ const InputArea: React.FC<InputAreaProps> = ({
     });
   }, [prefill, setText, textareaRef]);
 
+  useEffect(() => {
+    if (!focusSignal) return;
+    requestAnimationFrame(() => {
+      const el = textareaRef.current;
+      if (el) {
+        el.focus();
+        el.setSelectionRange(el.value.length, el.value.length);
+      }
+    });
+  }, [focusSignal, textareaRef]);
+
   const acceptTypes = getAcceptTypesForMode(mode);
   const placeholder = getPlaceholderForMode(mode);
   const canSend = (text.trim().length > 0 || attachments.length > 0 || pastedSnippets.length > 0) && !isLoading;
@@ -108,9 +147,43 @@ const InputArea: React.FC<InputAreaProps> = ({
   const ModeIcon = MODE_ICONS[mode];
   const activeModeColor = MODE_COLORS[mode];
 
-  const activeSkill = resolveSkillById(activeSkillId, customSkills);
+  const isAutoSkill = isAutoSkillMode(activeSkillId);
+  const activeSkill = isAutoSkill ? null : resolveSkillById(activeSkillId, customSkills);
+  const isSkillTriggerHighlighted = isAutoSkill || Boolean(activeSkill);
   const [isSkillPickerOpen, setIsSkillPickerOpen] = useState(false);
+  const [dismissedSkillSuggestionId, setDismissedSkillSuggestionId] = useState<string | null>(null);
   const skillButtonRef = useRef<HTMLButtonElement>(null);
+
+  const allAvailableSkills = React.useMemo(
+    () => [...customSkills, ...SKILL_TEMPLATES],
+    [customSkills]
+  );
+
+  useEffect(() => {
+    if (!text.trim()) {
+      setDismissedSkillSuggestionId(null);
+    }
+  }, [text]);
+
+  const suggestedSkill = React.useMemo(() => {
+    if (isLoading || activeSkillId || !onSelectSkill || text.startsWith('/')) return null;
+    const match = suggestSkillForPrompt(text, allAvailableSkills, activeSkillId);
+    if (!match || match.id === dismissedSkillSuggestionId) return null;
+    return match;
+  }, [isLoading, activeSkillId, onSelectSkill, text, allAvailableSkills, dismissedSkillSuggestionId]);
+
+  const handleApplySuggestedSkill = React.useCallback(() => {
+    if (!suggestedSkill || !onSelectSkill) return;
+    onSelectSkill(suggestedSkill.id);
+    if (
+      suggestedSkill.recommendedMode &&
+      (Object.values(AppMode) as string[]).includes(suggestedSkill.recommendedMode)
+    ) {
+      onSetMode(suggestedSkill.recommendedMode as AppMode);
+    }
+    setDismissedSkillSuggestionId(suggestedSkill.id);
+    requestAnimationFrame(() => textareaRef.current?.focus());
+  }, [suggestedSkill, onSelectSkill, onSetMode, textareaRef]);
 
   // Slash command menu state & shared filtered command list
   const [slashDismissedFor, setSlashDismissedFor] = useState<string | null>(null);
@@ -131,6 +204,12 @@ const InputArea: React.FC<InputAreaProps> = ({
     [onSelectSkill, onSetMode, setText, textareaRef]
   );
 
+  const handleSelectAutoSlashSkill = React.useCallback(() => {
+    if (onSelectSkill) onSelectSkill(AUTO_SKILL_ID);
+    setText('');
+    requestAnimationFrame(() => textareaRef.current?.focus());
+  }, [onSelectSkill, setText, textareaRef]);
+
   const slashCommands = React.useMemo(
     () =>
       buildSlashCommands({
@@ -139,6 +218,7 @@ const InputArea: React.FC<InputAreaProps> = ({
           setText('');
         },
         onSelectSkill: handleSelectSlashSkill,
+        onSelectAutoSkill: onSelectSkill ? handleSelectAutoSlashSkill : undefined,
         onOpenTemplates: onOpenTemplates
           ? () => {
               setText('');
@@ -189,6 +269,8 @@ const InputArea: React.FC<InputAreaProps> = ({
       onSetMode,
       setText,
       handleSelectSlashSkill,
+      handleSelectAutoSlashSkill,
+      onSelectSkill,
       onOpenTemplates,
       onOpenDecisions,
       onOpenSkills,
@@ -216,6 +298,64 @@ const InputArea: React.FC<InputAreaProps> = ({
   const handleCloseSlashMenu = React.useCallback(() => {
     setSlashDismissedFor(text);
   }, [text]);
+
+  // #tag autocomplete state & cursor-aware token detection
+  const [caretPos, setCaretPos] = useState(0);
+  const [hashtagDismissedKey, setHashtagDismissedKey] = useState<string | null>(null);
+  const [hashtagSelectedIndex, setHashtagSelectedIndex] = useState(0);
+
+  const activeHashtagToken = React.useMemo(() => {
+    if (isLoading || isSlashMenuOpen || availableTags.length === 0) return null;
+    return findActiveHashtagToken(text, caretPos);
+  }, [isLoading, isSlashMenuOpen, availableTags.length, text, caretPos]);
+
+  const hashtagTokenKey = activeHashtagToken ? `${activeHashtagToken.start}:${activeHashtagToken.query}` : null;
+
+  const hashtagSuggestions = React.useMemo(() => {
+    if (!activeHashtagToken) return [];
+    return filterHashtagSuggestions(availableTags, activeHashtagToken.query, 8);
+  }, [availableTags, activeHashtagToken]);
+
+  const isHashtagMenuOpen =
+    Boolean(activeHashtagToken) &&
+    hashtagSuggestions.length > 0 &&
+    hashtagDismissedKey !== hashtagTokenKey;
+
+  useEffect(() => {
+    setHashtagSelectedIndex(0);
+    if (!activeHashtagToken) {
+      setHashtagDismissedKey(null);
+    }
+  }, [activeHashtagToken?.start, activeHashtagToken?.query]);
+
+  const handleCloseHashtagMenu = React.useCallback(() => {
+    if (hashtagTokenKey) {
+      setHashtagDismissedKey(hashtagTokenKey);
+    }
+  }, [hashtagTokenKey]);
+
+  const handleSelectHashtag = React.useCallback(
+    (tag: string) => {
+      if (!activeHashtagToken) return;
+      const { nextText, nextCaret } = applyHashtagSuggestion(text, activeHashtagToken, tag);
+      setText(nextText);
+      setCaretPos(nextCaret);
+      setHashtagDismissedKey(null);
+      setHashtagSelectedIndex(0);
+      requestAnimationFrame(() => {
+        const el = textareaRef.current;
+        if (el) {
+          el.focus();
+          el.setSelectionRange(nextCaret, nextCaret);
+        }
+      });
+    },
+    [activeHashtagToken, text, setText, textareaRef]
+  );
+
+  const syncCaret = React.useCallback((el: HTMLTextAreaElement) => {
+    setCaretPos(el.selectionStart ?? el.value.length);
+  }, []);
 
   const handleTextareaKeyDown = React.useCallback(
     (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -249,6 +389,36 @@ const InputArea: React.FC<InputAreaProps> = ({
           return;
         }
       }
+
+      if (isHashtagMenuOpen && hashtagSuggestions.length > 0) {
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          setHashtagSelectedIndex((prev) => (prev + 1) % hashtagSuggestions.length);
+          return;
+        }
+        if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          setHashtagSelectedIndex(
+            (prev) => (prev - 1 + hashtagSuggestions.length) % hashtagSuggestions.length
+          );
+          return;
+        }
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          handleCloseHashtagMenu();
+          return;
+        }
+        if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Tab') {
+          e.preventDefault();
+          const chosen =
+            hashtagSuggestions[Math.min(hashtagSelectedIndex, hashtagSuggestions.length - 1)];
+          if (chosen) {
+            handleSelectHashtag(chosen.tag);
+          }
+          return;
+        }
+      }
+
       handleKeyDown(e);
     },
     [
@@ -256,6 +426,11 @@ const InputArea: React.FC<InputAreaProps> = ({
       filteredSlashCommands,
       slashSelectedIndex,
       handleCloseSlashMenu,
+      isHashtagMenuOpen,
+      hashtagSuggestions,
+      hashtagSelectedIndex,
+      handleCloseHashtagMenu,
+      handleSelectHashtag,
       handleKeyDown,
       textareaRef,
     ]
@@ -320,6 +495,93 @@ const InputArea: React.FC<InputAreaProps> = ({
             onRemove={handleRemoveAttachment}
           />
 
+          {suggestedSkill && (
+            <SkillSuggestionChip
+              skill={suggestedSkill}
+              onApply={handleApplySuggestedSkill}
+              onDismiss={() => setDismissedSkillSuggestionId(suggestedSkill.id)}
+            />
+          )}
+
+          {artifactContextInfo && (
+            <div className="mb-2 flex items-center justify-between gap-2 px-1">
+              {artifactContextInfo.enabled ? (
+                <div
+                  role="status"
+                  aria-live="polite"
+                  className="inline-flex items-center gap-2 min-w-0 max-w-full rounded-xl border border-zinc-200/90 dark:border-white/10 bg-white/90 dark:bg-[#141418]/90 px-2.5 py-1 text-xs text-zinc-700 dark:text-zinc-200 shadow-xs"
+                >
+                  <FileCode2 size={13} className="shrink-0 text-accent-ink" aria-hidden="true" />
+                  <button
+                    type="button"
+                    onClick={onReopenArtifact}
+                    disabled={!onReopenArtifact}
+                    title={artifactContextInfo.isPanelOpen === false ? `Reopen ${artifactContextInfo.title}` : artifactContextInfo.title}
+                    className={clsx(
+                      'truncate font-medium text-zinc-900 dark:text-zinc-100 min-w-0 max-w-[180px] sm:max-w-[260px] text-left',
+                      onReopenArtifact && !artifactContextInfo.isPanelOpen && 'hover:underline underline-offset-2 cursor-pointer'
+                    )}
+                  >
+                    {artifactContextInfo.title}
+                  </button>
+                  <span className="text-zinc-300 dark:text-zinc-600 select-none shrink-0" aria-hidden="true">·</span>
+                  <span className="text-[11px] uppercase tracking-wider text-zinc-500 dark:text-zinc-400 shrink-0 hidden sm:inline">
+                    {artifactContextInfo.kindLabel}
+                  </span>
+                  {artifactContextInfo.errorCount > 0 ? (
+                    <>
+                      <span className="text-zinc-300 dark:text-zinc-600 select-none shrink-0 hidden sm:inline" aria-hidden="true">·</span>
+                      <span className="inline-flex items-center gap-1 text-[11px] font-mono tabular-nums font-medium text-red-600 dark:text-red-400 shrink-0">
+                        <AlertCircle size={12} aria-hidden="true" />
+                        {artifactContextInfo.errorCount} {artifactContextInfo.errorCount === 1 ? 'error' : 'errors'}
+                      </span>
+                    </>
+                  ) : artifactContextInfo.logCount > 0 ? (
+                    <>
+                      <span className="text-zinc-300 dark:text-zinc-600 select-none shrink-0 hidden sm:inline" aria-hidden="true">·</span>
+                      <span className="text-[11px] font-mono tabular-nums text-zinc-500 dark:text-zinc-400 shrink-0">
+                        {artifactContextInfo.logCount} {artifactContextInfo.logCount === 1 ? 'log' : 'logs'}
+                      </span>
+                    </>
+                  ) : null}
+                  {onReopenArtifact && artifactContextInfo.isPanelOpen === false && (
+                    <>
+                      <span className="text-zinc-300 dark:text-zinc-600 select-none shrink-0" aria-hidden="true">·</span>
+                      <button
+                        type="button"
+                        onClick={onReopenArtifact}
+                        className="text-[11px] font-semibold text-accent-ink hover:underline underline-offset-2 shrink-0 min-h-[28px] px-1 flex items-center cursor-pointer"
+                      >
+                        Open
+                      </button>
+                    </>
+                  )}
+                  {onToggleArtifactContext && (
+                    <button
+                      type="button"
+                      onClick={onToggleArtifactContext}
+                      aria-label={`Detach ${artifactContextInfo.title} from chat context`}
+                      title="Detach from this prompt"
+                      className="ml-0.5 flex items-center justify-center min-w-[28px] min-h-[28px] -mr-1 rounded-lg text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-colors cursor-pointer shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                    >
+                      <X size={13} aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={onToggleArtifactContext}
+                  aria-label={`Attach ${artifactContextInfo.title} to chat context`}
+                  className="inline-flex items-center gap-1.5 min-h-[36px] sm:min-h-[28px] px-2.5 rounded-lg border border-dashed border-zinc-300 dark:border-white/15 bg-transparent hover:bg-zinc-100/80 dark:hover:bg-white/5 text-[11px] font-medium text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                >
+                  <Paperclip size={12} aria-hidden="true" />
+                  <span className="truncate max-w-[220px]">Attach {artifactContextInfo.title}</span>
+                </button>
+              )}
+            </div>
+          )}
+
           <div
             id="tour-input-container"
             {...dragHandlers}
@@ -346,6 +608,7 @@ const InputArea: React.FC<InputAreaProps> = ({
                 setText('');
               }}
               onSelectSkill={handleSelectSlashSkill}
+              onSelectAutoSkill={onSelectSkill ? handleSelectAutoSlashSkill : undefined}
               onOpenTemplates={
                 onOpenTemplates
                   ? () => {
@@ -407,6 +670,16 @@ const InputArea: React.FC<InputAreaProps> = ({
               builtInSkills={SKILL_TEMPLATES}
               selectedIndex={slashSelectedIndex}
               onSelectIndex={setSlashSelectedIndex}
+            />
+
+            <HashtagMenu
+              isOpen={isHashtagMenuOpen}
+              suggestions={hashtagSuggestions}
+              query={activeHashtagToken?.query ?? ''}
+              selectedIndex={hashtagSelectedIndex}
+              onSelectIndex={setHashtagSelectedIndex}
+              onSelectTag={handleSelectHashtag}
+              onClose={handleCloseHashtagMenu}
             />
 
             {/* Left: Attach & Modes (+) */}
@@ -506,7 +779,21 @@ const InputArea: React.FC<InputAreaProps> = ({
               id="wesai-message-input"
               ref={textareaRef}
               value={text}
-              onChange={(e) => setText(e.target.value)}
+              onChange={(e) => {
+                setText(e.target.value);
+                syncCaret(e.target);
+              }}
+              onClick={(e) => syncCaret(e.currentTarget)}
+              onSelect={(e) => syncCaret(e.currentTarget)}
+              onKeyUp={(e) => {
+                if (
+                  isHashtagMenuOpen &&
+                  (e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'Enter' || e.key === 'Tab' || e.key === 'Escape')
+                ) {
+                  return;
+                }
+                syncCaret(e.currentTarget);
+              }}
               onPaste={handlePaste}
               onKeyDown={handleTextareaKeyDown}
               onFocus={() => setIsFocused(true)}
@@ -520,7 +807,10 @@ const InputArea: React.FC<InputAreaProps> = ({
               disabled={isLoading}
               autoFocus
               aria-label="Message input"
-              aria-expanded={isSlashMenuOpen && filteredSlashCommands.length > 0}
+              aria-expanded={
+                (isSlashMenuOpen && filteredSlashCommands.length > 0) || isHashtagMenuOpen
+              }
+              aria-controls={isHashtagMenuOpen ? 'wesai-hashtag-listbox' : undefined}
               aria-autocomplete="list"
             />
 
@@ -530,44 +820,65 @@ const InputArea: React.FC<InputAreaProps> = ({
                 <div
                   className={clsx(
                     'flex items-center h-11 lg:h-8 rounded-full transition-colors',
-                    activeSkill
+                    isSkillTriggerHighlighted
                       ? 'bg-primary/15 text-accent-ink border border-primary/30'
                       : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-white/10 hover:text-zinc-800 dark:hover:text-zinc-200'
                   )}
                 >
-                  <Tooltip content={activeSkill ? `Skill loaded: ${activeSkill.name}` : 'Select WesAI Skill'} side="top">
+                  <Tooltip
+                    content={
+                      isAutoSkill
+                        ? lastAutoPickedSkill
+                          ? `Auto skill picking active (last turn: ${lastAutoPickedSkill.name})`
+                          : 'Auto skill picking active — WesAI selects the best skill per turn'
+                        : activeSkill
+                          ? `Skill loaded: ${activeSkill.name}`
+                          : 'Select WesAI Skill'
+                    }
+                    side="top"
+                  >
                     <button
                       ref={skillButtonRef}
                       type="button"
                       onClick={() => setIsSkillPickerOpen((prev) => !prev)}
                       className={clsx(
                         'flex items-center justify-center gap-1.5 h-full text-[13px] font-medium whitespace-nowrap rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-ink dark:focus-visible:ring-primary',
-                        activeSkill && onSelectSkill
+                        isSkillTriggerHighlighted && onSelectSkill
                           ? 'pl-2.5 pr-1 md:pl-2.5 md:pr-1'
                           : 'min-w-[44px] md:min-w-0 px-2.5'
                       )}
-                      aria-label={activeSkill ? `Active skill: ${activeSkill.name}. Change skill` : 'Select WesAI skill'}
+                      aria-label={
+                        isAutoSkill
+                          ? 'Auto skill picking active. Change skill mode'
+                          : activeSkill
+                            ? `Active skill: ${activeSkill.name}. Change skill`
+                            : 'Select WesAI skill'
+                      }
                       aria-haspopup="dialog"
                       aria-expanded={isSkillPickerOpen}
                     >
-                      <Sparkles size={15} className={clsx('shrink-0', activeSkill && 'text-accent-ink')} aria-hidden="true" />
-                      <span className="hidden md:inline truncate max-w-[110px]">
-                        {activeSkill ? activeSkill.name : 'Skills'}
-                      </span>
-                      {activeSkill && (
-                        <span
-                          className="md:hidden w-1.5 h-1.5 rounded-full bg-primary shrink-0"
-                          aria-hidden="true"
-                        />
+                      {isAutoSkill ? (
+                        <Wand2 size={15} className="shrink-0 text-accent-ink" aria-hidden="true" />
+                      ) : (
+                        <Sparkles size={15} className={clsx('shrink-0', activeSkill && 'text-accent-ink')} aria-hidden="true" />
                       )}
+                      <span className="hidden md:inline truncate max-w-[130px]">
+                        {isAutoSkill
+                          ? lastAutoPickedSkill
+                            ? `Auto · ${lastAutoPickedSkill.name}`
+                            : 'Auto'
+                          : activeSkill
+                            ? activeSkill.name
+                            : 'Skills'}
+                      </span>
                     </button>
                   </Tooltip>
-                  {activeSkill && onSelectSkill && (
+                  {isSkillTriggerHighlighted && onSelectSkill && (
                     <button
                       type="button"
                       onClick={() => onSelectSkill(null)}
                       className="mr-0.5 lg:mr-1 flex items-center justify-center w-8 h-11 lg:w-auto lg:h-auto hover:bg-black/10 dark:hover:bg-white/20 rounded-full lg:p-0.5 transition-colors cursor-pointer shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-ink dark:focus-visible:ring-primary"
-                      aria-label={`Clear active skill ${activeSkill.name}`}
+                      aria-label={isAutoSkill ? 'Turn off Auto skill picking' : `Clear active skill ${activeSkill?.name ?? ''}`}
                     >
                       <X size={11} aria-hidden="true" />
                     </button>
@@ -580,6 +891,7 @@ const InputArea: React.FC<InputAreaProps> = ({
                   onClose={() => setIsSkillPickerOpen(false)}
                   customSkills={customSkills}
                   activeSkillId={activeSkillId}
+                  lastAutoPickedSkill={lastAutoPickedSkill}
                   isLoadingSkills={isLoadingSkills}
                   onSelectSkill={(skillId) => {
                     if (onSelectSkill) onSelectSkill(skillId);

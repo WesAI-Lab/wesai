@@ -4,6 +4,7 @@
 export function computeArtifactKey(input: {
   id: string;
   sessionId?: string;
+  messageId?: string;
   fileName?: string | null;
   title: string;
 }): string {
@@ -33,3 +34,26 @@ export function getNextVersionNumber(versions: Array<{ versionNumber: number }>)
   }
   return max + 1;
 }
+
+/**
+ * Normalizes line endings (CRLF/CR -> LF) and strips trailing spaces/tabs per line
+ * plus trailing blank lines at the end of the document, while preserving leading
+ * indentation and internal content.
+ */
+export function normalizeVersionContent(content: string): string {
+  return String(content ?? '')
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map((line) => line.replace(/[ \t]+$/g, ''))
+    .join('\n')
+    .replace(/\n+$/g, '');
+}
+
+/**
+ * Returns true when two artifact content strings represent a meaningful change
+ * after ignoring line-ending and trailing-whitespace differences.
+ */
+export function hasVersionContentChanged(nextContent: string, baselineContent: string): boolean {
+  return normalizeVersionContent(nextContent) !== normalizeVersionContent(baselineContent);
+}
+

@@ -42,6 +42,61 @@ export const SKILL_TEMPLATES: Skill[] = [
       'Diagnose issues methodically. Start by listing the top 2–3 plausible root causes ranked by evidence, specify exactly what signal or check confirms each hypothesis, and separate confirmed facts from assumptions. Once the cause is clear, give the smallest safe fix plus a regression test to prevent recurrence.',
   },
   {
+    id: 'frontend-ui-builder',
+    name: 'Frontend UI Prototyper',
+    description: 'Build responsive single-file HTML/CSS/JS interfaces and interactive widgets ready to preview live.',
+    category: 'coding',
+    recommendedMode: 'chat',
+    isBuiltIn: true,
+    starterPrompt: 'Build a responsive interactive HTML/CSS/JS UI prototype for:\n\n',
+    instructions:
+      'Build crisp, accessible single-file web UI prototypes inside a single fenced ```html:prototype.html block starting with <!DOCTYPE html>. Use clean semantic HTML, embedded CSS with custom properties supporting both light and dark color schemes, keyboard-friendly controls, realistic sample data, and zero external CDN links or build steps so it runs immediately in the sandbox preview.',
+  },
+  {
+    id: 'js-ts-sandbox',
+    name: 'JS / TS Sandbox Lab',
+    description: 'Write runnable JavaScript or TypeScript algorithms and experiments with live console output.',
+    category: 'coding',
+    recommendedMode: 'chat',
+    isBuiltIn: true,
+    starterPrompt: 'Write a runnable TypeScript sandbox snippet that demonstrates and logs:\n\n',
+    instructions:
+      'Write clean, self-contained runnable code inside a single ```ts or ```js fenced block with zero imports, external packages, or Node-only APIs so it executes cleanly in the browser sandbox. Stick to straightforward TypeScript syntax (interfaces, type aliases, parameter/return types, basic generics), include realistic sample inputs, and print clear labeled results and edge-case checks with console.log().',
+  },
+  {
+    id: 'svg-motion-artist',
+    name: 'SVG & Graphics Coder',
+    description: 'Create crisp vector graphics, icons, data charts, and animated scenes for live sandbox rendering.',
+    category: 'coding',
+    recommendedMode: 'chat',
+    isBuiltIn: true,
+    starterPrompt: 'Design a clean vector SVG graphic or animated HTML/SVG visual for:\n\n',
+    instructions:
+      'Create sharp, balanced vector artwork with clean geometry and intentional color harmony. Return static vector graphics inside a single ```svg block with an explicit viewBox, title, and readable fills on light or dark backgrounds. When interaction or smooth animation controls are requested, return a self-contained ```html:graphic.html file with embedded CSS/JS controls and zero external dependencies.',
+  },
+  {
+    id: 'unit-test-writer',
+    name: 'Test & Edge-Case Writer',
+    description: 'Generate thorough unit tests and runnable assertion checks covering happy paths and edge cases.',
+    category: 'coding',
+    recommendedMode: 'thinking',
+    isBuiltIn: true,
+    starterPrompt: 'Write comprehensive unit tests and edge-case checks for this code:\n\n',
+    instructions:
+      'Write clear, deterministic tests covering normal behavior, boundary inputs, empty/null states, invalid inputs, and error paths. Avoid brittle mocks and test observable behavior. When the user wants to test quickly in the sandbox, return a single zero-dependency ```js or ```ts runnable harness with a tiny assert helper that logs PASS/FAIL results via console.log(). Otherwise match the project’s test runner cleanly.',
+  },
+  {
+    id: 'perf-refactor-coach',
+    name: 'Refactor & Perf Optimizer',
+    description: 'Simplify messy code, eliminate bottlenecks, and return clean full-file diffs without changing behavior.',
+    category: 'coding',
+    recommendedMode: 'thinking',
+    isBuiltIn: true,
+    starterPrompt: 'Refactor and optimize this code while preserving its exact behavior:\n\n',
+    instructions:
+      'Improve clarity, maintainability, and runtime efficiency without altering external behavior. Identify concrete issues first (redundant allocations, O(n²) loops, deeply nested branches, duplicated logic, or unnecessary re-renders), then return the COMPLETE updated file inside a single matching fenced code block so it applies and diffs cleanly in the Artifact Panel. Summarize each change and note any trade-offs.',
+  },
+  {
     id: 'technical-writer',
     name: 'Technical Writer',
     description: 'Turn rough notes or codebases into crisp READMEs, API specs, and engineering guides.',

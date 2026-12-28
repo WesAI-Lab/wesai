@@ -2,9 +2,9 @@ import React, { memo, useMemo, useRef, useEffect, useCallback, useId, useState }
 import clsx from 'clsx';
 import CodeToolbar from './CodeToolbar';
 import ArtifactPreview from './ArtifactPreview';
-import CodeSandboxRunner from './CodeSandboxRunner';
 import { useCodeBlock } from '../hooks/useCodeBlock';
 import { useArtifact, ArtifactKind } from '../contexts/ArtifactContext';
+import { isRunnableLanguage } from '../utils/sandboxUtils';
 
 interface CodeBlockProps {
     className?: string;
@@ -40,16 +40,6 @@ const CodeBlock: React.FC<CodeBlockProps> = ({ className, children, ...props }) 
     const { activeArtifact, openArtifact } = useArtifact();
 
     const textContent = useMemo(() => String(children).replace(/\n$/, ''), [children]);
-    const [showSandbox, setShowSandbox] = useState(false);
-
-    useEffect(() => {
-        (window as any).__openCodeSandbox = () => setShowSandbox(true);
-        return () => {
-            if ((window as any).__openCodeSandbox) {
-                delete (window as any).__openCodeSandbox;
-            }
-        };
-    }, []);
 
     const { language, fileName } = useMemo(() => {
         const rawClass = className?.replace('language-', '') || '';
@@ -82,6 +72,11 @@ const CodeBlock: React.FC<CodeBlockProps> = ({ className, children, ...props }) 
         artifactKind === 'csv' ||
         artifactKind === 'markdown';
 
+    const isRunnable = useMemo(
+        () => isRunnableLanguage(language, fileName),
+        [language, fileName]
+    );
+
     const isShellOrText = SHELL_OR_TEXT_LANGS.has(lowerLang) || !lowerLang;
     const isCompact = isShellOrText && nonEmptyLines <= 6 && !fileName;
     const isExpandable = nonEmptyLines >= 12 || textContent.length >= 720 || Boolean(fileName && nonEmptyLines >= 8);
@@ -98,9 +93,10 @@ const CodeBlock: React.FC<CodeBlockProps> = ({ className, children, ...props }) 
         setIsCollapsed(true);
     }, [contentId, isExpandable]);
 
-    // Only offer "Open in Side Panel" for previewable outputs or substantial code files
+    // Offer "Open in Side Panel" for previewable/runnable outputs or substantial code files
     const canOpenPanel =
         isPreviewable ||
+        isRunnable ||
         (!isShellOrText && (nonEmptyLines >= 8 || textContent.length >= 300 || (Boolean(fileName) && nonEmptyLines >= 4)));
 
     const artifactId = useMemo(
@@ -180,11 +176,13 @@ const CodeBlock: React.FC<CodeBlockProps> = ({ className, children, ...props }) 
                 isWrapped={isWrapped}
                 isCopied={isCopied}
                 isPreviewable={isPreviewable}
+                isRunnable={isRunnable}
                 isCompact={isCompact}
                 canOpenPanel={canOpenPanel}
                 viewMode={viewMode}
                 onViewChange={handleViewChange}
                 onOpenPanel={handleOpenPanel}
+                onRun={isRunnable ? () => handleOpenPanel('preview') : undefined}
                 isActiveInPanel={isActiveInPanel}
                 isExpandable={isExpandable}
                 isCollapsed={isCollapsed}
@@ -225,13 +223,6 @@ const CodeBlock: React.FC<CodeBlockProps> = ({ className, children, ...props }) 
                         </div>
                     ))}
             </div>
-            <CodeSandboxRunner
-                isOpen={showSandbox}
-                onClose={() => setShowSandbox(false)}
-                code={textContent}
-                language={language}
-                fileName={fileName}
-            />
         </div>
     );
 };

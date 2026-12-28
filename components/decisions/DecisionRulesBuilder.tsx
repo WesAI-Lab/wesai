@@ -3,6 +3,7 @@ import clsx from 'clsx';
 import { Plus, Trash2, X } from 'lucide-react';
 import type { DecisionQuestionType } from '../../services/decisionsService';
 import type { EditableRule } from '../../utils/decisionEvaluatorUtils';
+import { useConfirm } from '../../contexts/ConfirmationContext';
 
 interface DecisionRulesBuilderProps {
   rules: EditableRule[];
@@ -17,6 +18,7 @@ const DecisionRulesBuilder: React.FC<DecisionRulesBuilderProps> = ({
   onRemoveRule,
   onUpdateRule,
 }) => {
+  const confirm = useConfirm();
   return (
     <section className="space-y-3 pb-4">
       <div className="flex items-center justify-between">
@@ -160,12 +162,28 @@ const DecisionRulesBuilder: React.FC<DecisionRulesBuilderProps> = ({
                   {rule.choicePairs.length > 2 && (
                     <button
                       type="button"
-                      onClick={() =>
-                        onUpdateRule(rule.id, (r) => ({
-                          ...r,
-                          choicePairs: r.choicePairs.filter((_, i) => i !== pIdx),
-                        }))
-                      }
+                      onClick={() => {
+                        const label = pair.label.trim() || `option ${pIdx + 1}`;
+                        if (!pair.label.trim() && !pair.description.trim()) {
+                          onUpdateRule(rule.id, (r) => ({
+                            ...r,
+                            choicePairs: r.choicePairs.filter((_, i) => i !== pIdx),
+                          }));
+                          return;
+                        }
+                        void confirm({
+                          title: 'Remove category?',
+                          message: `Remove category "${label}" from this evaluation rule?`,
+                          confirmLabel: 'Remove Category',
+                          variant: 'danger',
+                          onConfirm: () => {
+                            onUpdateRule(rule.id, (r) => ({
+                              ...r,
+                              choicePairs: r.choicePairs.filter((_, i) => i !== pIdx),
+                            }));
+                          },
+                        });
+                      }}
                       className="min-h-[44px] min-w-[44px] lg:min-h-[26px] lg:min-w-[26px] flex items-center justify-center text-zinc-400 hover:text-red-500"
                       aria-label="Remove category"
                     >
@@ -219,13 +237,29 @@ const DecisionRulesBuilder: React.FC<DecisionRulesBuilderProps> = ({
                   {rule.scoreLevels.length > 2 && (
                     <button
                       type="button"
-                      onClick={() =>
-                        onUpdateRule(rule.id, (r) => ({
-                          ...r,
-                          scoreLevels: r.scoreLevels.filter((_, i) => i !== lIdx),
-                        }))
-                      }
-                      className="p-1 text-zinc-400 hover:text-red-500"
+                      onClick={() => {
+                        const label = lvl.trim() || `Level ${lIdx + 1}`;
+                        if (!lvl.trim()) {
+                          onUpdateRule(rule.id, (r) => ({
+                            ...r,
+                            scoreLevels: r.scoreLevels.filter((_, i) => i !== lIdx),
+                          }));
+                          return;
+                        }
+                        void confirm({
+                          title: 'Remove rubric level?',
+                          message: `Remove score level "${label}" from this rubric?`,
+                          confirmLabel: 'Remove Level',
+                          variant: 'danger',
+                          onConfirm: () => {
+                            onUpdateRule(rule.id, (r) => ({
+                              ...r,
+                              scoreLevels: r.scoreLevels.filter((_, i) => i !== lIdx),
+                            }));
+                          },
+                        });
+                      }}
+                      className="min-h-[44px] min-w-[44px] lg:min-h-[26px] lg:min-w-[26px] flex items-center justify-center text-zinc-400 hover:text-red-500"
                       aria-label="Remove level"
                     >
                       <X size={12} />

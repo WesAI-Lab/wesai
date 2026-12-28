@@ -59,6 +59,11 @@ import {
   MAX_SKILL_NAME_LEN,
 } from './utils/skillUtils';
 import {
+  buildSkillRouterPrompt,
+  normalizeSkillRouteRequest,
+  parseSkillRouterResponse,
+} from './utils/skillRoutingUtils';
+import {
   buildGeminiModelAvailabilityList,
   isValidSelectableGeminiModel,
   normalizeGeminiModelSelection,
@@ -77,11 +82,6 @@ import {
   renderRobotsTxt,
   renderSitemapXml,
 } from './utils/publicHtmlRenderer';
-import {
-  buildArtifactEditPrompts,
-  stripCodeFenceFromArtifactEdit,
-  validateArtifactEditRequest,
-} from './utils/artifactEditUtils';
 import {
   isKnownAppRoute,
   isStaticAssetRequestPath,
@@ -360,7 +360,8 @@ function constructChatConfig(
   skillContext?: IncomingSkillContext,
   projectContext?: string,
   recallContext?: string,
-  isVerifiedAdmin: boolean = false
+  isVerifiedAdmin: boolean = false,
+  artifactContext?: string
 ) {
   const { model, config: baseConfig } = getModelConfiguration(mode, hasVideo, currentMessage);
   let finalSystemInstruction = getSystemInstruction(userName, isVerifiedAdmin);
@@ -381,6 +382,12 @@ function constructChatConfig(
     typeof recallContext === 'string' ? recallContext.trim().slice(0, 2400) : '';
   if (trimmedRecall) {
     finalSystemInstruction += `\n\n**Relevant Excerpts From User's Past Chats (use seamlessly for continuity when relevant):**\n${trimmedRecall}`;
+  }
+
+  const trimmedArtifact =
+    typeof artifactContext === 'string' ? artifactContext.trim().slice(0, 40000) : '';
+  if (trimmedArtifact) {
+    finalSystemInstruction += `\n\n**Active Open Artifact & Runtime Console (use this directly when the user asks to edit, explain, or fix it):**\n${trimmedArtifact}`;
   }
 
   if (skillContext) {
@@ -678,6 +685,8 @@ app.post('/api/gemini/chat/stream', async (req, res) => {
     typeof body.projectContext === 'string' ? body.projectContext : undefined;
   const recallContext =
     typeof body.recallContext === 'string' ? body.recallContext : undefined;
+  const artifactContext =
+    typeof body.artifactContext === 'string' ? body.artifactContext : undefined;
   const skillContext = sanitizeSkillContext(body.skillContext);
   const attachments = sanitizeAttachments(body.attachments);
   const rawHistory = Array.isArray(body.history) ? body.history : [];
@@ -739,7 +748,8 @@ app.post('/api/gemini/chat/stream', async (req, res) => {
       skillContext,
       projectContext,
       recallContext,
-      isVerifiedAdmin
+      isVerifiedAdmin,
+      artifactContext
     );
     const parts = prepareContentParts(newMessage, attachments);
 
@@ -1417,6 +1427,114 @@ Assistant: ${assistantMessage}`;
   }
 });
 
+// Fast AI Skill Router Endpoint (Stage 2 of Smart Hybrid Auto Skill Picking)
+app.post('/api/gemini/skills/route', async (req, res) => {
+  const normalized = normalizeSkillRouteRequest(req.body);
+  if (normalized.ok === false) {
+    res.status(400).json({ error: normalized.error });
+    return;
+  }
+
+  const { prompt, candidates, recentUserMessages, mode, preferredModel } = normalized.data;
+  const allowedIds = new Set(candidates.map((c) => c.id));
+  const routerPrompt = buildSkillRouterPrompt({
+    prompt,
+    candidates,
+    recentUserMessages,
+    mode,
+  });
+
+  try {
+    const bundles = getConfiguredClientBundles();
+    const bundleBySlot = new Map(bundles.map((b) => [b.slot.slotId, b]));
+    const { models: modelsToTry } = resolveGeminiModelChain({
+      defaultModelForMode: 'gemini-3.5-flash-lite',
+      pinnedModel: getEffectivePinnedGeminiModel(preferredModel),
+      fallbackModels: [TEXT_MODEL, ...FALLBACK_MODELS],
+      supportsFallback: true,
+    });
+    const attempts = geminiKeyPool.planAttempts(
+      bundles.map((b) => b.slot),
+      modelsToTry
+    );
+
+    let rawJson = '';
+    let usedModel = '';
+
+    for (const attempt of attempts) {
+      const attemptStartedAt = Date.now();
+      const bundle = bundleBySlot.get(attempt.slot.slotId) ?? bundles[0];
+      try {
+        const response = await bundle.ai.models.generateContent({
+          model: attempt.model,
+          contents: routerPrompt,
+          config: stripUnsupportedModelConfig(attempt.model, {
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                skillId: { type: Type.STRING, nullable: true },
+                reason: { type: Type.STRING },
+              },
+              required: ['skillId', 'reason'],
+            },
+            temperature: 0.1,
+            maxOutputTokens: 96,
+          }),
+        });
+        geminiKeyPool.recordSuccess(attempt.slot.slotId, attempt.model);
+        const u = (response as any)?.usageMetadata;
+        recordGeminiCall({
+          endpoint: 'skills:route',
+          model: attempt.model,
+          ok: true,
+          statusCode: 200,
+          latencyMs: Date.now() - attemptStartedAt,
+          inputTokens: Number(u?.promptTokenCount) || 0,
+          outputTokens: Number(u?.candidatesTokenCount) || 0,
+          totalTokens: Number(u?.totalTokenCount) || 0,
+        });
+        rawJson = response.text?.trim() || '';
+        usedModel = attempt.model;
+        if (rawJson) break;
+      } catch (err: any) {
+        const parsedMsg = parseGeminiError(err);
+        const { isQuota, isAuthOrBilling } = classifyGeminiFailure(err, parsedMsg);
+        geminiKeyPool.recordFailure({
+          slotId: attempt.slot.slotId,
+          model: attempt.model,
+          isQuotaError: isQuota,
+          isAuthOrBillingError: isAuthOrBilling,
+          errorSummary: parsedMsg,
+        });
+        recordGeminiCall({
+          endpoint: 'skills:route',
+          model: attempt.model,
+          ok: false,
+          statusCode: typeof err?.status === 'number' ? err.status : isQuota ? 429 : 500,
+          latencyMs: Date.now() - attemptStartedAt,
+          isQuotaError: isQuota,
+          errorSummary: parsedMsg,
+        });
+      }
+    }
+
+    if (!rawJson) {
+      res.json({ skillId: null, reason: 'General chat', model: usedModel || undefined });
+      return;
+    }
+
+    const decision = parseSkillRouterResponse(rawJson, allowedIds);
+    res.json({
+      skillId: decision.skillId,
+      reason: decision.reason,
+      model: usedModel || undefined,
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: parseGeminiError(err) });
+  }
+});
+
 // Smart Memory Duplicate Cleanup Endpoint (proposes atomic merges for overlapping facts)
 app.post('/api/gemini/memory/cleanup', async (req, res) => {
   const candidates = normalizeCleanupCandidates(req.body?.memories);
@@ -1502,109 +1620,6 @@ app.post('/api/gemini/memory/cleanup', async (req, res) => {
 
     const groups = parseAndValidateCleanupProposals(rawJson, candidates);
     res.json({ groups });
-  } catch (err: any) {
-    const parsedMsg = parseGeminiError(err);
-    const { isQuota } = classifyGeminiFailure(err, parsedMsg);
-    res.status(isQuota ? 429 : 500).json({ error: parsedMsg });
-  }
-});
-
-// Surgical inline AI Artifact Editor Endpoint
-app.post('/api/gemini/artifact/edit', async (req, res) => {
-  const validated = validateArtifactEditRequest(req.body);
-  if (validated.ok === false) {
-    res.status(400).json({ error: validated.error });
-    return;
-  }
-
-  try {
-    const bundles = getConfiguredClientBundles();
-    const bundleBySlot = new Map(bundles.map((b) => [b.slot.slotId, b]));
-    const { systemInstruction, prompt } = buildArtifactEditPrompts(validated.data);
-
-    const { models: modelsToTry } = resolveGeminiModelChain({
-      defaultModelForMode: TEXT_MODEL,
-      pinnedModel: getEffectivePinnedGeminiModel(req.body?.preferredModel),
-      fallbackModels: FALLBACK_MODELS,
-      supportsFallback: true,
-    });
-    const attempts = geminiKeyPool.planAttempts(
-      bundles.map((b) => b.slot),
-      modelsToTry
-    );
-
-    let updatedContent = '';
-    let usedModel = '';
-    let lastError: any = null;
-
-    for (const attempt of attempts) {
-      const attemptStartedAt = Date.now();
-      const bundle = bundleBySlot.get(attempt.slot.slotId) ?? bundles[0];
-      try {
-        const response = await bundle.ai.models.generateContent({
-          model: attempt.model,
-          contents: prompt,
-          config: {
-            systemInstruction,
-            temperature: 0.25,
-          },
-        });
-        geminiKeyPool.recordSuccess(attempt.slot.slotId, attempt.model);
-        const u = (response as any)?.usageMetadata;
-        recordGeminiCall({
-          endpoint: 'artifact:edit',
-          model: attempt.model,
-          ok: true,
-          statusCode: 200,
-          latencyMs: Date.now() - attemptStartedAt,
-          inputTokens: Number(u?.promptTokenCount) || 0,
-          outputTokens: Number(u?.candidatesTokenCount) || 0,
-          totalTokens: Number(u?.totalTokenCount) || 0,
-        });
-
-        const cleaned = stripCodeFenceFromArtifactEdit(
-          response.text || '',
-          validated.data.language,
-          validated.data.kind
-        );
-        if (cleaned) {
-          updatedContent = cleaned;
-          usedModel = attempt.model;
-          break;
-        }
-      } catch (err: any) {
-        lastError = err;
-        const parsedMsg = parseGeminiError(err);
-        const { isQuota, isAuthOrBilling } = classifyGeminiFailure(err, parsedMsg);
-        geminiKeyPool.recordFailure({
-          slotId: attempt.slot.slotId,
-          model: attempt.model,
-          isQuotaError: isQuota,
-          isAuthOrBillingError: isAuthOrBilling,
-          errorSummary: parsedMsg,
-        });
-        recordGeminiCall({
-          endpoint: 'artifact:edit',
-          model: attempt.model,
-          ok: false,
-          statusCode: typeof err?.status === 'number' ? err.status : isQuota ? 429 : 500,
-          latencyMs: Date.now() - attemptStartedAt,
-          isQuotaError: isQuota,
-          errorSummary: parsedMsg,
-        });
-      }
-    }
-
-    if (!updatedContent) {
-      if (lastError) throw lastError;
-      res.status(502).json({ error: 'Could not apply edit to this artifact right now.' });
-      return;
-    }
-
-    res.json({
-      content: updatedContent,
-      model: usedModel,
-    });
   } catch (err: any) {
     const parsedMsg = parseGeminiError(err);
     const { isQuota } = classifyGeminiFailure(err, parsedMsg);

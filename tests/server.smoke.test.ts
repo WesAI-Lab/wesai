@@ -117,6 +117,24 @@ test('production server exposes healthz, structured request IDs, validation, and
   });
   assert.equal(emptyItemRes.status, 400);
 
+  // 7. Auto skill router rejects empty prompts / missing candidates with 400 (no paid API call)
+  const badSkillRouteRes = await fetch(`${baseUrl}/api/gemini/skills/route`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ prompt: '', candidates: [] }),
+  });
+  assert.equal(badSkillRouteRes.status, 400);
+
+  const autoSentinelRouteRes = await fetch(`${baseUrl}/api/gemini/skills/route`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      prompt: 'Review this component',
+      candidates: [{ id: 'auto', name: 'Auto' }],
+    }),
+  });
+  assert.equal(autoSentinelRouteRes.status, 400);
+
   // 7. Verify structured JSON request logs were emitted with our correlation ID and no raw query leaks
   await new Promise((resolve) => setTimeout(resolve, 100));
   const parsedEvents = logs

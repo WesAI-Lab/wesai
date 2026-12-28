@@ -224,6 +224,15 @@
           "enum": ["manual", "import", "chat"],
           "description": "Origin of the memory entry."
         },
+        "tag": {
+          "type": "string",
+          "enum": ["Preference", "Context", "Goal", "Work", "Personal"],
+          "description": "Optional context category classification for the memory entry."
+        },
+        "contextTags": {
+          "type": "array",
+          "description": "Optional bounded list (max 5) of lowercase folder-template connection tags (1 to 24 chars each)."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -593,6 +602,10 @@
           "type": "string",
           "enum": ["slate", "indigo", "emerald", "amber", "rose", "sky"],
           "description": "Visual accent color token for project organization."
+        },
+        "presetTags": {
+          "type": "array",
+          "description": "Optional bounded list (max 5) of preset lowercase conversation tags (1 to 24 chars each) inherited by chats in this project."
         },
         "createdAt": {
           "type": "string",

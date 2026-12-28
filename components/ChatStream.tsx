@@ -2,37 +2,48 @@ import React, { memo } from 'react';
 import ChatMessage from './ChatMessage';
 import ThinkingIndicator from './ThinkingIndicator';
 import { Message, Role, AppMode } from '../types';
+import type { AutoPickedSkillMeta } from '../hooks/useChatHandler';
 
 interface ChatStreamProps {
     messages: Message[];
     isLoading: boolean;
+    isRoutingSkill?: boolean;
     error: string | null;
     userName: string;
     userAvatar: string | null;
     currentMode: AppMode;
     onRetry: (id: string) => void;
     onEdit: (id: string, newText: string) => void;
+    onDelete?: (id: string) => void;
     onPreviewImage: (url: string) => void;
     onAction: (prompt: string) => void;
-    scrollRef: React.RefObject<HTMLDivElement>;
-    bottomRef: React.RefObject<HTMLDivElement>;
+    scrollRef: React.RefObject<HTMLDivElement | null>;
+    bottomRef: React.RefObject<HTMLDivElement | null>;
     onScroll: () => void;
+    autoPickedSkillsByMsgId?: Record<string, AutoPickedSkillMeta>;
+    activeSkillId?: string | null;
+    onLockAutoSkill?: (skillId: string) => void;
 }
 
 const ChatStream: React.FC<ChatStreamProps> = ({
     messages,
     isLoading,
+    isRoutingSkill = false,
     error,
     userName,
     userAvatar,
     currentMode,
     onRetry,
     onEdit,
+    onDelete,
     onPreviewImage,
     onAction,
     scrollRef,
     bottomRef,
-    onScroll
+    onScroll,
+    autoPickedSkillsByMsgId = {},
+    activeSkillId = null,
+    onLockAutoSkill,
 }) => {
     return (
         <div 
@@ -41,7 +52,7 @@ const ChatStream: React.FC<ChatStreamProps> = ({
             className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden custom-scrollbar relative flex flex-col items-center"
         >
             <div className="w-full max-w-3xl min-w-0 flex-1 flex flex-col px-1 sm:px-2">
-                <div className="h-3 lg:h-14 shrink-0" />
+                <div className="h-[calc(4.25rem+env(safe-area-inset-top))] lg:h-14 shrink-0" />
 
                 {messages.map((msg, index) => {
                     const isLast = index === messages.length - 1;
@@ -53,8 +64,12 @@ const ChatStream: React.FC<ChatStreamProps> = ({
                             userAvatar={userAvatar}
                             onRetry={onRetry}
                             onEdit={onEdit}
+                            onDelete={onDelete}
                             isStreaming={isLoading && isLast && msg.role === Role.MODEL}
                             onPreviewImage={onPreviewImage}
+                            autoPickedSkillInfo={autoPickedSkillsByMsgId[msg.id] ?? null}
+                            activeSkillId={activeSkillId}
+                            onLockAutoSkill={onLockAutoSkill}
                         />
                     );
                 })}
@@ -62,7 +77,9 @@ const ChatStream: React.FC<ChatStreamProps> = ({
                 {/* Loader / Thinking Indicator */}
                 {isLoading && messages[messages.length-1]?.role === Role.USER && (
                     <div className="py-6 flex justify-center animate-in fade-in duration-300">
-                        <ThinkingIndicator />
+                        <ThinkingIndicator
+                            statusText={isRoutingSkill ? 'Choosing best skill...' : undefined}
+                        />
                     </div>
                 )}
                 
@@ -75,7 +92,7 @@ const ChatStream: React.FC<ChatStreamProps> = ({
 
                 <div ref={bottomRef} className="h-4" />
                 <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
-                    {isLoading ? 'Generating response' : ''}
+                    {isRoutingSkill ? 'Choosing best skill' : isLoading ? 'Generating response' : ''}
                 </div>
             </div>
         </div>

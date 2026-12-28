@@ -20,14 +20,16 @@ import {
   Sparkles,
 } from 'lucide-react';
 import UserAvatar from './UserAvatar';
-import ConfirmationModal from './ConfirmationModal';
 import { SettingsRow, ThemeOptionCard, ShortcutRow } from './SettingsComponents';
 import { UserProfile, Session, Skill } from '../types';
 import { useUserSettings } from '../hooks/useUserSettings';
 import { useArtifact } from '../contexts/ArtifactContext';
 import { useToast } from '../contexts/ToastContext';
+import { useConfirm } from '../contexts/ConfirmationContext';
 import { useDialogFocus } from '../hooks/useDialogFocus';
 import { useSkills } from '../hooks/useSkills';
+import { AUTO_SKILL_ID } from '../utils/skillUtils';
+import { shouldConfirmClearInstruction } from '../utils/confirmationUtils';
 import {
   getCachedMemories,
   getCachedMemoryEnabled,
@@ -52,7 +54,7 @@ interface SettingsModalProps {
   user: UserProfile | null;
   onSignOut: () => void;
   onSwitchAccount?: () => Promise<UserProfile | void>;
-  onClearAllHistory: () => void;
+  onClearAllHistory: () => void | Promise<void>;
   theme: 'light' | 'dark';
   onToggleTheme: () => void;
   userAvatar: string | null;
@@ -111,12 +113,12 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
 }) => {
   const [mounted, setMounted] = useState(false);
   const [activeTab, setActiveTab] = useState<SettingsTab>('general');
-  const [showClearConfirm, setShowClearConfirm] = useState(false);
   const [isSwitchingAccount, setIsSwitchingAccount] = useState(false);
   const [switchAccountError, setSwitchAccountError] = useState<string | null>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const { autoOpenArtifacts, setAutoOpenArtifacts } = useArtifact();
   const { addToast } = useToast();
+  const confirm = useConfirm();
   const [autoExtractMemories, setAutoExtractMemories] = useState<boolean>(() =>
     getCachedAutoExtractEnabled(user?.id)
   );
@@ -157,7 +159,35 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
     return () => setMounted(false);
   }, []);
 
-  useDialogFocus(isOpen && !showClearConfirm, dialogRef, onClose);
+  useDialogFocus(isOpen, dialogRef, onClose);
+
+  const handleRequestClearInstruction = useCallback(() => {
+    if (!shouldConfirmClearInstruction(customInstruction)) return;
+    void confirm({
+      title: 'Clear custom instructions?',
+      message: 'This permanently clears your custom instructions across your synced account.',
+      confirmLabel: 'Clear Instructions',
+      variant: 'warning',
+      onConfirm: async () => {
+        await handleClearInstruction();
+        addToast('Custom instructions cleared', 'info');
+      },
+    });
+  }, [customInstruction, confirm, handleClearInstruction, addToast]);
+
+  const handleRequestClearAllHistory = useCallback(() => {
+    void confirm({
+      title: 'Delete all conversations?',
+      message: 'This permanently removes all saved chat history from your account. This action cannot be undone.',
+      confirmLabel: 'Delete all',
+      cancelLabel: 'Cancel',
+      variant: 'danger',
+      onConfirm: async () => {
+        await onClearAllHistory();
+        onClose();
+      },
+    });
+  }, [confirm, onClearAllHistory, onClose]);
 
   const handleSelectTheme = useCallback(
     (target: 'light' | 'dark') => {
@@ -639,7 +669,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                         {customInstruction.length > 0 && (
                           <button
                             type="button"
-                            onClick={handleClearInstruction}
+                            onClick={handleRequestClearInstruction}
                             disabled={isSavingInstruction}
                             className="min-h-[44px] md:min-h-0 px-3 py-1.5 rounded-lg text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors disabled:opacity-50"
                           >
@@ -711,6 +741,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                           className="flex-1 bg-[#f8f9fb] dark:bg-black/30 border border-zinc-200 dark:border-white/10 rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary"
                         >
                           <option value="">None (Standard chat)</option>
+                          <option value={AUTO_SKILL_ID}>Auto (WesAI picks per message)</option>
                           {customSkills.length > 0 && (
                             <optgroup label="Custom Skills">
                               {customSkills.map((s) => (
@@ -827,7 +858,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                     action={
                       <button
                         type="button"
-                        onClick={() => setShowClearConfirm(true)}
+                        onClick={handleRequestClearAllHistory}
                         disabled={sessions.length === 0}
                         className="inline-flex items-center gap-1.5 min-h-[44px] md:min-h-0 px-3.5 py-2 rounded-lg text-sm font-medium text-red-600 dark:text-red-400 border border-red-200 dark:border-red-500/30 hover:bg-red-50 dark:hover:bg-red-500/10 transition-colors disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap shrink-0"
                       >
@@ -856,20 +887,6 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
         </div>
       </div>
-
-      <ConfirmationModal
-        isOpen={showClearConfirm}
-        onClose={() => setShowClearConfirm(false)}
-        onConfirm={() => {
-          setShowClearConfirm(false);
-          onClearAllHistory();
-          onClose();
-        }}
-        title="Delete all conversations?"
-        message="This permanently removes all saved chat history from your account. This action cannot be undone."
-        confirmLabel="Delete all"
-        cancelLabel="Cancel"
-      />
     </>,
     document.body
   );

@@ -40,8 +40,14 @@ import {
   planMemoryMergeBatchOperations,
   type MemoryMergeProposal,
 } from '../utils/memoryCleanupUtils';
+import { getCachedProjects } from './projectService';
+import { normalizeSessionTags } from '../utils/sessionUtils';
+import { generateMemoryTemplateTags } from '../utils/templateAutoTagUtils';
+import type { Project } from '../types';
 
 export type MemorySource = 'manual' | 'import' | 'chat';
+
+export const MEMORIES_CHANGE_EVENT = 'wesai-memories-change';
 
 export const MEMORY_TAGS = ['Preference', 'Context', 'Goal', 'Work', 'Personal'] as const;
 export type MemoryTag = (typeof MEMORY_TAGS)[number];
@@ -49,8 +55,8 @@ export type MemoryTag = (typeof MEMORY_TAGS)[number];
 export function inferMemoryTag(content: string): MemoryTag {
   const lower = content.toLowerCase();
   if (/(prefer|like|love|hate|always|never|favorite|style)/.test(lower)) return 'Preference';
-  if (/(goal|aim|plan|objective|trying to|achieve|want to)/.test(lower)) return 'Goal';
-  if (/(work|project|code|stack|tech|repo|app|client|company|business)/.test(lower)) return 'Work';
+  if (/(goal|aim|plan|objective|trying to|achieve|want to|transition|upskill)/.test(lower)) return 'Goal';
+  if (/(work|project|code|stack|tech|repo|app|client|company|business|crm|lead|ticket|support|operations)/.test(lower)) return 'Work';
   if (/(personal|home|family|hobby|life|weekend|pet)/.test(lower)) return 'Personal';
   return 'Context';
 }
@@ -60,6 +66,7 @@ export interface MemoryEntry {
   content: string;
   source: MemorySource;
   tag: MemoryTag;
+  contextTags?: string[];
   createdAt: number;
   updatedAt: number;
 }
@@ -148,6 +155,7 @@ function persistMemoryCache(entries: MemoryEntry[], uid?: string | null) {
     const json = JSON.stringify(entries.slice(0, MAX_MEMORIES));
     localStorage.setItem(getCacheKey(LS_MEMORIES_KEY, uid), json);
     localStorage.setItem(LS_MEMORIES_KEY, json);
+    window.dispatchEvent(new CustomEvent(MEMORIES_CHANGE_EVENT));
   } catch {
     // Ignore storage quota errors
   }
@@ -167,13 +175,52 @@ function persistMemorySummaryCache(summary: string, uid?: string | null) {
 
 /**
  * Builds the compact prompt context injected into chat requests when Memory is enabled.
+ * Prioritizes memories whose template contextTags match the active chat or project.
  */
-export function buildMemoryPromptContext(): string | undefined {
+export function buildMemoryPromptContext(options?: {
+  currentTags?: readonly string[];
+  currentProjectTags?: readonly string[];
+  query?: string;
+}): string | undefined {
   if (!getCachedMemoryEnabled()) return undefined;
   const entries = getCachedMemories();
   if (entries.length === 0) return undefined;
 
-  const lines = entries.map((e) => `- ${e.content.trim()}`);
+  const activeTags = new Set(
+    normalizeSessionTags([
+      ...(options?.currentTags ?? []),
+      ...(options?.currentProjectTags ?? []),
+    ])
+  );
+  const queryWords = (options?.query || '')
+    .toLowerCase()
+    .split(/[^a-z0-9\-_]+/)
+    .filter((w) => w.length >= 3);
+
+  const orderedEntries =
+    activeTags.size > 0 || queryWords.length > 0
+      ? [...entries]
+          .map((e, idx) => {
+            const cTags = normalizeSessionTags(e.contextTags);
+            let score = 0;
+            for (const t of cTags) {
+              if (activeTags.has(t)) score += 10;
+            }
+            const lowerContent = e.content.toLowerCase();
+            for (const w of queryWords) {
+              if (lowerContent.includes(w)) score += 2;
+            }
+            return { entry: e, score, idx };
+          })
+          .sort((a, b) => b.score - a.score || a.idx - b.idx)
+          .map((item) => item.entry)
+      : entries;
+
+  const lines = orderedEntries.map((e) => {
+    const cTags = normalizeSessionTags(e.contextTags);
+    const tagPrefix = cTags.length > 0 ? `[${cTags.map((t) => `#${t}`).join(' ')}] ` : '';
+    return `- ${tagPrefix}${e.content.trim()}`;
+  });
   const summary = getCachedMemorySummary().trim();
   const blocks: string[] = [];
   if (summary) {
@@ -280,11 +327,13 @@ export async function loadMemoryState(): Promise<{
       const d = mDoc.data();
       const content = typeof d.content === 'string' ? d.content : '';
       const tag = (typeof d.tag === 'string' && d.tag ? d.tag : inferMemoryTag(content)) as MemoryTag;
+      const contextTags = normalizeSessionTags(Array.isArray(d.contextTags) ? d.contextTags : undefined);
       return {
         id: mDoc.id,
         content,
         source: (d.source === 'import' || d.source === 'chat' ? d.source : 'manual') as MemorySource,
         tag,
+        ...(contextTags.length > 0 ? { contextTags } : {}),
         createdAt: toMillis(d.createdAt),
         updatedAt: toMillis(d.updatedAt),
       };
@@ -337,11 +386,13 @@ export async function loadMemoriesPage(options: {
       const d = mDoc.data();
       const content = typeof d.content === 'string' ? d.content : '';
       const tag = (typeof d.tag === 'string' && d.tag ? d.tag : inferMemoryTag(content)) as MemoryTag;
+      const contextTags = normalizeSessionTags(Array.isArray(d.contextTags) ? d.contextTags : undefined);
       return {
         id: mDoc.id,
         content,
         source: (d.source === 'import' || d.source === 'chat' ? d.source : 'manual') as MemorySource,
         tag,
+        ...(contextTags.length > 0 ? { contextTags } : {}),
         createdAt: toMillis(d.createdAt),
         updatedAt: toMillis(d.updatedAt),
       };
@@ -398,7 +449,8 @@ export async function saveMemorySummary(summary: string): Promise<string> {
 export async function addMemory(
   content: string,
   source: MemorySource = 'manual',
-  tag?: MemoryTag
+  tag?: MemoryTag,
+  explicitContextTags?: string[]
 ): Promise<MemoryEntry> {
   const cleaned = content.trim().slice(0, MAX_MEMORY_LEN);
   if (!cleaned) {
@@ -408,11 +460,18 @@ export async function addMemory(
   const fbUser = auth.currentUser;
   const now = Date.now();
   const resolvedTag = tag || inferMemoryTag(cleaned);
+  const cachedProjects = getCachedProjects(fbUser?.uid);
+  const resolvedContextTags =
+    explicitContextTags !== undefined
+      ? normalizeSessionTags(explicitContextTags)
+      : generateMemoryTemplateTags(cleaned, cachedProjects).tags;
+
   const entry: MemoryEntry = {
     id: uuidv4(),
     content: cleaned,
     source,
     tag: resolvedTag,
+    ...(resolvedContextTags.length > 0 ? { contextTags: resolvedContextTags } : {}),
     createdAt: now,
     updatedAt: now,
   };
@@ -431,6 +490,7 @@ export async function addMemory(
       content: entry.content,
       source: entry.source,
       tag: entry.tag,
+      ...(resolvedContextTags.length > 0 ? { contextTags: resolvedContextTags } : {}),
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
@@ -454,14 +514,19 @@ export async function addMemoriesBulk(
 
   const fbUser = auth.currentUser;
   const now = Date.now();
-  const entries: MemoryEntry[] = cleanedItems.map((content, idx) => ({
-    id: uuidv4(),
-    content,
-    source,
-    tag: inferMemoryTag(content),
-    createdAt: now + idx,
-    updatedAt: now + idx,
-  }));
+  const cachedProjects = getCachedProjects(fbUser?.uid);
+  const entries: MemoryEntry[] = cleanedItems.map((content, idx) => {
+    const contextTags = generateMemoryTemplateTags(content, cachedProjects).tags;
+    return {
+      id: uuidv4(),
+      content,
+      source,
+      tag: inferMemoryTag(content),
+      ...(contextTags.length > 0 ? { contextTags } : {}),
+      createdAt: now + idx,
+      updatedAt: now + idx,
+    };
+  });
 
   const nextCache = [...entries.slice().reverse(), ...getCachedMemories(fbUser?.uid)];
   persistMemoryCache(nextCache, fbUser?.uid);
@@ -478,6 +543,7 @@ export async function addMemoriesBulk(
         content: entry.content,
         source: entry.source,
         tag: entry.tag,
+        ...(entry.contextTags && entry.contextTags.length > 0 ? { contextTags: entry.contextTags } : {}),
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
@@ -491,18 +557,38 @@ export async function addMemoriesBulk(
   return entries;
 }
 
-export async function updateMemory(id: string, content: string, tag?: MemoryTag): Promise<void> {
+export async function updateMemory(
+  id: string,
+  content: string,
+  tag?: MemoryTag,
+  explicitContextTags?: string[]
+): Promise<string[]> {
   const cleaned = content.trim().slice(0, MAX_MEMORY_LEN);
-  if (!cleaned) return;
+  if (!cleaned) return [];
 
   const fbUser = auth.currentUser;
   const resolvedTag = tag || inferMemoryTag(cleaned);
+  const cachedProjects = getCachedProjects(fbUser?.uid);
+  const existingEntry = getCachedMemories(fbUser?.uid).find((m) => m.id === id);
+  const resolvedContextTags =
+    explicitContextTags !== undefined
+      ? normalizeSessionTags(explicitContextTags)
+      : generateMemoryTemplateTags(cleaned, cachedProjects, existingEntry?.contextTags).tags;
+
   const updated = getCachedMemories(fbUser?.uid).map((m) =>
-    m.id === id ? { ...m, content: cleaned, tag: resolvedTag, updatedAt: Date.now() } : m
+    m.id === id
+      ? {
+          ...m,
+          content: cleaned,
+          tag: resolvedTag,
+          contextTags: resolvedContextTags,
+          updatedAt: Date.now(),
+        }
+      : m
   );
   persistMemoryCache(updated, fbUser?.uid);
 
-  if (!fbUser || !fbUser.emailVerified) return;
+  if (!fbUser || !fbUser.emailVerified) return resolvedContextTags;
 
   const memPath = `users/${fbUser.uid}/memories/${id}`;
   try {
@@ -510,12 +596,74 @@ export async function updateMemory(id: string, content: string, tag?: MemoryTag)
     await updateDoc(doc(db, 'users', fbUser.uid, 'memories', id), {
       content: cleaned,
       tag: resolvedTag,
+      contextTags: resolvedContextTags,
       updatedAt: serverTimestamp(),
     });
   } catch (err) {
     trackFirestoreOps('error', 1);
     handleFirestoreError(err, OperationType.UPDATE, memPath);
   }
+  return resolvedContextTags;
+}
+
+/**
+ * Generates folder-template connection tags for existing memories in one batch.
+ */
+export async function autoTagMemoriesBatch(
+  customProjects?: readonly Project[]
+): Promise<{ memories: MemoryEntry[]; updatedCount: number; tagsAdded: number }> {
+  const fbUser = auth.currentUser;
+  const current = getCachedMemories(fbUser?.uid);
+  if (current.length === 0) {
+    return { memories: current, updatedCount: 0, tagsAdded: 0 };
+  }
+
+  const projects = customProjects ?? getCachedProjects(fbUser?.uid);
+  const updates: Array<{ id: string; contextTags: string[]; addedCount: number }> = [];
+  const nextById = new Map<string, string[]>();
+
+  for (const entry of current) {
+    const existingTags = normalizeSessionTags(entry.contextTags);
+    if (existingTags.length >= 5) continue;
+    const result = generateMemoryTemplateTags(entry.content, projects, existingTags);
+    if (result.added.length > 0) {
+      updates.push({ id: entry.id, contextTags: result.tags, addedCount: result.added.length });
+      nextById.set(entry.id, result.tags);
+    }
+  }
+
+  if (updates.length === 0) {
+    return { memories: current, updatedCount: 0, tagsAdded: 0 };
+  }
+
+  const now = Date.now();
+  const nextMemories = current.map((m) =>
+    nextById.has(m.id) ? { ...m, contextTags: nextById.get(m.id)!, updatedAt: now } : m
+  );
+  persistMemoryCache(nextMemories, fbUser?.uid);
+
+  const tagsAdded = updates.reduce((sum, u) => sum + u.addedCount, 0);
+  if (!fbUser || !fbUser.emailVerified) {
+    return { memories: nextMemories, updatedCount: updates.length, tagsAdded };
+  }
+
+  const memoriesPath = `users/${fbUser.uid}/memories`;
+  try {
+    const batch = writeBatch(db);
+    for (const u of updates) {
+      batch.update(doc(db, 'users', fbUser.uid, 'memories', u.id), {
+        contextTags: u.contextTags,
+        updatedAt: serverTimestamp(),
+      });
+    }
+    await batch.commit();
+    trackFirestoreOps('write', updates.length);
+  } catch (err) {
+    trackFirestoreOps('error', 1);
+    handleFirestoreError(err, OperationType.WRITE, memoriesPath);
+  }
+
+  return { memories: nextMemories, updatedCount: updates.length, tagsAdded };
 }
 
 export async function deleteMemory(id: string): Promise<void> {

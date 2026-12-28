@@ -12,11 +12,13 @@ interface CodeToolbarProps {
     isWrapped: boolean;
     isCopied: boolean;
     isPreviewable?: boolean;
+    isRunnable?: boolean;
     isCompact?: boolean;
     canOpenPanel?: boolean;
     viewMode?: 'code' | 'preview';
     onViewChange?: (mode: 'code' | 'preview') => void;
     onOpenPanel?: (mode: 'code' | 'preview') => void;
+    onRun?: () => void;
     isActiveInPanel?: boolean;
     isExpandable?: boolean;
     isCollapsed?: boolean;
@@ -42,11 +44,13 @@ const CodeToolbar: React.FC<CodeToolbarProps> = ({
     isWrapped,
     isCopied,
     isPreviewable = false,
+    isRunnable = false,
     isCompact = false,
     canOpenPanel = true,
     viewMode = 'code',
     onViewChange,
     onOpenPanel,
+    onRun,
     isActiveInPanel = false,
     isExpandable = false,
     isCollapsed = false,
@@ -145,17 +149,19 @@ const CodeToolbar: React.FC<CodeToolbarProps> = ({
                 </Tooltip>
             )}
 
-            <Tooltip content="Run in code sandbox" side="left">
-                <button
-                    type="button"
-                    onClick={() => (window as any).__openCodeSandbox?.()}
-                    className={clsx("flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-medium text-primary hover:bg-primary/15 transition-colors whitespace-nowrap", FOCUS_RING_CLASSES)}
-                    aria-label="Run in code sandbox"
-                >
-                    <Play size={12} fill="currentColor" />
-                    <span>Run</span>
-                </button>
-            </Tooltip>
+            {isRunnable && onRun && (
+                <Tooltip content="Run in preview panel" side="left">
+                    <button
+                        type="button"
+                        onClick={onRun}
+                        className={clsx("flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-medium text-primary hover:bg-primary/15 transition-colors whitespace-nowrap", FOCUS_RING_CLASSES)}
+                        aria-label="Run in preview panel"
+                    >
+                        <Play size={12} fill="currentColor" aria-hidden="true" />
+                        <span>Run</span>
+                    </button>
+                </Tooltip>
+            )}
 
             {!isCompact && viewMode === 'code' && (
                 <Tooltip content={isWrapped ? "Disable wrapping" : "Wrap text"} side="left">

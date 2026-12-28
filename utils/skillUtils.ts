@@ -3,6 +3,8 @@ import type { Skill, SkillCategory, SkillModeHint, SkillDraftInput } from '../ty
 
 export type { SkillDraftInput };
 
+export const AUTO_SKILL_ID = 'auto';
+
 export const MAX_CUSTOM_SKILLS = 50;
 export const MAX_SKILL_NAME_LEN = 80;
 export const MAX_SKILL_DESC_LEN = 240;
@@ -46,6 +48,10 @@ export function sanitizeSkillId(raw: unknown): string {
   const trimmed = raw.trim();
   if (!trimmed || trimmed.length > MAX_SKILL_ID_LEN) return '';
   return SKILL_ID_REGEX.test(trimmed) ? trimmed : '';
+}
+
+export function isAutoSkillMode(skillId: unknown): boolean {
+  return sanitizeSkillId(skillId) === AUTO_SKILL_ID;
 }
 
 export function sanitizeSkillDraft(input: SkillDraftInput): SanitizedSkillDraft {
@@ -92,7 +98,7 @@ export function resolveSkillById(
   builtInSkills: readonly Skill[] = SKILL_TEMPLATES
 ): Skill | null {
   const cleanId = sanitizeSkillId(skillId);
-  if (!cleanId) return null;
+  if (!cleanId || cleanId === AUTO_SKILL_ID) return null;
   return (
     customSkills.find((s) => s.id === cleanId) ||
     builtInSkills.find((s) => s.id === cleanId) ||

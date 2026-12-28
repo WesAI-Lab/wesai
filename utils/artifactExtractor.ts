@@ -214,7 +214,8 @@ export function extractArtifactsFromSessions(sessions: Session[]): LibraryArtifa
  * for auto-opening the live preview side panel when streaming completes.
  */
 export function extractPrimaryPreviewableArtifact(
-  markdownContent: string
+  markdownContent: string,
+  meta?: { sessionId?: string; sessionTitle?: string; messageId?: string; timestamp?: number }
 ): ArtifactItem | null {
   if (!markdownContent) return null;
 
@@ -251,6 +252,10 @@ export function extractPrimaryPreviewableArtifact(
         content: rawBody,
         fileName,
         initialView: 'preview',
+        sessionId: meta?.sessionId,
+        sessionTitle: meta?.sessionTitle,
+        messageId: meta?.messageId,
+        timestamp: meta?.timestamp,
       };
       if (kind === 'html') {
         lastHtml = item;
@@ -262,6 +267,59 @@ export function extractPrimaryPreviewableArtifact(
   }
 
   return lastHtml || lastSvg;
+}
+
+/**
+ * Updates an artifact's content inside a message while preserving surrounding
+ * prose, code fence tags, or markdown structure in place.
+ */
+export function updateArtifactInMessage(
+  messageContent: string,
+  originalArtifactContent: string,
+  newArtifactContent: string,
+  language?: string,
+  fileName?: string | null
+): string {
+  if (!messageContent) return newArtifactContent;
+  const cleanOriginal = (originalArtifactContent || '').trim();
+  const cleanNew = (newArtifactContent || '').replace(/\r\n/g, '\n');
+
+  // Case 1: The message is predominantly the artifact itself (e.g. Markdown Doc or standalone snippet)
+  if (messageContent.trim() === cleanOriginal) {
+    return cleanNew;
+  }
+
+  // Case 2: Scan for matching code fence blocks
+  FENCE_REGEX.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = FENCE_REGEX.exec(messageContent)) !== null) {
+    const rawMeta = (match[1] || '').trim();
+    const rawBody = (match[2] || '').replace(/\n$/, '');
+    const trimmedBody = rawBody.trim();
+
+    const matchesBody = trimmedBody === cleanOriginal || rawBody === originalArtifactContent;
+    const matchesFile = Boolean(fileName && rawMeta.includes(fileName));
+
+    if (matchesBody || (matchesFile && Math.abs(trimmedBody.length - cleanOriginal.length) < 50)) {
+      const fenceStart = match.index;
+      const fenceEnd = match.index + match[0].length;
+      const replacementFence = `\`\`\`${rawMeta}\n${cleanNew}\n\`\`\``;
+      return messageContent.slice(0, fenceStart) + replacementFence + messageContent.slice(fenceEnd);
+    }
+  }
+
+  // Case 3: Direct substring replacement if the original content appears verbatim in the message
+  if (originalArtifactContent && messageContent.includes(originalArtifactContent)) {
+    return messageContent.replace(originalArtifactContent, cleanNew);
+  }
+
+  if (cleanOriginal && messageContent.includes(cleanOriginal)) {
+    return messageContent.replace(cleanOriginal, cleanNew);
+  }
+
+  // Case 4: Fallback to enclosing with language/filename fence if couldn't find exact location
+  const tag = fileName ? `${language || 'text'}:${fileName}` : (language || 'text');
+  return `${messageContent}\n\n\`\`\`${tag}\n${cleanNew}\n\`\`\``;
 }
 
 /**

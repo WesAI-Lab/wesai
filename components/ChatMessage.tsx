@@ -1,5 +1,5 @@
 import React, { memo, useMemo, useState } from 'react';
-import { ChevronDown, ChevronUp } from 'lucide-react';
+import { ChevronDown, ChevronUp, Wand2, Lock, Check } from 'lucide-react';
 import { Message, Role, MessageType } from '../types';
 import clsx from 'clsx';
 import AttachmentGrid from './AttachmentGrid';
@@ -11,6 +11,8 @@ import WesAIIcon from './WesAIIcon';
 import MessageContent from './MessageContent';
 import { useMessageItem } from '../hooks/useMessageItem';
 import { formatTextStats, shouldCollapseUserMessage } from '../utils/pastedTextUtils';
+import { isAutoSkillMode } from '../utils/skillUtils';
+import type { AutoPickedSkillMeta } from '../hooks/useChatHandler';
 
 interface ChatMessageProps {
   message: Message;
@@ -18,8 +20,12 @@ interface ChatMessageProps {
   userAvatar?: string | null;
   onRetry?: (id: string) => void;
   onEdit?: (id: string, newText: string) => void;
+  onDelete?: (id: string) => void;
   isStreaming?: boolean;
   onPreviewImage: (url: string) => void;
+  autoPickedSkillInfo?: AutoPickedSkillMeta | null;
+  activeSkillId?: string | null;
+  onLockAutoSkill?: (skillId: string) => void;
 }
 
 const ChatMessage: React.FC<ChatMessageProps> = ({ 
@@ -28,8 +34,12 @@ const ChatMessage: React.FC<ChatMessageProps> = ({
     userAvatar, 
     onRetry, 
     onEdit, 
+    onDelete,
     isStreaming = false,
-    onPreviewImage
+    onPreviewImage,
+    autoPickedSkillInfo = null,
+    activeSkillId = null,
+    onLockAutoSkill,
 }) => {
   const isUser = message.role === Role.USER;
   const isError = message.type === MessageType.ERROR;
@@ -78,7 +88,7 @@ const ChatMessage: React.FC<ChatMessageProps> = ({
         )}
 
         {/* Content Area */}
-        <div className={`relative min-w-0 ${isUser ? 'order-1 max-w-[88%] sm:max-w-[82%] flex justify-end' : 'order-2 flex-1'} group layer-optimize`}>
+        <div className={`relative min-w-0 ${isUser ? 'order-1 max-w-[88%] sm:max-w-[82%] flex flex-col items-end' : 'order-2 flex-1'} group layer-optimize`}>
            
            {/* Message Metadata (Timestamp) */}
            <div className={clsx(
@@ -146,6 +156,40 @@ const ChatMessage: React.FC<ChatMessageProps> = ({
                             )}
                     </div>
 
+                    {/* Auto Skill Turn Attribution */}
+                    {!isUser && !isError && !isStreaming && autoPickedSkillInfo && (
+                        <div className="mt-1.5 ml-1 flex flex-wrap items-center gap-2 text-[11px] text-zinc-500 dark:text-zinc-400">
+                            <span
+                                title={autoPickedSkillInfo.reason || `Auto-selected ${autoPickedSkillInfo.skill.name} for this turn`}
+                                className="inline-flex items-center gap-1.5 min-w-0"
+                            >
+                                <Wand2 size={12} className="shrink-0 text-accent-ink" aria-hidden="true" />
+                                <span className="truncate">
+                                    Auto ·{' '}
+                                    <span className="font-medium text-zinc-700 dark:text-zinc-200">
+                                        {autoPickedSkillInfo.skill.name}
+                                    </span>
+                                </span>
+                            </span>
+                            {isAutoSkillMode(activeSkillId) && onLockAutoSkill ? (
+                                <button
+                                    type="button"
+                                    onClick={() => onLockAutoSkill(autoPickedSkillInfo.skill.id)}
+                                    title="Pin this skill for the rest of the chat"
+                                    className="inline-flex items-center gap-1 min-h-[28px] px-1.5 py-0.5 rounded-md text-[11px] font-medium text-accent-ink hover:bg-primary/10 transition-colors cursor-pointer whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                                >
+                                    <Lock size={10} aria-hidden="true" />
+                                    <span>Lock for chat</span>
+                                </button>
+                            ) : activeSkillId === autoPickedSkillInfo.skill.id ? (
+                                <span className="inline-flex items-center gap-1 text-[11px] text-zinc-500 dark:text-zinc-400">
+                                    <Check size={10} className="text-accent-ink" aria-hidden="true" />
+                                    <span>Locked</span>
+                                </span>
+                            ) : null}
+                        </div>
+                    )}
+
                     {/* Extracted Actions Component */}
                     <MessageActions 
                         content={message.content}
@@ -154,7 +198,8 @@ const ChatMessage: React.FC<ChatMessageProps> = ({
                         isStreaming={isStreaming}
                         messageId={message.id}
                         onRetry={onRetry}
-                        onEdit={handleStartEdit}
+                        onEdit={onEdit ? handleStartEdit : undefined}
+                        onDelete={onDelete}
                     />
                </>
            )}
@@ -175,7 +220,12 @@ function arePropsEqual(prev: ChatMessageProps, next: ChatMessageProps) {
         prev.userAvatar === next.userAvatar &&
         prev.message.attachments?.length === next.message.attachments?.length &&
         prev.message.groundingMetadata?.length === next.message.groundingMetadata?.length &&
-        prev.onPreviewImage === next.onPreviewImage
+        prev.autoPickedSkillInfo?.skill.id === next.autoPickedSkillInfo?.skill.id &&
+        prev.activeSkillId === next.activeSkillId &&
+        prev.onPreviewImage === next.onPreviewImage &&
+        prev.onEdit === next.onEdit &&
+        prev.onDelete === next.onDelete &&
+        prev.onLockAutoSkill === next.onLockAutoSkill
     );
 }
 

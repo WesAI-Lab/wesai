@@ -13,7 +13,12 @@ import {
   PINNED_GROUP_NAME,
   UNTAGGED_GROUP_NAME,
 } from './sessionUtils';
-import { computeArtifactKey, getNextVersionNumber } from './artifactVersionUtils';
+import {
+  computeArtifactKey,
+  getNextVersionNumber,
+  normalizeVersionContent,
+  hasVersionContentChanged,
+} from './artifactVersionUtils';
 import {
   getUtcDateKey,
   mergeServerSnapshotIntoDailyRollup,
@@ -204,6 +209,15 @@ describe('artifactVersionUtils', () => {
   it('computes the next sequential version number', () => {
     assert.equal(getNextVersionNumber([]), 1);
     assert.equal(getNextVersionNumber([{ versionNumber: 1 }, { versionNumber: 4 }]), 5);
+  });
+
+  it('normalizes line endings and trailing whitespace while preserving leading indentation', () => {
+    const a = '<div>  \r\n  <p>Hello</p>\t \r\n</div>\r\n\r\n';
+    const b = '<div>\n  <p>Hello</p>\n</div>';
+    assert.equal(normalizeVersionContent(a), b);
+    assert.equal(hasVersionContentChanged(a, b), false);
+    assert.equal(hasVersionContentChanged('  <p>Hello</p>', '<p>Hello</p>'), true);
+    assert.equal(hasVersionContentChanged('<p>Hello!</p>', '<p>Hello</p>'), true);
   });
 });
 

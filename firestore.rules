@@ -87,13 +87,23 @@ service cloud.firestore {
       return source is string && source in ['manual', 'import', 'chat'];
     }
 
+    function isValidMemoryTag(tag) {
+      return tag is string && tag in ['Preference', 'Context', 'Goal', 'Work', 'Personal'];
+    }
+
     function isValidMemory(data, userId, memoryId) {
       return data.keys().hasAll(['id', 'userId', 'content', 'source', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['id', 'userId', 'content', 'source', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'content', 'source', 'tag', 'contextTags', 'createdAt', 'updatedAt'])
         && data.id is string && data.id == memoryId && isValidId(data.id)
         && data.userId is string && data.userId == userId && data.userId == request.auth.uid && isValidId(data.userId)
         && data.content is string && data.content.size() >= 1 && data.content.size() <= 2000
         && isValidMemorySource(data.source)
+        && (!('tag' in data) || isValidMemoryTag(data.tag))
+        && (!('contextTags' in data) || (
+          data.contextTags is list
+          && data.contextTags.size() <= 5
+          && (data.contextTags.size() == 0 || (data.contextTags[0] is string && data.contextTags[0].size() >= 1 && data.contextTags[0].size() <= 24))
+        ))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -132,7 +142,7 @@ service cloud.firestore {
 
     function isValidProject(data, userId, projectId) {
       return data.keys().hasAll(['id', 'userId', 'name', 'description', 'instructions', 'notes', 'color', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['id', 'userId', 'name', 'description', 'instructions', 'notes', 'color', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'name', 'description', 'instructions', 'notes', 'color', 'presetTags', 'createdAt', 'updatedAt'])
         && data.id is string && data.id == projectId && isValidId(data.id)
         && data.userId is string && data.userId == userId && data.userId == request.auth.uid && isValidId(data.userId)
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
@@ -140,6 +150,11 @@ service cloud.firestore {
         && data.instructions is string && data.instructions.size() <= 4000
         && data.notes is string && data.notes.size() <= 8000
         && isValidProjectColor(data.color)
+        && (!('presetTags' in data) || (
+          data.presetTags is list
+          && data.presetTags.size() <= 5
+          && (data.presetTags.size() == 0 || (data.presetTags[0] is string && data.presetTags[0].size() >= 1 && data.presetTags[0].size() <= 24))
+        ))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -422,7 +437,7 @@ service cloud.firestore {
           && incoming().userId == existing().userId
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
-          && incoming().diff(existing()).affectedKeys().hasOnly(['content', 'updatedAt']);
+          && incoming().diff(existing()).affectedKeys().hasOnly(['content', 'tag', 'contextTags', 'updatedAt']);
 
         allow delete: if isValidId(userId) && isValidId(memoryId)
           && isVerifiedOwner(userId)
@@ -498,7 +513,7 @@ service cloud.firestore {
           && incoming().userId == existing().userId
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
-          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'instructions', 'notes', 'color', 'updatedAt']);
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'instructions', 'notes', 'color', 'presetTags', 'updatedAt']);
 
         allow delete: if isValidId(userId) && isValidId(projectId)
           && isVerifiedOwner(userId)

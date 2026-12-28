@@ -1,11 +1,11 @@
 import React, { useRef, useLayoutEffect, useEffect, useState, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import clsx from 'clsx';
-import { Sparkles, Check, X, ChevronRight, Plus, Loader2 } from 'lucide-react';
+import { Sparkles, Check, X, ChevronRight, Plus, Loader2, Wand2 } from 'lucide-react';
 import { Skill } from '../types';
 import { useDialogFocus } from '../hooks/useDialogFocus';
 import { SKILL_TEMPLATES } from '../data/skills';
-import { resolveSkillById } from '../utils/skillUtils';
+import { AUTO_SKILL_ID, isAutoSkillMode, resolveSkillById } from '../utils/skillUtils';
 import { HOVER_TOKENS } from './HoverActions';
 
 interface SkillPickerPopoverProps {
@@ -14,6 +14,7 @@ interface SkillPickerPopoverProps {
   onClose: () => void;
   customSkills: Skill[];
   activeSkillId?: string | null;
+  lastAutoPickedSkill?: Skill | null;
   isLoadingSkills?: boolean;
   onSelectSkill: (skillId: string | null) => void;
   onOpenSkillsManager: () => void;
@@ -40,6 +41,7 @@ export const SkillPickerPopover: React.FC<SkillPickerPopoverProps> = ({
   onClose,
   customSkills,
   activeSkillId,
+  lastAutoPickedSkill = null,
   isLoadingSkills = false,
   onSelectSkill,
   onOpenSkillsManager,
@@ -55,7 +57,10 @@ export const SkillPickerPopover: React.FC<SkillPickerPopoverProps> = ({
 
   useDialogFocus(isOpen, popoverRef, onClose);
 
-  const activeSkill = resolveSkillById(activeSkillId, customSkills, SKILL_TEMPLATES);
+  const isAutoActive = isAutoSkillMode(activeSkillId);
+  const activeSkill = isAutoActive
+    ? null
+    : resolveSkillById(activeSkillId, customSkills, SKILL_TEMPLATES);
 
   const updatePosition = useCallback(() => {
     const anchor = anchorRef.current;
@@ -149,7 +154,11 @@ export const SkillPickerPopover: React.FC<SkillPickerPopoverProps> = ({
         <div className="shrink-0 px-3 pt-2.5 pb-2 border-b border-zinc-100 dark:border-white/5">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-900 dark:text-white min-w-0">
-              <Sparkles size={14} className="shrink-0 text-accent-ink" aria-hidden="true" />
+              {isAutoActive ? (
+                <Wand2 size={14} className="shrink-0 text-accent-ink" aria-hidden="true" />
+              ) : (
+                <Sparkles size={14} className="shrink-0 text-accent-ink" aria-hidden="true" />
+              )}
               <span className="truncate">WesAI Skill</span>
             </div>
             <button
@@ -165,29 +174,59 @@ export const SkillPickerPopover: React.FC<SkillPickerPopoverProps> = ({
             </button>
           </div>
 
-          <div className="mt-1.5 flex items-center gap-1.5 text-[11px] min-w-0">
-            <span
-              className={clsx(
-                'w-1.5 h-1.5 rounded-full shrink-0',
-                activeSkill ? 'bg-primary' : 'bg-zinc-300 dark:bg-zinc-600'
-              )}
-              aria-hidden="true"
-            />
+          <div className="mt-1 flex items-center gap-1.5 text-[11px] min-w-0">
             <span
               className={clsx(
                 'truncate',
-                activeSkill
+                isAutoActive || activeSkill
                   ? 'font-medium text-accent-ink'
                   : 'text-zinc-500 dark:text-zinc-400'
               )}
             >
-              {activeSkill ? `Loaded: ${activeSkill.name}` : 'No skill loaded (standard chat)'}
+              {isAutoActive
+                ? lastAutoPickedSkill
+                  ? `Auto active · Last: ${lastAutoPickedSkill.name}`
+                  : 'Auto active — picks best skill per message'
+                : activeSkill
+                  ? `Manual override: ${activeSkill.name}`
+                  : 'No skill loaded (standard chat)'}
             </span>
           </div>
         </div>
 
         {/* Scrollable Skill List */}
         <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-2 space-y-0.5 custom-scrollbar">
+          {/* Auto Mode Option */}
+          <button
+            type="button"
+            onClick={() => {
+              onSelectSkill(AUTO_SKILL_ID);
+              onClose();
+            }}
+            className={clsx(
+              'flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-xs font-medium transition-colors text-left min-h-[44px] lg:min-h-0',
+              HOVER_TOKENS.focusRing,
+              isAutoActive
+                ? 'bg-primary/10 text-accent-ink border border-primary/25'
+                : 'text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-white/5 border border-transparent'
+            )}
+          >
+            <div className="flex items-start gap-2 min-w-0 flex-1">
+              <Wand2
+                size={14}
+                className={clsx('shrink-0 mt-0.5', isAutoActive ? 'text-accent-ink' : 'text-zinc-400')}
+                aria-hidden="true"
+              />
+              <div className="min-w-0 flex-1">
+                <div className="truncate font-semibold">Auto (WesAI picks)</div>
+                <div className="truncate text-[10px] text-zinc-500 dark:text-zinc-400 font-normal">
+                  Selects the best skill per turn automatically
+                </div>
+              </div>
+            </div>
+            {isAutoActive && <Check size={13} className="shrink-0 text-accent-ink" aria-hidden="true" />}
+          </button>
+
           {/* None / Clear Option */}
           <button
             type="button"
@@ -196,15 +235,17 @@ export const SkillPickerPopover: React.FC<SkillPickerPopoverProps> = ({
               onClose();
             }}
             className={clsx(
-              'flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-xs font-medium transition-colors text-left',
+              'flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-xs font-medium transition-colors text-left min-h-[44px] lg:min-h-0',
               HOVER_TOKENS.focusRing,
-              !activeSkill
+              !isAutoActive && !activeSkill
                 ? 'bg-primary/10 text-accent-ink'
                 : 'text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-white/5'
             )}
           >
             <span className="truncate">None (Standard chat)</span>
-            {!activeSkill && <Check size={13} className="shrink-0 text-accent-ink" aria-hidden="true" />}
+            {!isAutoActive && !activeSkill && (
+              <Check size={13} className="shrink-0 text-accent-ink" aria-hidden="true" />
+            )}
           </button>
 
           {/* Loading indicator when hydrating custom skills */}

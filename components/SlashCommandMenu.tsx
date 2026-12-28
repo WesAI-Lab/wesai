@@ -15,6 +15,7 @@ import {
   FolderKanban,
   Clock,
   History,
+  Wand2,
 } from 'lucide-react';
 import { AppMode, Skill } from '../types';
 
@@ -31,6 +32,7 @@ export interface SlashCommand {
 export interface BuildSlashCommandsParams {
   onSetMode: (mode: AppMode) => void;
   onSelectSkill: (skill: Skill) => void;
+  onSelectAutoSkill?: () => void;
   onOpenTemplates?: () => void;
   onOpenDecisions?: () => void;
   onOpenSkills?: () => void;
@@ -46,6 +48,7 @@ export interface BuildSlashCommandsParams {
 export function buildSlashCommands({
   onSetMode,
   onSelectSkill,
+  onSelectAutoSkill,
   onOpenTemplates,
   onOpenDecisions,
   onOpenSkills,
@@ -201,6 +204,17 @@ export function buildSlashCommands({
     });
   }
 
+  if (onSelectAutoSkill) {
+    list.push({
+      id: 'skill-auto',
+      name: '/auto',
+      description: 'Auto-pick the best WesAI skill per message turn',
+      category: 'skill',
+      icon: Wand2,
+      execute: onSelectAutoSkill,
+    });
+  }
+
   for (const skill of customSkills) {
     list.push({
       id: `skill-${skill.id}`,
@@ -242,6 +256,7 @@ interface SlashCommandMenuProps {
   onClose: () => void;
   onSetMode: (mode: AppMode) => void;
   onSelectSkill: (skill: Skill) => void;
+  onSelectAutoSkill?: () => void;
   onOpenTemplates?: () => void;
   onOpenDecisions?: () => void;
   onOpenSkills?: () => void;
@@ -263,6 +278,7 @@ export const SlashCommandMenu: React.FC<SlashCommandMenuProps> = ({
   onClose,
   onSetMode,
   onSelectSkill,
+  onSelectAutoSkill,
   onOpenTemplates,
   onOpenDecisions,
   onOpenSkills,
@@ -283,6 +299,7 @@ export const SlashCommandMenu: React.FC<SlashCommandMenuProps> = ({
       buildSlashCommands({
         onSetMode,
         onSelectSkill,
+        onSelectAutoSkill,
         onOpenTemplates,
         onOpenDecisions,
         onOpenSkills,
@@ -297,6 +314,7 @@ export const SlashCommandMenu: React.FC<SlashCommandMenuProps> = ({
     [
       onSetMode,
       onSelectSkill,
+      onSelectAutoSkill,
       onOpenTemplates,
       onOpenDecisions,
       onOpenSkills,

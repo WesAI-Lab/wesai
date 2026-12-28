@@ -4,6 +4,7 @@ import ReactDOM from 'react-dom/client';
 import App from './App';
 import ErrorBoundary from './components/ErrorBoundary';
 import { ToastProvider } from './contexts/ToastContext';
+import { ConfirmationProvider } from './contexts/ConfirmationContext';
 import { ToastContainer } from './components/Toast';
 
 import { applyAccentPalette, readStoredAccentPalette } from './utils/accentPalette';
@@ -32,8 +33,10 @@ root.render(
   <React.StrictMode>
     <ErrorBoundary scope="app">
       <ToastProvider>
-        <App />
-        <ToastContainer />
+        <ConfirmationProvider>
+          <App />
+          <ToastContainer />
+        </ConfirmationProvider>
       </ToastProvider>
     </ErrorBoundary>
   </React.StrictMode>

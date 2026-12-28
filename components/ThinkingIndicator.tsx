@@ -1,7 +1,12 @@
-
 import React from 'react';
 
-const ThinkingIndicator = () => (
+interface ThinkingIndicatorProps {
+  statusText?: string;
+}
+
+const ThinkingIndicator: React.FC<ThinkingIndicatorProps> = ({
+  statusText = 'Analyzing Codex...',
+}) => (
   <div className="flex items-center gap-2 h-8 px-2 animate-in fade-in duration-300">
     <div className="relative flex items-center justify-center">
         <div className="absolute w-4 h-4 bg-primary/20 dark:bg-accent/20 rounded-full animate-ping" />
@@ -11,7 +16,9 @@ const ThinkingIndicator = () => (
             <div className="w-1.5 h-1.5 bg-accent-gradient rounded-full animate-[bounce_1.2s_infinite] shadow-[0_0_8px_rgb(var(--accent-rgb)/0.5)]" />
         </div>
     </div>
-    <span className="text-[10px] font-mono text-zinc-600 dark:text-zinc-400 uppercase tracking-widest ml-1">Analyzing Codex...</span>
+    <span className="text-[10px] font-mono text-zinc-600 dark:text-zinc-400 uppercase tracking-widest ml-1">
+      {statusText}
+    </span>
   </div>
 );
 

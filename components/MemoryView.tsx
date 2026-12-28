@@ -22,10 +22,12 @@ import {
   GitMerge,
   LayoutGrid,
   SlidersHorizontal,
+  Hash,
+  Wand2,
 } from 'lucide-react';
 import IconTabBar from './IconTabBar';
 import { v4 as uuidv4 } from 'uuid';
-import { Session, Role, MessageType } from '../types';
+import { Session, Role, MessageType, Project } from '../types';
 import { HoverActionGroup, HoverIconButton } from './HoverActions';
 import {
   MemoryEntry,
@@ -49,25 +51,40 @@ import {
   saveMemorySummary,
   proposeMemoryCleanup,
   applyMemoryCleanupBatch,
+  autoTagMemoriesBatch,
 } from '../services/memoryService';
 import type { MemoryMergeProposal } from '../utils/memoryCleanupUtils';
 import { saveCustomInstructionToCloud } from '../services/authService';
 import { saveSession } from '../services/storageService';
+import { getCachedProjects } from '../services/projectService';
 import { useToast } from '../contexts/ToastContext';
+import { useConfirm } from '../contexts/ConfirmationContext';
 import {
   buildWesAiMemoryExport,
   downloadWesAiMemoryExport,
   formatMemoriesAsBullets,
   parseWesAiMemoryExportJson,
 } from '../utils/memoryExportUtils';
+import { generateMemoryTemplateTags } from '../utils/templateAutoTagUtils';
+import { MAX_SESSION_TAGS, normalizeSessionTags, normalizeTag } from '../utils/sessionUtils';
+import {
+  shouldConfirmClearInstruction,
+  truncateConfirmationLabel,
+} from '../utils/confirmationUtils';
+import AccessibleSelect, { type AccessibleSelectOption } from './AccessibleSelect';
 import WorkspaceViewShell from './WorkspaceViewShell';
-import ConfirmationModal from './ConfirmationModal';
 
 type MemorySubView = 'hub' | 'manage' | 'import' | 'instructions';
+
+const MEMORY_TAG_OPTIONS: readonly AccessibleSelectOption<MemoryTag>[] = MEMORY_TAGS.map((tag) => ({
+  value: tag,
+  label: tag,
+}));
 
 interface MemoryViewProps {
   userId?: string;
   userName?: string;
+  projects?: Project[];
   onSessionsImported?: (sessions: Session[]) => void;
   isSidebarCollapsed?: boolean;
 }
@@ -154,10 +171,16 @@ function parseChatExportJson(rawText: string): Session[] {
 const MemoryView: React.FC<MemoryViewProps> = ({
   userId,
   userName,
+  projects,
   onSessionsImported,
   isSidebarCollapsed = false,
 }) => {
   const { addToast } = useToast();
+  const confirm = useConfirm();
+  const resolvedProjects = useMemo(
+    () => (projects && projects.length > 0 ? projects : getCachedProjects(userId)),
+    [projects, userId]
+  );
 
   const [subView, setSubView] = useState<MemorySubView>('hub');
   const [memories, setMemories] = useState<MemoryEntry[]>(() => getCachedMemories(userId));
@@ -174,12 +197,17 @@ const MemoryView: React.FC<MemoryViewProps> = ({
   // Manage memories state
   const [newMemoryText, setNewMemoryText] = useState('');
   const [newMemoryTag, setNewMemoryTag] = useState<MemoryTag>('Context');
+  const [dismissedDraftTags, setDismissedDraftTags] = useState<string[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedMemoryTag, setSelectedMemoryTag] = useState<string | null>(null);
+  const [selectedContextTag, setSelectedContextTag] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingText, setEditingText] = useState('');
   const [editingTag, setEditingTag] = useState<MemoryTag>('Context');
+  const [editingContextTags, setEditingContextTags] = useState<string[]>([]);
+  const [editingTagInput, setEditingTagInput] = useState('');
   const [isSaving, setIsSaving] = useState(false);
+  const [isAutoTagging, setIsAutoTagging] = useState(false);
 
   // Smart duplicate merge state
   const [isScanningCleanup, setIsScanningCleanup] = useState(false);
@@ -200,7 +228,6 @@ const MemoryView: React.FC<MemoryViewProps> = ({
     typeof window !== 'undefined' ? localStorage.getItem('wesai_custom_instruction') || '' : ''
   );
   const [isInstructionSaving, setIsInstructionSaving] = useState(false);
-  const [isClearMemoriesModalOpen, setIsClearMemoriesModalOpen] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -223,14 +250,45 @@ const MemoryView: React.FC<MemoryViewProps> = ({
     };
   }, [userId]);
 
+  const newMemoryAutoSuggestion = useMemo(() => {
+    if (newMemoryText.trim().length < 3) {
+      return { tags: [] as string[], matchedFolders: [] as string[] };
+    }
+    const generated = generateMemoryTemplateTags(newMemoryText, resolvedProjects);
+    const dismissed = new Set(dismissedDraftTags);
+    return {
+      tags: generated.tags.filter((t) => !dismissed.has(t)),
+      matchedFolders: generated.matchedFolders,
+    };
+  }, [newMemoryText, resolvedProjects, dismissedDraftTags]);
+
+  const contextTagCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const m of memories) {
+      for (const raw of normalizeSessionTags(m.contextTags)) {
+        counts.set(raw, (counts.get(raw) ?? 0) + 1);
+      }
+    }
+    return Array.from(counts.entries())
+      .map(([tag, count]) => ({ tag, count }))
+      .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
+  }, [memories]);
+
   const filteredMemories = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
+    const qTag = q.startsWith('#') ? normalizeTag(q) : q;
     return memories.filter((m) => {
-      const matchesQ = !q || m.content.toLowerCase().includes(q) || m.tag.toLowerCase().includes(q);
+      const cTags = normalizeSessionTags(m.contextTags);
+      const matchesQ =
+        !q ||
+        m.content.toLowerCase().includes(q) ||
+        m.tag.toLowerCase().includes(q) ||
+        (qTag.length > 0 && cTags.some((t) => t.includes(qTag)));
       const matchesTag = !selectedMemoryTag || m.tag.toLowerCase() === selectedMemoryTag.toLowerCase();
-      return matchesQ && matchesTag;
+      const matchesContextTag = !selectedContextTag || cTags.includes(selectedContextTag);
+      return matchesQ && matchesTag && matchesContextTag;
     });
-  }, [memories, searchQuery, selectedMemoryTag]);
+  }, [memories, searchQuery, selectedMemoryTag, selectedContextTag]);
 
   const handleToggleEnabled = useCallback(async () => {
     const next = !enabled;
@@ -309,60 +367,102 @@ const MemoryView: React.FC<MemoryViewProps> = ({
     if (!text) return;
     setIsSaving(true);
     try {
-      const created = await addMemory(text, 'manual', newMemoryTag);
+      const created = await addMemory(text, 'manual', newMemoryTag, newMemoryAutoSuggestion.tags);
       setMemories((prev) => [created, ...prev]);
       setNewMemoryText('');
+      setDismissedDraftTags([]);
       addToast('Memory saved', 'success');
     } catch (err) {
       addToast(err instanceof Error ? err.message : 'Could not save memory', 'error');
     } finally {
       setIsSaving(false);
     }
-  }, [newMemoryText, newMemoryTag, addToast]);
+  }, [newMemoryText, newMemoryTag, newMemoryAutoSuggestion.tags, addToast]);
 
   const handleSaveEdit = useCallback(async (id: string) => {
     const text = editingText.trim();
     if (!text) return;
     try {
-      await updateMemory(id, text, editingTag);
+      const savedContextTags = await updateMemory(id, text, editingTag, editingContextTags);
       setMemories((prev) =>
-        prev.map((m) => (m.id === id ? { ...m, content: text, tag: editingTag, updatedAt: Date.now() } : m))
+        prev.map((m) =>
+          m.id === id
+            ? { ...m, content: text, tag: editingTag, contextTags: savedContextTags, updatedAt: Date.now() }
+            : m
+        )
       );
       setEditingId(null);
       setEditingText('');
+      setEditingContextTags([]);
+      setEditingTagInput('');
       addToast('Memory updated', 'success');
     } catch {
       addToast('Could not update memory', 'error');
     }
-  }, [editingText, editingTag, addToast]);
+  }, [editingText, editingTag, editingContextTags, addToast]);
 
-  const handleDeleteMemory = useCallback(async (id: string) => {
+  const handleAutoTagAllMemories = useCallback(async () => {
+    if (memories.length === 0 || isAutoTagging) return;
+    setIsAutoTagging(true);
     try {
-      await deleteMemory(id);
-      setMemories((prev) => prev.filter((m) => m.id !== id));
-      addToast('Memory deleted', 'success');
-    } catch {
-      addToast('Could not delete memory', 'error');
+      const res = await autoTagMemoriesBatch(resolvedProjects);
+      setMemories(res.memories);
+      if (res.updatedCount === 0) {
+        addToast('All memories already have matching folder-template tags', 'info');
+      } else {
+        addToast(
+          `Added ${res.tagsAdded} connection ${res.tagsAdded === 1 ? 'tag' : 'tags'} across ${res.updatedCount} ${res.updatedCount === 1 ? 'memory' : 'memories'}`,
+          'success'
+        );
+      }
+    } catch (err) {
+      addToast(err instanceof Error ? err.message : 'Could not auto-tag memories', 'error');
+    } finally {
+      setIsAutoTagging(false);
     }
-  }, [addToast]);
+  }, [memories.length, isAutoTagging, resolvedProjects, addToast]);
+
+  const handleDeleteMemory = useCallback((item: MemoryEntry) => {
+    const preview = truncateConfirmationLabel(item.content, 96);
+    void confirm({
+      title: 'Delete saved memory?',
+      message: `Permanently delete "${preview}" from your synced memories?`,
+      confirmLabel: 'Delete Memory',
+      variant: 'danger',
+      onConfirm: async () => {
+        try {
+          await deleteMemory(item.id);
+          setMemories((prev) => prev.filter((m) => m.id !== item.id));
+          addToast('Memory deleted', 'success');
+        } catch (err) {
+          addToast('Could not delete memory', 'error');
+          throw err;
+        }
+      },
+    });
+  }, [confirm, addToast]);
 
   const handleClearAll = useCallback(() => {
-    setIsClearMemoriesModalOpen(true);
-  }, []);
-
-  const handleConfirmClearAll = useCallback(async () => {
-    setIsClearMemoriesModalOpen(false);
-    try {
-      await clearAllMemories();
-      setMemories([]);
-      setSummary('');
-      setCleanupProposals([]);
-      setCleanupNotice(null);
-      addToast('All memories cleared', 'success');
-    } catch {
-      addToast('Could not clear memories', 'error');
-    }
-  }, [addToast]);
+    void confirm({
+      title: 'Delete all saved memories?',
+      message: 'This permanently removes every saved memory from Personal Intelligence across your synced workspace. This cannot be undone.',
+      confirmLabel: 'Clear All Memories',
+      variant: 'danger',
+      onConfirm: async () => {
+        try {
+          await clearAllMemories();
+          setMemories([]);
+          setSummary('');
+          setCleanupProposals([]);
+          setCleanupNotice(null);
+          addToast('All memories cleared', 'success');
+        } catch (err) {
+          addToast('Could not clear memories', 'error');
+          throw err;
+        }
+      },
+    });
+  }, [confirm, addToast]);
 
   const handleScanDuplicates = useCallback(async () => {
     if (memories.length < 2 || isScanningCleanup) return;
@@ -1066,11 +1166,14 @@ const MemoryView: React.FC<MemoryViewProps> = ({
 
             {/* Add new memory */}
             <div className="rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-white/10 p-3 space-y-2.5 mb-4">
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
                 <input
                   type="text"
                   value={newMemoryText}
-                  onChange={(e) => setNewMemoryText(e.target.value)}
+                  onChange={(e) => {
+                    setNewMemoryText(e.target.value);
+                    if (!e.target.value.trim()) setDismissedDraftTags([]);
+                  }}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' && newMemoryText.trim()) handleAddSingleMemory();
                   }}
@@ -1078,28 +1181,48 @@ const MemoryView: React.FC<MemoryViewProps> = ({
                   aria-label="New memory"
                   className="min-w-0 flex-1 bg-transparent px-2 py-1.5 text-sm text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none"
                 />
-                <select
+                <AccessibleSelect<MemoryTag>
                   value={newMemoryTag}
-                  onChange={(e) => setNewMemoryTag(e.target.value as MemoryTag)}
-                  aria-label="Select memory tag"
-                  className="px-2.5 py-1.5 rounded-lg text-xs bg-zinc-100 dark:bg-white/5 border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-300 focus:outline-none focus:border-primary shrink-0"
-                >
-                  {MEMORY_TAGS.map((t) => (
-                    <option key={t} value={t}>
-                      {t}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setNewMemoryTag}
+                  options={MEMORY_TAG_OPTIONS}
+                  ariaLabel="Select memory category"
+                  align="right"
+                />
                 <button
                   type="button"
                   onClick={handleAddSingleMemory}
                   disabled={!newMemoryText.trim() || isSaving}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-zinc-900 dark:bg-white text-white dark:text-[#020202] disabled:opacity-40 transition-opacity shrink-0"
+                  className="inline-flex items-center gap-1.5 min-h-[38px] lg:min-h-[32px] px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-zinc-900 dark:bg-white text-white dark:text-[#020202] disabled:opacity-40 transition-opacity shrink-0 whitespace-nowrap"
                 >
                   {isSaving ? <Loader2 size={13} className="animate-spin" /> : <Plus size={14} />}
                   <span>Add</span>
                 </button>
               </div>
+              {newMemoryAutoSuggestion.tags.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5 px-2 pt-2 border-t border-zinc-100 dark:border-white/[0.06] text-[11px]">
+                  <span className="inline-flex items-center gap-1 text-zinc-500 dark:text-zinc-400 mr-1">
+                    <Wand2 size={11} className="text-accent-ink" aria-hidden="true" />
+                    <span>
+                      {newMemoryAutoSuggestion.matchedFolders.length > 0
+                        ? `Auto-linked (${newMemoryAutoSuggestion.matchedFolders.join(', ')}):`
+                        : 'Context #tags:'}
+                    </span>
+                  </span>
+                  {newMemoryAutoSuggestion.tags.map((tag) => (
+                    <button
+                      key={tag}
+                      type="button"
+                      onClick={() => setDismissedDraftTags((prev) => [...prev, tag])}
+                      aria-label={`Remove auto tag ${tag}`}
+                      title={`Click to remove #${tag}`}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-primary/10 text-accent-ink font-medium hover:bg-red-500/15 hover:text-red-500 transition-colors"
+                    >
+                      <span>#{tag}</span>
+                      <X size={10} aria-hidden="true" />
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
             {/* Search + Clear All */}
@@ -1115,7 +1238,7 @@ const MemoryView: React.FC<MemoryViewProps> = ({
                       type="text"
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder="Search saved memories..."
+                      placeholder="Search saved memories or #tags..."
                       aria-label="Search saved memories"
                       className="w-full bg-white dark:bg-[#111114] border border-zinc-200 dark:border-white/10 rounded-xl pl-9 pr-8 py-2 text-sm text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none focus:border-primary"
                     />
@@ -1132,6 +1255,20 @@ const MemoryView: React.FC<MemoryViewProps> = ({
                   </div>
 
                   <div className="flex flex-wrap items-center justify-end gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={handleAutoTagAllMemories}
+                      disabled={isAutoTagging || isScanningCleanup || isApplyingCleanup}
+                      title="Generate #tags from project folder templates to link memories with chats"
+                      className="inline-flex items-center gap-1.5 min-h-[44px] lg:min-h-0 text-xs font-medium text-zinc-700 dark:text-zinc-200 px-2.5 py-2 rounded-lg border border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/[0.06] disabled:opacity-50 transition-colors whitespace-nowrap"
+                    >
+                      {isAutoTagging ? (
+                        <Loader2 size={13} className="animate-spin" aria-hidden="true" />
+                      ) : (
+                        <Wand2 size={13} className="text-accent-ink" aria-hidden="true" />
+                      )}
+                      <span>{isAutoTagging ? 'Tagging…' : 'Auto-tag'}</span>
+                    </button>
                     {memories.length >= 2 && (
                       <button
                         type="button"
@@ -1165,14 +1302,17 @@ const MemoryView: React.FC<MemoryViewProps> = ({
                   </div>
                 </div>
 
-                {/* Tag Filter Chips Bar */}
-                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1" role="group" aria-label="Filter memories by tag">
+                {/* Category Filter Row */}
+                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1" role="group" aria-label="Filter memories by category">
                   <button
                     type="button"
-                    onClick={() => setSelectedMemoryTag(null)}
+                    onClick={() => {
+                      setSelectedMemoryTag(null);
+                      setSelectedContextTag(null);
+                    }}
                     className={clsx(
                       'px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 transition-colors border',
-                      selectedMemoryTag === null
+                      selectedMemoryTag === null && selectedContextTag === null
                         ? 'bg-zinc-900 dark:bg-white text-white dark:text-[#020202] border-transparent'
                         : 'text-zinc-600 dark:text-zinc-400 bg-white dark:bg-white/5 border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/10'
                     )}
@@ -1199,6 +1339,35 @@ const MemoryView: React.FC<MemoryViewProps> = ({
                     );
                   })}
                 </div>
+
+                {/* Folder-Template Context #Tag Filter Row */}
+                {contextTagCounts.length > 0 && (
+                  <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1" role="group" aria-label="Filter memories by folder context tag">
+                    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-500 dark:text-zinc-400 shrink-0 pr-1">
+                      <Hash size={11} aria-hidden="true" />
+                      <span>Context links:</span>
+                    </span>
+                    {contextTagCounts.slice(0, 12).map(({ tag, count }) => {
+                      const isSelected = selectedContextTag === tag;
+                      return (
+                        <button
+                          key={tag}
+                          type="button"
+                          onClick={() => setSelectedContextTag(isSelected ? null : tag)}
+                          className={clsx(
+                            'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors border',
+                            isSelected
+                              ? 'bg-primary/20 border-primary/50 text-accent-ink'
+                              : 'text-zinc-600 dark:text-zinc-300 bg-white dark:bg-white/[0.04] border-zinc-200 dark:border-white/10 hover:border-primary/40 hover:text-accent-ink'
+                          )}
+                        >
+                          <span>#{tag}</span>
+                          <span className="text-[10px] font-mono tabular-nums opacity-70">{count}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             )}
 
@@ -1358,30 +1527,88 @@ const MemoryView: React.FC<MemoryViewProps> = ({
                           aria-label="Edit memory"
                           className="w-full rounded-lg bg-zinc-50 dark:bg-black/40 border border-zinc-200 dark:border-white/10 p-2 text-sm text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-primary"
                         />
-                        <div className="flex items-center gap-2">
-                          <select
-                            value={editingTag}
-                            onChange={(e) => setEditingTag(e.target.value as MemoryTag)}
-                            aria-label="Edit memory tag"
-                            className="px-2.5 py-1.5 rounded-lg text-xs bg-zinc-100 dark:bg-white/5 border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-300 focus:outline-none focus:border-primary"
+
+                        {/* Edit Context Tags */}
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {editingContextTags.map((tag) => (
+                            <span
+                              key={tag}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-primary/10 text-accent-ink text-[11px] font-medium"
+                            >
+                              <span>#{tag}</span>
+                              <button
+                                type="button"
+                                onClick={() => setEditingContextTags((prev) => prev.filter((t) => t !== tag))}
+                                aria-label={`Remove context tag ${tag}`}
+                                className="hover:text-red-500 transition-colors"
+                              >
+                                <X size={10} />
+                              </button>
+                            </span>
+                          ))}
+                          {editingContextTags.length < MAX_SESSION_TAGS && (
+                            <div className="inline-flex items-center gap-1">
+                              <input
+                                type="text"
+                                value={editingTagInput}
+                                onChange={(e) => setEditingTagInput(e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') {
+                                    e.preventDefault();
+                                    const clean = normalizeTag(editingTagInput);
+                                    if (clean && !editingContextTags.includes(clean)) {
+                                      setEditingContextTags((prev) => [...prev, clean].slice(0, MAX_SESSION_TAGS));
+                                    }
+                                    setEditingTagInput('');
+                                  }
+                                }}
+                                placeholder="+ #tag"
+                                aria-label="Add context tag"
+                                maxLength={24}
+                                className="w-24 px-2 py-0.5 rounded-md bg-zinc-50 dark:bg-black/40 border border-zinc-200 dark:border-white/10 text-[11px] text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:border-primary"
+                              />
+                            </div>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const generated = generateMemoryTemplateTags(
+                                editingText,
+                                resolvedProjects,
+                                editingContextTags
+                              );
+                              setEditingContextTags(generated.tags);
+                            }}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium text-zinc-600 dark:text-zinc-300 border border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap"
                           >
-                            {MEMORY_TAGS.map((t) => (
-                              <option key={t} value={t}>
-                                {t}
-                              </option>
-                            ))}
-                          </select>
+                            <Wand2 size={11} className="text-accent-ink" aria-hidden="true" />
+                            <span>Auto-tag</span>
+                          </button>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          <AccessibleSelect<MemoryTag>
+                            value={editingTag}
+                            onChange={setEditingTag}
+                            options={MEMORY_TAG_OPTIONS}
+                            ariaLabel="Edit memory category"
+                            align="left"
+                          />
                           <button
                             type="button"
                             onClick={() => handleSaveEdit(item.id)}
-                            className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-accent-solid hover:opacity-90 transition-opacity"
+                            className="min-h-[38px] lg:min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-semibold bg-accent-solid hover:opacity-90 transition-opacity whitespace-nowrap"
                           >
                             Save
                           </button>
                           <button
                             type="button"
-                            onClick={() => setEditingId(null)}
-                            className="px-3 py-1.5 rounded-lg text-xs font-medium text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200"
+                            onClick={() => {
+                              setEditingId(null);
+                              setEditingContextTags([]);
+                              setEditingTagInput('');
+                            }}
+                            className="min-h-[38px] lg:min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-medium text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 whitespace-nowrap"
                           >
                             Cancel
                           </button>
@@ -1390,13 +1617,32 @@ const MemoryView: React.FC<MemoryViewProps> = ({
                     ) : (
                       <>
                         <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2 mb-1">
+                          <div className="flex flex-wrap items-center gap-2 mb-1">
                             <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold bg-primary/10 text-accent-ink">
                               {item.tag}
                             </span>
                             <span className="text-[10px] font-medium text-zinc-400 uppercase tracking-wider">
                               {item.source}
                             </span>
+                            {normalizeSessionTags(item.contextTags).map((cTag) => {
+                              const isActiveFilter = selectedContextTag === cTag;
+                              return (
+                                <button
+                                  key={cTag}
+                                  type="button"
+                                  onClick={() => setSelectedContextTag(isActiveFilter ? null : cTag)}
+                                  aria-label={`Filter memories by #${cTag}`}
+                                  className={clsx(
+                                    'text-[11px] font-medium transition-colors rounded px-1 -mx-0.5',
+                                    isActiveFilter
+                                      ? 'text-accent-ink bg-primary/15'
+                                      : 'text-zinc-500 dark:text-zinc-400 hover:text-accent-ink'
+                                  )}
+                                >
+                                  #{cTag}
+                                </button>
+                              );
+                            })}
                           </div>
                           <p className="text-sm text-zinc-800 dark:text-zinc-200 leading-relaxed whitespace-pre-wrap">
                             {item.content}
@@ -1412,6 +1658,8 @@ const MemoryView: React.FC<MemoryViewProps> = ({
                               setEditingId(item.id);
                               setEditingText(item.content);
                               setEditingTag(item.tag || 'Context');
+                              setEditingContextTags(normalizeSessionTags(item.contextTags));
+                              setEditingTagInput('');
                             }}
                             aria-label="Edit memory"
                             className="min-h-[40px] min-w-[40px] lg:min-h-0 lg:min-w-0"
@@ -1423,7 +1671,7 @@ const MemoryView: React.FC<MemoryViewProps> = ({
                             tone="danger"
                             tooltip="Delete memory"
                             tooltipSide="top"
-                            onClick={() => handleDeleteMemory(item.id)}
+                            onClick={() => handleDeleteMemory(item)}
                             aria-label="Delete memory"
                             className="min-h-[40px] min-w-[40px] lg:min-h-0 lg:min-w-0"
                           >
@@ -1458,8 +1706,21 @@ const MemoryView: React.FC<MemoryViewProps> = ({
               <div className="flex items-center justify-between pt-3 border-t border-zinc-100 dark:border-white/5 mt-3">
                 <button
                   type="button"
-                  onClick={() => setCustomInstruction('')}
-                  className="min-h-[44px] lg:min-h-0 px-2 text-xs font-medium text-zinc-500 hover:text-red-500 transition-colors"
+                  disabled={!shouldConfirmClearInstruction(customInstruction) || isInstructionSaving}
+                  onClick={() => {
+                    if (!shouldConfirmClearInstruction(customInstruction)) return;
+                    void confirm({
+                      title: 'Clear custom instructions?',
+                      message: 'This clears the personal instructions editor. Click "Save instructions" afterward if you want to remove saved instructions from your account.',
+                      confirmLabel: 'Clear Instructions',
+                      variant: 'warning',
+                      onConfirm: () => {
+                        setCustomInstruction('');
+                        addToast('Instructions cleared from editor', 'info');
+                      },
+                    });
+                  }}
+                  className="min-h-[44px] lg:min-h-0 px-2 text-xs font-medium text-zinc-500 hover:text-red-500 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   Clear
                 </button>
@@ -1482,16 +1743,6 @@ const MemoryView: React.FC<MemoryViewProps> = ({
             <div key={id} role="tabpanel" id={`memory-panel-${id}`} aria-labelledby={`memory-tab-${id}`} hidden />
           ))}
       </div>
-
-      <ConfirmationModal
-        isOpen={isClearMemoriesModalOpen}
-        onClose={() => setIsClearMemoriesModalOpen(false)}
-        onConfirm={handleConfirmClearAll}
-        title="Delete all saved memories?"
-        message="This permanently removes every saved memory from Personal Intelligence across your synced workspace. This cannot be undone."
-        confirmLabel="Clear All Memories"
-        variant="danger"
-      />
     </WorkspaceViewShell>
   );
 };
