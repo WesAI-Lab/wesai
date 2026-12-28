@@ -406,7 +406,7 @@ const InputArea: React.FC<InputAreaProps> = ({
                   type="button"
                   onClick={() => setIsMenuOpen(!isMenuOpen)}
                   className={clsx(
-                    'w-10 h-10 sm:w-9 sm:h-9 flex items-center justify-center rounded-full transition-all duration-200',
+                    'w-11 h-11 lg:w-9 lg:h-9 flex items-center justify-center rounded-full transition-all duration-200',
                     isMenuOpen
                       ? 'bg-zinc-100 dark:bg-white/10 text-zinc-900 dark:text-white rotate-45'
                       : 'text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/10 hover:text-zinc-900 dark:hover:text-white'
@@ -489,11 +489,11 @@ const InputArea: React.FC<InputAreaProps> = ({
             />
 
             {/* Right Controls: Skill picker, Think toggle, Mic (Live), Send / Stop */}
-            <div className="shrink-0 order-3 ml-auto sm:order-none sm:ml-0 flex items-center gap-1">
+            <div className="shrink-0 order-3 ml-auto sm:order-none sm:ml-0 flex items-center gap-0.5 sm:gap-1">
               <div className="relative shrink-0">
                 <div
                   className={clsx(
-                    'flex items-center h-9 sm:h-8 rounded-full transition-colors',
+                    'flex items-center h-11 lg:h-8 rounded-full transition-colors',
                     activeSkill
                       ? 'bg-primary/15 text-accent-ink border border-primary/30'
                       : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-white/10 hover:text-zinc-800 dark:hover:text-zinc-200'
@@ -557,7 +557,7 @@ const InputArea: React.FC<InputAreaProps> = ({
                 type="button"
                 onClick={handleToggleThink}
                 className={clsx(
-                  'flex items-center justify-center gap-1.5 px-2.5 min-w-[36px] h-9 sm:h-8 rounded-full text-[13px] font-medium transition-colors whitespace-nowrap',
+                  'flex items-center justify-center gap-1.5 px-2.5 min-w-[44px] lg:min-w-[36px] h-11 lg:h-8 rounded-full text-[13px] font-medium transition-colors whitespace-nowrap',
                   isThinking
                     ? 'bg-primary/15 text-accent-ink'
                     : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-white/10 hover:text-zinc-800 dark:hover:text-zinc-200'
@@ -573,7 +573,7 @@ const InputArea: React.FC<InputAreaProps> = ({
                 <button
                   type="button"
                   onClick={() => onSetMode(AppMode.LIVE)}
-                  className="w-9 h-9 sm:w-8 sm:h-8 flex items-center justify-center rounded-full text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-white/10 hover:text-zinc-900 dark:hover:text-white transition-colors"
+                  className="w-11 h-11 lg:w-8 lg:h-8 flex items-center justify-center rounded-full text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-white/10 hover:text-zinc-900 dark:hover:text-white transition-colors"
                   aria-label="Start voice mode"
                 >
                   <Mic size={17} strokeWidth={1.75} />
@@ -585,7 +585,7 @@ const InputArea: React.FC<InputAreaProps> = ({
                   <button
                     type="button"
                     onClick={handleStop}
-                    className="w-10 h-10 sm:w-9 sm:h-9 flex items-center justify-center rounded-full bg-zinc-900 dark:bg-[#f3f4f7] text-white dark:text-[#020202] transition-all duration-200 hover:scale-105 active:scale-95"
+                    className="w-11 h-11 lg:w-9 lg:h-9 flex items-center justify-center rounded-full bg-zinc-900 dark:bg-[#f3f4f7] text-white dark:text-[#020202] transition-all duration-200 hover:scale-105 active:scale-95"
                     aria-label="Stop generation"
                   >
                     <Square size={12} fill="currentColor" />
@@ -599,7 +599,7 @@ const InputArea: React.FC<InputAreaProps> = ({
                     disabled={!canSend}
                     aria-label="Send message"
                     className={clsx(
-                      'w-10 h-10 sm:w-9 sm:h-9 flex items-center justify-center rounded-full transition-all duration-200',
+                      'w-11 h-11 lg:w-9 lg:h-9 flex items-center justify-center rounded-full transition-all duration-200',
                       canSend
                         ? 'bg-accent-gradient hover:opacity-90 hover:scale-105 active:scale-95 shadow-sm'
                         : 'bg-primary/30 dark:bg-accent/25 text-white/90 dark:text-zinc-300/70 cursor-not-allowed'

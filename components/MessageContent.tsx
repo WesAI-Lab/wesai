@@ -46,11 +46,11 @@ const MessageContent: React.FC<MessageContentProps> = ({
     
     if (isImage) {
         return (
-            <button type="button" aria-label="Preview generated image" className="mt-2 group relative inline-block cursor-zoom-in" onClick={() => onPreviewImage(content)}>
+            <button type="button" aria-label="Preview generated image" className="mt-2 group relative inline-block max-w-full cursor-zoom-in" onClick={() => onPreviewImage(content)}>
                 <img 
                     src={content} 
                     alt="AI-generated image preview" 
-                    className="rounded-xl border border-zinc-200 dark:border-zinc-700 shadow-lg max-w-sm transition-transform group-hover:scale-[1.01]"
+                    className="rounded-xl border border-zinc-200 dark:border-zinc-700 shadow-lg w-full max-w-sm h-auto transition-transform group-hover:scale-[1.01]"
                     loading="lazy"
                     decoding="async"
                 />

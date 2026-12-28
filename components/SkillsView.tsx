@@ -199,7 +199,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
         <button
           type="button"
           onClick={() => handleOpenCreate()}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold bg-zinc-900 dark:bg-white text-white dark:text-[#020202] hover:opacity-90 transition-opacity shadow-sm"
+          className="inline-flex items-center gap-2 min-h-[44px] lg:min-h-0 px-4 py-2 rounded-xl text-sm font-semibold bg-zinc-900 dark:bg-white text-white dark:text-[#020202] hover:opacity-90 transition-opacity shadow-sm"
         >
           <Plus size={16} />
           <span>New custom skill</span>
@@ -227,7 +227,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                     aria-selected={isActive}
                     onClick={() => setActiveTab(tab.id as any)}
                     className={clsx(
-                      'px-3.5 py-2 sm:py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors border shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary',
+                      'min-h-[44px] lg:min-h-0 px-3.5 py-2 sm:py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors border shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary',
                       isActive
                         ? 'bg-zinc-900 dark:bg-white text-white dark:text-[#020202] border-transparent'
                         : 'bg-transparent text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/5'
@@ -272,7 +272,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                   type="button"
                   onClick={() => setSelectedCategory(cat.id)}
                   className={clsx(
-                    'px-3 py-1 rounded-full text-xs font-medium whitespace-nowrap transition-colors border',
+                    'min-h-[40px] lg:min-h-0 px-3 py-1 rounded-full text-xs font-medium whitespace-nowrap transition-colors border shrink-0',
                     isSelected
                       ? 'border-primary/50 bg-primary/10 text-accent-ink font-semibold'
                       : 'border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-white/5'
@@ -367,7 +367,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                           type="button"
                           onClick={() => handleToggleDefault(skill)}
                           className={clsx(
-                            'px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap',
+                            'min-h-[44px] lg:min-h-0 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap',
                             isDefault
                               ? 'bg-primary/10 text-accent-ink hover:bg-primary/20'
                               : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-white/5'
@@ -380,7 +380,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                           <button
                             type="button"
                             onClick={() => handleOpenCreate(skill)}
-                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap"
+                            className="inline-flex items-center gap-1 min-h-[44px] lg:min-h-0 px-3 py-1.5 rounded-lg text-xs font-medium border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap"
                           >
                             <Copy size={12} />
                             <span>Customize</span>
@@ -388,7 +388,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                           <button
                             type="button"
                             onClick={() => onUseSkillInChat(skill)}
-                            className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-zinc-900 dark:bg-white text-white dark:text-[#020202] hover:opacity-90 transition-opacity whitespace-nowrap"
+                            className="inline-flex items-center gap-1 min-h-[44px] lg:min-h-0 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-zinc-900 dark:bg-white text-white dark:text-[#020202] hover:opacity-90 transition-opacity whitespace-nowrap"
                           >
                             <span>Use in chat</span>
                           </button>
@@ -493,7 +493,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                             type="button"
                             onClick={() => handleToggleDefault(skill)}
                             className={clsx(
-                              'px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap',
+                              'min-h-[44px] lg:min-h-0 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap',
                               isDefault
                                 ? 'bg-primary/10 text-accent-ink hover:bg-primary/20'
                                 : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-white/5'
@@ -505,7 +505,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                             type="button"
                             onClick={() => handleOpenEdit(skill)}
                             aria-label={`Edit skill ${skill.name}`}
-                            className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/5 transition-colors"
+                            className="min-h-[44px] min-w-[44px] lg:min-h-[32px] lg:min-w-[32px] flex items-center justify-center rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/5 transition-colors"
                           >
                             <Edit3 size={15} />
                           </button>
@@ -513,7 +513,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                             type="button"
                             onClick={() => setSkillToDelete(skill)}
                             aria-label={`Delete skill ${skill.name}`}
-                            className="p-1.5 rounded-lg text-zinc-400 hover:text-red-500 hover:bg-red-500/10 transition-colors"
+                            className="min-h-[44px] min-w-[44px] lg:min-h-[32px] lg:min-w-[32px] flex items-center justify-center rounded-lg text-zinc-400 hover:text-red-500 hover:bg-red-500/10 transition-colors"
                           >
                             <Trash2 size={15} />
                           </button>
@@ -522,7 +522,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                         <button
                           type="button"
                           onClick={() => onUseSkillInChat(skill)}
-                          className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-zinc-900 dark:bg-white text-white dark:text-[#020202] hover:opacity-90 transition-opacity whitespace-nowrap"
+                          className="inline-flex items-center gap-1 min-h-[44px] lg:min-h-0 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-zinc-900 dark:bg-white text-white dark:text-[#020202] hover:opacity-90 transition-opacity whitespace-nowrap"
                         >
                           <span>Use in chat</span>
                         </button>
@@ -562,7 +562,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsEditorOpen(false)}
-                  className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors shrink-0"
+                  className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors shrink-0"
                   aria-label="Close skill editor"
                 >
                   <X size={18} aria-hidden="true" />
@@ -697,7 +697,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsEditorOpen(false)}
-                  className="px-4 py-2 rounded-xl text-sm font-medium text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/5 transition-colors"
+                  className="min-h-[44px] lg:min-h-0 px-4 py-2 rounded-xl text-sm font-medium text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/5 transition-colors"
                 >
                   Cancel
                 </button>
@@ -705,7 +705,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                   type="button"
                   onClick={handleSaveSkill}
                   disabled={isSaving || !draftName.trim() || !draftInstructions.trim()}
-                  className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl text-sm font-semibold bg-zinc-900 dark:bg-white text-white dark:text-[#020202] hover:opacity-90 disabled:opacity-40 transition-opacity shadow-sm"
+                  className="inline-flex items-center gap-1.5 min-h-[44px] lg:min-h-0 px-5 py-2 rounded-xl text-sm font-semibold bg-zinc-900 dark:bg-white text-white dark:text-[#020202] hover:opacity-90 disabled:opacity-40 transition-opacity shadow-sm"
                 >
                   {isSaving && <Loader2 size={14} className="animate-spin" aria-hidden="true" />}
                   <span>{editingSkillId ? 'Save changes' : 'Create skill'}</span>

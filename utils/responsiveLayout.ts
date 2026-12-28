@@ -1,5 +1,6 @@
 export const MOBILE_BREAKPOINT_PX = 768;
 export const DESKTOP_SIDEBAR_BREAKPOINT_PX = 1024;
+export const ARTIFACT_SPLIT_BREAKPOINT_PX = DESKTOP_SIDEBAR_BREAKPOINT_PX;
 
 export const ARTIFACT_MIN_WIDTH_PX = 340;
 export const ARTIFACT_MIN_CHAT_WIDTH_PX = 340;
@@ -12,6 +13,10 @@ export function isCompactNavigationWidth(viewportWidth: number): boolean {
 
 export function isMobileViewportWidth(viewportWidth: number): boolean {
   return viewportWidth < MOBILE_BREAKPOINT_PX;
+}
+
+export function isArtifactSplitViewportWidth(viewportWidth: number): boolean {
+  return viewportWidth >= ARTIFACT_SPLIT_BREAKPOINT_PX;
 }
 
 export function getArtifactWidthBounds(viewportWidth: number): {

@@ -62,8 +62,8 @@ const WorkspaceViewShell: React.FC<WorkspaceViewShellProps> = ({
           </div>
         </div>
       ) : (
-        <div className="flex-1 overflow-y-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6 custom-scrollbar">
-          <div className={clsx(maxWidthClass, 'mx-auto')}>{children}</div>
+        <div className="flex-1 overflow-y-auto overflow-x-hidden px-4 sm:px-6 lg:px-8 py-5 sm:py-6 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-6 custom-scrollbar">
+          <div className={clsx(maxWidthClass, 'mx-auto min-w-0')}>{children}</div>
         </div>
       )}
     </div>

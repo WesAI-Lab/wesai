@@ -549,7 +549,7 @@ const MemoryView: React.FC<MemoryViewProps> = ({
       <button
         type="button"
         onClick={() => setSubView('hub')}
-        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium text-zinc-600 dark:text-zinc-300 border border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap"
+        className="inline-flex items-center gap-1 min-h-[44px] lg:min-h-0 px-3 py-1.5 lg:px-2.5 lg:py-1 rounded-lg text-xs font-medium text-zinc-600 dark:text-zinc-300 border border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap"
       >
         <ChevronLeft size={14} />
         <span>Overview</span>
@@ -598,7 +598,7 @@ const MemoryView: React.FC<MemoryViewProps> = ({
                   requestAnimationFrame(() => document.getElementById(`memory-tab-${nextTab.id}`)?.focus());
                 }}
                 className={clsx(
-                  'px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors border shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary',
+                  'min-h-[44px] lg:min-h-0 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors border shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary',
                   isActive
                     ? 'bg-zinc-900 dark:bg-white text-white dark:text-[#020202] border-transparent'
                     : 'bg-transparent text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/5'
@@ -749,7 +749,7 @@ const MemoryView: React.FC<MemoryViewProps> = ({
                       type="button"
                       onClick={handleCopyMemoryNotes}
                       disabled={memories.length === 0 && !summary.trim() && !customInstruction.trim()}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium text-zinc-700 dark:text-zinc-200 border border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/[0.06] disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap"
+                      className="inline-flex items-center gap-1.5 min-h-[44px] lg:min-h-0 px-3 py-2 rounded-lg text-xs font-medium text-zinc-700 dark:text-zinc-200 border border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/[0.06] disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap"
                     >
                       <Copy size={13} aria-hidden="true" />
                       <span>Copy notes</span>
@@ -758,7 +758,7 @@ const MemoryView: React.FC<MemoryViewProps> = ({
                       type="button"
                       onClick={handleExportMemoryJson}
                       disabled={memories.length === 0 && !summary.trim() && !customInstruction.trim()}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-zinc-900 dark:bg-white text-white dark:text-[#020202] hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed transition-opacity whitespace-nowrap"
+                      className="inline-flex items-center gap-1.5 min-h-[44px] lg:min-h-0 px-3.5 py-2 rounded-lg text-xs font-semibold bg-zinc-900 dark:bg-white text-white dark:text-[#020202] hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed transition-opacity whitespace-nowrap"
                     >
                       <Download size={13} aria-hidden="true" />
                       <span>Export .json</span>
@@ -819,7 +819,7 @@ const MemoryView: React.FC<MemoryViewProps> = ({
                         <button
                           type="button"
                           onClick={handleCopySummary}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/5 transition-colors"
+                          className="inline-flex items-center gap-1.5 min-h-[44px] lg:min-h-0 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/5 transition-colors"
                           aria-label="Copy memory summary"
                         >
                           {summaryCopied ? (
@@ -835,7 +835,7 @@ const MemoryView: React.FC<MemoryViewProps> = ({
                             setSummaryDraft(summary);
                             setIsEditingSummary(true);
                           }}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/5 transition-colors"
+                          className="inline-flex items-center gap-1.5 min-h-[44px] lg:min-h-0 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/5 transition-colors"
                           aria-label="Edit memory summary"
                         >
                           <Pencil size={13} aria-hidden="true" />
@@ -848,7 +848,7 @@ const MemoryView: React.FC<MemoryViewProps> = ({
                       type="button"
                       onClick={handleGenerateSummary}
                       disabled={isSummarizing || memories.length === 0}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-zinc-900 dark:bg-white text-white dark:text-[#020202] hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed transition-opacity"
+                      className="inline-flex items-center gap-1.5 min-h-[44px] lg:min-h-0 px-3 py-1.5 rounded-lg text-xs font-semibold bg-zinc-900 dark:bg-white text-white dark:text-[#020202] hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed transition-opacity"
                     >
                       {isSummarizing ? (
                         <Loader2 size={13} className="animate-spin" aria-hidden="true" />
@@ -1031,7 +1031,7 @@ const MemoryView: React.FC<MemoryViewProps> = ({
                     onClick={handleImportMemories}
                     disabled={!importText.trim() || isImporting}
                     className={clsx(
-                      'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0',
+                      'inline-flex items-center justify-center gap-1.5 min-h-[44px] lg:min-h-0 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0',
                       importText.trim()
                         ? 'bg-zinc-900 dark:bg-white text-white dark:text-[#020202] hover:opacity-90'
                         : 'bg-zinc-200 dark:bg-white/10 text-zinc-400 cursor-not-allowed'
@@ -1067,7 +1067,7 @@ const MemoryView: React.FC<MemoryViewProps> = ({
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
                 disabled={isImportingChats}
-                className="mt-4 inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold bg-zinc-900 dark:bg-white text-white dark:text-[#020202] hover:opacity-90 disabled:opacity-60 transition-opacity whitespace-nowrap"
+                className="mt-4 inline-flex items-center gap-2 min-h-[44px] lg:min-h-0 px-4 py-2 rounded-lg text-xs font-semibold bg-zinc-900 dark:bg-white text-white dark:text-[#020202] hover:opacity-90 disabled:opacity-60 transition-opacity whitespace-nowrap"
               >
                 {isImportingChats ? (
                   <Loader2 size={15} className="animate-spin" />
@@ -1145,7 +1145,7 @@ const MemoryView: React.FC<MemoryViewProps> = ({
                       type="button"
                       onClick={handleScanDuplicates}
                       disabled={isScanningCleanup || isApplyingCleanup}
-                      className="inline-flex items-center gap-1.5 text-xs font-medium text-accent-ink px-2.5 py-2 rounded-lg border border-primary/25 bg-primary/5 hover:bg-primary/10 disabled:opacity-50 transition-colors whitespace-nowrap"
+                      className="inline-flex items-center gap-1.5 min-h-[44px] lg:min-h-0 text-xs font-medium text-accent-ink px-2.5 py-2 rounded-lg border border-primary/25 bg-primary/5 hover:bg-primary/10 disabled:opacity-50 transition-colors whitespace-nowrap"
                     >
                       {isScanningCleanup ? (
                         <Loader2 size={13} className="animate-spin" aria-hidden="true" />
@@ -1158,7 +1158,7 @@ const MemoryView: React.FC<MemoryViewProps> = ({
                   <button
                     type="button"
                     onClick={handleExportMemoryJson}
-                    className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-200 px-2.5 py-2 rounded-lg border border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 min-h-[44px] lg:min-h-0 text-xs font-medium text-zinc-700 dark:text-zinc-200 px-2.5 py-2 rounded-lg border border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap"
                   >
                     <Download size={13} aria-hidden="true" />
                     <span>Export</span>
@@ -1166,7 +1166,7 @@ const MemoryView: React.FC<MemoryViewProps> = ({
                   <button
                     type="button"
                     onClick={handleClearAll}
-                    className="text-xs font-medium text-red-500 hover:text-red-400 px-2.5 py-2 rounded-lg hover:bg-red-500/10 transition-colors shrink-0 whitespace-nowrap"
+                    className="min-h-[44px] lg:min-h-0 text-xs font-medium text-red-500 hover:text-red-400 px-2.5 py-2 rounded-lg hover:bg-red-500/10 transition-colors shrink-0 whitespace-nowrap"
                   >
                     Delete all
                   </button>
@@ -1368,6 +1368,7 @@ const MemoryView: React.FC<MemoryViewProps> = ({
                               setEditingText(item.content);
                             }}
                             aria-label="Edit memory"
+                            className="min-h-[40px] min-w-[40px] lg:min-h-0 lg:min-w-0"
                           >
                             <Pencil size={14} />
                           </HoverIconButton>
@@ -1378,6 +1379,7 @@ const MemoryView: React.FC<MemoryViewProps> = ({
                             tooltipSide="top"
                             onClick={() => handleDeleteMemory(item.id)}
                             aria-label="Delete memory"
+                            className="min-h-[40px] min-w-[40px] lg:min-h-0 lg:min-w-0"
                           >
                             <Trash2 size={14} />
                           </HoverIconButton>
@@ -1411,7 +1413,7 @@ const MemoryView: React.FC<MemoryViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setCustomInstruction('')}
-                  className="text-xs font-medium text-zinc-500 hover:text-red-500 transition-colors"
+                  className="min-h-[44px] lg:min-h-0 px-2 text-xs font-medium text-zinc-500 hover:text-red-500 transition-colors"
                 >
                   Clear
                 </button>
@@ -1419,7 +1421,7 @@ const MemoryView: React.FC<MemoryViewProps> = ({
                   type="button"
                   onClick={handleSaveInstructions}
                   disabled={isInstructionSaving}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-zinc-900 dark:bg-white text-white dark:text-[#020202] hover:opacity-90 transition-opacity whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 min-h-[44px] lg:min-h-0 px-4 py-2 rounded-lg text-xs font-semibold bg-zinc-900 dark:bg-white text-white dark:text-[#020202] hover:opacity-90 transition-opacity whitespace-nowrap"
                 >
                   {isInstructionSaving && <Loader2 size={13} className="animate-spin" />}
                   <span>Save instructions</span>

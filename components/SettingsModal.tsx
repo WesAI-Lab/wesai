@@ -261,7 +261,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
       <div
         ref={dialogRef}
         tabIndex={-1}
-        className="fixed inset-0 z-[90] flex items-center justify-center overflow-hidden p-3 sm:p-6 outline-none"
+        className="fixed inset-0 z-[90] flex items-center justify-center overflow-hidden p-2 sm:p-6 outline-none"
         role="dialog"
         aria-modal="true"
         aria-label="Settings"
@@ -272,17 +272,17 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
           aria-hidden="true"
         />
 
-        <div className="modal-surface relative z-10 my-auto w-full max-w-3xl h-[min(620px,calc(100dvh-2rem))] max-h-[calc(100dvh-2rem)] overflow-hidden flex flex-col md:flex-row animate-in fade-in zoom-in-95 duration-200">
+        <div className="modal-surface relative z-10 my-auto w-full max-w-3xl h-[min(640px,calc(100dvh-1rem))] sm:h-[min(620px,calc(100dvh-2rem))] max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-2rem)] overflow-hidden flex flex-col md:flex-row animate-in fade-in zoom-in-95 duration-200">
           {/* Sidebar Navigation (desktop) / Top Tab Bar (mobile) */}
           <aside className="md:w-52 shrink-0 bg-[#f8f9fb] dark:bg-[#141416] border-b md:border-b-0 md:border-r border-zinc-200/80 dark:border-white/[0.08] flex flex-col">
-            <div className="flex items-center justify-between px-4 pt-4 pb-3 md:px-5 md:pt-5 md:pb-4">
+            <div className="flex items-center justify-between px-4 pt-3.5 pb-2.5 md:px-5 md:pt-5 md:pb-4">
               <h2 className="text-base font-semibold tracking-tight text-zinc-950 dark:text-[#f3f4f7]">
                 Settings
               </h2>
               <button
                 type="button"
                 onClick={onClose}
-                className="md:hidden p-1.5 rounded-lg text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
+                className="md:hidden min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
                 aria-label="Close Settings"
               >
                 <X size={18} />
@@ -302,7 +302,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                     onClick={() => setActiveTab(id)}
                     aria-current={isActive ? 'page' : undefined}
                     className={clsx(
-                      'flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium whitespace-nowrap shrink-0 transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary',
+                      'flex items-center gap-2.5 min-h-[44px] md:min-h-0 px-3 py-2 rounded-lg text-sm font-medium whitespace-nowrap shrink-0 transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary',
                       isActive
                         ? 'bg-primary/10 text-zinc-950 dark:text-white shadow-sm md:shadow-none'
                         : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-100 hover:bg-black/[0.04] dark:hover:bg-white/[0.05]'
@@ -326,7 +326,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
           {/* Main Content Pane */}
           <div className="flex-1 min-w-0 flex flex-col bg-white dark:bg-[#0e0e10]">
             {/* Pane Header */}
-            <div className="flex items-center justify-between px-6 py-4 border-b border-zinc-200/80 dark:border-white/[0.08] shrink-0">
+            <div className="flex items-center justify-between px-4 py-3.5 sm:px-6 sm:py-4 border-b border-zinc-200/80 dark:border-white/[0.08] shrink-0">
               <h3 className="text-base font-semibold text-zinc-950 dark:text-[#f3f4f7]">
                 {activeMeta.label}
               </h3>
@@ -341,7 +341,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
 
             {/* Scrollable Body */}
-            <div className="flex-1 overflow-y-auto px-6 py-5 custom-scrollbar">
+            <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5 custom-scrollbar">
               {/* GENERAL TAB */}
               {activeTab === 'general' && (
                 <div>
@@ -380,7 +380,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                               applyAccentPalette(p.id);
                             }}
                             className={clsx(
-                              'flex items-center gap-2 p-2 rounded-xl border text-xs font-medium transition-all text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-primary',
+                              'flex items-center gap-2 min-h-[44px] md:min-h-0 p-2 rounded-xl border text-xs font-medium transition-all text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-primary',
                               isSelected
                                 ? 'border-primary bg-primary/10 text-zinc-950 dark:text-white ring-1 ring-primary/40'
                                 : 'border-zinc-200 dark:border-white/10 hover:bg-zinc-50 dark:hover:bg-white/[0.04] text-zinc-700 dark:text-zinc-300'
@@ -434,7 +434,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                         <button
                           type="button"
                           onClick={onRestartTour}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium text-zinc-800 dark:text-zinc-200 border border-zinc-200 dark:border-white/10 hover:bg-zinc-50 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0"
+                          className="inline-flex items-center gap-1.5 min-h-[44px] md:min-h-0 px-3.5 py-2 rounded-lg text-sm font-medium text-zinc-800 dark:text-zinc-200 border border-zinc-200 dark:border-white/10 hover:bg-zinc-50 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0"
                         >
                           <RotateCcw size={14} />
                           <span>Restart tour</span>
@@ -477,7 +477,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                             type="button"
                             onClick={triggerAvatarUpload}
                             aria-label="Upload profile photo"
-                            className="absolute bottom-0 right-0 w-7 h-7 rounded-full bg-white dark:bg-[#1e1e22] border border-zinc-200 dark:border-white/15 shadow-sm flex items-center justify-center text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-700 transition-colors"
+                            className="absolute bottom-0 right-0 w-9 h-9 md:w-7 md:h-7 rounded-full bg-white dark:bg-[#1e1e22] border border-zinc-200 dark:border-white/15 shadow-sm flex items-center justify-center text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-700 transition-colors"
                           >
                             <Camera size={13} />
                           </button>
@@ -497,7 +497,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                             onClick={triggerAvatarUpload}
                             disabled={isAvatarUploading}
                             aria-describedby={avatarError ? 'avatar-upload-error' : undefined}
-                            className="px-3 py-1.5 rounded-lg text-xs font-medium bg-zinc-900 dark:bg-white text-white dark:text-zinc-950 hover:opacity-90 transition-opacity disabled:opacity-50 whitespace-nowrap"
+                            className="min-h-[44px] md:min-h-0 px-3 py-1.5 rounded-lg text-xs font-medium bg-zinc-900 dark:bg-white text-white dark:text-zinc-950 hover:opacity-90 transition-opacity disabled:opacity-50 whitespace-nowrap"
                           >
                             {isAvatarUploading ? 'Uploading…' : 'Upload photo'}
                           </button>
@@ -506,7 +506,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                               type="button"
                               onClick={() => onUpdateAvatar(null)}
                               disabled={isAvatarUploading}
-                              className="px-3 py-1.5 rounded-lg text-xs font-medium text-zinc-600 dark:text-zinc-300 border border-zinc-200 dark:border-white/10 hover:bg-zinc-50 dark:hover:bg-white/[0.06] transition-colors disabled:opacity-50 whitespace-nowrap"
+                              className="min-h-[44px] md:min-h-0 px-3 py-1.5 rounded-lg text-xs font-medium text-zinc-600 dark:text-zinc-300 border border-zinc-200 dark:border-white/10 hover:bg-zinc-50 dark:hover:bg-white/[0.06] transition-colors disabled:opacity-50 whitespace-nowrap"
                             >
                               {googleAvatar ? 'Use Google photo' : 'Remove photo'}
                             </button>
@@ -568,7 +568,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                           type="button"
                           onClick={handleSwitchAccountClick}
                           disabled={isSwitchingAccount}
-                          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium bg-zinc-900 dark:bg-white text-white dark:text-zinc-950 hover:opacity-90 transition-opacity disabled:opacity-50"
+                          className="inline-flex items-center gap-2 min-h-[44px] md:min-h-0 px-4 py-2 rounded-lg text-sm font-medium bg-zinc-900 dark:bg-white text-white dark:text-zinc-950 hover:opacity-90 transition-opacity disabled:opacity-50"
                         >
                           {isSwitchingAccount ? (
                             <Loader2 size={15} className="animate-spin" aria-hidden="true" />
@@ -585,7 +585,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                           onSignOut();
                         }}
                         disabled={isSwitchingAccount}
-                        className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium text-zinc-800 dark:text-zinc-200 border border-zinc-200 dark:border-white/10 hover:bg-zinc-50 dark:hover:bg-white/[0.06] transition-colors disabled:opacity-50"
+                        className="inline-flex items-center gap-2 min-h-[44px] md:min-h-0 px-4 py-2 rounded-lg text-sm font-medium text-zinc-800 dark:text-zinc-200 border border-zinc-200 dark:border-white/10 hover:bg-zinc-50 dark:hover:bg-white/[0.06] transition-colors disabled:opacity-50"
                       >
                         <LogOut size={15} aria-hidden="true" />
                         <span>Sign out</span>
@@ -638,7 +638,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                             type="button"
                             onClick={handleClearInstruction}
                             disabled={isSavingInstruction}
-                            className="px-3 py-1.5 rounded-lg text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors disabled:opacity-50"
+                            className="min-h-[44px] md:min-h-0 px-3 py-1.5 rounded-lg text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors disabled:opacity-50"
                           >
                             Clear
                           </button>
@@ -651,7 +651,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                             !customInstruction.trim() ||
                             !hasUnsavedInstructionChanges
                           }
-                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium bg-accent-solid hover:opacity-90 transition-opacity disabled:opacity-40 disabled:cursor-not-allowed"
+                          className="inline-flex items-center gap-1.5 min-h-[44px] md:min-h-0 px-3.5 py-1.5 rounded-lg text-xs font-medium bg-accent-solid hover:opacity-90 transition-opacity disabled:opacity-40 disabled:cursor-not-allowed"
                         >
                           {isSavingInstruction && <Loader2 size={12} className="animate-spin" />}
                           <span>Save</span>
@@ -731,7 +731,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                             onClose();
                             onOpenSkills();
                           }}
-                          className="inline-flex items-center gap-1 px-3.5 py-2 rounded-xl text-xs font-medium text-zinc-800 dark:text-zinc-200 border border-zinc-200 dark:border-white/10 hover:bg-zinc-50 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0"
+                          className="inline-flex items-center justify-center gap-1 min-h-[44px] md:min-h-0 px-3.5 py-2 rounded-xl text-xs font-medium text-zinc-800 dark:text-zinc-200 border border-zinc-200 dark:border-white/10 hover:bg-zinc-50 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0"
                         >
                           <span>Manage skills</span>
                           <ArrowUpRight size={14} />
@@ -751,7 +751,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                             onClose();
                             onOpenMemory();
                           }}
-                          className="inline-flex items-center gap-1 px-3.5 py-2 rounded-lg text-sm font-medium text-zinc-800 dark:text-zinc-200 border border-zinc-200 dark:border-white/10 hover:bg-zinc-50 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0"
+                          className="inline-flex items-center gap-1 min-h-[44px] md:min-h-0 px-3.5 py-2 rounded-lg text-sm font-medium text-zinc-800 dark:text-zinc-200 border border-zinc-200 dark:border-white/10 hover:bg-zinc-50 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0"
                         >
                           <span>Manage memory</span>
                           <ArrowUpRight size={14} />
@@ -795,7 +795,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                         type="button"
                         onClick={handleExportSessions}
                         disabled={sessions.length === 0}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium text-zinc-800 dark:text-zinc-200 border border-zinc-200 dark:border-white/10 hover:bg-zinc-50 dark:hover:bg-white/[0.06] transition-colors disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap shrink-0"
+                        className="inline-flex items-center gap-1.5 min-h-[44px] md:min-h-0 px-3.5 py-2 rounded-lg text-sm font-medium text-zinc-800 dark:text-zinc-200 border border-zinc-200 dark:border-white/10 hover:bg-zinc-50 dark:hover:bg-white/[0.06] transition-colors disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap shrink-0"
                       >
                         <Download size={14} />
                         <span>Export JSON</span>
@@ -810,7 +810,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                       <button
                         type="button"
                         onClick={handleExportMemory}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium text-zinc-800 dark:text-zinc-200 border border-zinc-200 dark:border-white/10 hover:bg-zinc-50 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0"
+                        className="inline-flex items-center gap-1.5 min-h-[44px] md:min-h-0 px-3.5 py-2 rounded-lg text-sm font-medium text-zinc-800 dark:text-zinc-200 border border-zinc-200 dark:border-white/10 hover:bg-zinc-50 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0"
                       >
                         <Download size={14} aria-hidden="true" />
                         <span>Export JSON</span>
@@ -826,7 +826,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                         type="button"
                         onClick={() => setShowClearConfirm(true)}
                         disabled={sessions.length === 0}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium text-red-600 dark:text-red-400 border border-red-200 dark:border-red-500/30 hover:bg-red-50 dark:hover:bg-red-500/10 transition-colors disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap shrink-0"
+                        className="inline-flex items-center gap-1.5 min-h-[44px] md:min-h-0 px-3.5 py-2 rounded-lg text-sm font-medium text-red-600 dark:text-red-400 border border-red-200 dark:border-red-500/30 hover:bg-red-50 dark:hover:bg-red-500/10 transition-colors disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap shrink-0"
                       >
                         <Trash2 size={14} />
                         <span>Delete all</span>

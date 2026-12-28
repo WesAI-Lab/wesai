@@ -148,7 +148,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#f4f5f8] dark:bg-[#020202] text-zinc-900 dark:text-[#f3f4f7] font-sans transition-colors duration-200">
+    <div className="min-h-[100dvh] overflow-x-hidden flex flex-col bg-[#f4f5f8] dark:bg-[#020202] text-zinc-900 dark:text-[#f3f4f7] font-sans transition-colors duration-200">
       <PublicHeader
         activeRoute="home"
         onSignIn={handleGoogleSignIn}
@@ -303,7 +303,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
                     )}
 
                     <div className="p-5 sm:p-6 flex-1 flex flex-col justify-between gap-5">
-                      <div className="flex items-center justify-between gap-3">
+                      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                         <span className="text-xs font-mono tabular-nums font-semibold text-accent-ink">
                           {cap.num}
                         </span>
@@ -383,14 +383,14 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
                 <div className="mt-6 flex flex-wrap items-center gap-3">
                   <a
                     href="/privacy"
-                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-zinc-950 dark:bg-white px-4 py-2 text-xs sm:text-sm font-semibold text-white dark:text-[#020202] hover:opacity-90 transition-opacity whitespace-nowrap"
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-zinc-950 dark:bg-white px-4 py-2 text-xs sm:text-sm font-semibold text-white dark:text-[#020202] hover:opacity-90 transition-opacity whitespace-nowrap"
                   >
                     <ShieldCheck size={15} aria-hidden="true" />
                     <span>Read Privacy Policy</span>
                   </a>
                   <a
                     href="/terms"
-                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-zinc-300 dark:border-white/15 bg-white dark:bg-[#111114] px-4 py-2 text-xs sm:text-sm font-medium text-zinc-800 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap"
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-zinc-300 dark:border-white/15 bg-white dark:bg-[#111114] px-4 py-2 text-xs sm:text-sm font-medium text-zinc-800 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap"
                   >
                     <span>Terms of Service</span>
                   </a>

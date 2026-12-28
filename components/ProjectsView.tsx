@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useEffect } from 'react';
+import React, { useMemo, useState, useEffect, useRef } from 'react';
 import {
   FolderKanban,
   FolderPlus,
@@ -76,6 +76,14 @@ const ProjectsView: React.FC<ProjectsViewProps> = ({
   const [isSaving, setIsSaving] = useState(false);
   const [projectToDelete, setProjectToDelete] = useState<Project | null>(null);
   const [attachSessionId, setAttachSessionId] = useState('');
+  const editorRef = useRef<HTMLElement>(null);
+
+  const scrollToEditorOnCompact = () => {
+    if (typeof window === 'undefined' || window.matchMedia('(min-width: 1024px)').matches) return;
+    requestAnimationFrame(() => {
+      editorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  };
 
   const selectedProject = useMemo(
     () => (selectedProjectId ? projects.find((p) => p.id === selectedProjectId) ?? null : null),
@@ -126,12 +134,14 @@ const ProjectsView: React.FC<ProjectsViewProps> = ({
     setIsCreating(true);
     setSelectedProjectId(null);
     setDraft(EMPTY_DRAFT);
+    scrollToEditorOnCompact();
   };
 
   const handleSelectProject = (project: Project) => {
     setIsCreating(false);
     setSelectedProjectId(project.id);
     setAttachSessionId('');
+    scrollToEditorOnCompact();
   };
 
   const handleSave = async (e: React.FormEvent) => {
@@ -190,7 +200,7 @@ const ProjectsView: React.FC<ProjectsViewProps> = ({
         role="switch"
         aria-checked={workspaceRecallEnabled}
         className={clsx(
-          'inline-flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium border transition-colors whitespace-nowrap shrink-0',
+          'inline-flex items-center gap-2 min-h-[44px] lg:min-h-0 px-3 py-2 rounded-xl text-xs font-medium border transition-colors whitespace-nowrap shrink-0',
           workspaceRecallEnabled
             ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
             : 'border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] text-zinc-600 dark:text-zinc-300'
@@ -203,7 +213,7 @@ const ProjectsView: React.FC<ProjectsViewProps> = ({
       <button
         type="button"
         onClick={handleStartCreate}
-        className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-accent-solid text-xs font-semibold shadow-sm hover:opacity-90 transition-opacity whitespace-nowrap shrink-0"
+        className="inline-flex items-center gap-2 min-h-[44px] lg:min-h-0 px-3.5 py-2 rounded-xl bg-accent-solid text-xs font-semibold shadow-sm hover:opacity-90 transition-opacity whitespace-nowrap shrink-0"
       >
         <FolderPlus size={14} />
         <span>New project</span>
@@ -243,7 +253,7 @@ const ProjectsView: React.FC<ProjectsViewProps> = ({
               </p>
             </div>
           ) : (
-            <div className="space-y-1">
+            <div className="space-y-1 max-h-64 lg:max-h-none overflow-y-auto custom-scrollbar">
               {projects.map((project) => {
                 const isSelected = !isCreating && selectedProject?.id === project.id;
                 const colorMeta = PROJECT_COLOR_META[project.color] || PROJECT_COLOR_META.indigo;
@@ -254,7 +264,7 @@ const ProjectsView: React.FC<ProjectsViewProps> = ({
                     type="button"
                     onClick={() => handleSelectProject(project)}
                     className={clsx(
-                      'w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl text-left transition-colors',
+                      'w-full min-h-[48px] flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl text-left transition-colors',
                       isSelected
                         ? 'bg-zinc-100 dark:bg-white/[0.08] text-zinc-950 dark:text-white'
                         : 'text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-white/[0.04]'
@@ -286,8 +296,9 @@ const ProjectsView: React.FC<ProjectsViewProps> = ({
 
         {/* Right: Project Editor + Linked Chats */}
         <section
+          ref={editorRef}
           aria-label={isCreating ? 'Create project' : 'Project settings and chats'}
-          className="lg:col-span-8 space-y-5"
+          className="lg:col-span-8 space-y-5 scroll-mt-4"
         >
           <form
             onSubmit={handleSave}
@@ -310,7 +321,7 @@ const ProjectsView: React.FC<ProjectsViewProps> = ({
                   <button
                     type="button"
                     onClick={() => onStartChatInProject(selectedProject.id)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-900 dark:bg-white text-white dark:text-zinc-950 text-xs font-medium hover:opacity-90 transition-opacity whitespace-nowrap shrink-0"
+                    className="inline-flex items-center gap-1.5 min-h-[44px] lg:min-h-0 px-3 py-2 lg:py-1.5 rounded-lg bg-zinc-900 dark:bg-white text-white dark:text-zinc-950 text-xs font-medium hover:opacity-90 transition-opacity whitespace-nowrap shrink-0"
                   >
                     <MessageSquarePlus size={13} />
                     <span>New chat</span>
@@ -320,7 +331,7 @@ const ProjectsView: React.FC<ProjectsViewProps> = ({
                     <button
                       type="button"
                       onClick={() => onScheduleTaskInProject(selectedProject)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-zinc-200 dark:border-white/10 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0"
+                      className="inline-flex items-center gap-1.5 min-h-[44px] lg:min-h-0 px-3 py-2 lg:py-1.5 rounded-lg border border-zinc-200 dark:border-white/10 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0"
                     >
                       <Clock size={13} />
                       <span>Schedule task</span>
@@ -331,7 +342,7 @@ const ProjectsView: React.FC<ProjectsViewProps> = ({
                     type="button"
                     onClick={() => setProjectToDelete(selectedProject)}
                     aria-label={`Delete project ${selectedProject.name}`}
-                    className="p-1.5 rounded-lg text-zinc-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors"
+                    className="min-h-[44px] min-w-[44px] lg:min-h-[32px] lg:min-w-[32px] flex items-center justify-center rounded-lg text-zinc-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors"
                   >
                     <Trash2 size={15} />
                   </button>
@@ -359,7 +370,7 @@ const ProjectsView: React.FC<ProjectsViewProps> = ({
                 <span className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
                   Color tag
                 </span>
-                <div className="flex items-center gap-2 pt-1.5">
+                <div className="flex flex-wrap items-center gap-2.5 pt-1.5">
                   {ALLOWED_PROJECT_COLORS.map((colorKey: ProjectColor) => {
                     const meta = PROJECT_COLOR_META[colorKey];
                     const selected = (draft.color || 'indigo') === colorKey;
@@ -371,7 +382,7 @@ const ProjectsView: React.FC<ProjectsViewProps> = ({
                         aria-label={`Select ${meta.label} color`}
                         aria-pressed={selected}
                         className={clsx(
-                          'w-6 h-6 rounded-full flex items-center justify-center transition-transform',
+                          'w-9 h-9 lg:w-7 lg:h-7 rounded-full flex items-center justify-center transition-transform',
                           meta.dotClass,
                           selected
                             ? `ring-2 ring-offset-2 ring-offset-white dark:ring-offset-[#111114] ${meta.ringClass} scale-110`
@@ -443,7 +454,7 @@ const ProjectsView: React.FC<ProjectsViewProps> = ({
                 <button
                   type="button"
                   onClick={() => handleSelectProject(projects[0])}
-                  className="px-3.5 py-2 rounded-xl text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors"
+                  className="min-h-[44px] lg:min-h-0 px-3.5 py-2 rounded-xl text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors"
                 >
                   Cancel
                 </button>
@@ -451,7 +462,7 @@ const ProjectsView: React.FC<ProjectsViewProps> = ({
               <button
                 type="submit"
                 disabled={isSaving || !draft.name?.trim()}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-accent-solid text-xs font-semibold shadow-sm hover:opacity-90 disabled:opacity-50 transition-opacity whitespace-nowrap"
+                className="inline-flex items-center gap-2 min-h-[44px] lg:min-h-0 px-4 py-2 rounded-xl bg-accent-solid text-xs font-semibold shadow-sm hover:opacity-90 disabled:opacity-50 transition-opacity whitespace-nowrap"
               >
                 <Save size={14} />
                 <span>
@@ -483,7 +494,7 @@ const ProjectsView: React.FC<ProjectsViewProps> = ({
                       value={attachSessionId}
                       onChange={(e) => setAttachSessionId(e.target.value)}
                       aria-label="Select existing chat to move into project"
-                      className="flex-1 sm:w-48 px-2.5 py-1.5 rounded-lg border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-[#0b0b0e] text-xs text-zinc-800 dark:text-zinc-200 focus:outline-none focus:border-primary"
+                      className="flex-1 min-h-[44px] lg:min-h-0 sm:w-48 px-2.5 py-2 lg:py-1.5 rounded-lg border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-[#0b0b0e] text-xs text-zinc-800 dark:text-zinc-200 focus:outline-none focus:border-primary"
                     >
                       <option value="">Move existing chat…</option>
                       {unassignedSessions.slice(0, 30).map((s) => (
@@ -497,7 +508,7 @@ const ProjectsView: React.FC<ProjectsViewProps> = ({
                       onClick={handleAttachExistingChat}
                       disabled={!attachSessionId}
                       aria-label="Add selected chat to project"
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-zinc-900 dark:bg-white text-white dark:text-zinc-950 text-xs font-medium disabled:opacity-40 shrink-0"
+                      className="inline-flex items-center gap-1 min-h-[44px] lg:min-h-0 px-3 py-2 lg:py-1.5 rounded-lg bg-zinc-900 dark:bg-white text-white dark:text-zinc-950 text-xs font-medium disabled:opacity-40 shrink-0"
                     >
                       <Plus size={12} />
                       <span>Add</span>
@@ -520,7 +531,7 @@ const ProjectsView: React.FC<ProjectsViewProps> = ({
                       <button
                         type="button"
                         onClick={() => onOpenSession(session.id)}
-                        className="flex items-center gap-2 min-w-0 flex-1 text-left group"
+                        className="flex items-center gap-2 min-h-[44px] lg:min-h-0 min-w-0 flex-1 text-left group"
                       >
                         <span className="text-sm font-medium text-zinc-800 dark:text-zinc-200 group-hover:text-accent-ink truncate">
                           {session.title}
@@ -539,7 +550,7 @@ const ProjectsView: React.FC<ProjectsViewProps> = ({
                           type="button"
                           onClick={() => onAssignSessionToProject(session.id, null)}
                           aria-label={`Remove ${session.title} from ${selectedProject.name}`}
-                          className="p-1 rounded-md text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors"
+                          className="min-h-[44px] min-w-[44px] lg:min-h-[30px] lg:min-w-[30px] flex items-center justify-center rounded-md text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors"
                         >
                           <X size={13} />
                         </button>

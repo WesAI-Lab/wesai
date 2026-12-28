@@ -1026,7 +1026,7 @@ const DecisionEvaluatorView: React.FC<DecisionEvaluatorViewProps> = ({
                 setErrorMsg(null);
               }}
               className={clsx(
-                'px-2.5 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0',
+                'min-h-[44px] lg:min-h-0 px-2.5 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0',
                 evaluationMode === 'single'
                   ? 'bg-white dark:bg-[#27272c] text-zinc-950 dark:text-white shadow-sm'
                   : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
@@ -1041,7 +1041,7 @@ const DecisionEvaluatorView: React.FC<DecisionEvaluatorViewProps> = ({
                 setErrorMsg(null);
               }}
               className={clsx(
-                'px-2.5 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0',
+                'min-h-[44px] lg:min-h-0 px-2.5 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0',
                 evaluationMode === 'batch'
                   ? 'bg-white dark:bg-[#27272c] text-zinc-950 dark:text-white shadow-sm'
                   : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
@@ -1071,7 +1071,7 @@ const DecisionEvaluatorView: React.FC<DecisionEvaluatorViewProps> = ({
                   );
                 }
               }}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-zinc-200 dark:border-white/10 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 min-h-[44px] lg:min-h-0 px-3 py-1.5 rounded-lg text-xs font-medium border border-zinc-200 dark:border-white/10 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0"
             >
               <span>Insert into chat</span>
               <ArrowUpRight size={13} />
@@ -1082,7 +1082,7 @@ const DecisionEvaluatorView: React.FC<DecisionEvaluatorViewProps> = ({
             type="button"
             onClick={handleRunEvaluation}
             disabled={isEvaluating}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-accent-solid hover:opacity-90 disabled:opacity-50 transition-opacity whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 min-h-[44px] lg:min-h-0 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-accent-solid hover:opacity-90 disabled:opacity-50 transition-opacity whitespace-nowrap shrink-0"
           >
             {isEvaluating ? (
               <Loader2 size={13} className="animate-spin" />
@@ -1109,7 +1109,7 @@ const DecisionEvaluatorView: React.FC<DecisionEvaluatorViewProps> = ({
                 type="button"
                 onClick={() => applyPreset(preset)}
                 className={clsx(
-                  'px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors border shrink-0',
+                  'min-h-[44px] lg:min-h-0 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors border shrink-0',
                   isActive
                     ? 'bg-zinc-900 dark:bg-white text-white dark:text-[#020202] border-transparent'
                     : 'bg-transparent text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/5'
@@ -1150,7 +1150,7 @@ const DecisionEvaluatorView: React.FC<DecisionEvaluatorViewProps> = ({
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
                     aria-describedby={errorMsg ? 'decision-evaluator-error' : undefined}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 min-h-[44px] lg:min-h-0 px-2.5 py-1 rounded-lg text-xs font-medium text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap"
                   >
                     <Paperclip size={12} />
                     <span>Attach file</span>
@@ -1212,7 +1212,7 @@ const DecisionEvaluatorView: React.FC<DecisionEvaluatorViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setShowBulkPaste((v) => !v)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap"
+                    className="inline-flex items-center gap-1 min-h-[44px] lg:min-h-0 px-2.5 py-1 rounded-lg text-xs font-medium text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap"
                   >
                     <ListPlus size={12} />
                     <span>Paste lines</span>
@@ -1221,7 +1221,7 @@ const DecisionEvaluatorView: React.FC<DecisionEvaluatorViewProps> = ({
                     <button
                       type="button"
                       onClick={handleAddBatchItem}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium text-accent-ink hover:bg-primary/10 transition-colors whitespace-nowrap"
+                      className="inline-flex items-center gap-1 min-h-[44px] lg:min-h-0 px-2.5 py-1 rounded-lg text-xs font-medium text-accent-ink hover:bg-primary/10 transition-colors whitespace-nowrap"
                     >
                       <Plus size={13} />
                       <span>Add item</span>
@@ -1298,7 +1298,7 @@ const DecisionEvaluatorView: React.FC<DecisionEvaluatorViewProps> = ({
                             setBatchItems((prev) => prev.filter((row) => row.id !== item.id))
                           }
                           aria-label="Remove item"
-                          className="p-1 rounded-lg text-zinc-400 hover:text-red-500 hover:bg-red-500/10 transition-colors shrink-0"
+                          className="min-h-[44px] min-w-[44px] lg:min-h-[28px] lg:min-w-[28px] flex items-center justify-center rounded-lg text-zinc-400 hover:text-red-500 hover:bg-red-500/10 transition-colors shrink-0"
                         >
                           <Trash2 size={13} />
                         </button>
@@ -1334,7 +1334,7 @@ const DecisionEvaluatorView: React.FC<DecisionEvaluatorViewProps> = ({
                 <button
                   type="button"
                   onClick={handleAddRule}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium text-accent-ink hover:bg-primary/10 transition-colors whitespace-nowrap"
+                  className="inline-flex items-center gap-1 min-h-[44px] lg:min-h-0 px-2.5 py-1 rounded-lg text-xs font-medium text-accent-ink hover:bg-primary/10 transition-colors whitespace-nowrap"
                 >
                   <Plus size={13} />
                   <span>Add rule</span>
@@ -1372,7 +1372,7 @@ const DecisionEvaluatorView: React.FC<DecisionEvaluatorViewProps> = ({
                           type="button"
                           onClick={() => updateRule(rule.id, (r) => ({ ...r, type: t }))}
                           className={clsx(
-                            'px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors whitespace-nowrap',
+                            'min-h-[44px] lg:min-h-0 px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors whitespace-nowrap',
                             rule.type === t
                               ? 'bg-white dark:bg-[#27272c] text-zinc-950 dark:text-white shadow-sm'
                               : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
@@ -1388,7 +1388,7 @@ const DecisionEvaluatorView: React.FC<DecisionEvaluatorViewProps> = ({
                         type="button"
                         onClick={() => handleRemoveRule(rule.id)}
                         aria-label="Remove rule"
-                        className="p-1.5 rounded-lg text-zinc-400 hover:text-red-500 hover:bg-red-500/10 transition-colors"
+                        className="min-h-[44px] min-w-[44px] lg:min-h-[30px] lg:min-w-[30px] flex items-center justify-center rounded-lg text-zinc-400 hover:text-red-500 hover:bg-red-500/10 transition-colors"
                       >
                         <Trash2 size={13} />
                       </button>
@@ -1448,7 +1448,7 @@ const DecisionEvaluatorView: React.FC<DecisionEvaluatorViewProps> = ({
                           }
                           placeholder="label"
                           aria-label={`Choice ${pIdx + 1} label`}
-                          className="w-28 sm:w-32 px-2.5 py-1 rounded-lg bg-zinc-50 dark:bg-[#18181c] border border-zinc-200 dark:border-white/10 font-mono text-xs text-zinc-900 dark:text-zinc-100"
+                          className="w-full sm:w-32 px-2.5 py-1.5 sm:py-1 rounded-lg bg-zinc-50 dark:bg-[#18181c] border border-zinc-200 dark:border-white/10 font-mono text-xs text-zinc-900 dark:text-zinc-100"
                         />
                         <input
                           type="text"
@@ -1462,7 +1462,7 @@ const DecisionEvaluatorView: React.FC<DecisionEvaluatorViewProps> = ({
                           }
                           placeholder="Category definition"
                           aria-label={`Choice ${pIdx + 1} definition`}
-                          className="min-w-[140px] flex-1 px-2.5 py-1 rounded-lg bg-zinc-50 dark:bg-[#18181c] border border-zinc-200 dark:border-white/10 text-xs text-zinc-800 dark:text-zinc-200"
+                          className="min-w-[140px] flex-1 px-2.5 py-1.5 sm:py-1 rounded-lg bg-zinc-50 dark:bg-[#18181c] border border-zinc-200 dark:border-white/10 text-xs text-zinc-800 dark:text-zinc-200"
                         />
                         {rule.choicePairs.length > 2 && (
                           <button
@@ -1473,7 +1473,7 @@ const DecisionEvaluatorView: React.FC<DecisionEvaluatorViewProps> = ({
                                 choicePairs: r.choicePairs.filter((_, i) => i !== pIdx),
                               }))
                             }
-                            className="p-1 text-zinc-400 hover:text-red-500"
+                            className="min-h-[44px] min-w-[44px] lg:min-h-[26px] lg:min-w-[26px] flex items-center justify-center text-zinc-400 hover:text-red-500"
                             aria-label="Remove category"
                           >
                             <X size={12} />
@@ -1570,7 +1570,7 @@ const DecisionEvaluatorView: React.FC<DecisionEvaluatorViewProps> = ({
                 <button
                   type="button"
                   onClick={handleExportBatchCsv}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium text-zinc-600 dark:text-zinc-300 bg-white dark:bg-[#111114] border border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/[0.06] whitespace-nowrap"
+                  className="inline-flex items-center gap-1 min-h-[44px] lg:min-h-0 px-2.5 py-1 rounded-lg text-xs font-medium text-zinc-600 dark:text-zinc-300 bg-white dark:bg-[#111114] border border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/[0.06] whitespace-nowrap"
                 >
                   <Download size={12} />
                   <span>Export CSV</span>
@@ -1717,7 +1717,7 @@ const DecisionEvaluatorView: React.FC<DecisionEvaluatorViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setSortDescending((v) => !v)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white dark:bg-[#111114] border border-zinc-200 dark:border-white/10 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.06] whitespace-nowrap"
+                  className="inline-flex items-center gap-1 min-h-[44px] lg:min-h-0 px-2.5 py-1.5 rounded-lg bg-white dark:bg-[#111114] border border-zinc-200 dark:border-white/10 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.06] whitespace-nowrap"
                 >
                   <ArrowUpDown size={12} />
                   <span>{sortDescending ? 'High → Low' : 'Low → High'}</span>

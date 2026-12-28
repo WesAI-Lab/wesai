@@ -70,7 +70,7 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
             <button
               type="button"
               onClick={() => setPreviewTemplate(null)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 min-h-[44px] lg:min-h-0 px-3 py-1.5 rounded-lg text-xs font-medium text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0"
             >
               <ArrowLeft size={14} />
               <span>All templates</span>
@@ -78,7 +78,7 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
             <button
               type="button"
               onClick={() => onLoadTemplate(previewTemplate)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-accent-solid hover:opacity-90 transition-opacity whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 min-h-[44px] lg:min-h-0 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-accent-solid hover:opacity-90 transition-opacity whitespace-nowrap shrink-0"
             >
               <span>Load into chat</span>
               <ArrowUpRight size={14} />
@@ -159,7 +159,7 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
                   requestAnimationFrame(() => document.getElementById(`template-tab-${nextCat.id}`)?.focus());
                 }}
                 className={clsx(
-                  'flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors border shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary',
+                  'flex items-center gap-1.5 min-h-[44px] lg:min-h-0 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors border shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary',
                   isActive
                     ? 'bg-zinc-900 dark:bg-white text-white dark:text-[#020202] border-transparent'
                     : 'bg-transparent text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/5'
@@ -239,7 +239,7 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setPreviewTemplate(template)}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg text-xs font-medium text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0"
+                    className="inline-flex items-center gap-1.5 min-h-[44px] lg:min-h-0 px-3 py-2 sm:py-1.5 rounded-lg text-xs font-medium text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0"
                   >
                     <Eye size={13} />
                     <span>Preview</span>
@@ -247,7 +247,7 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
                   <button
                     type="button"
                     onClick={() => onLoadTemplate(template)}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 sm:py-1.5 rounded-lg text-xs font-semibold bg-accent-solid hover:opacity-90 transition-opacity whitespace-nowrap shrink-0"
+                    className="inline-flex items-center gap-1.5 min-h-[44px] lg:min-h-0 px-3.5 py-2 sm:py-1.5 rounded-lg text-xs font-semibold bg-accent-solid hover:opacity-90 transition-opacity whitespace-nowrap shrink-0"
                   >
                     <span>Load into chat</span>
                     <ArrowUpRight size={13} />

@@ -105,7 +105,7 @@ const SharedArtifactView: React.FC<SharedArtifactViewProps> = ({ shareId }) => {
 
   if (error || !artifact) {
     return (
-      <div className="min-h-screen flex flex-col bg-[#f4f5f8] dark:bg-[#020202] text-zinc-900 dark:text-[#f3f4f7]">
+      <div className="min-h-[100dvh] overflow-x-hidden flex flex-col bg-[#f4f5f8] dark:bg-[#020202] text-zinc-900 dark:text-[#f3f4f7]">
         <PublicHeader activeRoute="share" />
         <main
           id="main"
@@ -154,9 +154,9 @@ const SharedArtifactView: React.FC<SharedArtifactViewProps> = ({ shareId }) => {
       : FileCode;
 
   return (
-    <div className="h-screen w-full flex flex-col bg-[#f4f5f8] dark:bg-[#020202] text-zinc-900 dark:text-[#f3f4f7]">
-      <header className="h-16 shrink-0 border-b border-zinc-200/80 dark:border-white/10 bg-white/90 dark:bg-[#0a0a0c]/90 backdrop-blur-md px-4 sm:px-6 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
+    <div className="h-[100dvh] w-full overflow-x-hidden flex flex-col bg-[#f4f5f8] dark:bg-[#020202] text-zinc-900 dark:text-[#f3f4f7]">
+      <header className="min-h-16 h-auto py-2 pt-[calc(0.5rem+env(safe-area-inset-top))] shrink-0 border-b border-zinc-200/80 dark:border-white/10 bg-white/90 dark:bg-[#0a0a0c]/90 backdrop-blur-md px-3 sm:px-6 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           <a
             href="/"
             aria-label="Go to WesAI home"
@@ -165,7 +165,7 @@ const SharedArtifactView: React.FC<SharedArtifactViewProps> = ({ shareId }) => {
               e.preventDefault();
               navigateToLocalPath('/');
             }}
-            className="shrink-0 opacity-90 hover:opacity-100 transition-opacity"
+            className="min-h-[44px] min-w-[44px] lg:min-h-0 lg:min-w-0 flex items-center justify-center shrink-0 opacity-90 hover:opacity-100 transition-opacity"
           >
             <WesAILogo variant="icon" className="w-7 h-7" />
           </a>
@@ -190,7 +190,7 @@ const SharedArtifactView: React.FC<SharedArtifactViewProps> = ({ shareId }) => {
                 type="button"
                 onClick={() => setViewMode('preview')}
                 className={clsx(
-                  'flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold transition-all',
+                  'min-h-[44px] lg:min-h-0 flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold transition-all',
                   viewMode === 'preview'
                     ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-sm'
                     : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
@@ -203,7 +203,7 @@ const SharedArtifactView: React.FC<SharedArtifactViewProps> = ({ shareId }) => {
                 type="button"
                 onClick={() => setViewMode('code')}
                 className={clsx(
-                  'flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold transition-all',
+                  'min-h-[44px] lg:min-h-0 flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold transition-all',
                   viewMode === 'code'
                     ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-sm'
                     : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
@@ -218,7 +218,7 @@ const SharedArtifactView: React.FC<SharedArtifactViewProps> = ({ shareId }) => {
           <button
             type="button"
             onClick={() => copyToClipboard(artifact.content)}
-            className="p-2 rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-colors"
+            className="min-h-[44px] min-w-[44px] lg:min-h-0 lg:min-w-0 flex items-center justify-center p-2 rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-colors"
             aria-label={isCopied ? 'Copied content' : 'Copy content'}
           >
             {isCopied ? <Check size={15} className="text-emerald-500" /> : <Copy size={15} />}
@@ -227,7 +227,7 @@ const SharedArtifactView: React.FC<SharedArtifactViewProps> = ({ shareId }) => {
           <button
             type="button"
             onClick={handleDownload}
-            className="p-2 rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-colors"
+            className="min-h-[44px] min-w-[44px] lg:min-h-0 lg:min-w-0 flex items-center justify-center p-2 rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-colors"
             aria-label="Download artifact"
           >
             <Download size={15} />
@@ -283,13 +283,13 @@ const SharedArtifactView: React.FC<SharedArtifactViewProps> = ({ shareId }) => {
             </table>
           </div>
         ) : viewMode === 'preview' && artifact.kind === 'markdown' ? (
-          <div className="w-full h-full overflow-auto px-6 py-8 custom-scrollbar">
+          <div className="w-full h-full overflow-auto px-4 py-5 sm:px-6 sm:py-8 pb-[calc(1.25rem+env(safe-area-inset-bottom))] custom-scrollbar">
             <article className="max-w-3xl mx-auto prose prose-zinc dark:prose-invert prose-sm sm:prose-base">
               <ReactMarkdown remarkPlugins={[remarkGfm]}>{artifact.content}</ReactMarkdown>
             </article>
           </div>
         ) : (
-          <div className="w-full h-full overflow-auto p-5 bg-[#0f1117] text-zinc-100 custom-scrollbar">
+          <div className="w-full h-full overflow-auto p-4 sm:p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] bg-[#0f1117] text-zinc-100 custom-scrollbar">
             <pre className="text-xs sm:text-sm font-mono whitespace-pre-wrap break-words">
               <code ref={codeRef} className={`language-${artifact.language || 'markup'}`}>
                 {artifact.content}

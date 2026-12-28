@@ -666,16 +666,18 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAccount 
                             </button>
                         </div>
                     )}
-                    <div className="absolute top-[calc(0.625rem+env(safe-area-inset-top))] left-3 z-30 lg:hidden">
-                        <button 
-                            type="button"
-                            onClick={ui.toggleSidebar}
-                            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-white/80 dark:bg-zinc-900/80 backdrop-blur-md border border-zinc-200/80 dark:border-white/10 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                            aria-label="Open Sidebar"
-                        >
-                            <Menu size={20} />
-                        </button>
-                    </div>
+                    {(activeView !== 'chat' || currentMode === AppMode.LIVE) && (
+                        <div className="absolute top-[calc(0.625rem+env(safe-area-inset-top))] left-3 z-30 lg:hidden">
+                            <button 
+                                type="button"
+                                onClick={ui.toggleSidebar}
+                                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-white/80 dark:bg-zinc-900/80 backdrop-blur-md border border-zinc-200/80 dark:border-white/10 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                                aria-label="Open Sidebar"
+                            >
+                                <Menu size={20} />
+                            </button>
+                        </div>
+                    )}
 
                     {activeView === 'admin' && isAdmin ? (
                         <Suspense fallback={<LoadingScreen status="Loading Admin & Quotas..." />}>
@@ -805,6 +807,7 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAccount 
                             onSend={sendMessage}
                             onStop={stopGeneration}
                             onSetMode={controller.handleModeChange}
+                            onOpenMobileMenu={ui.toggleSidebar}
                             onClearThread={handleClearThread}
                             memorySuggestions={memorySuggestions}
                             onSaveMemorySuggestion={saveMemorySuggestion}

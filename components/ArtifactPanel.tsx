@@ -43,7 +43,7 @@ import { getFileExtensionForLanguage } from '../utils/fileUtils';
 import { parseCSV } from '../utils/textUtils';
 import { printHtmlAsPdf } from '../utils/artifactExtractor';
 import { useDialogFocus } from '../hooks/useDialogFocus';
-import { useIsMobile } from '../hooks/useIsMobile';
+import { useIsCompactNav } from '../hooks/useIsMobile';
 import {
   computeArtifactKey,
   deleteArtifactVersion,
@@ -130,8 +130,8 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
   const panelRef = useRef<HTMLElement>(null);
   const triggerRef = useRef<HTMLElement | null>(null);
   const wasOpenRef = useRef(false);
-  const isMobile = useIsMobile();
-  const isModalOverlay = Boolean(activeArtifact) && (isMobile || isMaximized);
+  const isOverlayViewport = useIsCompactNav();
+  const isModalOverlay = Boolean(activeArtifact) && (isOverlayViewport || isMaximized);
 
   // Remember the triggering element when opening on desktop and restore focus on close (KB-019)
   useEffect(() => {
@@ -826,16 +826,16 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
       role={isModalOverlay ? 'dialog' : undefined}
       aria-modal={isModalOverlay ? 'true' : undefined}
       className={clsx(
-        'flex flex-col bg-white dark:bg-[#0b0b0b] md:border-l border-zinc-200 dark:border-white/10 shadow-xl z-40 shrink-0 outline-none',
-        'fixed inset-0 md:relative md:inset-auto pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] md:pt-0 md:pb-0',
-        isMaximized ? 'md:fixed md:inset-0 md:w-full' : 'md:w-[var(--artifact-panel-w)]',
+        'flex flex-col bg-white dark:bg-[#0b0b0b] lg:border-l border-zinc-200 dark:border-white/10 shadow-xl z-40 shrink-0 outline-none',
+        'fixed inset-0 h-[100dvh] lg:h-full lg:relative lg:inset-auto pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] lg:pt-0 lg:pb-0',
+        isMaximized ? 'lg:fixed lg:inset-0 lg:w-full lg:h-[100dvh]' : 'lg:w-[var(--artifact-panel-w)]',
         !isResizing && 'transition-[width] duration-200 ease-out'
       )}
       style={!isMaximized ? ({ '--artifact-panel-w': `${panelWidth}px` } as React.CSSProperties) : undefined}
       aria-label="Artifact Preview Panel"
       aria-keyshortcuts="Escape"
     >
-      {/* Resize handle (tablet & desktop, when not maximized) */}
+      {/* Resize handle (tablet landscape & desktop >=1024px, when not maximized) */}
       {!isMaximized && (
         <div
           onMouseDown={() => setIsResizing(true)}
@@ -864,14 +864,14 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
             }
           }}
           className={clsx(
-            'hidden md:block absolute top-0 bottom-0 -left-1 w-2 cursor-col-resize z-50 focus:outline-none focus-visible:bg-primary',
+            'hidden lg:block absolute top-0 bottom-0 -left-1 w-2 cursor-col-resize z-50 focus:outline-none focus-visible:bg-primary',
             isResizing ? 'bg-primary/60' : 'hover:bg-primary/40 transition-colors'
           )}
         />
       )}
 
       {/* Header */}
-      <header className="flex items-center justify-between gap-2 px-3 sm:px-4 h-14 border-b border-zinc-200 dark:border-white/10 bg-zinc-50/80 dark:bg-[#111111] shrink-0 select-none">
+      <header className="flex items-center justify-between gap-2 px-3 sm:px-4 min-h-[56px] border-b border-zinc-200 dark:border-white/10 bg-zinc-50/80 dark:bg-[#111111] shrink-0 select-none">
         <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1">
           <div className={clsx('p-1.5 rounded-lg shrink-0', kindColor)}>
             <KindIcon size={16} />
@@ -887,14 +887,14 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
         </div>
 
         <div className="flex items-center gap-1 shrink-0 min-w-0">
-          <div className="flex items-center gap-1 overflow-x-auto no-scrollbar max-w-[48vw] sm:max-w-none py-1">
+          <div className="flex items-center gap-1 overflow-x-auto no-scrollbar max-w-[56vw] sm:max-w-[60vw] lg:max-w-none py-1">
           {isPreviewable && (
-            <div className="flex items-center bg-zinc-200/70 dark:bg-white/5 p-0.5 rounded-lg border border-zinc-200 dark:border-white/10 mr-0.5">
+            <div className="flex items-center bg-zinc-200/70 dark:bg-white/5 p-0.5 rounded-lg border border-zinc-200 dark:border-white/10 mr-0.5 shrink-0">
               <button
                 type="button"
                 onClick={() => setViewMode('preview')}
                 className={clsx(
-                  'flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold transition-all',
+                  'flex items-center gap-1 px-2.5 min-h-[36px] lg:min-h-0 lg:py-1 rounded-md text-[11px] font-semibold transition-all whitespace-nowrap',
                   viewMode === 'preview'
                     ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-sm'
                     : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
@@ -907,7 +907,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
                 type="button"
                 onClick={() => setViewMode('code')}
                 className={clsx(
-                  'flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold transition-all',
+                  'flex items-center gap-1 px-2.5 min-h-[36px] lg:min-h-0 lg:py-1 rounded-md text-[11px] font-semibold transition-all whitespace-nowrap',
                   viewMode === 'code'
                     ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-sm'
                     : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
@@ -925,7 +925,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
                 type="button"
                 onClick={handleToggleAskAi}
                 className={clsx(
-                  'flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors border whitespace-nowrap',
+                  'flex items-center gap-1 px-2.5 min-h-[40px] lg:min-h-0 lg:py-1 rounded-lg text-[11px] font-semibold transition-colors border whitespace-nowrap shrink-0',
                   isAskAiOpen || isAiEditing
                     ? 'bg-primary/15 border-primary/30 text-accent-ink'
                     : 'border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200/70 dark:hover:bg-white/10'
@@ -950,7 +950,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
                   type="button"
                   onClick={handleToggleEdit}
                   className={clsx(
-                    'flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold transition-colors border',
+                    'flex items-center justify-center gap-1 px-2.5 lg:px-2 min-h-[40px] min-w-[40px] lg:min-h-0 lg:min-w-0 lg:py-1 rounded-lg text-[11px] font-semibold transition-colors border shrink-0',
                     isEditing
                       ? 'bg-primary/15 border-primary/30 text-accent-ink'
                       : 'border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-white/10'
@@ -971,7 +971,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
                     setIsVersionsOpen((prev) => !prev);
                   }}
                   className={clsx(
-                    'flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold transition-colors border tabular-nums',
+                    'flex items-center justify-center gap-1 px-2.5 lg:px-2 min-h-[40px] lg:min-h-0 lg:py-1 rounded-lg text-[11px] font-semibold transition-colors border tabular-nums whitespace-nowrap shrink-0',
                     isVersionsOpen
                       ? 'bg-zinc-900 dark:bg-white text-white dark:text-[#020202] border-transparent'
                       : 'border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-white/10'
@@ -995,7 +995,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
                   setIsShareOpen((prev) => !prev);
                 }}
                 className={clsx(
-                  'flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold transition-colors border',
+                  'flex items-center justify-center gap-1 px-2.5 lg:px-2 min-h-[40px] min-w-[40px] lg:min-h-0 lg:min-w-0 lg:py-1 rounded-lg text-[11px] font-semibold transition-colors border shrink-0',
                   isShareOpen
                     ? 'bg-zinc-900 dark:bg-white text-white dark:text-[#020202] border-transparent'
                     : sharePointer
@@ -1017,7 +1017,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
                 <button
                   type="button"
                   onClick={() => setRefreshKey((k) => k + 1)}
-                  className="p-1.5 rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-colors"
+                  className="min-h-[40px] min-w-[40px] lg:min-h-0 lg:min-w-0 p-2 lg:p-1.5 flex items-center justify-center rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-colors shrink-0"
                   aria-label="Reload preview"
                 >
                   <RotateCw size={15} />
@@ -1031,7 +1031,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
                 type="button"
                 onClick={() => setIsWrapped((prev) => !prev)}
                 className={clsx(
-                  'p-1.5 rounded-lg transition-colors',
+                  'min-h-[40px] min-w-[40px] lg:min-h-0 lg:min-w-0 p-2 lg:p-1.5 flex items-center justify-center rounded-lg transition-colors shrink-0',
                   isWrapped
                     ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
                     : 'text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-white/10'
@@ -1048,7 +1048,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
               <button
                 type="button"
                 onClick={handleExportPdf}
-                className="p-1.5 rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-colors"
+                className="min-h-[40px] min-w-[40px] lg:min-h-0 lg:min-w-0 p-2 lg:p-1.5 flex items-center justify-center rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-colors shrink-0"
                 aria-label="Export as PDF"
               >
                 <Printer size={15} />
@@ -1061,7 +1061,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
               <button
                 type="button"
                 onClick={handleCopy}
-                className="p-1.5 rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-colors"
+                className="min-h-[40px] min-w-[40px] lg:min-h-0 lg:min-w-0 p-2 lg:p-1.5 flex items-center justify-center rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-colors shrink-0"
                 aria-label="Copy content"
               >
                 {isCopied ? <Check size={15} className="text-emerald-500" /> : <Copy size={15} />}
@@ -1073,7 +1073,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
             <button
               type="button"
               onClick={handleDownload}
-              className="p-1.5 rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-colors"
+              className="min-h-[40px] min-w-[40px] lg:min-h-0 lg:min-w-0 p-2 lg:p-1.5 flex items-center justify-center rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-colors shrink-0"
               aria-label="Download file"
             >
               <Download size={15} />
@@ -1084,7 +1084,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
             <button
               type="button"
               onClick={() => setIsMaximized((prev) => !prev)}
-              className="hidden md:flex p-1.5 rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-colors"
+              className="hidden lg:flex p-1.5 rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-colors shrink-0"
               aria-label={isMaximized ? 'Restore panel size' : 'Maximize panel'}
             >
               {isMaximized ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
@@ -1098,7 +1098,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
             <button
               type="button"
               onClick={closeArtifact}
-              className="min-h-[40px] min-w-[40px] sm:min-h-0 sm:min-w-0 p-1.5 flex items-center justify-center rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-colors shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              className="min-h-[44px] min-w-[44px] lg:min-h-0 lg:min-w-0 p-1.5 flex items-center justify-center rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-colors shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
               aria-label="Close preview panel"
             >
               <X size={16} />
@@ -1111,7 +1111,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
       {canAskAiEdit && isAskAiOpen && (
         <div className="px-3 sm:px-4 py-2.5 border-b border-zinc-200 dark:border-white/10 bg-zinc-50/95 dark:bg-[#141416] shrink-0 space-y-2">
           <form onSubmit={handleSubmitAiEdit} className="flex flex-wrap sm:flex-nowrap items-center gap-2">
-            <div className="relative flex-1 min-w-[200px] flex items-center">
+            <div className="relative flex-1 min-w-[180px] flex items-center">
               <Sparkles
                 size={13}
                 className="absolute left-2.5 text-accent-ink pointer-events-none"
@@ -1129,7 +1129,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
                 maxLength={MAX_ARTIFACT_EDIT_INSTRUCTION_LEN}
                 placeholder={`Ask WesAI to edit this ${activeArtifact.kind === 'code' ? activeArtifact.language || 'code' : activeArtifact.kind}...`}
                 aria-label="Describe changes for WesAI"
-                className="w-full pl-8 pr-3 py-1.5 min-h-[36px] rounded-lg border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#0d0d0d] text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:border-primary disabled:opacity-60"
+                className="w-full pl-8 pr-3 py-1.5 min-h-[44px] sm:min-h-[38px] rounded-lg border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#0d0d0d] text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:border-primary disabled:opacity-60"
               />
             </div>
 
@@ -1140,7 +1140,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
                     type="button"
                     onClick={handleUndoAiEdit}
                     aria-label="Revert last AI edit"
-                    className="inline-flex items-center gap-1 px-2.5 min-h-[36px] rounded-lg border border-zinc-200 dark:border-white/10 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-colors"
+                    className="inline-flex items-center gap-1 px-2.5 min-h-[44px] sm:min-h-[38px] rounded-lg border border-zinc-200 dark:border-white/10 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-colors"
                   >
                     <Undo2 size={12} />
                     <span>Undo</span>

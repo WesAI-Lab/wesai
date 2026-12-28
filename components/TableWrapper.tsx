@@ -42,17 +42,15 @@ const TableWrapper: React.FC<TableWrapperProps> = ({ children, ...props }) => {
                 
                 <Tooltip content={isCopied ? "Copied" : "Copy as TSV"} side="left">
                     <button 
+                        type="button"
                         onClick={handleCopy}
-                        className="flex items-center gap-1.5 p-1.5 rounded-md hover:bg-zinc-200 dark:hover:bg-white/10 text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 transition-all opacity-0 group-hover:opacity-100"
+                        aria-label={isCopied ? "Table copied" : "Copy table as TSV"}
+                        className="min-h-[40px] min-w-[40px] lg:min-h-[30px] lg:min-w-[30px] flex items-center justify-center rounded-md hover:bg-zinc-200 dark:hover:bg-white/10 text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 transition-all opacity-100 lg:opacity-0 lg:group-hover:opacity-100 focus-visible:opacity-100"
                     >
                         {isCopied ? (
-                            <>
-                                <Check size={14} className="text-green-500" />
-                            </>
+                            <Check size={14} className="text-green-500" />
                         ) : (
-                            <>
-                                <Copy size={14} />
-                            </>
+                            <Copy size={14} />
                         )}
                     </button>
                 </Tooltip>

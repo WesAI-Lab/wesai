@@ -156,7 +156,7 @@ export const MarketingWorkspaceShowcase: React.FC = () => {
                 aria-selected={isActive}
                 onClick={() => setMode(item.id)}
                 className={clsx(
-                  'inline-flex flex-1 min-w-fit items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 transition-colors',
+                  'min-h-[44px] sm:min-h-0 inline-flex flex-1 min-w-fit items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 transition-colors',
                   isActive
                     ? 'bg-white text-[#0a0b0e] shadow-sm'
                     : 'text-zinc-400 hover:text-white hover:bg-white/[0.04]'
@@ -182,7 +182,7 @@ export const MarketingWorkspaceShowcase: React.FC = () => {
                     type="button"
                     onClick={() => setChatSubMode(sub)}
                     className={clsx(
-                      'px-2.5 py-1 rounded text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors',
+                      'min-h-[40px] sm:min-h-0 px-2.5 py-1 rounded text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors',
                       chatSubMode === sub
                         ? 'bg-white/15 text-white'
                         : 'text-zinc-400 hover:text-zinc-200'
@@ -226,7 +226,7 @@ export const MarketingWorkspaceShowcase: React.FC = () => {
 
         {mode === 'artifacts' && (
           <div className="space-y-3.5">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-medium text-zinc-300">
                 Token Run-Rate Utility · Split Artifact
               </span>
@@ -235,7 +235,7 @@ export const MarketingWorkspaceShowcase: React.FC = () => {
                   type="button"
                   onClick={() => setArtifactView('preview')}
                   className={clsx(
-                    'inline-flex items-center gap-1 px-2.5 py-1 rounded text-[11px] font-medium whitespace-nowrap transition-colors',
+                    'min-h-[40px] sm:min-h-0 inline-flex items-center gap-1 px-2.5 py-1 rounded text-[11px] font-medium whitespace-nowrap transition-colors',
                     artifactView === 'preview'
                       ? 'bg-white/15 text-white'
                       : 'text-zinc-400 hover:text-zinc-200'
@@ -248,7 +248,7 @@ export const MarketingWorkspaceShowcase: React.FC = () => {
                   type="button"
                   onClick={() => setArtifactView('code')}
                   className={clsx(
-                    'inline-flex items-center gap-1 px-2.5 py-1 rounded text-[11px] font-medium whitespace-nowrap transition-colors',
+                    'min-h-[40px] sm:min-h-0 inline-flex items-center gap-1 px-2.5 py-1 rounded text-[11px] font-medium whitespace-nowrap transition-colors',
                     artifactView === 'code'
                       ? 'bg-white/15 text-white'
                       : 'text-zinc-400 hover:text-zinc-200'
@@ -324,13 +324,13 @@ export const MarketingWorkspaceShowcase: React.FC = () => {
 
         {mode === 'docs' && (
           <div className="space-y-3.5">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1 rounded-md border border-white/10 bg-[#12141a] p-0.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1 rounded-md border border-white/10 bg-[#12141a] p-0.5">
                 <button
                   type="button"
                   onClick={() => setDocSample('audit')}
                   className={clsx(
-                    'px-2.5 py-1 rounded text-[11px] font-medium whitespace-nowrap transition-colors',
+                    'min-h-[40px] sm:min-h-0 px-2.5 py-1 rounded text-[11px] font-medium whitespace-nowrap transition-colors',
                     docSample === 'audit'
                       ? 'bg-white/15 text-white'
                       : 'text-zinc-400 hover:text-zinc-200'
@@ -342,7 +342,7 @@ export const MarketingWorkspaceShowcase: React.FC = () => {
                   type="button"
                   onClick={() => setDocSample('sheet')}
                   className={clsx(
-                    'px-2.5 py-1 rounded text-[11px] font-medium whitespace-nowrap transition-colors',
+                    'min-h-[40px] sm:min-h-0 px-2.5 py-1 rounded text-[11px] font-medium whitespace-nowrap transition-colors',
                     docSample === 'sheet'
                       ? 'bg-white/15 text-white'
                       : 'text-zinc-400 hover:text-zinc-200'
@@ -354,8 +354,8 @@ export const MarketingWorkspaceShowcase: React.FC = () => {
               <span className="font-mono text-[11px] text-zinc-400">Structured Output</span>
             </div>
 
-            <div className="rounded-xl border border-white/10 bg-[#12141a] overflow-hidden">
-              <table className="w-full text-left text-xs">
+            <div className="rounded-xl border border-white/10 bg-[#12141a] overflow-x-auto custom-scrollbar">
+              <table className="w-full min-w-[340px] text-left text-xs">
                 <thead className="border-b border-white/10 bg-white/[0.03] text-zinc-400">
                   <tr>
                     <th className="px-3.5 py-2 font-medium">
@@ -394,13 +394,13 @@ export const MarketingWorkspaceShowcase: React.FC = () => {
 
         {mode === 'voice' && (
           <div className="space-y-3.5">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1 rounded-md border border-white/10 bg-[#12141a] p-0.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1 rounded-md border border-white/10 bg-[#12141a] p-0.5">
                 <button
                   type="button"
                   onClick={() => setVoiceTab('live')}
                   className={clsx(
-                    'px-2.5 py-1 rounded text-[11px] font-medium whitespace-nowrap transition-colors',
+                    'min-h-[40px] sm:min-h-0 px-2.5 py-1 rounded text-[11px] font-medium whitespace-nowrap transition-colors',
                     voiceTab === 'live'
                       ? 'bg-white/15 text-white'
                       : 'text-zinc-400 hover:text-zinc-200'
@@ -412,7 +412,7 @@ export const MarketingWorkspaceShowcase: React.FC = () => {
                   type="button"
                   onClick={() => setVoiceTab('memory')}
                   className={clsx(
-                    'px-2.5 py-1 rounded text-[11px] font-medium whitespace-nowrap transition-colors',
+                    'min-h-[40px] sm:min-h-0 px-2.5 py-1 rounded text-[11px] font-medium whitespace-nowrap transition-colors',
                     voiceTab === 'memory'
                       ? 'bg-white/15 text-white'
                       : 'text-zinc-400 hover:text-zinc-200'
@@ -427,7 +427,7 @@ export const MarketingWorkspaceShowcase: React.FC = () => {
             </div>
 
             {voiceTab === 'live' ? (
-              <div className="rounded-xl border border-white/10 bg-[#12141a] p-4 flex items-center justify-between gap-4">
+              <div className="rounded-xl border border-white/10 bg-[#12141a] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
                 <div className="space-y-1">
                   <p className="text-xs font-semibold text-white">
                     {voiceMuted ? 'Microphone muted' : 'Streaming real-time audio bridge'}
@@ -441,7 +441,7 @@ export const MarketingWorkspaceShowcase: React.FC = () => {
                   type="button"
                   onClick={() => setVoiceMuted((prev) => !prev)}
                   className={clsx(
-                    'inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium whitespace-nowrap shrink-0 transition-colors',
+                    'min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium whitespace-nowrap shrink-0 transition-colors',
                     voiceMuted
                       ? 'border-white/15 bg-white/[0.04] text-zinc-300 hover:text-white'
                       : 'border-[#34d399]/40 bg-[#34d399]/15 text-[#34d399]'
@@ -479,7 +479,7 @@ export const MarketingWorkspaceShowcase: React.FC = () => {
                         type="button"
                         onClick={() => toggleSkill(rule)}
                         className={clsx(
-                          'rounded-md border px-2.5 py-1.5 text-[11px] font-medium whitespace-nowrap transition-colors',
+                          'min-h-[40px] sm:min-h-0 rounded-md border px-2.5 py-1.5 text-[11px] font-medium whitespace-nowrap transition-colors',
                           enabled
                             ? 'border-[#34d399]/40 bg-[#34d399]/15 text-white'
                             : 'border-white/10 bg-white/[0.03] text-zinc-400 hover:text-zinc-200'
@@ -495,7 +495,7 @@ export const MarketingWorkspaceShowcase: React.FC = () => {
           </div>
         )}
 
-        <div className="pt-3 border-t border-white/[0.08] flex items-center justify-between gap-3 text-[11px] text-zinc-400">
+        <div className="pt-3 border-t border-white/[0.08] flex flex-wrap items-center justify-between gap-2 sm:gap-3 text-[11px] text-zinc-400">
           <span>Account-isolated threads, artifacts, and JSON export</span>
           <a href="/privacy" className="text-[#34d399] hover:underline whitespace-nowrap shrink-0">
             Data architecture &rarr;

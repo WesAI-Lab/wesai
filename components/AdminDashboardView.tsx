@@ -585,7 +585,7 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
             type="button"
             onClick={loadDashboard}
             disabled={isLoading}
-            className="inline-flex items-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg text-xs font-medium border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 min-h-[44px] lg:min-h-0 px-3 py-2 sm:py-1.5 rounded-lg text-xs font-medium border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0"
           >
             <RefreshCw size={13} className={clsx(isLoading && 'animate-spin')} />
             <span>Refresh</span>
@@ -593,7 +593,7 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
           <button
             type="button"
             onClick={handleExportReport}
-            className="inline-flex items-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg text-xs font-medium border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 min-h-[44px] lg:min-h-0 px-3 py-2 sm:py-1.5 rounded-lg text-xs font-medium border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0"
           >
             <Download size={13} />
             <span>Export JSON</span>
@@ -602,7 +602,7 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
             type="button"
             onClick={handleRunLiveProbe}
             disabled={isProbing}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 sm:py-1.5 rounded-lg text-xs font-semibold bg-accent-solid hover:opacity-90 disabled:opacity-50 transition-opacity whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 min-h-[44px] lg:min-h-0 px-3.5 py-2 sm:py-1.5 rounded-lg text-xs font-semibold bg-accent-solid hover:opacity-90 disabled:opacity-50 transition-opacity whitespace-nowrap shrink-0"
           >
             <Activity size={13} className={clsx(isProbing && 'animate-spin')} />
             <span>{isProbing ? 'Probing Quotas…' : 'Probe Live Quotas'}</span>
@@ -636,7 +636,7 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   onClick={() => setActiveTab(tab.id)}
                   onKeyDown={handleAdminTabKeyDown}
                   className={clsx(
-                    'inline-flex items-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors border shrink-0',
+                    'inline-flex items-center gap-1.5 min-h-[44px] lg:min-h-0 px-3 py-2 sm:py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors border shrink-0',
                     isActive
                       ? 'bg-zinc-900 dark:bg-white text-white dark:text-[#020202] border-transparent'
                       : 'bg-transparent text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/5'
@@ -1783,7 +1783,7 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                         {overview.usage.recentEvents.slice(0, 15).map((evt) => (
                           <div
                             key={evt.id}
-                            className="px-5 py-2.5 flex items-center justify-between gap-3 text-xs"
+                            className="px-4 sm:px-5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-3 text-xs"
                           >
                             <div className="min-w-0">
                               <div className="font-mono text-zinc-900 dark:text-zinc-100 truncate">
@@ -1853,7 +1853,7 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   <button
                     type="submit"
                     disabled={isSavingAllowlist}
-                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-accent-solid hover:opacity-90 disabled:opacity-50 transition-opacity whitespace-nowrap shrink-0"
+                    className="inline-flex items-center justify-center gap-1.5 min-h-[44px] lg:min-h-0 px-4 py-2 rounded-lg text-xs font-semibold bg-accent-solid hover:opacity-90 disabled:opacity-50 transition-opacity whitespace-nowrap shrink-0"
                   >
                     <Plus size={14} />
                     <span>{isSavingAllowlist ? 'Saving…' : 'Add Email'}</span>
@@ -1889,7 +1889,7 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                             onClick={() => handleRemoveAllowlistEmail(email)}
                             disabled={isSavingAllowlist}
                             aria-label={`Remove ${email}`}
-                            className="inline-flex items-center self-start sm:self-auto gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium text-zinc-600 dark:text-zinc-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-500/10 transition-colors shrink-0"
+                            className="inline-flex items-center self-start sm:self-auto gap-1 min-h-[44px] lg:min-h-0 px-2.5 py-1.5 rounded-lg text-xs font-medium text-zinc-600 dark:text-zinc-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-500/10 transition-colors shrink-0"
                           >
                             <Trash2 size={13} />
                             <span>Remove</span>

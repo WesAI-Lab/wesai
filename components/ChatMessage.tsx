@@ -58,7 +58,7 @@ const ChatMessage: React.FC<ChatMessageProps> = ({
   }
 
   return (
-    <div className={`w-full text-[15px] animate-in fade-in slide-in-from-bottom-2 duration-300 ${isUser ? 'py-4 sm:py-6' : 'py-2'}`}>
+    <div className={`w-full text-[15px] overflow-x-hidden animate-in fade-in slide-in-from-bottom-2 duration-300 ${isUser ? 'py-4 sm:py-6' : 'py-2'}`}>
       <div className={`max-w-3xl mx-auto flex min-w-0 ${isUser ? 'justify-end' : 'gap-2.5 sm:gap-5'} px-3 sm:px-4`}>
         
         {/* Avatar Area (Only for AI) */}
@@ -91,10 +91,10 @@ const ChatMessage: React.FC<ChatMessageProps> = ({
                <>
                     {/* Message Bubble container */}
                     <div className={clsx(
-                        "relative transition-all duration-200 will-change-transform",
+                        "relative transition-all duration-200 will-change-transform break-words",
                         isUser 
-                        ? "bg-gradient-to-br from-zinc-100 to-zinc-50 dark:from-[#2a2a2a] dark:to-[#1a1a1a] px-5 py-3.5 rounded-2xl rounded-tr-sm text-zinc-800 dark:text-zinc-100 shadow-sm border border-zinc-200/50 dark:border-white/5 ring-1 ring-inset ring-white/50 dark:ring-white/5 text-left min-w-0" 
-                        : "w-full text-zinc-800 dark:text-zinc-100 pl-1 py-1"
+                        ? "bg-gradient-to-br from-zinc-100 to-zinc-50 dark:from-[#2a2a2a] dark:to-[#1a1a1a] px-4 py-3 sm:px-5 sm:py-3.5 rounded-2xl rounded-tr-sm text-zinc-800 dark:text-zinc-100 shadow-sm border border-zinc-200/50 dark:border-white/5 ring-1 ring-inset ring-white/50 dark:ring-white/5 text-left min-w-0 max-w-full" 
+                        : "w-full text-zinc-800 dark:text-zinc-100 pl-1 py-1 min-w-0"
                     )}>
                             <MessageContent 
                                 isImage={isImage}

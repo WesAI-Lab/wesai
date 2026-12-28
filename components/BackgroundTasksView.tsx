@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useEffect } from 'react';
+import React, { useMemo, useState, useEffect, useRef } from 'react';
 import {
   Clock,
   Play,
@@ -82,6 +82,7 @@ const BackgroundTasksView: React.FC<BackgroundTasksViewProps> = ({
   const [delayMs, setDelayMs] = useState<number>(0);
   const [selectedProjectId, setSelectedProjectId] = useState<string>(initialProjectId || '');
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const queueRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     if (initialProjectId) {
@@ -158,7 +159,7 @@ const BackgroundTasksView: React.FC<BackgroundTasksViewProps> = ({
     <button
       type="button"
       onClick={onClearCompleted}
-      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-zinc-200 dark:border-white/10 text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0"
+      className="inline-flex items-center gap-1.5 min-h-[44px] lg:min-h-0 px-3 py-2 rounded-xl border border-zinc-200 dark:border-white/10 text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0"
     >
       <Trash2 size={13} />
       <span>Clear finished</span>
@@ -178,13 +179,25 @@ const BackgroundTasksView: React.FC<BackgroundTasksViewProps> = ({
           onSubmit={handleSubmit}
           className="lg:col-span-5 rounded-2xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] p-4 sm:p-5 space-y-4"
         >
-          <div className="pb-2 border-b border-zinc-100 dark:border-white/10">
-            <h2 className="text-sm font-semibold text-zinc-950 dark:text-white">
-              Schedule or queue generation
-            </h2>
-            <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-              Tasks execute one at a time on your free-tier pool so live chat stays snappy.
-            </p>
+          <div className="pb-2 border-b border-zinc-100 dark:border-white/10 flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-semibold text-zinc-950 dark:text-white">
+                Schedule or queue generation
+              </h2>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                Tasks execute one at a time on your free-tier pool so live chat stays snappy.
+              </p>
+            </div>
+            {jobs.length > 0 && (
+              <button
+                type="button"
+                onClick={() => queueRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                className="lg:hidden inline-flex items-center gap-1 min-h-[36px] px-2.5 py-1 rounded-lg border border-zinc-200 dark:border-white/10 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-white/[0.06] whitespace-nowrap shrink-0"
+              >
+                <Clock size={12} />
+                <span>Queue ({jobs.length})</span>
+              </button>
+            )}
           </div>
 
           <div>
@@ -278,14 +291,14 @@ const BackgroundTasksView: React.FC<BackgroundTasksViewProps> = ({
             <span className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
               Schedule
             </span>
-            <div className="grid grid-cols-4 gap-1 rounded-xl bg-zinc-100 dark:bg-white/[0.06] p-1">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 rounded-xl bg-zinc-100 dark:bg-white/[0.06] p-1">
               {DELAY_OPTIONS.map((opt) => (
                 <button
                   key={opt.ms}
                   type="button"
                   onClick={() => setDelayMs(opt.ms)}
                   className={clsx(
-                    'py-1.5 px-2 rounded-lg text-[11px] font-medium transition-colors whitespace-nowrap',
+                    'min-h-[44px] lg:min-h-[32px] py-2 lg:py-1.5 px-2 rounded-lg text-[11px] font-medium transition-colors whitespace-nowrap',
                     delayMs === opt.ms
                       ? 'bg-white dark:bg-[#27272c] text-zinc-950 dark:text-white shadow-sm'
                       : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white'
@@ -300,7 +313,7 @@ const BackgroundTasksView: React.FC<BackgroundTasksViewProps> = ({
           <button
             type="submit"
             disabled={isSubmitting || !prompt.trim()}
-            className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-accent-solid text-xs font-semibold shadow-sm hover:opacity-90 disabled:opacity-50 transition-opacity"
+            className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-accent-solid text-xs font-semibold shadow-sm hover:opacity-90 disabled:opacity-50 transition-opacity"
           >
             {isSubmitting ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />}
             <span>{delayMs > 0 ? 'Schedule task' : 'Start background task'}</span>
@@ -309,8 +322,9 @@ const BackgroundTasksView: React.FC<BackgroundTasksViewProps> = ({
 
         {/* Right: Task Queue & Results */}
         <section
+          ref={queueRef}
           aria-label="Task queue and outputs"
-          className="lg:col-span-7 rounded-2xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] p-4 sm:p-5 space-y-3"
+          className="lg:col-span-7 rounded-2xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] p-4 sm:p-5 space-y-3 scroll-mt-4"
         >
           <div className="flex items-center justify-between pb-2 border-b border-zinc-100 dark:border-white/10">
             <h2 className="text-sm font-semibold text-zinc-950 dark:text-white">
@@ -384,7 +398,7 @@ const BackgroundTasksView: React.FC<BackgroundTasksViewProps> = ({
                             type="button"
                             onClick={() => onCancelJob(job.id)}
                             aria-label={`Cancel ${job.title}`}
-                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs text-zinc-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors"
+                            className="inline-flex items-center gap-1 min-h-[44px] lg:min-h-0 px-2.5 py-2 lg:px-2 lg:py-1 rounded-lg text-xs text-zinc-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors"
                           >
                             <XCircle size={13} />
                             <span>Cancel</span>
@@ -394,7 +408,7 @@ const BackgroundTasksView: React.FC<BackgroundTasksViewProps> = ({
                             type="button"
                             onClick={() => onRemoveJob(job.id)}
                             aria-label={`Remove ${job.title}`}
-                            className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-200/60 dark:hover:bg-white/10 transition-colors"
+                            className="min-h-[44px] min-w-[44px] lg:min-h-[30px] lg:min-w-[30px] flex items-center justify-center rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-200/60 dark:hover:bg-white/10 transition-colors"
                           >
                             <Trash2 size={13} />
                           </button>
@@ -417,7 +431,7 @@ const BackgroundTasksView: React.FC<BackgroundTasksViewProps> = ({
                           <button
                             type="button"
                             onClick={() => handlePreview(job)}
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] text-xs font-medium text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap"
+                            className="inline-flex items-center gap-1.5 min-h-[44px] lg:min-h-0 px-3 py-2 lg:px-2.5 lg:py-1.5 rounded-lg border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] text-xs font-medium text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap"
                           >
                             <Eye size={13} />
                             <span>Open in Artifact Viewer</span>
@@ -425,7 +439,7 @@ const BackgroundTasksView: React.FC<BackgroundTasksViewProps> = ({
                           <button
                             type="button"
                             onClick={() => onInsertIntoChat(job)}
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-zinc-900 dark:bg-white text-white dark:text-zinc-950 text-xs font-medium hover:opacity-90 transition-opacity whitespace-nowrap"
+                            className="inline-flex items-center gap-1.5 min-h-[44px] lg:min-h-0 px-3 py-2 lg:px-2.5 lg:py-1.5 rounded-lg bg-zinc-900 dark:bg-white text-white dark:text-zinc-950 text-xs font-medium hover:opacity-90 transition-opacity whitespace-nowrap"
                           >
                             <MessageSquarePlus size={13} />
                             <span>Insert into Chat</span>

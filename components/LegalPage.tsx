@@ -87,11 +87,11 @@ const LegalPage: React.FC<LegalPageProps> = ({ document: initialDoc }) => {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#f4f5f8] font-sans text-zinc-900 transition-colors duration-200 dark:bg-[#020202] dark:text-zinc-100 print:bg-white print:text-black">
+    <div className="min-h-[100dvh] overflow-x-hidden flex flex-col bg-[#f4f5f8] font-sans text-zinc-900 transition-colors duration-200 dark:bg-[#020202] dark:text-zinc-100 print:bg-white print:text-black">
       <PublicHeader activeRoute={activeDocKey} onNavigateLegal={handleSwitchTab} />
 
       {/* Main Container */}
-      <main id="main" tabIndex={-1} className="flex-1 mx-auto w-full max-w-4xl px-5 py-8 sm:px-8 sm:py-12 outline-none print:p-0" aria-labelledby="legal-title">
+      <main id="main" tabIndex={-1} className="flex-1 mx-auto w-full max-w-4xl px-4 py-6 sm:px-8 sm:py-12 outline-none print:p-0" aria-labelledby="legal-title">
         {/* Navigation Breadcrumb & Document Tools */}
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3 print:hidden">
           <a
@@ -101,7 +101,7 @@ const LegalPage: React.FC<LegalPageProps> = ({ document: initialDoc }) => {
               e.preventDefault();
               navigateToLocalPath('/');
             }}
-            className="inline-flex items-center gap-2 text-xs font-medium text-zinc-600 transition-colors hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-white"
+            className="min-h-[44px] sm:min-h-0 inline-flex items-center gap-2 text-xs font-medium text-zinc-600 transition-colors hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-white"
           >
             <ArrowLeft size={14} aria-hidden="true" />
             <span>Back to Home</span>
@@ -117,7 +117,7 @@ const LegalPage: React.FC<LegalPageProps> = ({ document: initialDoc }) => {
                   e.preventDefault();
                   handleSwitchTab('privacy');
                 }}
-                className={`rounded-md px-2.5 py-1 text-xs font-medium transition-all whitespace-nowrap ${
+                className={`min-h-[44px] sm:min-h-0 inline-flex items-center rounded-md px-2.5 py-1 text-xs font-medium transition-all whitespace-nowrap ${
                   activeDocKey === 'privacy'
                     ? 'bg-zinc-950 text-white dark:bg-white dark:text-[#020202]'
                     : 'text-zinc-600 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-white'
@@ -133,7 +133,7 @@ const LegalPage: React.FC<LegalPageProps> = ({ document: initialDoc }) => {
                   e.preventDefault();
                   handleSwitchTab('terms');
                 }}
-                className={`rounded-md px-2.5 py-1 text-xs font-medium transition-all whitespace-nowrap ${
+                className={`min-h-[44px] sm:min-h-0 inline-flex items-center rounded-md px-2.5 py-1 text-xs font-medium transition-all whitespace-nowrap ${
                   activeDocKey === 'terms'
                     ? 'bg-zinc-950 text-white dark:bg-white dark:text-[#020202]'
                     : 'text-zinc-600 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-white'
@@ -146,7 +146,7 @@ const LegalPage: React.FC<LegalPageProps> = ({ document: initialDoc }) => {
             <button
               type="button"
               onClick={handlePrint}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-zinc-950 dark:border-white/10 dark:bg-white/5 dark:text-zinc-400 dark:hover:bg-white/10 dark:hover:text-white"
+              className="min-h-[44px] sm:min-h-0 inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-zinc-950 dark:border-white/10 dark:bg-white/5 dark:text-zinc-400 dark:hover:bg-white/10 dark:hover:text-white"
               title="Print or Save as PDF"
             >
               <Printer size={13} aria-hidden="true" />
@@ -156,7 +156,7 @@ const LegalPage: React.FC<LegalPageProps> = ({ document: initialDoc }) => {
             <button
               type="button"
               onClick={handleCopyLink}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-zinc-950 dark:border-white/10 dark:bg-white/5 dark:text-zinc-400 dark:hover:bg-white/10 dark:hover:text-white"
+              className="min-h-[44px] sm:min-h-0 inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-zinc-950 dark:border-white/10 dark:bg-white/5 dark:text-zinc-400 dark:hover:bg-white/10 dark:hover:text-white"
               title="Copy URL"
             >
               {copiedLink ? <Check size={13} className="text-emerald-500" /> : <Copy size={13} />}
@@ -197,7 +197,7 @@ const LegalPage: React.FC<LegalPageProps> = ({ document: initialDoc }) => {
                   key={sec.id || idx}
                   type="button"
                   onClick={() => scrollToSection(sec.id)}
-                  className="rounded-md bg-zinc-100 px-2.5 py-1 text-xs text-zinc-600 transition-colors hover:bg-zinc-200 hover:text-zinc-900 dark:bg-white/5 dark:text-zinc-400 dark:hover:bg-white/10 dark:hover:text-white"
+                  className="min-h-[40px] sm:min-h-0 rounded-md bg-zinc-100 px-2.5 py-1 text-xs text-zinc-600 transition-colors hover:bg-zinc-200 hover:text-zinc-900 dark:bg-white/5 dark:text-zinc-400 dark:hover:bg-white/10 dark:hover:text-white"
                 >
                   {sec.heading.replace(/^\d+\.\s*/, '')}
                 </button>
@@ -286,10 +286,10 @@ const LegalPage: React.FC<LegalPageProps> = ({ document: initialDoc }) => {
                 </p>
               </div>
 
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
                 <a
                   href="mailto:tsumikageno@gmail.com?subject=Legal%20Inquiry%20-%20WesAI"
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-zinc-800 dark:bg-white dark:text-[#020202] dark:hover:bg-zinc-200"
+                  className="min-h-[44px] sm:min-h-0 inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-zinc-800 dark:bg-white dark:text-[#020202] dark:hover:bg-zinc-200"
                 >
                   <Mail size={13} aria-hidden="true" />
                   <span>Contact Admin</span>
@@ -301,7 +301,7 @@ const LegalPage: React.FC<LegalPageProps> = ({ document: initialDoc }) => {
                     e.preventDefault();
                     navigateToLocalPath('/');
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 px-3 py-1.5 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-100 dark:border-white/10 dark:text-zinc-300 dark:hover:bg-white/10"
+                  className="min-h-[44px] sm:min-h-0 inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 px-3 py-1.5 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-100 dark:border-white/10 dark:text-zinc-300 dark:hover:bg-white/10"
                 >
                   <ExternalLink size={13} aria-hidden="true" />
                   <span>Workspace</span>
@@ -312,9 +312,9 @@ const LegalPage: React.FC<LegalPageProps> = ({ document: initialDoc }) => {
         </article>
 
         {/* Bottom Document Switcher Footer */}
-        <div className="mt-6 flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400 print:hidden">
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-3 text-xs text-zinc-500 dark:text-zinc-400 print:hidden">
           <div className="flex items-center gap-2">
-            <FileText size={14} />
+            <FileText size={14} className="shrink-0" />
             <span>
               Currently viewing: <strong className="text-zinc-700 dark:text-zinc-300">{currentDoc.title}</strong>
             </span>
@@ -327,7 +327,7 @@ const LegalPage: React.FC<LegalPageProps> = ({ document: initialDoc }) => {
               e.preventDefault();
               handleSwitchTab(activeDocKey === 'privacy' ? 'terms' : 'privacy');
             }}
-            className="text-accent-ink hover:underline"
+            className="min-h-[44px] sm:min-h-0 inline-flex items-center text-accent-ink hover:underline"
           >
             Switch to {activeDocKey === 'privacy' ? 'Terms of Service' : 'Privacy Policy'} &rarr;
           </a>

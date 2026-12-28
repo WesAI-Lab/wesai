@@ -69,7 +69,7 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({
 
   return (
     <header className="sticky top-0 z-30 border-b border-zinc-200/80 dark:border-white/10 bg-white/90 dark:bg-[#0a0a0c]/90 backdrop-blur-md pt-[env(safe-area-inset-top)] print:hidden">
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-8 px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 sm:gap-8 px-4 sm:px-6 lg:px-8">
         <a
           href="/"
           aria-label="WesAI Home"
@@ -118,7 +118,7 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({
             type="button"
             onClick={handleSignInClick}
             disabled={isSigningIn}
-            className="inline-flex items-center gap-2 rounded-lg bg-zinc-950 dark:bg-white px-4 py-2 text-xs sm:text-sm font-semibold text-white dark:text-[#020202] whitespace-nowrap shrink-0 hover:opacity-90 disabled:opacity-60 transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 dark:focus-visible:ring-offset-[#0a0a0c]"
+            className="min-h-[44px] md:min-h-0 inline-flex items-center gap-2 rounded-lg bg-zinc-950 dark:bg-white px-4 py-2 text-xs sm:text-sm font-semibold text-white dark:text-[#020202] whitespace-nowrap shrink-0 hover:opacity-90 disabled:opacity-60 transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 dark:focus-visible:ring-offset-[#0a0a0c]"
           >
             {isSigningIn ? (
               <Loader2 size={15} className="animate-spin" aria-hidden="true" />
@@ -134,7 +134,7 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({
             aria-expanded={mobileMenuOpen}
             aria-controls="public-mobile-nav"
             aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
-            className="md:hidden inline-flex h-10 w-10 items-center justify-center rounded-lg border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors"
+            className="md:hidden inline-flex h-11 w-11 items-center justify-center rounded-lg border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors"
           >
             {mobileMenuOpen ? (
               <X size={18} aria-hidden="true" />
@@ -154,14 +154,14 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({
           <a
             href={workflowsHref}
             onClick={() => setMobileMenuOpen(false)}
-            className="rounded-lg px-3 py-2 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.06]"
+            className="min-h-[44px] flex items-center rounded-lg px-3 py-2 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.06]"
           >
             Workflows
           </a>
           <a
             href={capabilitiesHref}
             onClick={() => setMobileMenuOpen(false)}
-            className="rounded-lg px-3 py-2 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.06]"
+            className="min-h-[44px] flex items-center rounded-lg px-3 py-2 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.06]"
           >
             Capabilities
           </a>
@@ -170,7 +170,7 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({
             aria-current={activeRoute === 'privacy' ? 'page' : undefined}
             onClick={(e) => handleLegalClick(e, 'privacy')}
             className={clsx(
-              'rounded-lg px-3 py-2 hover:bg-zinc-100 dark:hover:bg-white/[0.06]',
+              'min-h-[44px] flex items-center rounded-lg px-3 py-2 hover:bg-zinc-100 dark:hover:bg-white/[0.06]',
               activeRoute === 'privacy'
                 ? 'font-semibold text-zinc-950 dark:text-white bg-zinc-100 dark:bg-white/[0.06]'
                 : 'text-zinc-700 dark:text-zinc-300'
@@ -183,7 +183,7 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({
             aria-current={activeRoute === 'terms' ? 'page' : undefined}
             onClick={(e) => handleLegalClick(e, 'terms')}
             className={clsx(
-              'rounded-lg px-3 py-2 hover:bg-zinc-100 dark:hover:bg-white/[0.06]',
+              'min-h-[44px] flex items-center rounded-lg px-3 py-2 hover:bg-zinc-100 dark:hover:bg-white/[0.06]',
               activeRoute === 'terms'
                 ? 'font-semibold text-zinc-950 dark:text-white bg-zinc-100 dark:bg-white/[0.06]'
                 : 'text-zinc-700 dark:text-zinc-300'

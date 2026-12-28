@@ -236,7 +236,7 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
           <button
             type="button"
             onClick={() => setIsSynthesisOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-xl text-xs font-semibold bg-primary/10 text-accent-ink border border-primary/20 hover:bg-primary/20 transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-0 px-3 py-2 sm:py-1.5 rounded-xl text-xs font-semibold bg-primary/10 text-accent-ink border border-primary/20 hover:bg-primary/20 transition-colors whitespace-nowrap shrink-0"
           >
             <Sparkles size={13} />
             <span>Synthesize Insights</span>
@@ -283,7 +283,7 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
                 type="button"
                 onClick={() => setFilter(f.key)}
                 className={clsx(
-                  'flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors border shrink-0',
+                  'flex items-center gap-1.5 min-h-[44px] sm:min-h-0 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors border shrink-0',
                   isActive
                     ? 'bg-zinc-900 dark:bg-white text-white dark:text-[#020202] border-transparent'
                     : 'bg-transparent text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/5'
@@ -407,7 +407,7 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
                               <button
                                 type="button"
                                 onClick={(e) => handleCopy(item, e)}
-                                className="p-2 sm:p-1.5 rounded-md text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors"
+                                className="min-h-[44px] min-w-[44px] sm:min-h-[32px] sm:min-w-[32px] flex items-center justify-center rounded-md text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors"
                                 aria-label="Copy artifact"
                               >
                                 {copiedId === item.id ? (
@@ -422,7 +422,7 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
                             <button
                               type="button"
                               onClick={(e) => handleDownload(item, e)}
-                              className="p-2 sm:p-1.5 rounded-md text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors"
+                              className="min-h-[44px] min-w-[44px] sm:min-h-[32px] sm:min-w-[32px] flex items-center justify-center rounded-md text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors"
                               aria-label="Download artifact"
                             >
                               <Download size={13} />
@@ -435,7 +435,7 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
                                 e.stopPropagation();
                                 handleOpenItem(item);
                               }}
-                              className="p-2 sm:p-1.5 rounded-md text-zinc-400 hover:text-accent-ink hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors"
+                              className="min-h-[44px] min-w-[44px] sm:min-h-[32px] sm:min-w-[32px] flex items-center justify-center rounded-md text-zinc-400 hover:text-accent-ink hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors"
                               aria-label="Open artifact preview"
                             >
                               <PanelRightOpen size={13} />
@@ -483,7 +483,7 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
                 ref={synthesisCloseRef}
                 type="button"
                 onClick={closeSynthesis}
-                className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 aria-label="Close modal"
               >
                 <X size={16} />
