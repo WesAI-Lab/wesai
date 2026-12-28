@@ -10,9 +10,10 @@ export default {
     timeout: 120_000,
   },
   checks: [
-    // Add commands that already work in your project.
-    { name: 'Tests', command: 'npm test' },
-    { name: 'Build', command: 'npm run build' },
+    { name: "Lint", command: "npm run lint" },
+    { name: "Type Check", command: "npm run typecheck" },
+    { name: "Tests", command: "npm run test" },
+    { name: "Build", command: "npm run build" },
   ],
   commits: {
     defaultType: 'chore',
