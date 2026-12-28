@@ -27,12 +27,15 @@ export const streamChatResponse = async (
   userName: string = 'Partner',
   mode: AppMode = AppMode.CHAT,
   signal?: AbortSignal,
-  activeSkill?: Pick<Skill, 'name' | 'instructions'> | null
+  activeSkill?: Pick<Skill, 'name' | 'instructions'> | null,
+  workspaceContext?: { projectContext?: string; recallContext?: string }
 ): Promise<{ text: string; metadata: GroundingSource[]; toolCalls: any[] }> => {
   const customInstruction =
     typeof window !== 'undefined' ? localStorage.getItem('wesai_custom_instruction') : null;
   const memoryContext =
     typeof window !== 'undefined' ? buildMemoryPromptContext() : undefined;
+  const projectContext = workspaceContext?.projectContext?.trim() || undefined;
+  const recallContext = workspaceContext?.recallContext?.trim() || undefined;
   const skillContext =
     activeSkill?.name?.trim() && activeSkill?.instructions?.trim()
       ? {
@@ -54,6 +57,8 @@ export const streamChatResponse = async (
       userName,
       customInstruction,
       memoryContext,
+      projectContext,
+      recallContext,
       skillContext,
       mode,
       isFallback,
@@ -75,6 +80,8 @@ export const streamChatResponse = async (
         preferredModel,
         customInstruction: customInstruction || undefined,
         memoryContext,
+        projectContext,
+        recallContext,
         skillContext,
       }),
       signal,

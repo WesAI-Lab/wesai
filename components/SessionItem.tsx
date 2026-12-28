@@ -13,12 +13,14 @@ import {
     Plus,
 } from 'lucide-react';
 import clsx from 'clsx';
-import { Session } from '../types';
+import { Session, Project } from '../types';
 import { MAX_SESSION_TAGS, normalizeSessionTags, normalizeTag } from '../utils/sessionUtils';
+import { PROJECT_COLOR_META } from '../utils/projectUtils';
 import { HOVER_TOKENS, HoverActionGroup, HoverIconButton } from './HoverActions';
 
 interface SessionItemProps {
     session: Session;
+    project?: Project;
     isActive: boolean;
     isRenaming?: boolean;
     editingId: string | null;
@@ -37,6 +39,7 @@ interface SessionItemProps {
 
 const SessionItem: React.FC<SessionItemProps> = ({
     session,
+    project,
     isActive,
     isRenaming = false,
     editingId,
@@ -162,6 +165,22 @@ const SessionItem: React.FC<SessionItemProps> = ({
                             >
                                 {session.title}
                             </span>
+
+                            {project && !isRenaming && (
+                                <span
+                                    className="shrink-0 inline-flex items-center gap-1 text-[10px] font-medium text-zinc-500 dark:text-zinc-400 group-hover:hidden group-focus-within:hidden max-w-[64px]"
+                                    title={`Project: ${project.name}`}
+                                >
+                                    <span
+                                        className={clsx(
+                                            'w-1.5 h-1.5 rounded-full shrink-0',
+                                            (PROJECT_COLOR_META[project.color] || PROJECT_COLOR_META.indigo).dotClass
+                                        )}
+                                        aria-hidden="true"
+                                    />
+                                    <span className="truncate">{project.name}</span>
+                                </span>
+                            )}
 
                             {tags.length > 0 && !isRenaming && (
                                 <span

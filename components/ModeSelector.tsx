@@ -1,6 +1,6 @@
 import React, { memo, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { MessageSquare, Brain, Mic, Upload, Sparkles, Globe, Image as ImageIcon, LayoutTemplate, Scale, X } from 'lucide-react';
+import { MessageSquare, Brain, Mic, Upload, Sparkles, Globe, Image as ImageIcon, LayoutTemplate, Scale, FolderKanban, Clock, X } from 'lucide-react';
 import { AppMode } from '../types';
 import clsx from 'clsx';
 import { useDialogFocus } from '../hooks/useDialogFocus';
@@ -23,6 +23,8 @@ interface ModeSelectorProps {
     onOpenTemplates?: () => void;
     onOpenDecisions?: () => void;
     onOpenSkills?: () => void;
+    onOpenProjects?: () => void;
+    onOpenTasks?: () => void;
 }
 
 const ModeSelector = memo(({ 
@@ -34,6 +36,8 @@ const ModeSelector = memo(({
     onOpenTemplates,
     onOpenDecisions,
     onOpenSkills,
+    onOpenProjects,
+    onOpenTasks,
 }: ModeSelectorProps) => {
     const dialogRef = useRef<HTMLDivElement>(null);
     const closeButtonRef = useRef<HTMLButtonElement>(null);
@@ -135,7 +139,7 @@ const ModeSelector = memo(({
                                 onClose();
                                 onOpenSkills();
                             }}
-                            className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-zinc-100 dark:hover:bg-white/10 text-left transition-colors text-sm text-zinc-800 dark:text-zinc-200 group mb-2 border border-transparent hover:border-zinc-200 dark:hover:border-white/5"
+                            className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-zinc-100 dark:hover:bg-white/10 text-left transition-colors text-sm text-zinc-800 dark:text-zinc-200 group border border-transparent hover:border-zinc-200 dark:hover:border-white/5"
                         >
                             <div className="p-2 rounded-lg bg-zinc-100 text-zinc-500 group-hover:bg-primary group-hover:text-accent-on-solid dark:bg-white/5 dark:text-zinc-400 transition-colors">
                                 <Sparkles size={16} className="text-accent-ink group-hover:text-accent-on-solid transition-colors" />
@@ -143,6 +147,44 @@ const ModeSelector = memo(({
                             <div>
                                 <div className="font-medium">WesAI Skills &amp; Templates</div>
                                 <div className="text-[10px] text-zinc-400">Custom instructions &amp; workflows</div>
+                            </div>
+                        </button>
+                    )}
+
+                    {onOpenProjects && (
+                        <button
+                            type="button"
+                            onClick={() => {
+                                onClose();
+                                onOpenProjects();
+                            }}
+                            className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-zinc-100 dark:hover:bg-white/10 text-left transition-colors text-sm text-zinc-800 dark:text-zinc-200 group border border-transparent hover:border-zinc-200 dark:hover:border-white/5"
+                        >
+                            <div className="p-2 rounded-lg bg-zinc-100 text-zinc-500 group-hover:bg-primary group-hover:text-accent-on-solid dark:bg-white/5 dark:text-zinc-400 transition-colors">
+                                <FolderKanban size={16} />
+                            </div>
+                            <div>
+                                <div className="font-medium">Projects</div>
+                                <div className="text-[10px] text-zinc-400">Shared instructions &amp; grouped chats</div>
+                            </div>
+                        </button>
+                    )}
+
+                    {onOpenTasks && (
+                        <button
+                            type="button"
+                            onClick={() => {
+                                onClose();
+                                onOpenTasks();
+                            }}
+                            className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-zinc-100 dark:hover:bg-white/10 text-left transition-colors text-sm text-zinc-800 dark:text-zinc-200 group mb-2 border border-transparent hover:border-zinc-200 dark:hover:border-white/5"
+                        >
+                            <div className="p-2 rounded-lg bg-zinc-100 text-zinc-500 group-hover:bg-primary group-hover:text-accent-on-solid dark:bg-white/5 dark:text-zinc-400 transition-colors">
+                                <Clock size={16} />
+                            </div>
+                            <div>
+                                <div className="font-medium">Background Tasks</div>
+                                <div className="text-[10px] text-zinc-400">Schedule or queue long generations</div>
                             </div>
                         </button>
                     )}

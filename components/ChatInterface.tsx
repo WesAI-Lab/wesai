@@ -1,12 +1,14 @@
-import React, { memo, useState, useCallback } from 'react';
+import React, { memo, useState, useCallback, useRef, useEffect } from 'react';
 import ChatStream from './ChatStream';
 import EmptyState from './EmptyState';
 import InputArea from './InputArea';
 import MemorySuggestionBar from './MemorySuggestionBar';
 import ScrollToBottomButton from './ScrollToBottomButton';
 import Tooltip from './Tooltip';
-import { RotateCcw } from 'lucide-react';
-import { Message, AppMode, Attachment, Skill } from '../types';
+import { RotateCcw, FolderKanban, History, ChevronDown, Check, Plus } from 'lucide-react';
+import clsx from 'clsx';
+import { Message, AppMode, Attachment, Skill, Project } from '../types';
+import { PROJECT_COLOR_META } from '../utils/projectUtils';
 
 interface ChatInterfaceProps {
   // Stream Props
@@ -43,10 +45,12 @@ interface ChatInterfaceProps {
   onDismissMemorySuggestion?: (index: number) => void;
   onDismissAllMemorySuggestions?: () => void;
 
-  // Built-in Template Library & Decisions Evaluator
+  // Built-in Template Library, Decisions, Skills, Projects & Tasks
   onOpenTemplates?: () => void;
   onOpenDecisions?: () => void;
   onOpenSkills?: () => void;
+  onOpenProjects?: () => void;
+  onOpenTasks?: () => void;
 
   // WesAI Skills
   customSkills?: Skill[];
@@ -54,6 +58,13 @@ interface ChatInterfaceProps {
   activeSkillId?: string | null;
   isLoadingSkills?: boolean;
   onSelectSessionSkill?: (skillId: string | null) => Promise<void>;
+
+  // Projects & Cross-Chat Workspace Recall
+  projects?: Project[];
+  activeProjectId?: string | null;
+  onSelectSessionProject?: (projectId: string | null) => Promise<void>;
+  workspaceRecallEnabled?: boolean;
+  onToggleWorkspaceRecall?: () => void;
 }
 
 const ChatInterface: React.FC<ChatInterfaceProps> = ({
@@ -84,16 +95,48 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
   onOpenTemplates,
   onOpenDecisions,
   onOpenSkills,
+  onOpenProjects,
+  onOpenTasks,
   customSkills,
   defaultSkillId,
   activeSkillId,
   isLoadingSkills,
   onSelectSessionSkill,
+  projects = [],
+  activeProjectId = null,
+  onSelectSessionProject,
+  workspaceRecallEnabled = true,
+  onToggleWorkspaceRecall,
 }) => {
   const [prefill, setPrefill] = useState<{ text: string; seq: number } | null>(null);
+  const [isProjectMenuOpen, setIsProjectMenuOpen] = useState(false);
+  const projectMenuRef = useRef<HTMLDivElement>(null);
+
   const handlePrefill = useCallback((text: string) => {
     setPrefill((prev) => ({ text, seq: (prev?.seq ?? 0) + 1 }));
   }, []);
+
+  useEffect(() => {
+    if (!isProjectMenuOpen) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      if (projectMenuRef.current && !projectMenuRef.current.contains(e.target as Node)) {
+        setIsProjectMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsProjectMenuOpen(false);
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isProjectMenuOpen]);
+
+  const activeProject = activeProjectId
+    ? projects.find((p) => p.id === activeProjectId) ?? null
+    : null;
 
   const isEmptyState = !isLoading && messages.length <= 1 && currentMode !== AppMode.LIVE;
 
@@ -101,7 +144,167 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
     <>
       <h1 className="sr-only">WesAI Chat</h1>
       {/* Header / Thread Actions */}
-      <div className="absolute top-[calc(0.625rem+env(safe-area-inset-top))] right-3 sm:top-4 sm:right-4 z-20 flex items-center gap-2">
+      <div className="absolute top-[calc(0.625rem+env(safe-area-inset-top))] right-3 sm:top-4 sm:right-4 z-20 flex items-center gap-1.5 sm:gap-2">
+        {onSelectSessionProject && (
+          <div className="relative" ref={projectMenuRef}>
+            <Tooltip
+              content={
+                activeProject
+                  ? `Project: ${activeProject.name} (shared context active)`
+                  : 'Assign chat to a Project'
+              }
+              side="bottom"
+            >
+              <button
+                type="button"
+                onClick={() => setIsProjectMenuOpen((prev) => !prev)}
+                aria-haspopup="menu"
+                aria-expanded={isProjectMenuOpen}
+                aria-label={activeProject ? `Project: ${activeProject.name}` : 'Assign chat to a Project'}
+                className={clsx(
+                  'min-h-[44px] sm:min-h-[38px] px-2.5 sm:px-3 flex items-center gap-1.5 rounded-xl sm:rounded-lg backdrop-blur-md border text-xs font-medium transition-all shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-primary',
+                  activeProject
+                    ? 'bg-primary/15 border-primary/35 text-accent-ink dark:text-primary'
+                    : 'bg-white/80 dark:bg-zinc-900/80 sm:bg-white/50 sm:dark:bg-zinc-800/50 border-zinc-200/80 dark:border-white/10 text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white'
+                )}
+              >
+                {activeProject ? (
+                  <span
+                    className={clsx(
+                      'w-2 h-2 rounded-full shrink-0',
+                      PROJECT_COLOR_META[activeProject.color].dotClass
+                    )}
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <FolderKanban size={14} className="shrink-0" aria-hidden="true" />
+                )}
+                <span className="truncate max-w-[92px] sm:max-w-[140px]">
+                  {activeProject ? activeProject.name : 'Project'}
+                </span>
+                <ChevronDown size={13} className="shrink-0 opacity-70" aria-hidden="true" />
+              </button>
+            </Tooltip>
+
+            {isProjectMenuOpen && (
+              <div
+                role="menu"
+                aria-label="Assign chat to project"
+                className="absolute right-0 mt-1.5 w-60 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] p-1.5 shadow-xl z-40 animate-in fade-in slide-in-from-top-1 duration-150"
+              >
+                <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+                  Assign Thread to Project
+                </div>
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setIsProjectMenuOpen(false);
+                    onSelectSessionProject(null);
+                  }}
+                  className={clsx(
+                    'w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-xs text-left transition-colors',
+                    !activeProjectId
+                      ? 'bg-zinc-100 dark:bg-white/10 text-zinc-900 dark:text-white font-medium'
+                      : 'text-zinc-600 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-white/5'
+                  )}
+                >
+                  <span>No project (standalone chat)</span>
+                  {!activeProjectId && <Check size={13} className="shrink-0" />}
+                </button>
+
+                {projects.length > 0 && (
+                  <div className="my-1 border-t border-zinc-100 dark:border-white/5 max-h-52 overflow-y-auto custom-scrollbar space-y-0.5 pt-1">
+                    {projects.map((proj) => {
+                      const isSelected = activeProjectId === proj.id;
+                      const colorMeta = PROJECT_COLOR_META[proj.color];
+                      return (
+                        <button
+                          key={proj.id}
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setIsProjectMenuOpen(false);
+                            onSelectSessionProject(proj.id);
+                          }}
+                          className={clsx(
+                            'w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-xs text-left transition-colors',
+                            isSelected
+                              ? 'bg-primary/12 text-accent-ink dark:text-primary font-medium'
+                              : 'text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-white/5'
+                          )}
+                        >
+                          <span className="flex items-center gap-2 min-w-0">
+                            <span
+                              className={clsx('w-2 h-2 rounded-full shrink-0', colorMeta.dotClass)}
+                              aria-hidden="true"
+                            />
+                            <span className="truncate">{proj.name}</span>
+                          </span>
+                          {isSelected && <Check size={13} className="shrink-0" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {onOpenProjects && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setIsProjectMenuOpen(false);
+                      onOpenProjects();
+                    }}
+                    className="w-full flex items-center gap-2 px-2.5 py-2 mt-1 border-t border-zinc-100 dark:border-white/5 rounded-b-lg text-xs font-medium text-accent-ink dark:text-primary hover:bg-zinc-50 dark:hover:bg-white/5 transition-colors"
+                  >
+                    <Plus size={13} className="shrink-0" />
+                    <span>Manage Projects</span>
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {onToggleWorkspaceRecall && (
+          <Tooltip
+            content={
+              workspaceRecallEnabled
+                ? 'Cross-chat workspace recall ON — clicks past threads cleanly without extra Firestore reads'
+                : 'Cross-chat workspace recall OFF — click to enable'
+            }
+            side="bottom"
+          >
+            <button
+              type="button"
+              onClick={onToggleWorkspaceRecall}
+              aria-pressed={workspaceRecallEnabled}
+              aria-label={
+                workspaceRecallEnabled
+                  ? 'Disable cross-chat workspace recall'
+                  : 'Enable cross-chat workspace recall'
+              }
+              className={clsx(
+                'min-h-[44px] sm:min-h-[38px] px-2.5 flex items-center gap-1.5 rounded-xl sm:rounded-lg backdrop-blur-md border text-xs font-medium transition-all shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-primary',
+                workspaceRecallEnabled
+                  ? 'bg-white/85 dark:bg-zinc-900/85 sm:bg-white/60 sm:dark:bg-zinc-800/60 border-zinc-200/90 dark:border-white/15 text-zinc-800 dark:text-zinc-100'
+                  : 'bg-white/60 dark:bg-zinc-900/60 border-zinc-200/70 dark:border-white/10 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200'
+              )}
+            >
+              <History
+                size={14}
+                className={clsx('shrink-0', workspaceRecallEnabled && 'text-accent-ink dark:text-primary')}
+                aria-hidden="true"
+              />
+              <span className="hidden md:inline">
+                {workspaceRecallEnabled ? 'Recall On' : 'Recall Off'}
+              </span>
+            </button>
+          </Tooltip>
+        )}
+
         {messages.length > 1 && !isLoading && onClearThread && (
           <Tooltip content="Reset Thread Context" side="left">
             <button
@@ -129,6 +332,10 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
           onOpenTemplates={onOpenTemplates}
           onOpenDecisions={onOpenDecisions}
           onOpenSkills={onOpenSkills}
+          onOpenProjects={onOpenProjects}
+          onOpenTasks={onOpenTasks}
+          onToggleRecall={onToggleWorkspaceRecall}
+          workspaceRecallEnabled={workspaceRecallEnabled}
           customSkills={customSkills}
           defaultSkillId={defaultSkillId}
           activeSkillId={activeSkillId}
@@ -184,6 +391,10 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
               onOpenTemplates={onOpenTemplates}
               onOpenDecisions={onOpenDecisions}
               onOpenSkills={onOpenSkills}
+              onOpenProjects={onOpenProjects}
+              onOpenTasks={onOpenTasks}
+              onToggleRecall={onToggleWorkspaceRecall}
+              workspaceRecallEnabled={workspaceRecallEnabled}
               customSkills={customSkills}
               defaultSkillId={defaultSkillId}
               activeSkillId={activeSkillId}

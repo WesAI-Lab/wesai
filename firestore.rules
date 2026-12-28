@@ -126,9 +126,27 @@ service cloud.firestore {
       return mode is string && mode in ['chat', 'image', 'video', 'thinking', 'search', 'fast', 'live'];
     }
 
+    function isValidProjectColor(color) {
+      return color is string && color in ['slate', 'indigo', 'emerald', 'amber', 'rose', 'sky'];
+    }
+
+    function isValidProject(data, userId, projectId) {
+      return data.keys().hasAll(['id', 'userId', 'name', 'description', 'instructions', 'notes', 'color', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'name', 'description', 'instructions', 'notes', 'color', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id == projectId && isValidId(data.id)
+        && data.userId is string && data.userId == userId && data.userId == request.auth.uid && isValidId(data.userId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.description is string && data.description.size() <= 300
+        && data.instructions is string && data.instructions.size() <= 4000
+        && data.notes is string && data.notes.size() <= 8000
+        && isValidProjectColor(data.color)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     function isValidSession(data, userId, sessionId) {
       return data.keys().hasAll(['id', 'userId', 'title', 'mode', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['id', 'userId', 'title', 'mode', 'pinned', 'archived', 'tags', 'skillId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'title', 'mode', 'pinned', 'archived', 'tags', 'skillId', 'projectId', 'createdAt', 'updatedAt'])
         && data.id is string && data.id == sessionId && isValidId(data.id)
         && data.userId is string && data.userId == userId && data.userId == request.auth.uid && isValidId(data.userId)
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
@@ -141,6 +159,7 @@ service cloud.firestore {
           && (data.tags.size() == 0 || (data.tags[0] is string && data.tags[0].size() >= 1 && data.tags[0].size() <= 24))
         ))
         && (!('skillId' in data) || (data.skillId is string && data.skillId.size() <= 128 && (data.skillId == '' || isValidId(data.skillId))))
+        && (!('projectId' in data) || (data.projectId is string && data.projectId.size() <= 128 && (data.projectId == '' || isValidId(data.projectId))))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -461,6 +480,31 @@ service cloud.firestore {
           && existing().userId == request.auth.uid;
       }
 
+      // User-owned workspace projects
+      match /projects/{projectId} {
+        allow get: if isValidId(userId) && isValidId(projectId) && isOwner(userId) && existing().userId == request.auth.uid;
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+
+        allow create: if isValidId(userId) && isValidId(projectId)
+          && isVerifiedOwner(userId)
+          && isValidProject(incoming(), userId, projectId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isValidId(userId) && isValidId(projectId)
+          && isVerifiedOwner(userId)
+          && isValidProject(incoming(), userId, projectId)
+          && incoming().id == existing().id
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'instructions', 'notes', 'color', 'updatedAt']);
+
+        allow delete: if isValidId(userId) && isValidId(projectId)
+          && isVerifiedOwner(userId)
+          && existing().userId == request.auth.uid;
+      }
+
       // User-owned conversation sessions
       match /sessions/{sessionId} {
         allow get: if isValidId(userId) && isValidId(sessionId) && isOwner(userId) && existing().userId == request.auth.uid;
@@ -479,7 +523,7 @@ service cloud.firestore {
           && incoming().userId == existing().userId
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
-          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'mode', 'pinned', 'archived', 'tags', 'skillId', 'updatedAt']);
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'mode', 'pinned', 'archived', 'tags', 'skillId', 'projectId', 'updatedAt']);
 
         allow delete: if isValidId(userId) && isValidId(sessionId)
           && isVerifiedOwner(userId)

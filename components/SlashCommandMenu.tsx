@@ -12,6 +12,9 @@ import {
   LayoutTemplate,
   Scale,
   RotateCcw,
+  FolderKanban,
+  Clock,
+  History,
 } from 'lucide-react';
 import { AppMode, Skill } from '../types';
 
@@ -31,6 +34,10 @@ export interface BuildSlashCommandsParams {
   onOpenTemplates?: () => void;
   onOpenDecisions?: () => void;
   onOpenSkills?: () => void;
+  onOpenProjects?: () => void;
+  onOpenTasks?: () => void;
+  onToggleRecall?: () => void;
+  workspaceRecallEnabled?: boolean;
   onClearThread?: () => void;
   customSkills: Skill[];
   builtInSkills: Skill[];
@@ -42,6 +49,10 @@ export function buildSlashCommands({
   onOpenTemplates,
   onOpenDecisions,
   onOpenSkills,
+  onOpenProjects,
+  onOpenTasks,
+  onToggleRecall,
+  workspaceRecallEnabled = true,
   onClearThread,
   customSkills,
   builtInSkills,
@@ -110,6 +121,41 @@ export function buildSlashCommands({
       execute: () => onSetMode(AppMode.LIVE),
     },
   ];
+
+  if (onOpenProjects) {
+    list.push({
+      id: 'tool-projects',
+      name: '/projects',
+      description: 'Open Projects workspace for shared instructions & grouped chats',
+      category: 'tool',
+      icon: FolderKanban,
+      execute: onOpenProjects,
+    });
+  }
+
+  if (onOpenTasks) {
+    list.push({
+      id: 'tool-tasks',
+      name: '/tasks',
+      description: 'Schedule or inspect background long-running generation tasks',
+      category: 'tool',
+      icon: Clock,
+      execute: onOpenTasks,
+    });
+  }
+
+  if (onToggleRecall) {
+    list.push({
+      id: 'tool-recall',
+      name: '/recall',
+      description: workspaceRecallEnabled
+        ? 'Cross-chat workspace recall is ON — click to pause'
+        : 'Cross-chat workspace recall is OFF — click to enable',
+      category: 'tool',
+      icon: History,
+      execute: onToggleRecall,
+    });
+  }
 
   if (onOpenSkills) {
     list.push({
@@ -199,6 +245,10 @@ interface SlashCommandMenuProps {
   onOpenTemplates?: () => void;
   onOpenDecisions?: () => void;
   onOpenSkills?: () => void;
+  onOpenProjects?: () => void;
+  onOpenTasks?: () => void;
+  onToggleRecall?: () => void;
+  workspaceRecallEnabled?: boolean;
   onClearThread?: () => void;
   customSkills: Skill[];
   builtInSkills: Skill[];
@@ -216,6 +266,10 @@ export const SlashCommandMenu: React.FC<SlashCommandMenuProps> = ({
   onOpenTemplates,
   onOpenDecisions,
   onOpenSkills,
+  onOpenProjects,
+  onOpenTasks,
+  onToggleRecall,
+  workspaceRecallEnabled = true,
   onClearThread,
   customSkills,
   builtInSkills,
@@ -232,6 +286,10 @@ export const SlashCommandMenu: React.FC<SlashCommandMenuProps> = ({
         onOpenTemplates,
         onOpenDecisions,
         onOpenSkills,
+        onOpenProjects,
+        onOpenTasks,
+        onToggleRecall,
+        workspaceRecallEnabled,
         onClearThread,
         customSkills,
         builtInSkills,
@@ -242,6 +300,10 @@ export const SlashCommandMenu: React.FC<SlashCommandMenuProps> = ({
       onOpenTemplates,
       onOpenDecisions,
       onOpenSkills,
+      onOpenProjects,
+      onOpenTasks,
+      onToggleRecall,
+      workspaceRecallEnabled,
       onClearThread,
       customSkills,
       builtInSkills,

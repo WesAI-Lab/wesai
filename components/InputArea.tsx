@@ -25,6 +25,10 @@ interface InputAreaProps {
   onOpenTemplates?: () => void;
   onOpenDecisions?: () => void;
   onOpenSkills?: () => void;
+  onOpenProjects?: () => void;
+  onOpenTasks?: () => void;
+  onToggleRecall?: () => void;
+  workspaceRecallEnabled?: boolean;
   customSkills?: Skill[];
   defaultSkillId?: string | null;
   activeSkillId?: string | null;
@@ -45,6 +49,10 @@ const InputArea: React.FC<InputAreaProps> = ({
   onOpenTemplates,
   onOpenDecisions,
   onOpenSkills,
+  onOpenProjects,
+  onOpenTasks,
+  onToggleRecall,
+  workspaceRecallEnabled = true,
   customSkills = [],
   activeSkillId = null,
   isLoadingSkills = false,
@@ -144,6 +152,25 @@ const InputArea: React.FC<InputAreaProps> = ({
               onOpenSkills();
             }
           : undefined,
+        onOpenProjects: onOpenProjects
+          ? () => {
+              setText('');
+              onOpenProjects();
+            }
+          : undefined,
+        onOpenTasks: onOpenTasks
+          ? () => {
+              setText('');
+              onOpenTasks();
+            }
+          : undefined,
+        onToggleRecall: onToggleRecall
+          ? () => {
+              setText('');
+              onToggleRecall();
+            }
+          : undefined,
+        workspaceRecallEnabled,
         onClearThread: onClearThread
           ? () => {
               setText('');
@@ -160,6 +187,10 @@ const InputArea: React.FC<InputAreaProps> = ({
       onOpenTemplates,
       onOpenDecisions,
       onOpenSkills,
+      onOpenProjects,
+      onOpenTasks,
+      onToggleRecall,
+      workspaceRecallEnabled,
       onClearThread,
       customSkills,
     ]
@@ -328,6 +359,31 @@ const InputArea: React.FC<InputAreaProps> = ({
                     }
                   : undefined
               }
+              onOpenProjects={
+                onOpenProjects
+                  ? () => {
+                      setText('');
+                      onOpenProjects();
+                    }
+                  : undefined
+              }
+              onOpenTasks={
+                onOpenTasks
+                  ? () => {
+                      setText('');
+                      onOpenTasks();
+                    }
+                  : undefined
+              }
+              onToggleRecall={
+                onToggleRecall
+                  ? () => {
+                      setText('');
+                      onToggleRecall();
+                    }
+                  : undefined
+              }
+              workspaceRecallEnabled={workspaceRecallEnabled}
               onClearThread={
                 onClearThread
                   ? () => {
@@ -371,6 +427,8 @@ const InputArea: React.FC<InputAreaProps> = ({
                 onOpenTemplates={onOpenTemplates}
                 onOpenDecisions={onOpenDecisions}
                 onOpenSkills={onOpenSkills}
+                onOpenProjects={onOpenProjects}
+                onOpenTasks={onOpenTasks}
               />
             </div>
 

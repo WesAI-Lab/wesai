@@ -230,6 +230,7 @@ export const haveSessionsChanged = (prev: Session[], next: Session[]): boolean =
             prev[i].mode !== next[i].mode ||
             Boolean(prev[i].pinned) !== Boolean(next[i].pinned) ||
             Boolean(prev[i].archived) !== Boolean(next[i].archived) ||
+            (prev[i].projectId || '') !== (next[i].projectId || '') ||
             tagsFingerprint(prev[i].tags) !== tagsFingerprint(next[i].tags)
         ) {
             return true;

@@ -33,6 +33,13 @@ import {
   cleanGeneratedMemorySummary,
   normalizeSummaryMemories,
 } from '../utils/memorySummaryUtils';
+import {
+  buildMemoryCleanupPrompts,
+  normalizeCleanupCandidates,
+  parseAndValidateCleanupProposals,
+  planMemoryMergeBatchOperations,
+  type MemoryMergeProposal,
+} from '../utils/memoryCleanupUtils';
 
 export type MemorySource = 'manual' | 'import' | 'chat';
 
@@ -693,3 +700,113 @@ Assistant: ${assistantMessage.trim().slice(0, 2000)}`;
     return [];
   }
 }
+
+export async function proposeMemoryCleanup(
+  memories: MemoryEntry[]
+): Promise<MemoryMergeProposal[]> {
+  const candidates = normalizeCleanupCandidates(
+    memories.map((m) => ({
+      id: m.id,
+      content: m.content,
+      source: m.source,
+      updatedAt: m.updatedAt || m.createdAt,
+    }))
+  );
+  if (candidates.length < 2) {
+    return [];
+  }
+
+  const preferredModel = getStoredGeminiModelSelection() ?? undefined;
+  const isOnline = typeof navigator === 'undefined' || navigator.onLine !== false;
+  const preferLocal = getLocalLlamaPreference();
+  const canLocal = typeof window !== 'undefined';
+
+  const { result } = await executeWithLocalFallback({
+    preferLocal,
+    isOnline,
+    allowLocalPrimary: canLocal,
+    allowLocalFallback: canLocal,
+    runRemote: async () => {
+      const response = await fetch('/api/gemini/memory/cleanup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          memories: candidates,
+          preferredModel,
+        }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(data?.error || 'Could not scan memories for duplicates.');
+      }
+      return parseAndValidateCleanupProposals(data?.groups, candidates);
+    },
+    runLocal: async () => {
+      const { systemInstruction, prompt } = buildMemoryCleanupPrompts(candidates);
+      const completion = await completeLocalLlamaPrompt({
+        systemPrompt: systemInstruction,
+        prompt,
+        maxTokens: 900,
+        temperature: 0.2,
+      });
+      return parseAndValidateCleanupProposals(completion.text, candidates);
+    },
+  });
+
+  return result;
+}
+
+export async function applyMemoryCleanupBatch(
+  acceptedGroups: MemoryMergeProposal[]
+): Promise<MemoryEntry[]> {
+  const fbUser = auth.currentUser;
+  const current = getCachedMemories(fbUser?.uid);
+  const plan = planMemoryMergeBatchOperations(acceptedGroups, current);
+
+  if (plan.updates.length === 0) {
+    return current;
+  }
+
+  const now = Date.now();
+  const updateMap = new Map(plan.updates.map((u) => [u.id, u.content]));
+  const deleteSet = new Set(plan.deleteIds);
+
+  const nextMemories = current
+    .filter((m) => !deleteSet.has(m.id))
+    .map((m) =>
+      updateMap.has(m.id)
+        ? { ...m, content: updateMap.get(m.id)!, updatedAt: now }
+        : m
+    );
+
+  persistMemoryCache(nextMemories, fbUser?.uid);
+
+  if (!fbUser || !fbUser.emailVerified) {
+    return nextMemories;
+  }
+
+  const memoriesPath = `users/${fbUser.uid}/memories`;
+  try {
+    const batch = writeBatch(db);
+    for (const u of plan.updates) {
+      batch.update(doc(db, 'users', fbUser.uid, 'memories', u.id), {
+        content: u.content,
+        updatedAt: serverTimestamp(),
+      });
+    }
+    for (const deleteId of plan.deleteIds) {
+      batch.delete(doc(db, 'users', fbUser.uid, 'memories', deleteId));
+    }
+    await batch.commit();
+    trackFirestoreOps('write', plan.updates.length);
+    if (plan.deleteIds.length > 0) {
+      trackFirestoreOps('delete', plan.deleteIds.length);
+    }
+  } catch (err) {
+    trackFirestoreOps('error', 1);
+    handleFirestoreError(err, OperationType.WRITE, memoriesPath);
+  }
+
+  return nextMemories;
+}
+

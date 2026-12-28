@@ -1,5 +1,5 @@
 import React, { memo } from 'react';
-import { Session, AppMode, UserProfile } from '../types';
+import { Session, AppMode, UserProfile, Project } from '../types';
 import { useResizable } from '../hooks/useResizable';
 import { useSidebarLogic } from '../hooks/useSidebarLogic';
 import { useSidebarPreferences } from '../hooks/useSidebarPreferences';
@@ -45,6 +45,12 @@ interface SidebarProps {
   onOpenLibrary?: () => void;
   isLibraryOpen?: boolean;
   artifactCount?: number;
+  projects?: Project[];
+  onOpenProjects?: () => void;
+  isProjectsOpen?: boolean;
+  onOpenTasks?: () => void;
+  isTasksOpen?: boolean;
+  activeTasksCount?: number;
   onOpenTemplates?: () => void;
   isTemplatesOpen?: boolean;
   onOpenDecisions?: () => void;
@@ -81,6 +87,12 @@ const Sidebar: React.FC<SidebarProps> = ({
   onOpenLibrary,
   isLibraryOpen,
   artifactCount,
+  projects = [],
+  onOpenProjects,
+  isProjectsOpen,
+  onOpenTasks,
+  isTasksOpen,
+  activeTasksCount = 0,
   onOpenTemplates,
   isTemplatesOpen,
   onOpenDecisions,
@@ -166,6 +178,12 @@ const Sidebar: React.FC<SidebarProps> = ({
                 onOpenLibrary={onOpenLibrary}
                 isLibraryOpen={isLibraryOpen}
                 artifactCount={artifactCount}
+                onOpenProjects={onOpenProjects}
+                isProjectsOpen={isProjectsOpen}
+                projectsCount={projects.length}
+                onOpenTasks={onOpenTasks}
+                isTasksOpen={isTasksOpen}
+                activeTasksCount={activeTasksCount}
                 onOpenTemplates={onOpenTemplates}
                 isTemplatesOpen={isTemplatesOpen}
                 onOpenDecisions={onOpenDecisions}
@@ -185,6 +203,7 @@ const Sidebar: React.FC<SidebarProps> = ({
             <div className="flex-1 overflow-y-auto overflow-x-hidden px-2 pb-2 custom-scrollbar">
                 <SessionList 
                     sessions={sessions}
+                    projects={projects}
                     searchQuery=""
                     currentSessionId={currentSessionId}
                     editingSessionId={editingSessionId}
@@ -237,6 +256,8 @@ const Sidebar: React.FC<SidebarProps> = ({
         isCustomized={isCustomized}
         available={{
           showLibrary: Boolean(onOpenLibrary),
+          showProjects: Boolean(onOpenProjects),
+          showTasks: Boolean(onOpenTasks),
           showTemplates: Boolean(onOpenTemplates),
           showDecisions: Boolean(onOpenDecisions),
           showMemory: Boolean(onOpenMemory),
@@ -275,6 +296,10 @@ function areSidebarPropsEqual(prev: SidebarProps, next: SidebarProps) {
       prev.user?.id !== next.user?.id ||
       prev.isSearchOpen !== next.isSearchOpen ||
       prev.isLibraryOpen !== next.isLibraryOpen ||
+      prev.isProjectsOpen !== next.isProjectsOpen ||
+      prev.isTasksOpen !== next.isTasksOpen ||
+      prev.activeTasksCount !== next.activeTasksCount ||
+      prev.projects !== next.projects ||
       prev.isTemplatesOpen !== next.isTemplatesOpen ||
       prev.isDecisionsOpen !== next.isDecisionsOpen ||
       prev.isMemoryOpen !== next.isMemoryOpen ||

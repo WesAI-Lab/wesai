@@ -73,6 +73,8 @@ const SidebarCustomizeModal: React.FC<SidebarCustomizeModalProps> = ({
 
   const visibilityItems: Array<{ key: SidebarVisibilityKey; label: string }> = [
     { key: 'showLibrary', label: 'Library' },
+    { key: 'showProjects', label: 'Projects' },
+    { key: 'showTasks', label: 'Background Tasks' },
     { key: 'showTemplates', label: 'Templates' },
     { key: 'showDecisions', label: 'Sort & Decide' },
     { key: 'showMemory', label: 'Memory' },

@@ -19,6 +19,7 @@ import {
   Upload,
   Loader2,
   RefreshCw,
+  GitMerge,
 } from 'lucide-react';
 import { v4 as uuidv4 } from 'uuid';
 import { Session, Role, MessageType } from '../types';
@@ -41,7 +42,10 @@ import {
   parseImportedMemories,
   generateMemorySummary,
   saveMemorySummary,
+  proposeMemoryCleanup,
+  applyMemoryCleanupBatch,
 } from '../services/memoryService';
+import type { MemoryMergeProposal } from '../utils/memoryCleanupUtils';
 import { saveCustomInstructionToCloud } from '../services/authService';
 import { saveSession } from '../services/storageService';
 import { useToast } from '../contexts/ToastContext';
@@ -168,6 +172,13 @@ const MemoryView: React.FC<MemoryViewProps> = ({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingText, setEditingText] = useState('');
   const [isSaving, setIsSaving] = useState(false);
+
+  // Smart duplicate merge state
+  const [isScanningCleanup, setIsScanningCleanup] = useState(false);
+  const [isApplyingCleanup, setIsApplyingCleanup] = useState(false);
+  const [cleanupProposals, setCleanupProposals] = useState<MemoryMergeProposal[]>([]);
+  const [selectedProposalIds, setSelectedProposalIds] = useState<Record<string, boolean>>({});
+  const [cleanupNotice, setCleanupNotice] = useState<string | null>(null);
 
   // Import state
   const [promptCopied, setPromptCopied] = useState(false);
@@ -334,11 +345,59 @@ const MemoryView: React.FC<MemoryViewProps> = ({
       await clearAllMemories();
       setMemories([]);
       setSummary('');
+      setCleanupProposals([]);
+      setCleanupNotice(null);
       addToast('All memories cleared', 'success');
     } catch {
       addToast('Could not clear memories', 'error');
     }
   }, [addToast]);
+
+  const handleScanDuplicates = useCallback(async () => {
+    if (memories.length < 2 || isScanningCleanup) return;
+    setIsScanningCleanup(true);
+    setCleanupNotice(null);
+    try {
+      const proposals = await proposeMemoryCleanup(memories);
+      setCleanupProposals(proposals);
+      if (proposals.length === 0) {
+        setCleanupNotice('All saved memories look distinct — no overlapping facts found.');
+        addToast('No overlapping memories found', 'info');
+      } else {
+        const nextSelected: Record<string, boolean> = {};
+        for (const p of proposals) nextSelected[p.id] = true;
+        setSelectedProposalIds(nextSelected);
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to scan memories.';
+      setCleanupNotice(msg);
+      addToast(msg, 'error');
+    } finally {
+      setIsScanningCleanup(false);
+    }
+  }, [memories, isScanningCleanup, addToast]);
+
+  const handleApplySelectedMerges = useCallback(async () => {
+    const selected = cleanupProposals.filter((p) => selectedProposalIds[p.id]);
+    if (selected.length === 0 || isApplyingCleanup) return;
+    setIsApplyingCleanup(true);
+    try {
+      const nextMemories = await applyMemoryCleanupBatch(selected);
+      const removedCount = selected.reduce((sum, g) => sum + Math.max(0, g.sourceIds.length - 1), 0);
+      setMemories(nextMemories);
+      setCleanupProposals([]);
+      setSelectedProposalIds({});
+      setCleanupNotice(null);
+      addToast(
+        `Merged ${selected.length} ${selected.length === 1 ? 'group' : 'groups'} (cleaned ${removedCount} redundant ${removedCount === 1 ? 'entry' : 'entries'})`,
+        'success'
+      );
+    } catch (err) {
+      addToast(err instanceof Error ? err.message : 'Could not apply memory merges', 'error');
+    } finally {
+      setIsApplyingCleanup(false);
+    }
+  }, [cleanupProposals, selectedProposalIds, isApplyingCleanup, addToast]);
 
   const handleCopyPrompt = useCallback(async () => {
     try {
@@ -1080,7 +1139,22 @@ const MemoryView: React.FC<MemoryViewProps> = ({
                   )}
                 </div>
 
-                <div className="flex items-center justify-end gap-1.5 shrink-0">
+                <div className="flex flex-wrap items-center justify-end gap-1.5 shrink-0">
+                  {memories.length >= 2 && (
+                    <button
+                      type="button"
+                      onClick={handleScanDuplicates}
+                      disabled={isScanningCleanup || isApplyingCleanup}
+                      className="inline-flex items-center gap-1.5 text-xs font-medium text-accent-ink px-2.5 py-2 rounded-lg border border-primary/25 bg-primary/5 hover:bg-primary/10 disabled:opacity-50 transition-colors whitespace-nowrap"
+                    >
+                      {isScanningCleanup ? (
+                        <Loader2 size={13} className="animate-spin" aria-hidden="true" />
+                      ) : (
+                        <GitMerge size={13} aria-hidden="true" />
+                      )}
+                      <span>{isScanningCleanup ? 'Scanning…' : 'Merge duplicates'}</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={handleExportMemoryJson}
@@ -1096,6 +1170,132 @@ const MemoryView: React.FC<MemoryViewProps> = ({
                   >
                     Delete all
                   </button>
+                </div>
+              </div>
+            )}
+
+            {cleanupNotice && cleanupProposals.length === 0 && (
+              <div
+                role="status"
+                aria-live="polite"
+                className="mb-4 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] px-4 py-3 flex items-center justify-between gap-3 text-xs text-zinc-600 dark:text-zinc-300"
+              >
+                <span>{cleanupNotice}</span>
+                <button
+                  type="button"
+                  onClick={() => setCleanupNotice(null)}
+                  aria-label="Dismiss notice"
+                  className="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
+                >
+                  <X size={14} />
+                </button>
+              </div>
+            )}
+
+            {cleanupProposals.length > 0 && (
+              <div className="mb-5 rounded-xl border border-primary/30 bg-white dark:bg-[#111114] p-4 space-y-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-zinc-200/70 dark:border-white/[0.06]">
+                  <div>
+                    <h3 className="text-sm font-semibold text-zinc-950 dark:text-white flex items-center gap-1.5">
+                      <GitMerge size={14} className="text-accent-ink" aria-hidden="true" />
+                      <span>Review suggested merges ({cleanupProposals.length})</span>
+                    </h3>
+                    <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                      Select the overlapping groups you want to consolidate into one crisp fact.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCleanupProposals([]);
+                        setSelectedProposalIds({});
+                      }}
+                      disabled={isApplyingCleanup}
+                      className="px-2.5 py-1.5 rounded-lg text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/5 transition-colors"
+                    >
+                      Dismiss
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleApplySelectedMerges}
+                      disabled={
+                        isApplyingCleanup ||
+                        !cleanupProposals.some((p) => selectedProposalIds[p.id])
+                      }
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-accent-solid hover:opacity-90 disabled:opacity-40 transition-opacity whitespace-nowrap"
+                    >
+                      {isApplyingCleanup && <Loader2 size={12} className="animate-spin" aria-hidden="true" />}
+                      <span>Apply selected</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="space-y-3">
+                  {cleanupProposals.map((proposal) => {
+                    const checked = Boolean(selectedProposalIds[proposal.id]);
+                    const sourceItems = proposal.sourceIds
+                      .map((id) => memories.find((m) => m.id === id))
+                      .filter((m): m is MemoryEntry => Boolean(m));
+
+                    return (
+                      <div
+                        key={proposal.id}
+                        className={clsx(
+                          'rounded-lg border p-3 space-y-2 transition-colors',
+                          checked
+                            ? 'border-primary/40 bg-zinc-50/70 dark:bg-white/[0.03]'
+                            : 'border-zinc-200 dark:border-white/10 opacity-65'
+                        )}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <label className="flex items-center gap-2 cursor-pointer text-xs font-medium text-zinc-700 dark:text-zinc-200">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={(e) =>
+                                setSelectedProposalIds((prev) => ({
+                                  ...prev,
+                                  [proposal.id]: e.target.checked,
+                                }))
+                              }
+                              className="rounded border-zinc-300 dark:border-zinc-600 text-primary focus:ring-primary"
+                            />
+                            <span>{proposal.reason}</span>
+                            <span className="text-zinc-400 font-normal tabular-nums">
+                              · {sourceItems.length} entries → 1
+                            </span>
+                          </label>
+                        </div>
+
+                        <input
+                          type="text"
+                          value={proposal.mergedContent}
+                          onChange={(e) =>
+                            setCleanupProposals((prev) =>
+                              prev.map((item) =>
+                                item.id === proposal.id
+                                  ? { ...item, mergedContent: e.target.value }
+                                  : item
+                              )
+                            )
+                          }
+                          aria-label={`Merged fact for ${proposal.reason}`}
+                          maxLength={2000}
+                          className="w-full rounded-lg bg-white dark:bg-[#09090b] border border-zinc-200 dark:border-white/10 px-3 py-1.5 text-sm text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-primary"
+                        />
+
+                        <ul className="space-y-1 pl-2 text-xs text-zinc-500 dark:text-zinc-400">
+                          {sourceItems.map((src) => (
+                            <li key={src.id} className="flex items-start gap-1.5">
+                              <span aria-hidden="true" className="text-zinc-400 select-none">−</span>
+                              <span className="line-through decoration-zinc-400/70">{src.content}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             )}

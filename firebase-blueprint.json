@@ -118,6 +118,12 @@
           "maxLength": 128,
           "pattern": "^[a-zA-Z0-9_\\-]*$",
           "description": "Optional active skill ID bound to this conversation thread."
+        },
+        "projectId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]*$",
+          "description": "Optional project folder ID organizing this conversation thread."
         }
       },
       "required": ["id", "userId", "title", "mode", "createdAt", "updatedAt"]
@@ -542,6 +548,64 @@
         }
       },
       "required": ["id", "ownerId", "title", "kind", "language", "content", "createdAt", "updatedAt"]
+    },
+    "Project": {
+      "title": "Project",
+      "description": "A ChatGPT-style workspace project folder grouping related chats, custom instructions, and reference knowledge notes.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique project identifier."
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase Auth UID."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Display name for the project."
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Short overview of the project's purpose."
+        },
+        "instructions": {
+          "type": "string",
+          "maxLength": 4000,
+          "description": "Project-specific system instructions applied to chats assigned to this project."
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 8000,
+          "description": "Pinned workspace reference notes or context snippets for this project."
+        },
+        "color": {
+          "type": "string",
+          "enum": ["slate", "indigo", "emerald", "amber", "rose", "sky"],
+          "description": "Visual accent color token for project organization."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when project was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when project was last updated."
+        }
+      },
+      "required": ["id", "userId", "name", "description", "instructions", "notes", "color", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -580,6 +644,12 @@
         "$ref": "#/entities/Skill"
       },
       "description": "Owner-only custom reusable AI workflow skills."
+    },
+    "/users/{userId}/projects/{projectId}": {
+      "schema": {
+        "$ref": "#/entities/Project"
+      },
+      "description": "Owner-only workspace projects grouping chats, project instructions, and knowledge notes."
     },
     "/adminConfig/{configId}": {
       "schema": {

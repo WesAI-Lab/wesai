@@ -1,6 +1,6 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { v4 as uuidv4 } from 'uuid';
-import { AppMode, Message, Role, MessageType, Attachment, GroundingSource, Skill } from '../types';
+import { AppMode, Message, Role, MessageType, Attachment, GroundingSource, Skill, Project, Session } from '../types';
 import { streamChatResponse } from '../services/geminiService';
 import {
     extractChatMemorySuggestions,
@@ -10,6 +10,8 @@ import {
 import { resolveActiveSkill } from '../services/skillsService';
 import { STREAMING_UPDATE_INTERVAL_MS } from '../constants';
 import { createMessage } from '../utils/appUtils';
+import { buildProjectPromptContext, resolveProjectById } from '../utils/projectUtils';
+import { buildWorkspaceRecallContext } from '../utils/workspaceRecallUtils';
 import { useToolHandler } from './useToolHandler';
 import { useToast } from '../contexts/ToastContext';
 
@@ -25,6 +27,9 @@ interface UseChatHandlerProps {
     sessionActions: SessionActions;
     userName: string;
     currentMode: AppMode;
+    sessions?: Session[];
+    projects?: Project[];
+    workspaceRecallEnabled?: boolean;
     resolveSkillForSession?: (skillId?: string) => Skill | null;
     onSendStart?: () => void;
 }
@@ -39,6 +44,9 @@ export const useChatHandler = ({
     sessionActions,
     userName,
     currentMode,
+    sessions = [],
+    projects = [],
+    workspaceRecallEnabled = true,
     resolveSkillForSession,
     onSendStart
 }: UseChatHandlerProps) => {
@@ -52,9 +60,15 @@ export const useChatHandler = ({
     // Delegate Tool Logic (The Hands)
     const { executeToolCalls } = useToolHandler(sessionActions);
     
-    // Use a ref for currentMode to access the latest value inside async callbacks
+    // Refs to keep latest state inside async callbacks
     const currentModeRef = useRef(currentMode);
     useEffect(() => { currentModeRef.current = currentMode; }, [currentMode]);
+    const sessionsRef = useRef(sessions);
+    useEffect(() => { sessionsRef.current = sessions; }, [sessions]);
+    const projectsRef = useRef(projects);
+    useEffect(() => { projectsRef.current = projects; }, [projects]);
+    const recallEnabledRef = useRef(workspaceRecallEnabled);
+    useEffect(() => { recallEnabledRef.current = workspaceRecallEnabled; }, [workspaceRecallEnabled]);
 
     const clearMemorySuggestions = useCallback(() => {
         extractSeqRef.current += 1;
@@ -105,7 +119,8 @@ export const useChatHandler = ({
         attachments: Attachment[], 
         updatedSessionId: string,
         currentMessages: Message[],
-        activeSkill?: Skill | null
+        activeSkill?: Skill | null,
+        workspaceContext?: { projectContext?: string; recallContext?: string }
     ) => {
         const aiMsgId = uuidv4();
         // Use Factory for Placeholder
@@ -131,7 +146,8 @@ export const useChatHandler = ({
             userName,
             currentModeRef.current,
             abortControllerRef.current?.signal,
-            activeSkill
+            activeSkill,
+            workspaceContext
         );
 
         // Final save with complete text and metadata
@@ -174,13 +190,30 @@ export const useChatHandler = ({
                 ? (resolveSkillForSession ? resolveSkillForSession(sessionSkillId) : resolveActiveSkill(sessionSkillId))
                 : null;
 
+            const sessionProjectId = updatedSession.projectId || session.projectId;
+            const activeProject = sessionProjectId
+                ? resolveProjectById(sessionProjectId, projectsRef.current)
+                : null;
+            const projectContext = buildProjectPromptContext(activeProject);
+            const recallContext =
+                recallEnabledRef.current && text.trim().length > 0 && currentModeRef.current !== AppMode.IMAGE
+                    ? buildWorkspaceRecallContext({
+                          currentSessionId: updatedSession.id,
+                          currentProjectId: sessionProjectId,
+                          query: text,
+                          sessions: sessionsRef.current,
+                          projects: projectsRef.current,
+                      })
+                    : undefined;
+
             // For chat streaming, we use the updated session state
             const fullResponseText = await processChatStream(
                 text,
                 attachments,
                 updatedSession.id,
                 updatedSession.messages,
-                activeSkill
+                activeSkill,
+                { projectContext, recallContext }
             );
 
             // Auto-rename with a smart concise title after the first exchange

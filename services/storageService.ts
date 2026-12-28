@@ -16,6 +16,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { Session, Message, Role, MessageType, GroundingSource } from '../types';
 import { auth, db, OperationType, handleFirestoreError, trackFirestoreOps } from './firebase';
 import { sanitizeSkillId } from '../utils/skillUtils';
+import { sanitizeProjectId } from '../utils/projectUtils';
 
 const LS_CACHE_KEY = 'wesai_sessions_cache';
 const MAX_LOCAL_SESSIONS = 50;
@@ -38,7 +39,7 @@ let memoryCache: Session[] | null = null;
 let cacheOwnerUid: string | null = null;
 
 // Track which session/message documents already exist in Firestore to issue targeted updates
-const knownSessions = new Map<string, { title: string; mode: string; pinned: boolean; archived: boolean; tagsKey: string; skillId: string }>();
+const knownSessions = new Map<string, { title: string; mode: string; pinned: boolean; archived: boolean; tagsKey: string; skillId: string; projectId: string }>();
 const knownMessages = new Map<string, Map<string, { content: string; groundingHash: string }>>();
 const sessionSaveQueues = new Map<string, Promise<void>>();
 
@@ -337,8 +338,9 @@ export const loadSessions = async (
       const archived = Boolean(data.archived);
       const tags = sanitizeTags(data.tags);
       const skillId = sanitizeSkillId(data.skillId);
+      const projectId = sanitizeProjectId(data.projectId);
 
-      knownSessions.set(sessionId, { title, mode, pinned, archived, tagsKey: tagsKey(tags), skillId });
+      knownSessions.set(sessionId, { title, mode, pinned, archived, tagsKey: tagsKey(tags), skillId, projectId });
 
       // Inactive sessions reuse local/memory messages without issuing network queries
       const existingMessages = cachedSessionMap.get(sessionId) || [];
@@ -351,6 +353,7 @@ export const loadSessions = async (
         archived,
         tags,
         ...(skillId ? { skillId } : {}),
+        ...(projectId ? { projectId } : {}),
         messages: existingMessages,
         createdAt: toMillis(data.createdAt),
         updatedAt: toMillis(data.updatedAt),
@@ -426,7 +429,8 @@ export const loadSessionsPage = async (options: {
       const archived = Boolean(data.archived);
       const tags = sanitizeTags(data.tags);
       const skillId = sanitizeSkillId(data.skillId);
-      knownSessions.set(sessionId, { title, mode, pinned, archived, tagsKey: tagsKey(tags), skillId });
+      const projectId = sanitizeProjectId(data.projectId);
+      knownSessions.set(sessionId, { title, mode, pinned, archived, tagsKey: tagsKey(tags), skillId, projectId });
 
       return {
         id: sessionId,
@@ -436,6 +440,7 @@ export const loadSessionsPage = async (options: {
         archived,
         tags,
         ...(skillId ? { skillId } : {}),
+        ...(projectId ? { projectId } : {}),
         messages: [],
         createdAt: toMillis(data.createdAt),
         updatedAt: toMillis(data.updatedAt),
@@ -477,6 +482,7 @@ export const saveSession = async (session: Session, userId?: string): Promise<vo
   const tags = sanitizeTags(session.tags);
   const tKey = tagsKey(tags);
   const skillId = sanitizeSkillId(session.skillId);
+  const projectId = sanitizeProjectId(session.projectId);
   const sessionPath = `users/${uid}/sessions/${sessionId}`;
   const sessionRef = doc(db, 'users', uid, 'sessions', sessionId);
 
@@ -498,7 +504,8 @@ export const saveSession = async (session: Session, userId?: string): Promise<vo
         existingMeta.pinned !== pinned ||
         existingMeta.archived !== archived ||
         existingMeta.tagsKey !== tKey ||
-        existingMeta.skillId !== skillId;
+        existingMeta.skillId !== skillId ||
+        existingMeta.projectId !== projectId;
 
       if (!existingMeta) {
         batch.set(sessionRef, {
@@ -510,10 +517,11 @@ export const saveSession = async (session: Session, userId?: string): Promise<vo
           archived,
           tags,
           ...(skillId ? { skillId } : {}),
+          ...(projectId ? { projectId } : {}),
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
-        knownSessions.set(sessionId, { title, mode, pinned, archived, tagsKey: tKey, skillId });
+        knownSessions.set(sessionId, { title, mode, pinned, archived, tagsKey: tKey, skillId, projectId });
         batchOpsCount++;
       } else if (metaChanged) {
         batch.update(sessionRef, {
@@ -523,9 +531,10 @@ export const saveSession = async (session: Session, userId?: string): Promise<vo
           archived,
           tags,
           skillId,
+          projectId,
           updatedAt: serverTimestamp(),
         });
-        knownSessions.set(sessionId, { title, mode, pinned, archived, tagsKey: tKey, skillId });
+        knownSessions.set(sessionId, { title, mode, pinned, archived, tagsKey: tKey, skillId, projectId });
         batchOpsCount++;
       }
 
@@ -598,7 +607,8 @@ export const saveSession = async (session: Session, userId?: string): Promise<vo
           existingMeta.pinned === pinned &&
           existingMeta.archived === archived &&
           existingMeta.tagsKey === tKey &&
-          existingMeta.skillId === skillId
+          existingMeta.skillId === skillId &&
+          existingMeta.projectId === projectId
         ) {
           batch.update(sessionRef, { updatedAt: serverTimestamp() });
           batchOpsCount++;
@@ -695,9 +705,11 @@ export const deleteAllSessions = async (): Promise<void> => {
 
 export const createNewSession = (
   mode: 'chat' | 'image' | 'video' | 'thinking' | 'search' | 'fast' = 'chat',
-  skillId?: string
+  skillId?: string,
+  projectId?: string
 ): Session => {
   const cleanSkillId = sanitizeSkillId(skillId);
+  const cleanProjectId = sanitizeProjectId(projectId);
   return {
     id: uuidv4(),
     title: 'New Conversation',
@@ -706,6 +718,7 @@ export const createNewSession = (
     updatedAt: Date.now(),
     mode,
     ...(cleanSkillId ? { skillId: cleanSkillId } : {}),
+    ...(cleanProjectId ? { projectId: cleanProjectId } : {}),
   };
 };
 

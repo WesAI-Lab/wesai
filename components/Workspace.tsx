@@ -24,11 +24,16 @@ import { loadMemoryState } from '../services/memoryService';
 import { checkCurrentUserAdminAccess } from '../services/adminService';
 import { resolveSkillById } from '../utils/skillUtils';
 import { useSkills } from '../hooks/useSkills';
+import { useProjects } from '../hooks/useProjects';
+import { useBackgroundTasks } from '../hooks/useBackgroundTasks';
+import { getWorkspaceRecallEnabled, setWorkspaceRecallEnabled } from '../utils/workspaceRecallUtils';
 import type { ArtifactTemplate } from '../data/artifactTemplates';
 import type { ArtifactItem } from '../contexts/ArtifactContext';
+import type { BackgroundJobRecord } from '../services/backgroundJobService';
+import type { BackgroundJobPreset } from '../utils/backgroundJobUtils';
 import GlobalSearchModal from './GlobalSearchModal';
 import ConfirmationModal from './ConfirmationModal';
-import type { Skill, SkillDraftInput } from '../types';
+import type { Project, Skill } from '../types';
 
 const ArtifactSessionSync: React.FC<{ sessionId: string | null }> = ({ sessionId }) => {
     const { closeArtifact } = useArtifact();
@@ -49,6 +54,8 @@ const SkillsView = React.lazy(() => import('./SkillsView'));
 const AdminDashboardView = React.lazy(() => import('./AdminDashboardView'));
 const TemplateLibraryView = React.lazy(() => import('./TemplateLibraryView'));
 const DecisionEvaluatorView = React.lazy(() => import('./DecisionEvaluatorView'));
+const ProjectsView = React.lazy(() => import('./ProjectsView'));
+const BackgroundTasksView = React.lazy(() => import('./BackgroundTasksView'));
 
 const TemplateLibraryBridge: React.FC<{
     isSidebarCollapsed: boolean;
@@ -60,6 +67,57 @@ const TemplateLibraryBridge: React.FC<{
             <TemplateLibraryView
                 isSidebarCollapsed={isSidebarCollapsed}
                 onLoadTemplate={(template) => onLoadTemplate(template, openArtifact)}
+            />
+        </Suspense>
+    );
+};
+
+const BackgroundTasksBridge: React.FC<{
+    jobs: BackgroundJobRecord[];
+    projects: Project[];
+    initialProjectId: string | null;
+    isSubmitting: boolean;
+    onScheduleJob: (params: {
+        title?: string;
+        prompt: string;
+        preset: BackgroundJobPreset;
+        delayMs?: number;
+        projectId?: string;
+        projectName?: string;
+        projectContext?: string;
+    }) => Promise<BackgroundJobRecord>;
+    onCancelJob: (id: string) => Promise<BackgroundJobRecord | null>;
+    onRemoveJob: (id: string) => void;
+    onClearCompleted: () => void;
+    onInsertIntoChat: (job: BackgroundJobRecord) => void;
+    isSidebarCollapsed: boolean;
+}> = ({
+    jobs,
+    projects,
+    initialProjectId,
+    isSubmitting,
+    onScheduleJob,
+    onCancelJob,
+    onRemoveJob,
+    onClearCompleted,
+    onInsertIntoChat,
+    isSidebarCollapsed,
+}) => {
+    const { openArtifact } = useArtifact();
+    return (
+        <Suspense fallback={<LoadingScreen status="Loading Background Tasks..." />}>
+            <BackgroundTasksView
+                jobs={jobs}
+                projects={projects}
+                initialProjectId={initialProjectId}
+                isSubmitting={isSubmitting}
+                onScheduleJob={onScheduleJob}
+                onCancelJob={onCancelJob}
+                onRemoveJob={onRemoveJob}
+                onClearCompleted={onClearCompleted}
+                onOpenArtifact={openArtifact}
+                onInsertIntoChat={onInsertIntoChat}
+                isSidebarCollapsed={isSidebarCollapsed}
             />
         </Suspense>
     );
@@ -86,9 +144,13 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAccount 
     const ui = useWorkspaceUI({ user, isInitializing });
     const { theme, toggleTheme } = useTheme();
     const { addToast } = useToast();
-    const [activeView, setActiveView] = useState<'chat' | 'library' | 'templates' | 'decisions' | 'memory' | 'skills' | 'admin'>('chat');
+    const [activeView, setActiveView] = useState<'chat' | 'library' | 'projects' | 'tasks' | 'templates' | 'decisions' | 'memory' | 'skills' | 'admin'>('chat');
     const [isAdmin, setIsAdmin] = useState(false);
     const [isClearThreadModalOpen, setIsClearThreadModalOpen] = useState(false);
+    const [taskInitialProjectId, setTaskInitialProjectId] = useState<string | null>(null);
+    const [workspaceRecallEnabled, setWorkspaceRecallEnabledState] = useState<boolean>(() =>
+        getWorkspaceRecallEnabled(user?.id)
+    );
     const mainRef = useRef<HTMLElement>(null);
 
     const {
@@ -102,10 +164,34 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAccount 
         removeSkill,
     } = useSkills(user?.id);
 
+    const {
+        projects,
+        isLoading: isProjectsLoading,
+        addProject,
+        editProject,
+        removeProject,
+    } = useProjects(user?.id);
+
+    const {
+        jobs: backgroundJobs,
+        activeCount: activeTasksCount,
+        isSubmitting: isSubmittingBackgroundTask,
+        scheduleJob,
+        cancelJob,
+        removeJob,
+        clearCompletedJobs,
+    } = useBackgroundTasks(user?.id);
+
+    useEffect(() => {
+        setWorkspaceRecallEnabledState(getWorkspaceRecallEnabled(user?.id));
+    }, [user?.id]);
+
     useEffect(() => {
         const titles: Record<typeof activeView, string> = {
             chat: 'Chat - WesAI',
             library: 'Library - WesAI',
+            projects: 'Projects - WesAI',
+            tasks: 'Background Tasks - WesAI',
             templates: 'Templates - WesAI',
             decisions: 'Sort & Decide - WesAI',
             memory: 'Memory - WesAI',
@@ -200,6 +286,9 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAccount 
         sessionActions,
         userName,
         currentMode,
+        sessions,
+        projects,
+        workspaceRecallEnabled,
         resolveSkillForSession: (skillId) => resolveSkillById(skillId, customSkills),
         onSendStart: () => { isAtBottomRef.current = true; }
     });
@@ -316,6 +405,117 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAccount 
         addToast(`Activated skill "${skill.name}"`, 'success');
     }, [currentSessionId, currentMode, userName, sessionActions, ui, addToast]);
 
+    const handleToggleWorkspaceRecall = useCallback(() => {
+        setWorkspaceRecallEnabledState((prev) => {
+            const next = !prev;
+            setWorkspaceRecallEnabled(next, user?.id);
+            addToast(
+                next
+                    ? 'Cross-chat workspace recall enabled'
+                    : 'Cross-chat workspace recall paused',
+                'info'
+            );
+            return next;
+        });
+    }, [user?.id, addToast]);
+
+    const handleStartChatInProject = useCallback(
+        async (projectId: string) => {
+            setActiveView('chat');
+            ui.closeMobileSidebar();
+            const proj = projects.find((p) => p.id === projectId);
+            await sessionActions.openOrReuseEmptySession(userName, AppMode.CHAT, projectId);
+            requestAnimationFrame(() => {
+                document.getElementById('wesai-message-input')?.focus();
+            });
+            if (proj) {
+                addToast(`Started chat in "${proj.name}"`, 'success');
+            }
+        },
+        [projects, sessionActions, userName, ui, addToast]
+    );
+
+    const handleSelectSessionProject = useCallback(
+        async (projectId: string | null) => {
+            let targetSessionId = currentSessionId;
+            if (!targetSessionId) {
+                const { session } = await sessionActions.openOrReuseEmptySession(
+                    userName,
+                    AppMode.CHAT,
+                    projectId
+                );
+                targetSessionId = session.id;
+            }
+            if (!targetSessionId) return;
+            await sessionActions.updateSessionProject(targetSessionId, projectId);
+            if (projectId) {
+                const chosen = projects.find((p) => p.id === projectId);
+                addToast(
+                    chosen ? `Assigned to project "${chosen.name}"` : 'Assigned to project',
+                    'success'
+                );
+            } else {
+                addToast('Removed from project', 'info');
+            }
+        },
+        [currentSessionId, sessionActions, userName, projects, addToast]
+    );
+
+    const handleScheduleTaskInProject = useCallback(
+        (project: Project) => {
+            setTaskInitialProjectId(project.id);
+            setActiveView('tasks');
+            ui.closeMobileSidebar();
+        },
+        [ui]
+    );
+
+    const handleInsertBackgroundJobIntoChat = useCallback(
+        async (job: BackgroundJobRecord) => {
+            if (!job.result) return;
+            setActiveView('chat');
+            ui.closeMobileSidebar();
+
+            let targetSessionId = currentSessionId;
+            const currentProjId = currentSession?.projectId || '';
+            const jobProjId = job.projectId || '';
+            const needsNewOrMatchingSession =
+                !targetSessionId ||
+                currentMode === AppMode.LIVE ||
+                (Boolean(jobProjId) && currentProjId !== jobProjId);
+
+            if (needsNewOrMatchingSession) {
+                const { session } = await sessionActions.openOrReuseEmptySession(
+                    userName,
+                    AppMode.CHAT,
+                    jobProjId || undefined
+                );
+                targetSessionId = session.id;
+            }
+            if (!targetSessionId) return;
+
+            isAtBottomRef.current = true;
+            const userMsg = createMessage(
+                Role.USER,
+                `[Background Task: **${job.title}**]\n\n${job.prompt}`
+            );
+            const modelMsg = createMessage(Role.MODEL, job.result);
+            await sessionActions.addMessage(targetSessionId, userMsg, true);
+            await sessionActions.addMessage(targetSessionId, modelMsg);
+            addToast(`Inserted "${job.title}" into chat`, 'success');
+        },
+        [
+            currentSessionId,
+            currentSession?.projectId,
+            currentMode,
+            sessionActions,
+            userName,
+            ui,
+            isAtBottomRef,
+            addToast,
+        ]
+    );
+
     const [isGlobalSearchOpen, setIsGlobalSearchOpen] = useState(false);
 
     useEffect(() => {
@@ -400,6 +600,19 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAccount 
                     }}
                     isLibraryOpen={activeView === 'library'}
                     artifactCount={artifactCount}
+                    projects={projects}
+                    onOpenProjects={() => {
+                        setActiveView('projects');
+                        ui.closeMobileSidebar();
+                    }}
+                    isProjectsOpen={activeView === 'projects'}
+                    onOpenTasks={() => {
+                        setTaskInitialProjectId(currentSession?.projectId ?? null);
+                        setActiveView('tasks');
+                        ui.closeMobileSidebar();
+                    }}
+                    isTasksOpen={activeView === 'tasks'}
+                    activeTasksCount={activeTasksCount}
                     onOpenTemplates={() => {
                         setActiveView('templates');
                         ui.closeMobileSidebar();
@@ -502,6 +715,41 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAccount 
                                 isSidebarCollapsed={!ui.desktopSidebarOpen}
                             />
                         </Suspense>
+                    ) : activeView === 'projects' ? (
+                        <Suspense fallback={<LoadingScreen status="Loading Projects Workspace..." />}>
+                            <ProjectsView
+                                projects={projects}
+                                sessions={sessions}
+                                isLoading={isProjectsLoading}
+                                workspaceRecallEnabled={workspaceRecallEnabled}
+                                onToggleWorkspaceRecall={handleToggleWorkspaceRecall}
+                                onAddProject={addProject}
+                                onEditProject={editProject}
+                                onRemoveProject={removeProject}
+                                onDetachProjectFromSessions={sessionActions.detachProjectFromSessions}
+                                onStartChatInProject={handleStartChatInProject}
+                                onOpenSession={(sessionId) => {
+                                    setActiveView('chat');
+                                    controller.handleSelectSession(sessionId);
+                                }}
+                                onAssignSessionToProject={sessionActions.updateSessionProject}
+                                onScheduleTaskInProject={handleScheduleTaskInProject}
+                                isSidebarCollapsed={!ui.desktopSidebarOpen}
+                            />
+                        </Suspense>
+                    ) : activeView === 'tasks' ? (
+                        <BackgroundTasksBridge
+                            jobs={backgroundJobs}
+                            projects={projects}
+                            initialProjectId={taskInitialProjectId}
+                            isSubmitting={isSubmittingBackgroundTask}
+                            onScheduleJob={scheduleJob}
+                            onCancelJob={cancelJob}
+                            onRemoveJob={removeJob}
+                            onClearCompleted={clearCompletedJobs}
+                            onInsertIntoChat={handleInsertBackgroundJobIntoChat}
+                            isSidebarCollapsed={!ui.desktopSidebarOpen}
+                        />
                     ) : activeView === 'templates' ? (
                         <TemplateLibraryBridge
                             isSidebarCollapsed={!ui.desktopSidebarOpen}
@@ -566,6 +814,11 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAccount 
                             onOpenTemplates={() => setActiveView('templates')}
                             onOpenDecisions={() => setActiveView('decisions')}
                             onOpenSkills={() => setActiveView('skills')}
+                            onOpenProjects={() => setActiveView('projects')}
+                            onOpenTasks={() => {
+                                setTaskInitialProjectId(currentSession?.projectId ?? null);
+                                setActiveView('tasks');
+                            }}
                             customSkills={customSkills}
                             defaultSkillId={defaultSkillId}
                             activeSkillId={currentSession?.skillId ?? null}
@@ -588,11 +841,16 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAccount 
                                     addToast('Skill cleared (standard chat)', 'info');
                                 }
                             }}
+                            projects={projects}
+                            activeProjectId={currentSession?.projectId ?? null}
+                            onSelectSessionProject={handleSelectSessionProject}
+                            workspaceRecallEnabled={workspaceRecallEnabled}
+                            onToggleWorkspaceRecall={handleToggleWorkspaceRecall}
                         />
                     )}
                 </main>
 
-                {(activeView === 'library' || (activeView === 'chat' && currentMode !== AppMode.LIVE)) && <ArtifactPanel userId={user.id} />}
+                {(activeView === 'library' || activeView === 'tasks' || (activeView === 'chat' && currentMode !== AppMode.LIVE)) && <ArtifactPanel userId={user.id} />}
 
                 <ImagePreview 
                     src={ui.previewImage} 

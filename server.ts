@@ -1,4 +1,5 @@
 import http from 'node:http';
+import { randomUUID } from 'node:crypto';
 import { readFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { loadEnvFile } from 'node:process';
@@ -78,6 +79,21 @@ import {
   cleanGeneratedMemorySummary,
   normalizeSummaryMemories,
 } from './utils/memorySummaryUtils';
+import {
+  buildMemoryCleanupPrompts,
+  normalizeCleanupCandidates,
+  parseAndValidateCleanupProposals,
+} from './utils/memoryCleanupUtils';
+import {
+  BACKGROUND_JOB_TTL_MS,
+  MAX_STORED_JOBS,
+  buildBackgroundJobPrompts,
+  cleanBackgroundJobOutput,
+  validateBackgroundJobRequest,
+  type BackgroundJobPreset,
+  type BackgroundJobStatus,
+  type SanitizedBackgroundJobInput,
+} from './utils/backgroundJobUtils';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -360,7 +376,9 @@ function constructChatConfig(
   currentMessage: string,
   customInstruction?: string,
   memoryContext?: string,
-  skillContext?: IncomingSkillContext
+  skillContext?: IncomingSkillContext,
+  projectContext?: string,
+  recallContext?: string
 ) {
   const { model, config: baseConfig } = getModelConfiguration(mode, hasVideo, currentMessage);
   let finalSystemInstruction = getSystemInstruction(userName, currentMessage);
@@ -369,6 +387,18 @@ function constructChatConfig(
     typeof memoryContext === 'string' ? memoryContext.trim().slice(0, 8000) : '';
   if (trimmedMemory) {
     finalSystemInstruction += `\n\n**Personal Intelligence Memory (facts and preferences about this user):**\n${trimmedMemory}\nUse this context naturally when helpful without explicitly reciting it unless asked.`;
+  }
+
+  const trimmedProject =
+    typeof projectContext === 'string' ? projectContext.trim().slice(0, 6000) : '';
+  if (trimmedProject) {
+    finalSystemInstruction += `\n\n**Active Workspace Project Context (follow these project instructions and reference notes closely):**\n${trimmedProject}`;
+  }
+
+  const trimmedRecall =
+    typeof recallContext === 'string' ? recallContext.trim().slice(0, 2400) : '';
+  if (trimmedRecall) {
+    finalSystemInstruction += `\n\n**Relevant Excerpts From User's Past Chats (use seamlessly for continuity when relevant):**\n${trimmedRecall}`;
   }
 
   if (skillContext) {
@@ -662,6 +692,10 @@ app.post('/api/gemini/chat/stream', async (req, res) => {
     typeof body.customInstruction === 'string' ? body.customInstruction : undefined;
   const memoryContext =
     typeof body.memoryContext === 'string' ? body.memoryContext : undefined;
+  const projectContext =
+    typeof body.projectContext === 'string' ? body.projectContext : undefined;
+  const recallContext =
+    typeof body.recallContext === 'string' ? body.recallContext : undefined;
   const skillContext = sanitizeSkillContext(body.skillContext);
   const attachments = sanitizeAttachments(body.attachments);
   const rawHistory = Array.isArray(body.history) ? body.history : [];
@@ -709,7 +743,9 @@ app.post('/api/gemini/chat/stream', async (req, res) => {
       newMessage,
       customInstruction,
       memoryContext,
-      skillContext
+      skillContext,
+      projectContext,
+      recallContext
     );
     const parts = prepareContentParts(newMessage, attachments);
 
@@ -1261,6 +1297,98 @@ Assistant: ${assistantMessage}`;
   }
 });
 
+// Smart Memory Duplicate Cleanup Endpoint (proposes atomic merges for overlapping facts)
+app.post('/api/gemini/memory/cleanup', async (req, res) => {
+  const candidates = normalizeCleanupCandidates(req.body?.memories);
+  if (candidates.length < 2) {
+    res.json({ groups: [] });
+    return;
+  }
+
+  try {
+    const bundles = getConfiguredClientBundles();
+    const bundleBySlot = new Map(bundles.map((b) => [b.slot.slotId, b]));
+    const { systemInstruction, prompt } = buildMemoryCleanupPrompts(candidates);
+
+    const { models: modelsToTry } = resolveGeminiModelChain({
+      defaultModelForMode: TEXT_MODEL,
+      pinnedModel: getEffectivePinnedGeminiModel(req.body?.preferredModel),
+      fallbackModels: FALLBACK_MODELS,
+      supportsFallback: true,
+    });
+    const attempts = geminiKeyPool.planAttempts(
+      bundles.map((b) => b.slot),
+      modelsToTry
+    );
+
+    let rawJson = '';
+    let lastError: any = null;
+
+    for (const attempt of attempts) {
+      const attemptStartedAt = Date.now();
+      const bundle = bundleBySlot.get(attempt.slot.slotId) ?? bundles[0];
+      try {
+        const response = await bundle.ai.models.generateContent({
+          model: attempt.model,
+          contents: prompt,
+          config: {
+            systemInstruction,
+            responseMimeType: 'application/json',
+            temperature: 0.2,
+          },
+        });
+        geminiKeyPool.recordSuccess(attempt.slot.slotId, attempt.model);
+        const u = (response as any)?.usageMetadata;
+        recordGeminiCall({
+          endpoint: 'memory:cleanup',
+          model: attempt.model,
+          ok: true,
+          statusCode: 200,
+          latencyMs: Date.now() - attemptStartedAt,
+          inputTokens: Number(u?.promptTokenCount) || 0,
+          outputTokens: Number(u?.candidatesTokenCount) || 0,
+          totalTokens: Number(u?.totalTokenCount) || 0,
+        });
+        rawJson = response.text?.trim() || '';
+        if (rawJson) break;
+      } catch (err: any) {
+        lastError = err;
+        const parsedMsg = parseGeminiError(err);
+        const { isQuota, isAuthOrBilling } = classifyGeminiFailure(err, parsedMsg);
+        geminiKeyPool.recordFailure({
+          slotId: attempt.slot.slotId,
+          model: attempt.model,
+          isQuotaError: isQuota,
+          isAuthOrBillingError: isAuthOrBilling,
+          errorSummary: parsedMsg,
+        });
+        recordGeminiCall({
+          endpoint: 'memory:cleanup',
+          model: attempt.model,
+          ok: false,
+          statusCode: typeof err?.status === 'number' ? err.status : isQuota ? 429 : 500,
+          latencyMs: Date.now() - attemptStartedAt,
+          isQuotaError: isQuota,
+          errorSummary: parsedMsg,
+        });
+      }
+    }
+
+    if (!rawJson) {
+      if (lastError) throw lastError;
+      res.status(502).json({ error: 'Could not scan memories for duplicates right now.' });
+      return;
+    }
+
+    const groups = parseAndValidateCleanupProposals(rawJson, candidates);
+    res.json({ groups });
+  } catch (err: any) {
+    const parsedMsg = parseGeminiError(err);
+    const { isQuota } = classifyGeminiFailure(err, parsedMsg);
+    res.status(isQuota ? 429 : 500).json({ error: parsedMsg });
+  }
+});
+
 // Surgical inline AI Artifact Editor Endpoint
 app.post('/api/gemini/artifact/edit', async (req, res) => {
   const validated = validateArtifactEditRequest(req.body);
@@ -1782,6 +1910,302 @@ app.post('/api/gemini/decide/batch', async (req, res) => {
   } finally {
     res.off('close', handleBatchClose);
   }
+});
+
+// ---------------------------------------------------------------------------
+// Background & Scheduled Long-Running Tasks (In-Memory Queue, Free-Tier Safe)
+// ---------------------------------------------------------------------------
+interface ServerBackgroundJob {
+  id: string;
+  title: string;
+  prompt: string;
+  preset: BackgroundJobPreset;
+  artifactKind: 'html' | 'markdown';
+  suggestedFileName: string;
+  status: BackgroundJobStatus;
+  createdAt: number;
+  runAt: number;
+  startedAt?: number;
+  completedAt?: number;
+  projectId?: string;
+  projectName?: string;
+  projectContext?: string;
+  preferredModel?: string;
+  result?: string;
+  model?: string;
+  error?: string;
+}
+
+const backgroundJobs = new Map<string, ServerBackgroundJob>();
+const backgroundJobTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const backgroundJobAbortControllers = new Map<string, AbortController>();
+const backgroundJobQueue: string[] = [];
+let isBackgroundRunnerBusy = false;
+
+function serializeBackgroundJob(job: ServerBackgroundJob) {
+  return {
+    id: job.id,
+    title: job.title,
+    prompt: job.prompt,
+    preset: job.preset,
+    artifactKind: job.artifactKind,
+    suggestedFileName: job.suggestedFileName,
+    status: job.status,
+    createdAt: job.createdAt,
+    runAt: job.runAt,
+    startedAt: job.startedAt,
+    completedAt: job.completedAt,
+    projectId: job.projectId,
+    projectName: job.projectName,
+    result: job.result,
+    model: job.model,
+    error: job.error,
+  };
+}
+
+function pruneBackgroundJobs() {
+  const now = Date.now();
+  for (const [id, job] of backgroundJobs.entries()) {
+    const isTerminal = job.status === 'completed' || job.status === 'failed' || job.status === 'cancelled';
+    if (isTerminal && now - (job.completedAt ?? job.createdAt) > BACKGROUND_JOB_TTL_MS) {
+      backgroundJobs.delete(id);
+    }
+  }
+  while (backgroundJobs.size > MAX_STORED_JOBS) {
+    const oldestKey = backgroundJobs.keys().next().value;
+    if (!oldestKey) break;
+    const timer = backgroundJobTimers.get(oldestKey);
+    if (timer) {
+      clearTimeout(timer);
+      backgroundJobTimers.delete(oldestKey);
+    }
+    backgroundJobAbortControllers.get(oldestKey)?.abort();
+    backgroundJobAbortControllers.delete(oldestKey);
+    backgroundJobs.delete(oldestKey);
+  }
+}
+
+async function processBackgroundQueue() {
+  if (isBackgroundRunnerBusy) return;
+  const nextId = backgroundJobQueue.shift();
+  if (!nextId) return;
+
+  const job = backgroundJobs.get(nextId);
+  if (!job || job.status === 'cancelled') {
+    queueMicrotask(processBackgroundQueue);
+    return;
+  }
+
+  isBackgroundRunnerBusy = true;
+  const abortController = new AbortController();
+  backgroundJobAbortControllers.set(job.id, abortController);
+  job.status = 'running';
+  job.startedAt = Date.now();
+
+  try {
+    const bundles = getConfiguredClientBundles();
+    const bundleBySlot = new Map(bundles.map((b) => [b.slot.slotId, b]));
+    const input: SanitizedBackgroundJobInput = {
+      title: job.title,
+      prompt: job.prompt,
+      preset: job.preset,
+      delayMs: 0,
+      projectId: job.projectId,
+      projectName: job.projectName,
+      projectContext: job.projectContext,
+      preferredModel: job.preferredModel,
+    };
+    const { systemInstruction, prompt, artifactKind } = buildBackgroundJobPrompts(input);
+    const { models: modelsToTry } = resolveGeminiModelChain({
+      defaultModelForMode: TEXT_MODEL,
+      pinnedModel: getEffectivePinnedGeminiModel(job.preferredModel),
+      fallbackModels: FALLBACK_MODELS,
+      supportsFallback: true,
+    });
+    const attempts = geminiKeyPool.planAttempts(
+      bundles.map((b) => b.slot),
+      modelsToTry
+    );
+
+    let finalOutput = '';
+    let usedModel = '';
+    let lastError: any = null;
+
+    for (const attempt of attempts) {
+      if (abortController.signal.aborted) break;
+      const attemptStart = Date.now();
+      const bundle = bundleBySlot.get(attempt.slot.slotId) ?? bundles[0];
+      try {
+        const response = await bundle.ai.models.generateContent({
+          model: attempt.model,
+          contents: prompt,
+          config: stripUnsupportedModelConfig(attempt.model, {
+            systemInstruction,
+            temperature: artifactKind === 'html' ? 0.35 : 0.45,
+          }),
+        });
+        geminiKeyPool.recordSuccess(attempt.slot.slotId, attempt.model);
+        const u = (response as any)?.usageMetadata;
+        recordGeminiCall({
+          endpoint: 'job:background',
+          model: attempt.model,
+          ok: true,
+          statusCode: 200,
+          latencyMs: Date.now() - attemptStart,
+          inputTokens: Number(u?.promptTokenCount) || 0,
+          outputTokens: Number(u?.candidatesTokenCount) || 0,
+          totalTokens: Number(u?.totalTokenCount) || 0,
+        });
+        const cleaned = cleanBackgroundJobOutput(response.text || '', artifactKind);
+        if (cleaned) {
+          finalOutput = cleaned;
+          usedModel = attempt.model;
+          break;
+        }
+      } catch (err: any) {
+        lastError = err;
+        const parsedMsg = parseGeminiError(err);
+        const { isQuota, isAuthOrBilling } = classifyGeminiFailure(err, parsedMsg);
+        geminiKeyPool.recordFailure({
+          slotId: attempt.slot.slotId,
+          model: attempt.model,
+          isQuotaError: isQuota,
+          isAuthOrBillingError: isAuthOrBilling,
+          errorSummary: parsedMsg,
+        });
+        recordGeminiCall({
+          endpoint: 'job:background',
+          model: attempt.model,
+          ok: false,
+          statusCode: typeof err?.status === 'number' ? err.status : isQuota ? 429 : 500,
+          latencyMs: Date.now() - attemptStart,
+          isQuotaError: isQuota,
+          errorSummary: parsedMsg,
+        });
+      }
+    }
+
+    if (abortController.signal.aborted) {
+      job.status = 'cancelled';
+      job.completedAt = Date.now();
+    } else if (!finalOutput) {
+      job.status = 'failed';
+      job.completedAt = Date.now();
+      job.error = lastError ? parseGeminiError(lastError) : 'Background task returned empty output.';
+    } else {
+      job.status = 'completed';
+      job.completedAt = Date.now();
+      job.result = finalOutput;
+      job.model = usedModel;
+    }
+  } catch (err: any) {
+    job.status = abortController.signal.aborted ? 'cancelled' : 'failed';
+    job.completedAt = Date.now();
+    if (!abortController.signal.aborted) {
+      job.error = parseGeminiError(err);
+    }
+  } finally {
+    backgroundJobAbortControllers.delete(job.id);
+    isBackgroundRunnerBusy = false;
+    pruneBackgroundJobs();
+    if (backgroundJobQueue.length > 0) {
+      queueMicrotask(processBackgroundQueue);
+    }
+  }
+}
+
+function enqueueBackgroundJob(jobId: string) {
+  const job = backgroundJobs.get(jobId);
+  if (!job || job.status === 'cancelled') return;
+  job.status = 'queued';
+  if (!backgroundJobQueue.includes(jobId)) {
+    backgroundJobQueue.push(jobId);
+  }
+  void processBackgroundQueue();
+}
+
+app.post('/api/jobs', (req, res) => {
+  const validated = validateBackgroundJobRequest(req.body);
+  if (validated.ok === false) {
+    res.status(400).json({ error: validated.error });
+    return;
+  }
+
+  pruneBackgroundJobs();
+  const data = validated.data;
+  const { artifactKind, suggestedFileName } = buildBackgroundJobPrompts(data);
+  const id = `job_${randomUUID()}`;
+  const now = Date.now();
+  const runAt = now + data.delayMs;
+
+  const job: ServerBackgroundJob = {
+    id,
+    title: data.title,
+    prompt: data.prompt,
+    preset: data.preset,
+    artifactKind,
+    suggestedFileName,
+    status: data.delayMs > 0 ? 'scheduled' : 'queued',
+    createdAt: now,
+    runAt,
+    projectId: data.projectId,
+    projectName: data.projectName,
+    projectContext: data.projectContext,
+    preferredModel: data.preferredModel,
+  };
+
+  backgroundJobs.set(id, job);
+
+  if (data.delayMs > 0) {
+    const timer = setTimeout(() => {
+      backgroundJobTimers.delete(id);
+      enqueueBackgroundJob(id);
+    }, data.delayMs);
+    backgroundJobTimers.set(id, timer);
+  } else {
+    enqueueBackgroundJob(id);
+  }
+
+  res.status(202).json({ job: serializeBackgroundJob(job) });
+});
+
+app.get('/api/jobs/:id', (req, res) => {
+  pruneBackgroundJobs();
+  const id = typeof req.params.id === 'string' ? req.params.id.trim() : '';
+  const job = backgroundJobs.get(id);
+  if (!job) {
+    res.status(404).json({ error: 'Background task not found or expired.' });
+    return;
+  }
+  res.json({ job: serializeBackgroundJob(job) });
+});
+
+app.post('/api/jobs/:id/cancel', (req, res) => {
+  const id = typeof req.params.id === 'string' ? req.params.id.trim() : '';
+  const job = backgroundJobs.get(id);
+  if (!job) {
+    res.status(404).json({ error: 'Background task not found.' });
+    return;
+  }
+
+  const timer = backgroundJobTimers.get(id);
+  if (timer) {
+    clearTimeout(timer);
+    backgroundJobTimers.delete(id);
+  }
+
+  const idx = backgroundJobQueue.indexOf(id);
+  if (idx >= 0) backgroundJobQueue.splice(idx, 1);
+
+  const controller = backgroundJobAbortControllers.get(id);
+  if (controller) controller.abort();
+
+  if (job.status === 'scheduled' || job.status === 'queued' || job.status === 'running') {
+    job.status = 'cancelled';
+    job.completedAt = Date.now();
+  }
+
+  res.json({ job: serializeBackgroundJob(job) });
 });
 
 // ---------------------------------------------------------------------------

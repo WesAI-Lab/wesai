@@ -19,6 +19,8 @@ interface LocalChatOptions {
   userName: string;
   customInstruction?: string | null;
   memoryContext?: string;
+  projectContext?: string;
+  recallContext?: string;
   skillContext?: Pick<Skill, 'name' | 'instructions'> | null;
   mode?: AppMode;
   isFallback?: boolean;
@@ -228,6 +230,8 @@ const buildLocalMessages = ({
   userName,
   customInstruction,
   memoryContext,
+  projectContext,
+  recallContext,
   skillContext,
   mode,
   isFallback,
@@ -239,6 +243,8 @@ const buildLocalMessages = ({
       ? 'Web Search is temporarily unavailable, so you are answering via the local offline fallback model without live web search or tools. Be concise and honest about limitations.'
       : 'You are running locally in offline mode. Be concise, honest about limitations, and do not claim to have used tools or current web data.',
     skillBlock,
+    projectContext?.trim() ? `Active Project Context:\n${projectContext.trim().slice(0, 6000)}` : '',
+    recallContext?.trim() ? `Relevant Excerpts From Past Chats:\n${recallContext.trim().slice(0, 2400)}` : '',
     customInstruction?.trim() ? `User custom instruction:\n${customInstruction.trim().slice(0, 8000)}` : '',
     memoryContext?.trim() ? `Relevant user memory:\n${memoryContext.trim().slice(0, 8000)}` : '',
   ].filter(Boolean);
@@ -261,6 +267,8 @@ export const streamLocalLlamaResponse = async ({
   userName,
   customInstruction,
   memoryContext,
+  projectContext,
+  recallContext,
   skillContext,
   mode,
   isFallback,
@@ -280,6 +288,8 @@ export const streamLocalLlamaResponse = async ({
           userName,
           customInstruction,
           memoryContext,
+          projectContext,
+          recallContext,
           skillContext,
           mode,
           isFallback,

@@ -11,7 +11,7 @@ import {
 import clsx from 'clsx';
 import SessionItem from './SessionItem';
 import { HOVER_TOKENS, HoverIconButton } from './HoverActions';
-import { Session } from '../types';
+import { Session, Project } from '../types';
 import {
     collectAllTags,
     groupSessions,
@@ -23,6 +23,7 @@ const MAX_VISIBLE_PER_GROUP = 6;
 
 interface SessionListProps {
     sessions: Session[];
+    projects?: Project[];
     searchQuery: string;
     currentSessionId: string | null;
     editingSessionId: string | null;
@@ -50,6 +51,7 @@ interface SessionListProps {
 
 const SessionList: React.FC<SessionListProps> = ({
     sessions,
+    projects = [],
     searchQuery,
     currentSessionId,
     editingSessionId,
@@ -78,6 +80,10 @@ const SessionList: React.FC<SessionListProps> = ({
     const [activeTag, setActiveTag] = useState<string | null>(null);
     const [showArchived, setShowArchived] = useState(false);
 
+    const projectMap = useMemo(
+        () => new Map(projects.map((p) => [p.id, p])),
+        [projects]
+    );
     const allTags = useMemo(() => collectAllTags(sessions), [sessions]);
 
     // Clear active tag automatically if all sessions with that tag are removed/archived
@@ -300,6 +306,7 @@ const SessionList: React.FC<SessionListProps> = ({
                                         <SessionItem
                                             key={session.id}
                                             session={session}
+                                            project={session.projectId ? projectMap.get(session.projectId) : undefined}
                                             isActive={currentSessionId === session.id}
                                             isRenaming={renamingSessionIds.includes(session.id)}
                                             editingId={editingSessionId}
@@ -370,6 +377,7 @@ const SessionList: React.FC<SessionListProps> = ({
                                     <SessionItem
                                         key={session.id}
                                         session={session}
+                                        project={session.projectId ? projectMap.get(session.projectId) : undefined}
                                         isActive={currentSessionId === session.id}
                                         isRenaming={renamingSessionIds.includes(session.id)}
                                         editingId={editingSessionId}

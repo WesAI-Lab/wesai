@@ -29,4 +29,6 @@ export const DIRTY_DOZEN_SCENARIOS = [
   { name: '22. Blanket List on SharedArtifacts', expected: 'PERMISSION_DENIED', path: 'sharedArtifacts', op: 'list' },
   { name: '23. Cross-User Update/Delete on SharedArtifact', expected: 'PERMISSION_DENIED', path: 'sharedArtifacts/sh_1', op: 'update' },
   { name: '24. Shadow Field / PII Injection on SharedArtifact Create', expected: 'PERMISSION_DENIED', path: 'sharedArtifacts/sh_1', op: 'create' },
+  { name: '25. Cross-User Project Read & Write', expected: 'PERMISSION_DENIED', path: 'users/bob/projects/p1', op: 'create' },
+  { name: '26. Invalid Color or Oversized Notes on Project', expected: 'PERMISSION_DENIED', path: 'users/alice/projects/p1', op: 'update' },
 ] as const;

@@ -3,6 +3,8 @@ import type { SessionSortMode } from '../utils/sessionUtils';
 
 export interface SidebarPreferences {
   showLibrary: boolean;
+  showProjects: boolean;
+  showTasks: boolean;
   showTemplates: boolean;
   showDecisions: boolean;
   showMemory: boolean;
@@ -17,6 +19,8 @@ export interface SidebarPreferences {
 
 export type SidebarVisibilityKey =
   | 'showLibrary'
+  | 'showProjects'
+  | 'showTasks'
   | 'showTemplates'
   | 'showDecisions'
   | 'showMemory'
@@ -27,6 +31,8 @@ export type SidebarVisibilityKey =
 
 export const DEFAULT_SIDEBAR_PREFERENCES: SidebarPreferences = {
   showLibrary: true,
+  showProjects: true,
+  showTasks: true,
   showTemplates: false,
   showDecisions: false,
   showMemory: false,
@@ -65,6 +71,8 @@ function loadPreferences(userId?: string | null): SidebarPreferences {
 
     return {
       showLibrary: typeof parsed.showLibrary === 'boolean' ? parsed.showLibrary : true,
+      showProjects: typeof parsed.showProjects === 'boolean' ? parsed.showProjects : true,
+      showTasks: typeof parsed.showTasks === 'boolean' ? parsed.showTasks : true,
       showTemplates: typeof parsed.showTemplates === 'boolean' ? parsed.showTemplates : false,
       showDecisions: typeof parsed.showDecisions === 'boolean' ? parsed.showDecisions : false,
       showMemory: typeof parsed.showMemory === 'boolean' ? parsed.showMemory : false,
@@ -152,6 +160,8 @@ export function useSidebarPreferences(userId?: string | null) {
   const isCustomized = useMemo(() => {
     return (
       prefs.showLibrary !== DEFAULT_SIDEBAR_PREFERENCES.showLibrary ||
+      prefs.showProjects !== DEFAULT_SIDEBAR_PREFERENCES.showProjects ||
+      prefs.showTasks !== DEFAULT_SIDEBAR_PREFERENCES.showTasks ||
       prefs.showTemplates !== DEFAULT_SIDEBAR_PREFERENCES.showTemplates ||
       prefs.showDecisions !== DEFAULT_SIDEBAR_PREFERENCES.showDecisions ||
       prefs.showMemory !== DEFAULT_SIDEBAR_PREFERENCES.showMemory ||

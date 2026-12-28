@@ -65,6 +65,27 @@ export interface SkillDraftInput {
   sourceTemplateId?: string;
 }
 
+export type ProjectColor = 'slate' | 'indigo' | 'emerald' | 'amber' | 'rose' | 'sky';
+
+export interface Project {
+  id: string;
+  name: string;
+  description: string;
+  instructions: string;
+  notes: string;
+  color: ProjectColor;
+  createdAt?: number;
+  updatedAt?: number;
+}
+
+export interface ProjectDraftInput {
+  name: string;
+  description?: string;
+  instructions?: string;
+  notes?: string;
+  color?: ProjectColor;
+}
+
 export interface Session {
   id: string;
   title: string;
@@ -76,6 +97,7 @@ export interface Session {
   archived?: boolean;
   tags?: string[];
   skillId?: string;
+  projectId?: string;
 }
 
 export interface UserSettings {

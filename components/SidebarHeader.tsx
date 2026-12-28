@@ -12,6 +12,8 @@ import {
     ShieldCheck,
     SlidersHorizontal,
     Sparkles,
+    FolderKanban,
+    Clock,
     X,
 } from 'lucide-react';
 import clsx from 'clsx';
@@ -29,6 +31,12 @@ interface SidebarHeaderProps {
     onOpenLibrary?: () => void;
     isLibraryOpen?: boolean;
     artifactCount?: number;
+    onOpenProjects?: () => void;
+    isProjectsOpen?: boolean;
+    projectsCount?: number;
+    onOpenTasks?: () => void;
+    isTasksOpen?: boolean;
+    activeTasksCount?: number;
     onOpenTemplates?: () => void;
     isTemplatesOpen?: boolean;
     onOpenDecisions?: () => void;
@@ -195,6 +203,12 @@ const SidebarHeader: React.FC<SidebarHeaderProps> = ({
     onOpenLibrary,
     isLibraryOpen = false,
     artifactCount = 0,
+    onOpenProjects,
+    isProjectsOpen = false,
+    projectsCount = 0,
+    onOpenTasks,
+    isTasksOpen = false,
+    activeTasksCount = 0,
     onOpenTemplates,
     isTemplatesOpen = false,
     onOpenDecisions,
@@ -313,6 +327,57 @@ const SidebarHeader: React.FC<SidebarHeaderProps> = ({
                     </button>
                 )}
 
+                {onOpenProjects && prefs.showProjects && (
+                    <button
+                        type="button"
+                        onClick={onOpenProjects}
+                        className={clsx(
+                            HOVER_TOKENS.sidebarNavItem,
+                            HOVER_TOKENS.focusRing,
+                            "justify-between gap-2",
+                            isProjectsOpen ? HOVER_TOKENS.sidebarNavActive : HOVER_TOKENS.sidebarNavIdle
+                        )}
+                    >
+                        <span className="flex items-center gap-2.5 min-w-0">
+                            <FolderKanban size={16} className="shrink-0" />
+                            <span className="truncate">Projects</span>
+                        </span>
+                        {projectsCount > 0 && (
+                            <span
+                                className={clsx(
+                                    "text-xs tabular-nums shrink-0",
+                                    isProjectsOpen ? "text-accent-ink" : "text-zinc-400 dark:text-zinc-500"
+                                )}
+                            >
+                                {projectsCount}
+                            </span>
+                        )}
+                    </button>
+                )}
+
+                {onOpenTasks && prefs.showTasks && (
+                    <button
+                        type="button"
+                        onClick={onOpenTasks}
+                        className={clsx(
+                            HOVER_TOKENS.sidebarNavItem,
+                            HOVER_TOKENS.focusRing,
+                            "justify-between gap-2",
+                            isTasksOpen ? HOVER_TOKENS.sidebarNavActive : HOVER_TOKENS.sidebarNavIdle
+                        )}
+                    >
+                        <span className="flex items-center gap-2.5 min-w-0">
+                            <Clock size={16} className="shrink-0" />
+                            <span className="truncate">Background Tasks</span>
+                        </span>
+                        {activeTasksCount > 0 && (
+                            <span className="text-[11px] font-mono tabular-nums px-1.5 py-0.5 rounded bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 shrink-0">
+                                {activeTasksCount}
+                            </span>
+                        )}
+                    </button>
+                )}
+
                 {onOpenTemplates && prefs.showTemplates && (
                     <button type="button" onClick={onOpenTemplates} className={clsx(HOVER_TOKENS.sidebarNavItem, HOVER_TOKENS.focusRing, isTemplatesOpen ? HOVER_TOKENS.sidebarNavActive : HOVER_TOKENS.sidebarNavIdle)}>
                         <LayoutTemplate size={16} className="shrink-0" />
@@ -362,6 +427,8 @@ const SidebarHeader: React.FC<SidebarHeaderProps> = ({
                     </button>
                     {isMoreOpen && (
                         <SidebarPopover isOpen={isMoreOpen} anchorRef={moreButtonRef} onClose={() => setIsMoreOpen(false)} title="More" label="More navigation options" placement="right">
+                            {onOpenProjects && !prefs.showProjects && <button type="button" onClick={() => { setIsMoreOpen(false); onOpenProjects(); }} className={clsx(HOVER_TOKENS.sidebarNavItem, HOVER_TOKENS.focusRing, isProjectsOpen ? HOVER_TOKENS.sidebarNavActive : HOVER_TOKENS.sidebarNavIdle)}><FolderKanban size={16} /><span>Projects</span></button>}
+                            {onOpenTasks && !prefs.showTasks && <button type="button" onClick={() => { setIsMoreOpen(false); onOpenTasks(); }} className={clsx(HOVER_TOKENS.sidebarNavItem, HOVER_TOKENS.focusRing, isTasksOpen ? HOVER_TOKENS.sidebarNavActive : HOVER_TOKENS.sidebarNavIdle)}><Clock size={16} /><span>Background Tasks</span></button>}
                             {onOpenTemplates && !prefs.showTemplates && <button type="button" onClick={() => { setIsMoreOpen(false); onOpenTemplates(); }} className={clsx(HOVER_TOKENS.sidebarNavItem, HOVER_TOKENS.focusRing, isTemplatesOpen ? HOVER_TOKENS.sidebarNavActive : HOVER_TOKENS.sidebarNavIdle)}><LayoutTemplate size={16} /><span>Templates</span></button>}
                             {onOpenDecisions && !prefs.showDecisions && <button type="button" onClick={() => { setIsMoreOpen(false); onOpenDecisions(); }} className={clsx(HOVER_TOKENS.sidebarNavItem, HOVER_TOKENS.focusRing, isDecisionsOpen ? HOVER_TOKENS.sidebarNavActive : HOVER_TOKENS.sidebarNavIdle)}><Scale size={16} /><span>Sort &amp; Decide</span></button>}
                             {onOpenMemory && !prefs.showMemory && <button type="button" onClick={() => { setIsMoreOpen(false); onOpenMemory(); }} className={clsx(HOVER_TOKENS.sidebarNavItem, HOVER_TOKENS.focusRing, isMemoryOpen ? HOVER_TOKENS.sidebarNavActive : HOVER_TOKENS.sidebarNavIdle)}><Brain size={16} /><span>Memory</span></button>}

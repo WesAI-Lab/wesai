@@ -15,6 +15,10 @@ interface EmptyStateProps {
   onOpenTemplates?: () => void;
   onOpenDecisions?: () => void;
   onOpenSkills?: () => void;
+  onOpenProjects?: () => void;
+  onOpenTasks?: () => void;
+  onToggleRecall?: () => void;
+  workspaceRecallEnabled?: boolean;
   customSkills?: Skill[];
   defaultSkillId?: string | null;
   activeSkillId?: string | null;
@@ -51,6 +55,10 @@ const EmptyState: React.FC<EmptyStateProps> = ({
   onOpenTemplates,
   onOpenDecisions,
   onOpenSkills,
+  onOpenProjects,
+  onOpenTasks,
+  onToggleRecall,
+  workspaceRecallEnabled = true,
   customSkills = [],
   defaultSkillId = null,
   activeSkillId = null,
@@ -139,6 +147,10 @@ const EmptyState: React.FC<EmptyStateProps> = ({
             onOpenTemplates={onOpenTemplates}
             onOpenDecisions={onOpenDecisions}
             onOpenSkills={onOpenSkills}
+            onOpenProjects={onOpenProjects}
+            onOpenTasks={onOpenTasks}
+            onToggleRecall={onToggleRecall}
+            workspaceRecallEnabled={workspaceRecallEnabled}
             customSkills={customSkills}
             defaultSkillId={defaultSkillId}
             activeSkillId={activeSkillId}
