@@ -30,22 +30,32 @@
 - **Web Search & Image Tools**: Exposed cleanly from the composer `+` menu and mode controls, including Google Search grounding with cited sources.
 - **Fast Mode & Resilience**: `gemini-3.5-flash-lite` and `gemini-4-hydrogen` automatic fallback chain for transient errors.
 
-### Interactive HTML Artifacts & Templates
-- **Live HTML Tool Runner**: Generates single-file interactive HTML tools, JSON/CSV utilities, and dashboards directly in chat with an auto-opening, resizable side preview panel (`Preview` / `Code`, reload, expand, copy, download).
+### Projects, Background Tasks & Cross-Chat Recall
+- **Projects Workspace**: Group related chats with shared project instructions and quick-launch chat creation (`components/ProjectsView.tsx`).
+- **Cross-Chat Workspace Recall**: Optional toggle that pulls concise context from related local threads without extra Firestore read spikes.
+- **Background Tasks**: Schedule long-running generation jobs and jump results straight back into chat or the Artifact Panel (`components/BackgroundTasksView.tsx`).
+
+### Interactive HTML Artifacts, Sharing & Templates
+- **Live HTML Tool Runner**: Generates single-file interactive HTML tools, JSON/CSV utilities, and dashboards directly in chat with an on-demand, resizable side preview panel (`Preview` / `Code`, reload, expand, copy, download, version history).
+- **Public Read-Only Share Links**: Publish snapshots to `/share/:id` with UUID-prefixed IDs, length caps, and isolated read-only viewing (`components/SharedArtifactView.tsx`).
 - **Template Library View**: Full-page built-in gallery (`components/TemplateLibraryView.tsx`) to preview and load interactive dashboard and utility templates straight into chat.
 - **Artifacts Library View**: Browsable, filterable workspace gallery of all HTML, SVG, CSV, Markdown, image, and code artifacts across sessions.
 
 ### Sort, Score & Decide (`gemini-decision-2`)
-- **Single & Batch Rubric Evaluation**: Dedicated full-page decision workspace (`components/DecisionEvaluatorView.tsx`) powered by Google's `gemini-decision-2` Decisions API.
+- **Single & Batch Rubric Evaluation**: Modular full-page decision workspace (`components/DecisionEvaluatorView.tsx` + `components/decisions/*`) powered by Google's `gemini-decision-2` Decisions API.
 - **Sentiment & Competitor Benchmark Presets**: Supports calibrated binary, multi-choice, and score rubrics plus **Batch Rank & Sort** with bulk paste, file attachments, CSV export, and one-click chat insertion.
 
-### Personal Intelligence Memory
-- **Automatic Fact Extraction**: Suggests 1-click memory chips after chats reveal durable user preferences or project details (`/api/gemini/memory/extract`).
+### Personal Intelligence Memory & Skills Studio
+- **Automatic Fact Extraction & Cleanup**: Suggests 1-click memory chips after chats reveal durable user preferences (`/api/gemini/memory/extract`) and supports merging overlapping facts.
 - **Memory Management View**: Full workspace page (`components/MemoryView.tsx`) for toggling memory, editing/searching saved facts, generating personal summaries, importing `.json` chat histories, and setting custom instructions.
+- **Skills Studio**: Create and manage reusable custom prompt skills alongside built-in templates (`components/SkillsView.tsx`).
 
-### Sidebar Customization & Admin Quotas
-- **Customizable Sidebar**: Toggle visible sections (`Library`, `Templates`, `Sort & Decide`, `Memory`, `Admin & Quotas`, `Search bar`, `Chat history`), group threads by `Date`, `Mode`, or `A–Z`, auto-collapse long lists, or reset to defaults.
-- **Admin & Quotas Panel**: Allowlist-protected workspace dashboard (`components/AdminDashboardView.tsx`) displaying runtime telemetry, active Gemini call volume, live model quota probes, workspace stats, and admin email allowlist management.
+### Responsive UX, Security & Admin Controls
+- **Desktop, Tablet & Mobile Polish**: Collapsible portrait-tablet drawer, slim mobile/tablet chat toolbar, 44px touch targets, and collapsible long pasted text snippets in both composer and chat bubbles.
+- **Faster Load & Smooth Streaming**: Route- and overlay-level lazy loading (`Workspace`, `SharedArtifactView`, `LegalPage`, `ArtifactPanel`, `GlobalSearchModal`, `ImagePreview`) plus memoized streaming callbacks so inactive chat bubbles and the composer skip token-by-token re-renders.
+- **Hardened Routing & Fallbacks**: Server-verified Firebase admin claims gate Founder Mode (no hardcoded secrets), local llama.cpp controls disable automatically on non-localhost production origins, and rate-limited requests surface at most one subtle fallback notice per chat turn.
+- **Customizable Sidebar**: Toggle visible sections (`Library`, `Projects`, `Tasks`, `Templates`, `Sort & Decide`, `Skills`, `Memory`, `Admin & Quotas`, `Search bar`, `Chat history`), group threads by `Date`, `Mode`, or `A–Z`, auto-collapse long lists, or reset to defaults.
+- **Admin & Quotas Panel**: Modular allowlist-protected workspace dashboard (`components/AdminDashboardView.tsx` + `components/admin/*`) displaying runtime telemetry, persisted 14-day rollups, live model quota probes, workspace insights, and admin email allowlist management.
 
 ### Gemini Live Voice
 - **Real-Time Audio & Video**: Low-latency bidirectional streaming over a server-side WebSocket bridge (`WS /api/live`) with live frequency visualizer and barge-in interruption handling.

@@ -1,15 +1,16 @@
-import React, { useEffect, useState } from 'react';
-import Workspace from './components/Workspace';
+import React, { Suspense, useEffect, useState } from 'react';
 import { LoginPage } from './LoginPage';
 import { useAuth } from './hooks/useAuth';
-import LegalPage from './components/LegalPage';
-import { LEGAL_COPY } from './data/legalCopy';
-import SharedArtifactView from './components/SharedArtifactView';
+import LoadingScreen from './components/LoadingScreen';
 import PublicHeader from './components/PublicHeader';
 import PublicFooter from './components/PublicFooter';
 import { parseShareIdFromPathname } from './utils/sharedArtifactUtils';
 import { navigateToLocalPath, normalizeClientPathname } from './utils/redirectUtils';
 import { ArrowLeft, Compass } from 'lucide-react';
+
+const Workspace = React.lazy(() => import('./components/Workspace'));
+const LegalPage = React.lazy(() => import('./components/LegalPage'));
+const SharedArtifactView = React.lazy(() => import('./components/SharedArtifactView'));
 
 function readNormalizedPathname(): string {
   if (typeof window === 'undefined') return '/';
@@ -95,16 +96,21 @@ const App: React.FC = () => {
     return (
       <>
         {skipLink}
-        <SharedArtifactView shareId={shareId} />
+        <Suspense fallback={<LoadingScreen status="Opening shared artifact..." />}>
+          <SharedArtifactView shareId={shareId} />
+        </Suspense>
       </>
     );
   }
 
   if (pathname === '/privacy' || pathname === '/terms') {
+    const docKey = pathname.slice(1) as 'privacy' | 'terms';
     return (
       <>
         {skipLink}
-        <LegalPage document={LEGAL_COPY[pathname.slice(1) as 'privacy' | 'terms']} />
+        <Suspense fallback={<LoadingScreen status="Loading document..." />}>
+          <LegalPage docKey={docKey} />
+        </Suspense>
       </>
     );
   }
@@ -132,7 +138,9 @@ const App: React.FC = () => {
   return (
     <>
       {skipLink}
-      <Workspace key={user.id} user={user} onSignOut={signOut} onSwitchAccount={switchAccount} />
+      <Suspense fallback={<LoadingScreen status="Opening workspace..." />}>
+        <Workspace key={user.id} user={user} onSignOut={signOut} onSwitchAccount={switchAccount} />
+      </Suspense>
     </>
   );
 };

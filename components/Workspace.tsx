@@ -14,8 +14,6 @@ import { useWorkspaceUI } from '../hooks/useWorkspaceUI';
 import { useTheme } from '../hooks/useTheme';
 import { useToast } from '../contexts/ToastContext';
 import { ArtifactProvider, useArtifact } from '../contexts/ArtifactContext';
-import ArtifactPanel from './ArtifactPanel';
-import ImagePreview from './ImagePreview';
 import ChatInterface from './ChatInterface';
 import { getInitialGreeting } from '../utils/promptUtils';
 import { createMessage } from '../utils/appUtils';
@@ -31,7 +29,6 @@ import type { ArtifactTemplate } from '../data/artifactTemplates';
 import type { ArtifactItem } from '../contexts/ArtifactContext';
 import type { BackgroundJobRecord } from '../services/backgroundJobService';
 import type { BackgroundJobPreset } from '../utils/backgroundJobUtils';
-import GlobalSearchModal from './GlobalSearchModal';
 import ConfirmationModal from './ConfirmationModal';
 import type { Project, Skill } from '../types';
 
@@ -43,7 +40,7 @@ const ArtifactSessionSync: React.FC<{ sessionId: string | null }> = ({ sessionId
     return null;
 };
 
-// Lazy Load heavy components
+// Lazy Load heavy components and deferred overlays
 const Sidebar = React.lazy(() => import('./Sidebar'));
 const WelcomeTour = React.lazy(() => import('./WelcomeTour'));
 const LiveInterface = React.lazy(() => import('./LiveInterface'));
@@ -56,6 +53,30 @@ const TemplateLibraryView = React.lazy(() => import('./TemplateLibraryView'));
 const DecisionEvaluatorView = React.lazy(() => import('./DecisionEvaluatorView'));
 const ProjectsView = React.lazy(() => import('./ProjectsView'));
 const BackgroundTasksView = React.lazy(() => import('./BackgroundTasksView'));
+const ArtifactPanel = React.lazy(() => import('./ArtifactPanel'));
+const GlobalSearchModal = React.lazy(() => import('./GlobalSearchModal'));
+const ImagePreview = React.lazy(() => import('./ImagePreview'));
+
+const LazyArtifactPanel: React.FC<{ userId: string }> = ({ userId }) => {
+    const { activeArtifact } = useArtifact();
+    const [hasEverOpened, setHasEverOpened] = useState(() => Boolean(activeArtifact));
+
+    useEffect(() => {
+        if (activeArtifact && !hasEverOpened) {
+            setHasEverOpened(true);
+        }
+    }, [activeArtifact, hasEverOpened]);
+
+    if (!hasEverOpened && !activeArtifact) {
+        return null;
+    }
+
+    return (
+        <Suspense fallback={null}>
+            <ArtifactPanel userId={userId} />
+        </Suspense>
+    );
+};
 
 const TemplateLibraryBridge: React.FC<{
     isSidebarCollapsed: boolean;
@@ -270,6 +291,15 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAccount 
         !!currentSession && currentMode !== AppMode.LIVE
     );
 
+    const resolveSkillForSession = useCallback(
+        (skillId: string) => resolveSkillById(skillId, customSkills),
+        [customSkills]
+    );
+
+    const handleSendStart = useCallback(() => {
+        isAtBottomRef.current = true;
+    }, [isAtBottomRef]);
+
     const {
         isLoading,
         error,
@@ -289,8 +319,8 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAccount 
         sessions,
         projects,
         workspaceRecallEnabled,
-        resolveSkillForSession: (skillId) => resolveSkillById(skillId, customSkills),
-        onSendStart: () => { isAtBottomRef.current = true; }
+        resolveSkillForSession,
+        onSendStart: handleSendStart
     });
 
     useEffect(() => {
@@ -514,6 +544,42 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAccount 
             isAtBottomRef,
             addToast,
         ]
+    );
+
+    const handleChatAction = useCallback(
+        (prompt: string) => sendMessage(prompt, []),
+        [sendMessage]
+    );
+
+    const handleOpenTemplates = useCallback(() => setActiveView('templates'), []);
+    const handleOpenDecisions = useCallback(() => setActiveView('decisions'), []);
+    const handleOpenSkills = useCallback(() => setActiveView('skills'), []);
+    const handleOpenProjects = useCallback(() => setActiveView('projects'), []);
+    const handleOpenTasks = useCallback(() => {
+        setTaskInitialProjectId(currentSession?.projectId ?? null);
+        setActiveView('tasks');
+    }, [currentSession?.projectId]);
+
+    const handleSelectSessionSkill = useCallback(
+        async (skillId: string | null) => {
+            let targetSessionId = currentSessionId;
+            if (!targetSessionId) {
+                const { session } = await sessionActions.openOrReuseEmptySession(userName, AppMode.CHAT);
+                targetSessionId = session.id;
+            }
+            if (!targetSessionId) return;
+            await sessionActions.updateSessionSkill(targetSessionId, skillId);
+            if (skillId) {
+                const chosen = resolveSkillById(skillId, customSkills, builtInSkills);
+                addToast(
+                    chosen ? `Skill loaded: "${chosen.name}"` : 'Skill loaded',
+                    'success'
+                );
+            } else {
+                addToast('Skill cleared (standard chat)', 'info');
+            }
+        },
+        [currentSessionId, sessionActions, userName, customSkills, builtInSkills, addToast]
     );
 
     const [isGlobalSearchOpen, setIsGlobalSearchOpen] = useState(false);
@@ -798,7 +864,7 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAccount 
                             onRetry={retryMessage}
                             onEdit={editMessage}
                             onPreviewImage={ui.setPreviewImage}
-                            onAction={(prompt) => sendMessage(prompt, [])}
+                            onAction={handleChatAction}
                             scrollRef={scrollContainerRef}
                             bottomRef={bottomRef}
                             onScroll={handleScroll}
@@ -814,36 +880,16 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAccount 
                             onSaveAllMemorySuggestions={saveAllMemorySuggestions}
                             onDismissMemorySuggestion={dismissMemorySuggestion}
                             onDismissAllMemorySuggestions={clearMemorySuggestions}
-                            onOpenTemplates={() => setActiveView('templates')}
-                            onOpenDecisions={() => setActiveView('decisions')}
-                            onOpenSkills={() => setActiveView('skills')}
-                            onOpenProjects={() => setActiveView('projects')}
-                            onOpenTasks={() => {
-                                setTaskInitialProjectId(currentSession?.projectId ?? null);
-                                setActiveView('tasks');
-                            }}
+                            onOpenTemplates={handleOpenTemplates}
+                            onOpenDecisions={handleOpenDecisions}
+                            onOpenSkills={handleOpenSkills}
+                            onOpenProjects={handleOpenProjects}
+                            onOpenTasks={handleOpenTasks}
                             customSkills={customSkills}
                             defaultSkillId={defaultSkillId}
                             activeSkillId={currentSession?.skillId ?? null}
                             isLoadingSkills={isSkillsLoading}
-                            onSelectSessionSkill={async (skillId) => {
-                                let targetSessionId = currentSessionId;
-                                if (!targetSessionId) {
-                                    const { session } = await sessionActions.openOrReuseEmptySession(userName, AppMode.CHAT);
-                                    targetSessionId = session.id;
-                                }
-                                if (!targetSessionId) return;
-                                await sessionActions.updateSessionSkill(targetSessionId, skillId);
-                                if (skillId) {
-                                    const chosen = resolveSkillById(skillId, customSkills, builtInSkills);
-                                    addToast(
-                                        chosen ? `Skill loaded: "${chosen.name}"` : 'Skill loaded',
-                                        'success'
-                                    );
-                                } else {
-                                    addToast('Skill cleared (standard chat)', 'info');
-                                }
-                            }}
+                            onSelectSessionSkill={handleSelectSessionSkill}
                             projects={projects}
                             activeProjectId={currentSession?.projectId ?? null}
                             onSelectSessionProject={handleSelectSessionProject}
@@ -853,33 +899,43 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAccount 
                     )}
                 </main>
 
-                {(activeView === 'library' || activeView === 'tasks' || (activeView === 'chat' && currentMode !== AppMode.LIVE)) && <ArtifactPanel userId={user.id} />}
+                {(activeView === 'library' || activeView === 'tasks' || (activeView === 'chat' && currentMode !== AppMode.LIVE)) && (
+                    <LazyArtifactPanel userId={user.id} />
+                )}
 
-                <ImagePreview 
-                    src={ui.previewImage} 
-                    onClose={() => ui.setPreviewImage(null)} 
-                    alt="Content Preview" 
-                />
+                {ui.previewImage && (
+                    <Suspense fallback={null}>
+                        <ImagePreview 
+                            src={ui.previewImage} 
+                            onClose={() => ui.setPreviewImage(null)} 
+                            alt="Content Preview" 
+                        />
+                    </Suspense>
+                )}
                 
                 <WelcomeTour 
                     isOpen={ui.isTourOpen} 
                     onComplete={ui.handleTourComplete} 
                 />
 
-                <GlobalSearchModal
-                    isOpen={isGlobalSearchOpen}
-                    onClose={() => setIsGlobalSearchOpen(false)}
-                    sessions={sessions}
-                    onSelectSession={(id) => {
-                        setActiveView('chat');
-                        controller.handleSelectSession(id);
-                    }}
-                    onOpenMemory={() => {
-                        setActiveView('memory');
-                        ui.closeMobileSidebar();
-                    }}
-                    userId={user.id}
-                />
+                {isGlobalSearchOpen && (
+                    <Suspense fallback={null}>
+                        <GlobalSearchModal
+                            isOpen={isGlobalSearchOpen}
+                            onClose={() => setIsGlobalSearchOpen(false)}
+                            sessions={sessions}
+                            onSelectSession={(id) => {
+                                setActiveView('chat');
+                                controller.handleSelectSession(id);
+                            }}
+                            onOpenMemory={() => {
+                                setActiveView('memory');
+                                ui.closeMobileSidebar();
+                            }}
+                            userId={user.id}
+                        />
+                    </Suspense>
+                )}
 
                 <ConfirmationModal
                     isOpen={isClearThreadModalOpen}

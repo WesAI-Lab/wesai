@@ -26,6 +26,14 @@ This roadmap tracks outcomes across product, reliability, and deployment milesto
 - Thread pinning, tagging (up to 5 tags), and archiving synced to Firestore with local caching (`utils/sessionUtils.ts`).
 - In-panel HTML artifact editor with version history, restore, and delete controls (`services/artifactVersionService.ts`).
 - Replaced browser `confirm`/`alert` dialogs with styled in-app confirmation modals and inline status feedback.
+- Responsive tablet/mobile layout overhaul with collapsible portrait-tablet drawer, slim chat header bar, 44px touch targets, and collapsible long pasted text snippets.
+
+### Security, Modularity & Performance (Audit Phases 1–4)
+- Removed hardcoded Founder Mode phrase and display-name matching; Founder Mode now requires a server-verified Firebase Admin ID token claim.
+- Guarded local llama.cpp probing and preference toggles to loopback origins only, showing a clear inline note on hosted domains and failed-probe warnings locally.
+- Emitted SSE `fallback` notices during Gemini key rotation, quota cooldowns, or model/local fallback with at most one subtle toast per chat turn.
+- Modularized `AdminDashboardView` (`components/admin/*`, `utils/adminDashboardUtils.ts`) and `DecisionEvaluatorView` (`components/decisions/*`, `utils/decisionEvaluatorUtils.ts`) with unit tests covering extracted helpers, admin gating, fallback notices, share bounds, and Markdown HTML/URL escaping.
+- Added route- and overlay-level lazy loading (`Workspace`, `SharedArtifactView`, `LegalPage`, `ArtifactPanel`, `GlobalSearchModal`, `ImagePreview`) and memoized workspace-to-chat callbacks to isolate token streaming renders.
 
 ---
 

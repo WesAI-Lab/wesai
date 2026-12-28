@@ -131,12 +131,12 @@ README and ARCHITECTURE.md accurately describe server-side Gemini proxy, Firebas
 
 ## Prioritized Roadmap
 
-| Phase | Scope | Benefit | Risk | Validation |
-|-------|-------|---------|------|------------|
-| 1 | Remove or externalize founder password | Eliminates source-controlled secret that changes behavior | Low | Grep + prompt diff |
-| 2 | Document + UI warning for local-model preference on non-localhost | Prevents surprise failures in production | Low | Manual toggle on deployed origin |
-| 3 | Add focused unit tests for share sanitization edge cases and rate-limit fallback message | Locks current good behavior | Low | `npm test` |
-| 4 | Extract telemetry and form subcomponents from the two largest views | Easier future changes | Medium | Existing tests + manual smoke |
+| Phase | Scope | Status | Benefit | Risk | Validation |
+|-------|-------|--------|---------|------|------------|
+| 1 | Remove or externalize founder password | Completed | Eliminates source-controlled secret that changes behavior | Low | Grep + verified admin token tests |
+| 2 | Document + UI warning for local-model preference on non-localhost | Completed | Prevents surprise failures in production | Low | Loopback-origin guard + disabled remote toggle |
+| 3 | Add focused unit tests for share sanitization edge cases and rate-limit fallback message | Completed | Locks current good behavior | Low | `npm test` + Markdown safety tests |
+| 4 | Extract telemetry and form subcomponents from the two largest views + lazy routes/overlays | Completed | Easier future changes, smaller initial bundle, smoother streaming | Low | `npm test`, typecheck, lint, build |
 
 ## Audit Limitations
 

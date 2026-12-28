@@ -16,17 +16,19 @@ import { LEGAL_COPY, type LegalDocument } from '../data/legalCopy';
 import { navigateToLocalPath } from '../utils/redirectUtils';
 
 interface LegalPageProps {
-  document: LegalDocument;
+  document?: LegalDocument;
+  docKey?: 'privacy' | 'terms';
 }
 
-const LegalPage: React.FC<LegalPageProps> = ({ document: initialDoc }) => {
-  const [activeDocKey, setActiveDocKey] = useState<'privacy' | 'terms'>(initialDoc.id || 'privacy');
+const LegalPage: React.FC<LegalPageProps> = ({ document: initialDoc, docKey }) => {
+  const resolvedInitialKey: 'privacy' | 'terms' = docKey || initialDoc?.id || 'privacy';
+  const [activeDocKey, setActiveDocKey] = useState<'privacy' | 'terms'>(resolvedInitialKey);
   const [copiedLink, setCopiedLink] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
 
   useEffect(() => {
-    setActiveDocKey(initialDoc.id || 'privacy');
-  }, [initialDoc.id]);
+    setActiveDocKey(resolvedInitialKey);
+  }, [resolvedInitialKey]);
 
   // Keep state in sync with URL popstate (back/forward button)
   useEffect(() => {

@@ -14,16 +14,20 @@ Browser (React + Vite)
 ## Frontend & Workspace Views
 
 - [index.tsx](../index.tsx) bootstraps the React application.
-- [App.tsx](../App.tsx) manages authentication routing (`LoginPage`, `LegalPage`, `Workspace`).
-- [components/Workspace.tsx](../components/Workspace.tsx) coordinates the active workspace surface (`chat`, `library`, `templates`, `decisions`, `memory`, `admin`), live audio mode, and the resizable [ArtifactPanel.tsx](../components/ArtifactPanel.tsx).
-- [components/WorkspaceViewShell.tsx](../components/WorkspaceViewShell.tsx) provides a unified layout container across all five full-page sidebar views:
+- [App.tsx](../App.tsx) handles public and authenticated routing (`LoginPage` eager; `Workspace`, `SharedArtifactView`, and `LegalPage` lazy-loaded behind `Suspense` boundaries so public visitors avoid downloading the authenticated bundle).
+- [components/Workspace.tsx](../components/Workspace.tsx) coordinates the active workspace surface (`chat`, `library`, `projects`, `tasks`, `templates`, `decisions`, `skills`, `memory`, `admin`), live audio mode, memoized streaming callbacks for `ChatInterface`, and on-demand lazy overlays (`ArtifactPanel`, `GlobalSearchModal`, `ImagePreview`).
+- [components/WorkspaceViewShell.tsx](../components/WorkspaceViewShell.tsx) provides a unified responsive layout container across full-page sidebar views:
   - **Library** ([components/ArtifactsLibrary.tsx](../components/ArtifactsLibrary.tsx)) — Searchable gallery of HTML, SVG, CSV, Markdown, image, and code artifacts extracted from sessions.
+  - **Projects** ([components/ProjectsView.tsx](../components/ProjectsView.tsx)) — Shared project context spaces with cross-chat workspace recall controls.
+  - **Background Tasks** ([components/BackgroundTasksView.tsx](../components/BackgroundTasksView.tsx)) — Scheduled generation jobs that feed results back into chat or artifacts.
   - **Templates** ([components/TemplateLibraryView.tsx](../components/TemplateLibraryView.tsx)) — Built-in interactive HTML tool & dashboard templates ([data/artifactTemplates.ts](../data/artifactTemplates.ts)) with live preview and one-click loading into chat.
-  - **Sort & Decide** ([components/DecisionEvaluatorView.tsx](../components/DecisionEvaluatorView.tsx)) — Calibrated rubric evaluator and batch ranking workbench (including Sentiment and Competitor Benchmark presets) backed by `gemini-decision-2`.
-  - **Memory** ([components/MemoryView.tsx](../components/MemoryView.tsx)) — Personal Intelligence management, memory summary generation, `.json` chat import, and custom instructions.
-  - **Admin & Quotas** ([components/AdminDashboardView.tsx](../components/AdminDashboardView.tsx)) — Allowlist-gated runtime telemetry, live model quota probe runner, workspace statistics, and allowlist editor.
+  - **Sort & Decide** ([components/DecisionEvaluatorView.tsx](../components/DecisionEvaluatorView.tsx)) — Modular orchestrator delegating to `components/decisions/*` (`DecisionInputPanel`, `DecisionRulesBuilder`, `DecisionResultsPanel`, `ProbabilityOutcome`) and pure helpers ([utils/decisionEvaluatorUtils.ts](../utils/decisionEvaluatorUtils.ts)), backed by `gemini-decision-2`.
+  - **Skills** ([components/SkillsView.tsx](../components/SkillsView.tsx)) — Custom prompt skill studio alongside built-in templates.
+  - **Memory** ([components/MemoryView.tsx](../components/MemoryView.tsx)) — Personal Intelligence management, smart memory cleanup/merging, summary generation, `.json` chat import, and custom instructions.
+  - **Admin & Quotas** ([components/AdminDashboardView.tsx](../components/AdminDashboardView.tsx)) — Modular allowlist-gated orchestrator delegating to `components/admin/*` (`AdminQuotasTab`, `AdminInsightsTab`, `AdminAccessTab`) and pure helpers ([utils/adminDashboardUtils.ts](../utils/adminDashboardUtils.ts)), including localhost-only guards for local llama.cpp controls.
+- **Public Shares**: [components/SharedArtifactView.tsx](../components/SharedArtifactView.tsx) renders unauthenticated read-only snapshots at `/share/:id` using sanitized, length-bounded Firestore documents (`sharedArtifacts/{shareId}`).
 - **Sidebar & Personalization**: [components/Sidebar.tsx](../components/Sidebar.tsx), [components/SidebarHeader.tsx](../components/SidebarHeader.tsx), and [components/SessionList.tsx](../components/SessionList.tsx) integrate [hooks/useSidebarPreferences.ts](../hooks/useSidebarPreferences.ts) and [utils/sessionUtils.ts](../utils/sessionUtils.ts) to toggle sidebar sections, group threads by `Date`, `Mode`, or `A–Z`, and auto-collapse long sections.
-- **Auto-Opening HTML Artifacts**: Code responses containing ```html blocks auto-open in the side `ArtifactPanel` with manual toggle support, live sandboxed `iframe` execution, and code/preview switching.
+- **Auto-Opening HTML Artifacts & Collapsible Pasted Chats**: Code responses containing ```html blocks auto-open in the lazy-loaded side `ArtifactPanel` with live sandboxed `iframe` execution and code/preview switching; long pasted snippets collapse cleanly inside both the composer and chat bubbles.
 - Vite builds the frontend into `dist/`.
 
 ## Server (`server.ts`)
