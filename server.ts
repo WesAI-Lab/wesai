@@ -1707,8 +1707,13 @@ app.post('/api/admin/probe-quotas', async (req, res) => {
 // ---------------------------------------------------------------------------
 async function startServer() {
   if (!process.env.GEMINI_API_KEY?.trim()) {
-    throw new Error(
-      'GEMINI_API_KEY is required. Add it to .env for local development or configure it in the host environment.'
+    console.warn(
+      JSON.stringify({
+        ts: new Date().toISOString(),
+        level: 'warn',
+        event: 'gemini_api_key_missing',
+        message: 'GEMINI_API_KEY is not configured; Gemini API routes will return an error until it is set.',
+      })
     );
   }
 
