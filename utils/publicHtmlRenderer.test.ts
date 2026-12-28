@@ -5,6 +5,8 @@ import {
   getRouteMeta,
   normalizePathname,
   renderPublicShellHtml,
+  renderRobotsTxt,
+  renderSitemapXml,
 } from './publicHtmlRenderer';
 
 const BASE_TEMPLATE = `<!DOCTYPE html>
@@ -107,5 +109,21 @@ describe('publicHtmlRenderer', () => {
     assert.ok(shareHtml.includes('<div id="root"></div>'));
     assert.equal(shareHtml.includes('data-ssr='), false);
     assert.ok(shareHtml.includes('<meta name="google-site-verification" content="abc" />'));
+  });
+
+  it('generates valid sitemap.xml and robots.txt for WesAI public routes', () => {
+    const xml = renderSitemapXml('https://wesai.onrender.com/', '2026-12-27');
+    assert.ok(xml.startsWith('<?xml version="1.0" encoding="UTF-8"?>'));
+    assert.ok(xml.includes('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'));
+    assert.ok(xml.includes('<loc>https://wesai.onrender.com/</loc>'));
+    assert.ok(xml.includes('<loc>https://wesai.onrender.com/privacy</loc>'));
+    assert.ok(xml.includes('<loc>https://wesai.onrender.com/terms</loc>'));
+    assert.ok(xml.includes('<lastmod>2026-12-27</lastmod>'));
+
+    const robots = renderRobotsTxt();
+    assert.ok(robots.includes('User-agent: *'));
+    assert.ok(robots.includes('Allow: /'));
+    assert.ok(robots.includes('Disallow: /api/'));
+    assert.ok(robots.includes('Sitemap: https://wesai.onrender.com/sitemap.xml'));
   });
 });

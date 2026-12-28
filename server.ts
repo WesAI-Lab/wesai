@@ -58,7 +58,11 @@ import {
   loadGeminiKeySlotsFromEnv,
   type GeminiKeySlotConfig,
 } from './utils/geminiKeyPool';
-import { renderPublicShellHtml } from './utils/publicHtmlRenderer';
+import {
+  renderPublicShellHtml,
+  renderRobotsTxt,
+  renderSitemapXml,
+} from './utils/publicHtmlRenderer';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -2021,6 +2025,28 @@ async function startServer() {
       .trim();
     return forwardedHost ? `${forwardedProto}://${forwardedHost}` : '';
   };
+
+  app.get('/sitemap.xml', (req, res) => {
+    const xml = renderSitemapXml(resolvePublicAppUrl(req));
+    res
+      .status(200)
+      .set({
+        'Content-Type': 'application/xml; charset=utf-8',
+        'Cache-Control': 'public, max-age=3600',
+      })
+      .send(xml);
+  });
+
+  app.get('/robots.txt', (req, res) => {
+    const robots = renderRobotsTxt(resolvePublicAppUrl(req));
+    res
+      .status(200)
+      .set({
+        'Content-Type': 'text/plain; charset=utf-8',
+        'Cache-Control': 'public, max-age=3600',
+      })
+      .send(robots);
+  });
 
   if (!isProduction) {
     const { createServer: createViteServer } = await import('vite');

@@ -211,3 +211,64 @@ export function renderPublicShellHtml(templateHtml: string, options: PublicHtmlO
 
   return html;
 }
+
+const DEFAULT_PUBLIC_ORIGIN = 'https://wesai.onrender.com';
+
+function resolveSitemapOrigin(appUrl: string | undefined): string {
+  const candidate = (appUrl || '').trim().replace(/\/+$/, '');
+  if (!candidate || !/^https?:\/\//i.test(candidate)) {
+    return DEFAULT_PUBLIC_ORIGIN;
+  }
+  return candidate;
+}
+
+export function renderSitemapXml(
+  appUrl?: string,
+  lastmod: string = new Date().toISOString().slice(0, 10)
+): string {
+  const origin = resolveSitemapOrigin(appUrl);
+  const safeLastmod = /^\d{4}-\d{2}-\d{2}$/.test(lastmod)
+    ? lastmod
+    : new Date().toISOString().slice(0, 10);
+
+  const routes: Array<{ path: string; changefreq: string; priority: string }> = [
+    { path: '/', changefreq: 'weekly', priority: '1.0' },
+    { path: '/privacy', changefreq: 'monthly', priority: '0.7' },
+    { path: '/terms', changefreq: 'monthly', priority: '0.5' },
+  ];
+
+  const urlEntries = routes
+    .map((route) => {
+      const loc = route.path === '/' ? `${origin}/` : `${origin}${route.path}`;
+      return [
+        '  <url>',
+        `    <loc>${escapeHtml(loc)}</loc>`,
+        `    <lastmod>${safeLastmod}</lastmod>`,
+        `    <changefreq>${route.changefreq}</changefreq>`,
+        `    <priority>${route.priority}</priority>`,
+        '  </url>',
+      ].join('\n');
+    })
+    .join('\n');
+
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+    urlEntries,
+    '</urlset>',
+    '',
+  ].join('\n');
+}
+
+export function renderRobotsTxt(appUrl?: string): string {
+  const origin = resolveSitemapOrigin(appUrl);
+  return [
+    'User-agent: *',
+    'Allow: /',
+    'Disallow: /api/',
+    '',
+    `Sitemap: ${origin}/sitemap.xml`,
+    '',
+  ].join('\n');
+}
+
