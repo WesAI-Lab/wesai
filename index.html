@@ -293,6 +293,15 @@
       .custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
       .custom-scrollbar::-webkit-scrollbar-thumb { border-width: 0; }
 
+      /* Hide scrollbars cleanly while keeping horizontal swipe scrolling */
+      .no-scrollbar {
+        -ms-overflow-style: none;
+        scrollbar-width: none;
+      }
+      .no-scrollbar::-webkit-scrollbar {
+        display: none;
+      }
+
       /* Utility for glass effects */
       .glass-panel {
         background-color: rgba(255, 255, 255, 0.8);

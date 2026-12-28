@@ -17,43 +17,62 @@ const WorkspaceViewShell: React.FC<WorkspaceViewShellProps> = ({
   subtitle,
   headerActions,
   headerSubBar,
-  isSidebarCollapsed = false,
+  isSidebarCollapsed: _isSidebarCollapsed = false,
   fullBleedBody = false,
   maxWidthClass = 'max-w-6xl',
   children,
 }) => {
   return (
-    <div className="flex-1 flex flex-col h-full min-h-0 bg-[#f3f4f7] dark:bg-[#020202] text-zinc-900 dark:text-[#f3f4f7] overflow-hidden">
-      <header className="shrink-0 border-b border-zinc-200 dark:border-white/10 bg-white/85 dark:bg-[#0a0a0a]/90 backdrop-blur-sm">
+    <div
+      className={clsx(
+        'flex-1 flex flex-col h-full min-h-0 bg-[#f3f4f7] dark:bg-[#020202] text-zinc-900 dark:text-[#f3f4f7]',
+        fullBleedBody
+          ? 'overflow-hidden'
+          : 'overflow-y-auto overflow-x-hidden lg:overflow-hidden custom-scrollbar'
+      )}
+    >
+      <header
+        className={clsx(
+          'shrink-0 z-20 border-b border-zinc-200 dark:border-white/10 bg-white/90 dark:bg-[#0a0a0a]/95 backdrop-blur-md',
+          !fullBleedBody && 'sticky top-0 lg:static',
+          headerSubBar && 'lg:border-b-0'
+        )}
+      >
         <div
           className={clsx(
             maxWidthClass,
-            'mx-auto px-4 sm:px-6 lg:px-8 pt-[calc(3.75rem+env(safe-area-inset-top))] lg:pt-6 pb-4 transition-[padding]',
-            isSidebarCollapsed && 'lg:pl-14'
+            'mx-auto pl-[4.25rem] pr-3 sm:pl-[4.25rem] sm:pr-6 lg:px-8 pt-[calc(0.625rem+env(safe-area-inset-top))] pb-2.5 lg:pt-6',
+            headerSubBar ? 'lg:pb-3' : 'lg:pb-4'
           )}
         >
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
-            <div className="min-w-0">
-              <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-zinc-950 dark:text-[#f3f4f7] truncate">
+          <div className="flex items-center justify-between gap-2 sm:gap-4 min-h-[44px] lg:min-h-0">
+            <div className="min-w-0 flex-1">
+              <h1 className="text-[17px] sm:text-xl lg:text-2xl font-semibold tracking-tight text-zinc-950 dark:text-[#f3f4f7] truncate leading-tight">
                 {title}
               </h1>
               {subtitle && (
-                <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 mt-1 leading-relaxed">
+                <p className="hidden sm:block text-xs lg:text-sm text-zinc-600 dark:text-zinc-400 mt-0.5 lg:mt-1 leading-snug lg:leading-relaxed truncate sm:whitespace-normal">
                   {subtitle}
                 </p>
               )}
             </div>
 
             {headerActions && (
-              <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto sm:shrink-0">
+              <div className="flex items-center gap-1 sm:gap-2 shrink-0">
                 {headerActions}
               </div>
             )}
           </div>
-
-          {headerSubBar && <div className="mt-3.5 sm:mt-4">{headerSubBar}</div>}
         </div>
       </header>
+
+      {headerSubBar && (
+        <div className="shrink-0 border-b border-zinc-200 dark:border-white/10 bg-white/85 dark:bg-[#0a0a0a]/90 backdrop-blur-sm">
+          <div className={clsx(maxWidthClass, 'mx-auto px-3.5 sm:px-6 lg:px-8 py-2 lg:pt-0 lg:pb-3.5')}>
+            {headerSubBar}
+          </div>
+        </div>
+      )}
 
       {fullBleedBody ? (
         <div className="flex-1 min-h-0 overflow-hidden flex flex-col">
@@ -62,7 +81,7 @@ const WorkspaceViewShell: React.FC<WorkspaceViewShellProps> = ({
           </div>
         </div>
       ) : (
-        <div className="flex-1 overflow-y-auto overflow-x-hidden px-4 sm:px-6 lg:px-8 py-5 sm:py-6 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-6 custom-scrollbar">
+        <div className="flex-1 lg:overflow-y-auto lg:overflow-x-hidden px-3.5 sm:px-6 lg:px-8 py-4 sm:py-5 lg:py-6 pb-[calc(1.25rem+env(safe-area-inset-bottom))] lg:pb-6 custom-scrollbar">
           <div className={clsx(maxWidthClass, 'mx-auto min-w-0')}>{children}</div>
         </div>
       )}

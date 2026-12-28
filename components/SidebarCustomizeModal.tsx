@@ -50,10 +50,13 @@ const SidebarCustomizeModal: React.FC<SidebarCustomizeModalProps> = ({
       const vw = vv ? vv.width : window.innerWidth;
       const offsetTop = vv ? vv.offsetTop : 0;
       const offsetLeft = vv ? vv.offsetLeft : 0;
+      const isCompact = vw < 1024;
       const width = Math.min(320, vw - 32);
       setPosition({
-        top: Math.max(offsetTop + 16, Math.min(offsetTop + 72, offsetTop + vh - 520)),
-        left: Math.max(offsetLeft + 16, Math.min(rect.right + 12, offsetLeft + vw - width - 16)),
+        top: Math.max(offsetTop + 16, Math.min(offsetTop + (isCompact ? Math.max(16, (vh - 480) / 2) : 72), offsetTop + vh - 520)),
+        left: isCompact
+          ? Math.max(offsetLeft + 16, offsetLeft + (vw - width) / 2)
+          : Math.max(offsetLeft + 16, Math.min(rect.right + 12, offsetLeft + vw - width - 16)),
       });
     };
 
@@ -94,13 +97,13 @@ const SidebarCustomizeModal: React.FC<SidebarCustomizeModalProps> = ({
               type="button"
               onClick={onResetDefault}
               disabled={!isCustomized}
-              className={clsx('inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium whitespace-nowrap disabled:pointer-events-none disabled:opacity-40', HOVER_TOKENS.focusRing, HOVER_TOKENS.iconNeutral)}
+              className={clsx('inline-flex items-center gap-1 min-h-[40px] lg:min-h-0 rounded-md px-2.5 lg:px-2 py-1 text-xs lg:text-[11px] font-medium whitespace-nowrap disabled:pointer-events-none disabled:opacity-40', HOVER_TOKENS.focusRing, HOVER_TOKENS.iconNeutral)}
             >
-              <RotateCcw size={11} />
+              <RotateCcw size={12} />
               Default
             </button>
-            <button ref={closeButtonRef} type="button" onClick={onClose} className={clsx('rounded-md p-1.5', HOVER_TOKENS.focusRing, HOVER_TOKENS.iconNeutral)} aria-label="Close customize sidebar">
-              <X size={15} />
+            <button ref={closeButtonRef} type="button" onClick={onClose} className={clsx('min-w-[44px] min-h-[44px] lg:min-w-0 lg:min-h-0 flex items-center justify-center rounded-md lg:p-1.5', HOVER_TOKENS.focusRing, HOVER_TOKENS.iconNeutral)} aria-label="Close customize sidebar">
+              <X size={16} className="lg:w-[15px] lg:h-[15px]" />
             </button>
           </div>
         </div>
@@ -117,11 +120,11 @@ const SidebarCustomizeModal: React.FC<SidebarCustomizeModalProps> = ({
                 role="switch"
                 aria-checked={checked}
                 onClick={() => onToggleVisibility(item.key)}
-                className={clsx('flex w-full min-w-0 items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-xs text-zinc-700 dark:text-zinc-300', HOVER_TOKENS.focusRing, HOVER_TOKENS.sidebarRow)}
+                className={clsx('flex w-full min-w-0 min-h-[44px] lg:min-h-0 items-center justify-between gap-2 rounded-lg px-2.5 lg:px-2 py-2 lg:py-1.5 text-sm lg:text-xs text-zinc-700 dark:text-zinc-300', HOVER_TOKENS.focusRing, HOVER_TOKENS.sidebarRow)}
               >
                 <span className="truncate">{item.label}</span>
-                <span className={clsx('flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors', checked ? 'border-primary bg-accent-solid' : 'border-zinc-300 bg-white text-transparent dark:border-zinc-600 dark:bg-transparent')}>
-                  <Check size={11} strokeWidth={3} />
+                <span className={clsx('flex h-5 w-5 lg:h-4 lg:w-4 shrink-0 items-center justify-center rounded border transition-colors', checked ? 'border-primary bg-accent-solid' : 'border-zinc-300 bg-white text-transparent dark:border-zinc-600 dark:bg-transparent')}>
+                  <Check size={12} strokeWidth={3} className="lg:w-[11px] lg:h-[11px]" />
                 </span>
               </button>
             );
@@ -130,7 +133,7 @@ const SidebarCustomizeModal: React.FC<SidebarCustomizeModalProps> = ({
 
         <div className="mt-3 space-y-2 border-t border-zinc-200/80 pt-3 dark:border-white/10">
           <div className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">Chat history</div>
-          <div className="grid grid-cols-4 gap-1 rounded-lg bg-zinc-100 p-0.5 dark:bg-white/[0.06]" role="group" aria-label="Sort chat history">
+          <div className="grid grid-cols-4 gap-1 rounded-lg bg-zinc-100 p-1 lg:p-0.5 dark:bg-white/[0.06]" role="group" aria-label="Sort chat history">
             {([
               { id: 'date', label: 'Date', ariaLabel: 'Sort by date' },
               { id: 'mode', label: 'Mode', ariaLabel: 'Sort by mode' },
@@ -143,7 +146,7 @@ const SidebarCustomizeModal: React.FC<SidebarCustomizeModalProps> = ({
                 aria-label={ariaLabel}
                 aria-pressed={prefs.sortMode === id}
                 onClick={() => onChangeSortMode(id)}
-                className={clsx('rounded-md px-1.5 py-1 text-[11px] font-medium whitespace-nowrap transition-colors', prefs.sortMode === id ? 'bg-white text-zinc-950 shadow-sm dark:bg-[#27272c] dark:text-white' : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200')}
+                className={clsx('min-h-[40px] lg:min-h-0 rounded-md px-1.5 py-1.5 lg:py-1 text-xs lg:text-[11px] font-medium whitespace-nowrap transition-colors', prefs.sortMode === id ? 'bg-white text-zinc-950 shadow-sm dark:bg-[#27272c] dark:text-white' : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200')}
               >
                 {label}
               </button>
@@ -154,11 +157,11 @@ const SidebarCustomizeModal: React.FC<SidebarCustomizeModalProps> = ({
             role="switch"
             aria-checked={prefs.autoCollapseLargeLists}
             onClick={onToggleAutoCollapse}
-            className={clsx('flex w-full min-w-0 items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-xs text-zinc-700 dark:text-zinc-300', HOVER_TOKENS.focusRing, HOVER_TOKENS.sidebarRow)}
+            className={clsx('flex w-full min-w-0 min-h-[44px] lg:min-h-0 items-center justify-between gap-2 rounded-lg px-2.5 lg:px-2 py-2 lg:py-1.5 text-sm lg:text-xs text-zinc-700 dark:text-zinc-300', HOVER_TOKENS.focusRing, HOVER_TOKENS.sidebarRow)}
           >
             <span>Auto-collapse long lists</span>
-            <span className={clsx('flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors', prefs.autoCollapseLargeLists ? 'border-primary bg-accent-solid' : 'border-zinc-300 bg-white text-transparent dark:border-zinc-600 dark:bg-transparent')}>
-              <Check size={11} strokeWidth={3} />
+            <span className={clsx('flex h-5 w-5 lg:h-4 lg:w-4 shrink-0 items-center justify-center rounded border transition-colors', prefs.autoCollapseLargeLists ? 'border-primary bg-accent-solid' : 'border-zinc-300 bg-white text-transparent dark:border-zinc-600 dark:bg-transparent')}>
+              <Check size={12} strokeWidth={3} className="lg:w-[11px] lg:h-[11px]" />
             </span>
           </button>
         </div>

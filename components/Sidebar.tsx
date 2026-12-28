@@ -155,19 +155,19 @@ const Sidebar: React.FC<SidebarProps> = ({
         aria-label={isCompactNav && isOpen ? 'Navigation sidebar' : undefined}
         aria-hidden={isCompactNav && !isOpen ? true : undefined}
         className={clsx(
-            "fixed inset-y-0 left-0 lg:relative lg:inset-auto h-full bg-[#fcfcfc] dark:bg-[#121212] flex flex-col shrink-0 z-40 border-r border-zinc-200 dark:border-white/5 overflow-hidden outline-none pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] lg:pt-0 lg:pb-0",
-            "w-[min(280px,84vw)] transition-[transform,width,opacity] ease-out",
+            "fixed inset-y-0 left-0 lg:relative lg:inset-auto h-full bg-[#fcfcfc] dark:bg-[#121212] flex flex-col shrink-0 z-40 border-0 lg:border-r lg:border-zinc-200 lg:dark:border-white/5 outline-none pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] lg:pt-0 lg:pb-0",
+            "w-full transition-[transform,width,opacity] ease-out overflow-hidden",
             isOpen
-                ? "translate-x-0 opacity-100 pointer-events-auto shadow-2xl lg:shadow-none"
-                : "-translate-x-full opacity-0 pointer-events-none lg:translate-x-0 lg:pointer-events-auto",
+                ? "translate-x-0 opacity-100 pointer-events-auto"
+                : "-translate-x-full opacity-0 pointer-events-none lg:translate-x-0 lg:opacity-100 lg:pointer-events-auto",
             isDesktopOpen 
-                ? "lg:w-[var(--sidebar-width)] lg:opacity-100" 
-                : "lg:w-0 lg:opacity-0 lg:pointer-events-none",
+                ? "lg:w-[var(--sidebar-width)]" 
+                : "lg:w-16 lg:overflow-visible",
             isResizing ? "duration-0" : "duration-200"
         )}
         style={{ '--sidebar-width': `${width}px` } as React.CSSProperties}
       >
-        <div className="flex flex-col h-full w-full min-w-0 overflow-hidden">
+        <div className={clsx("flex flex-col h-full w-full min-w-0", isDesktopOpen ? "overflow-hidden" : "overflow-hidden lg:overflow-visible")}>
             {/* Header Component */}
             <SidebarHeader 
                 onCloseMobile={onCloseMobile}
@@ -197,10 +197,11 @@ const Sidebar: React.FC<SidebarProps> = ({
                 prefs={prefs}
                 onOpenCustomize={() => setIsCustomizeOpen(true)}
                 onMoreOpenChange={setIsMoreOpen}
+                isDesktopCollapsed={!isDesktopOpen}
             />
 
-            {/* Session List */}
-            <div className="flex-1 overflow-y-auto overflow-x-hidden px-2 pb-2 custom-scrollbar">
+            {/* Session List (hidden on desktop icon-only rail) */}
+            <div className={clsx("flex-1 overflow-y-auto overflow-x-hidden px-2 pb-2 custom-scrollbar", !isDesktopOpen && "lg:hidden")}>
                 <SessionList 
                     sessions={sessions}
                     projects={projects}
@@ -222,6 +223,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                     showChats={prefs.showChats}
                     onShowChats={() => toggleVisibility('showChats')}
                     sortMode={prefs.sortMode}
+                    onChangeSortMode={setSortMode}
                     autoCollapseLargeLists={prefs.autoCollapseLargeLists}
                     collapsedGroups={prefs.collapsedGroups}
                     onToggleGroupCollapsed={toggleGroupCollapsed}
@@ -230,22 +232,27 @@ const Sidebar: React.FC<SidebarProps> = ({
                 />
             </div>
 
+            {!isDesktopOpen && <div className="hidden lg:block flex-1" aria-hidden="true" />}
+
             {/* Footer / User Profile */}
             <SidebarFooter 
                 user={user}
                 userAvatar={userAvatar}
                 onOpenSettings={onOpenSettings}
+                isDesktopCollapsed={!isDesktopOpen}
             />
         </div>
 
-        {/* Drag Handle (desktop only) */}
-        <div 
-            className={clsx(
-                "hidden lg:block absolute right-0 top-0 bottom-0 w-1 cursor-col-resize hover:bg-primary/50 transition-colors z-50",
-                isResizing && "bg-primary"
-            )}
-            onMouseDown={startResizing}
-        />
+        {/* Drag Handle (desktop expanded only) */}
+        {isDesktopOpen && (
+            <div 
+                className={clsx(
+                    "hidden lg:block absolute right-0 top-0 bottom-0 w-1 cursor-col-resize hover:bg-primary/50 transition-colors z-50",
+                    isResizing && "bg-primary"
+                )}
+                onMouseDown={startResizing}
+            />
+        )}
       </div>
 
       <SidebarCustomizeModal

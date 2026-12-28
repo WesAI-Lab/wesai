@@ -58,6 +58,7 @@ import {
 } from '../utils/adminDashboardUtils';
 import { useToast } from '../contexts/ToastContext';
 import WorkspaceViewShell from './WorkspaceViewShell';
+import Tooltip from './Tooltip';
 import AdminQuotasTab from './admin/AdminQuotasTab';
 import AdminInsightsTab from './admin/AdminInsightsTab';
 import AdminAccessTab from './admin/AdminAccessTab';
@@ -484,32 +485,43 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
       isSidebarCollapsed={isSidebarCollapsed}
       headerActions={
         <>
-          <button
-            type="button"
-            onClick={loadDashboard}
-            disabled={isLoading}
-            className="inline-flex items-center gap-1.5 min-h-[44px] lg:min-h-0 px-3 py-2 sm:py-1.5 rounded-lg text-xs font-medium border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0"
-          >
-            <RefreshCw size={13} className={clsx(isLoading && 'animate-spin')} />
-            <span>Refresh</span>
-          </button>
-          <button
-            type="button"
-            onClick={handleExportReport}
-            className="inline-flex items-center gap-1.5 min-h-[44px] lg:min-h-0 px-3 py-2 sm:py-1.5 rounded-lg text-xs font-medium border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0"
-          >
-            <Download size={13} />
-            <span>Export JSON</span>
-          </button>
-          <button
-            type="button"
-            onClick={handleRunLiveProbe}
-            disabled={isProbing}
-            className="inline-flex items-center gap-1.5 min-h-[44px] lg:min-h-0 px-3.5 py-2 sm:py-1.5 rounded-lg text-xs font-semibold bg-accent-solid hover:opacity-90 disabled:opacity-50 transition-opacity whitespace-nowrap shrink-0"
-          >
-            <Activity size={13} className={clsx(isProbing && 'animate-spin')} />
-            <span>{isProbing ? 'Probing Quotas…' : 'Probe Live Quotas'}</span>
-          </button>
+          <Tooltip content="Refresh dashboard" side="bottom">
+            <button
+              type="button"
+              onClick={loadDashboard}
+              disabled={isLoading}
+              aria-label={isLoading ? 'Refreshing dashboard' : 'Refresh dashboard'}
+              className="inline-flex items-center justify-center gap-1.5 min-w-[44px] min-h-[44px] sm:min-w-0 lg:min-h-0 px-2.5 sm:px-3 py-2 sm:py-1.5 rounded-lg text-xs font-medium border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0"
+            >
+              <RefreshCw size={14} className={clsx(isLoading && 'animate-spin')} aria-hidden="true" />
+              <span className="hidden sm:inline">Refresh</span>
+            </button>
+          </Tooltip>
+          <Tooltip content="Export JSON report" side="bottom">
+            <button
+              type="button"
+              onClick={handleExportReport}
+              aria-label="Export JSON report"
+              className="inline-flex items-center justify-center gap-1.5 min-w-[44px] min-h-[44px] sm:min-w-0 lg:min-h-0 px-2.5 sm:px-3 py-2 sm:py-1.5 rounded-lg text-xs font-medium border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0"
+            >
+              <Download size={14} aria-hidden="true" />
+              <span className="hidden sm:inline">Export JSON</span>
+            </button>
+          </Tooltip>
+          <Tooltip content={isProbing ? 'Probing live quotas' : 'Probe live quotas'} side="bottom">
+            <button
+              type="button"
+              onClick={handleRunLiveProbe}
+              disabled={isProbing}
+              aria-label={isProbing ? 'Probing live quotas' : 'Probe live quotas'}
+              className="inline-flex items-center justify-center gap-1.5 min-w-[44px] min-h-[44px] sm:min-w-0 lg:min-h-0 px-2.5 sm:px-3.5 py-2 sm:py-1.5 rounded-lg text-xs font-semibold bg-accent-solid hover:opacity-90 disabled:opacity-50 transition-opacity whitespace-nowrap shrink-0"
+            >
+              <Activity size={14} className={clsx(isProbing && 'animate-spin')} aria-hidden="true" />
+              <span className="hidden sm:inline">
+                {isProbing ? 'Probing Quotas…' : 'Probe Live Quotas'}
+              </span>
+            </button>
+          </Tooltip>
         </>
       }
       headerSubBar={
@@ -520,9 +532,9 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
             aria-label="Admin sections"
           >
             {[
-              { id: 'quotas' as AdminTab, label: 'Quotas & Models', icon: Cpu },
-              { id: 'insights' as AdminTab, label: 'Workspace Insights', icon: BarChart3 },
-              { id: 'access' as AdminTab, label: 'Admin Access', icon: ShieldCheck },
+              { id: 'quotas' as AdminTab, label: 'Quotas & Models', shortLabel: 'Quotas', icon: Cpu },
+              { id: 'insights' as AdminTab, label: 'Workspace Insights', shortLabel: 'Insights', icon: BarChart3 },
+              { id: 'access' as AdminTab, label: 'Admin Access', shortLabel: 'Access', icon: ShieldCheck },
             ].map((tab) => {
               const Icon = tab.icon;
               const isActive = activeTab === tab.id;
@@ -545,8 +557,9 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       : 'bg-transparent text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/5'
                   )}
                 >
-                  <Icon size={13} />
-                  <span>{tab.label}</span>
+                  <Icon size={13} aria-hidden="true" />
+                  <span className="sm:hidden">{tab.shortLabel}</span>
+                  <span className="hidden sm:inline">{tab.label}</span>
                 </button>
               );
             })}

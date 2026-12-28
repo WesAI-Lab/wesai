@@ -65,12 +65,12 @@ interface SettingsModalProps {
   sessions?: Session[];
 }
 
-const NAV_ITEMS: { id: SettingsTab; label: string; icon: React.ElementType }[] = [
-  { id: 'general', label: 'General', icon: SlidersHorizontal },
-  { id: 'account', label: 'Account', icon: User },
-  { id: 'personalization', label: 'Personalization', icon: Brain },
-  { id: 'shortcuts', label: 'Shortcuts', icon: Keyboard },
-  { id: 'data', label: 'Data', icon: Database },
+const NAV_ITEMS: { id: SettingsTab; label: string; shortLabel: string; icon: React.ElementType }[] = [
+  { id: 'general', label: 'General', shortLabel: 'General', icon: SlidersHorizontal },
+  { id: 'account', label: 'Account', shortLabel: 'Account', icon: User },
+  { id: 'personalization', label: 'Personalization', shortLabel: 'Memory', icon: Brain },
+  { id: 'shortcuts', label: 'Shortcuts', shortLabel: 'Keys', icon: Keyboard },
+  { id: 'data', label: 'Data', shortLabel: 'Data', icon: Database },
 ];
 
 const SHORTCUTS: { label: string; keys: string[] }[] = [
@@ -272,17 +272,17 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
           aria-hidden="true"
         />
 
-        <div className="modal-surface relative z-10 my-auto w-full max-w-3xl h-[min(640px,calc(100dvh-1rem))] sm:h-[min(620px,calc(100dvh-2rem))] max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-2rem)] overflow-hidden flex flex-col md:flex-row animate-in fade-in zoom-in-95 duration-200">
-          {/* Sidebar Navigation (desktop) / Top Tab Bar (mobile) */}
+        <div className="modal-surface relative z-10 my-auto w-full max-w-3xl h-[calc(100dvh-1rem)] sm:h-[min(620px,calc(100dvh-2rem))] max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-2rem)] overflow-hidden flex flex-col md:flex-row animate-in fade-in zoom-in-95 duration-200">
+          {/* Sidebar Navigation (desktop) / Compact 5-Column Icon Bar (mobile) */}
           <aside className="md:w-52 shrink-0 bg-[#f8f9fb] dark:bg-[#141416] border-b md:border-b-0 md:border-r border-zinc-200/80 dark:border-white/[0.08] flex flex-col">
-            <div className="flex items-center justify-between px-4 pt-3.5 pb-2.5 md:px-5 md:pt-5 md:pb-4">
+            <div className="flex items-center justify-between px-3.5 pt-2.5 pb-1.5 md:px-5 md:pt-5 md:pb-4">
               <h2 className="text-base font-semibold tracking-tight text-zinc-950 dark:text-[#f3f4f7]">
                 Settings
               </h2>
               <button
                 type="button"
                 onClick={onClose}
-                className="md:hidden min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
+                className="md:hidden min-h-[44px] min-w-[44px] -mr-1.5 flex items-center justify-center rounded-lg text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
                 aria-label="Close Settings"
               >
                 <X size={18} />
@@ -290,10 +290,10 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
 
             <nav
-              className="flex md:flex-col gap-1 px-3 pb-3 md:pb-4 overflow-x-auto md:overflow-x-visible no-scrollbar"
+              className="grid grid-cols-5 md:flex md:flex-col gap-1 px-2 pb-2 md:px-3 md:pb-4"
               aria-label="Settings sections"
             >
-              {NAV_ITEMS.map(({ id, label, icon: Icon }) => {
+              {NAV_ITEMS.map(({ id, label, shortLabel, icon: Icon }) => {
                 const isActive = activeTab === id;
                 return (
                   <button
@@ -301,8 +301,9 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                     type="button"
                     onClick={() => setActiveTab(id)}
                     aria-current={isActive ? 'page' : undefined}
+                    aria-label={label}
                     className={clsx(
-                      'flex items-center gap-2.5 min-h-[44px] md:min-h-0 px-3 py-2 rounded-lg text-sm font-medium whitespace-nowrap shrink-0 transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary',
+                      'flex flex-col md:flex-row items-center justify-center md:justify-start gap-1 md:gap-2.5 min-h-[48px] md:min-h-0 px-1 md:px-3 py-1.5 md:py-2 rounded-lg text-[10px] md:text-sm font-medium whitespace-nowrap shrink-0 transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary',
                       isActive
                         ? 'bg-primary/10 text-zinc-950 dark:text-white shadow-sm md:shadow-none'
                         : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-100 hover:bg-black/[0.04] dark:hover:bg-white/[0.05]'
@@ -310,13 +311,15 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                   >
                     <Icon
                       size={16}
+                      aria-hidden="true"
                       className={clsx(
                         isActive
                           ? 'text-accent-ink'
                           : 'text-zinc-400 dark:text-zinc-500'
                       )}
                     />
-                    <span>{label}</span>
+                    <span className="md:hidden truncate max-w-full leading-none">{shortLabel}</span>
+                    <span className="hidden md:inline">{label}</span>
                   </button>
                 );
               })}
@@ -325,15 +328,15 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
 
           {/* Main Content Pane */}
           <div className="flex-1 min-w-0 flex flex-col bg-white dark:bg-[#0e0e10]">
-            {/* Pane Header */}
-            <div className="flex items-center justify-between px-4 py-3.5 sm:px-6 sm:py-4 border-b border-zinc-200/80 dark:border-white/[0.08] shrink-0">
+            {/* Pane Header (desktop only — avoids repeating the active tab on phones) */}
+            <div className="hidden md:flex items-center justify-between px-6 py-4 border-b border-zinc-200/80 dark:border-white/[0.08] shrink-0">
               <h3 className="text-base font-semibold text-zinc-950 dark:text-[#f3f4f7]">
                 {activeMeta.label}
               </h3>
               <button
                 type="button"
                 onClick={onClose}
-                className="hidden md:inline-flex p-1.5 rounded-lg text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                className="inline-flex p-1.5 rounded-lg text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 aria-label="Close Settings"
               >
                 <X size={18} />
@@ -341,7 +344,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
 
             {/* Scrollable Body */}
-            <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5 custom-scrollbar">
+            <div className="flex-1 overflow-y-auto px-4 py-3.5 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:px-6 sm:py-5 sm:pb-5 custom-scrollbar">
               {/* GENERAL TAB */}
               {activeTab === 'general' && (
                 <div>

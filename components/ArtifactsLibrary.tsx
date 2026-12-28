@@ -232,57 +232,30 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
       }
       isSidebarCollapsed={isSidebarCollapsed}
       headerActions={
-        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+        <Tooltip content="Synthesize Insights" side="bottom">
           <button
             type="button"
             onClick={() => setIsSynthesisOpen(true)}
-            className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-0 px-3 py-2 sm:py-1.5 rounded-xl text-xs font-semibold bg-primary/10 text-accent-ink border border-primary/20 hover:bg-primary/20 transition-colors whitespace-nowrap shrink-0"
+            aria-label="Synthesize Insights"
+            className="inline-flex items-center justify-center gap-1.5 min-w-[44px] min-h-[44px] sm:min-w-0 lg:min-h-0 px-2.5 sm:px-3 py-2 sm:py-1.5 rounded-xl text-xs font-semibold bg-primary/10 text-accent-ink border border-primary/20 hover:bg-primary/20 transition-colors whitespace-nowrap shrink-0"
           >
-            <Sparkles size={13} />
-            <span>Synthesize Insights</span>
+            <Sparkles size={14} aria-hidden="true" />
+            <span className="hidden sm:inline">Synthesize Insights</span>
           </button>
-          <div className="relative flex-1 min-w-[180px] sm:flex-initial sm:w-56">
-            <Search
-              size={14}
-              className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400 pointer-events-none"
-            />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search artifacts..."
-              aria-label="Search artifacts"
-              className="w-full bg-zinc-100 dark:bg-white/5 border border-zinc-500 dark:border-zinc-400 focus:bg-white dark:focus:bg-[#121215] focus:border-primary rounded-xl pl-9 pr-8 py-2 text-sm text-zinc-900 dark:text-zinc-100 placeholder-zinc-600 dark:placeholder-zinc-400 focus:outline-none transition-colors"
-            />
-            {search && (
-              <button
-                type="button"
-                onClick={() => setSearch('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
-                aria-label="Clear search"
-              >
-                <X size={14} />
-              </button>
-            )}
-          </div>
-          <span role="status" aria-live="polite" aria-atomic="true" className="sr-only">
-            {search.trim() || filter !== 'all'
-              ? `Showing ${filteredItems.length} ${filteredItems.length === 1 ? 'artifact' : 'artifacts'}`
-              : ''}
-          </span>
-        </div>
+        </Tooltip>
       }
       headerSubBar={
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
-          {FILTERS.map((f) => {
-            const count = counts[f.key] || 0;
-            const isActive = filter === f.key;
-            return (
-              <button
-                key={f.key}
-                type="button"
-                onClick={() => setFilter(f.key)}
-                className={clsx(
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-3">
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar min-w-0">
+            {FILTERS.map((f) => {
+              const count = counts[f.key] || 0;
+              const isActive = filter === f.key;
+              return (
+                <button
+                  key={f.key}
+                  type="button"
+                  onClick={() => setFilter(f.key)}
+                  className={clsx(
                   'flex items-center gap-1.5 min-h-[44px] sm:min-h-0 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors border shrink-0',
                   isActive
                     ? 'bg-zinc-900 dark:bg-white text-white dark:text-[#020202] border-transparent'
@@ -301,6 +274,36 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
               </button>
             );
           })}
+          </div>
+          <div className="relative w-full sm:w-56 shrink-0">
+            <Search
+              size={14}
+              className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400 pointer-events-none"
+            />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search artifacts..."
+              aria-label="Search artifacts"
+              className="w-full bg-zinc-100 dark:bg-white/5 border border-zinc-200 dark:border-white/10 focus:bg-white dark:focus:bg-[#121215] focus:border-primary rounded-xl pl-9 pr-8 py-2 sm:py-1.5 text-sm text-zinc-900 dark:text-zinc-100 placeholder-zinc-500 dark:placeholder-zinc-400 focus:outline-none transition-colors"
+            />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch('')}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
+                aria-label="Clear search"
+              >
+                <X size={14} />
+              </button>
+            )}
+          </div>
+          <span role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+            {search.trim() || filter !== 'all'
+              ? `Showing ${filteredItems.length} ${filteredItems.length === 1 ? 'artifact' : 'artifacts'}`
+              : ''}
+          </span>
         </div>
       }
     >

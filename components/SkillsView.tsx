@@ -16,6 +16,7 @@ import {
   ChevronUp,
 } from 'lucide-react';
 import WorkspaceViewShell from './WorkspaceViewShell';
+import Tooltip from './Tooltip';
 import ConfirmationModal from './ConfirmationModal';
 import { useDialogFocus } from '../hooks/useDialogFocus';
 import { SKILL_CATEGORIES, SKILL_CATEGORY_LABELS, SKILL_TEMPLATES } from '../data/skills';
@@ -196,14 +197,17 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
       subtitle="Equip your AI workspace with ready-made expert templates or custom system workflows."
       isSidebarCollapsed={isSidebarCollapsed}
       headerActions={
-        <button
-          type="button"
-          onClick={() => handleOpenCreate()}
-          className="inline-flex items-center gap-2 min-h-[44px] lg:min-h-0 px-4 py-2 rounded-xl text-sm font-semibold bg-zinc-900 dark:bg-white text-white dark:text-[#020202] hover:opacity-90 transition-opacity shadow-sm"
-        >
-          <Plus size={16} />
-          <span>New custom skill</span>
-        </button>
+        <Tooltip content="New custom skill" side="bottom">
+          <button
+            type="button"
+            onClick={() => handleOpenCreate()}
+            aria-label="New custom skill"
+            className="inline-flex items-center justify-center gap-2 min-w-[44px] min-h-[44px] sm:min-w-0 lg:min-h-0 px-2.5 sm:px-4 py-2 rounded-xl text-sm font-semibold bg-zinc-900 dark:bg-white text-white dark:text-[#020202] hover:opacity-90 transition-opacity shadow-sm whitespace-nowrap shrink-0"
+          >
+            <Plus size={16} aria-hidden="true" />
+            <span className="hidden sm:inline">New custom skill</span>
+          </button>
+        </Tooltip>
       }
       headerSubBar={
         <div className="space-y-3">

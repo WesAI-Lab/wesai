@@ -1,6 +1,6 @@
 
 import React, { useMemo, Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import { Menu, PanelLeft } from 'lucide-react';
+import { Menu } from 'lucide-react';
 import LoadingScreen from './LoadingScreen';
 import ErrorBoundary from './ErrorBoundary';
 import { Role, AppMode, UserProfile } from '../types';
@@ -710,28 +710,7 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAccount 
                     isAdminOpen={activeView === 'admin'}
                 />
                 
-                {ui.sidebarOpen && (
-                    <div 
-                        data-dialog-keep-alive="true"
-                        className="fixed inset-0 bg-black/50 z-30 lg:hidden backdrop-blur-sm animate-in fade-in duration-200"
-                        onClick={ui.closeMobileSidebar}
-                        aria-hidden="true"
-                    />
-                )}
-
                 <main id="main" ref={mainRef} tabIndex={-1} className="flex-1 flex flex-col h-full relative min-w-0 transition-all duration-300 outline-none overflow-hidden">
-                    {!ui.desktopSidebarOpen && (
-                        <div className="fixed lg:absolute top-[calc(0.75rem+env(safe-area-inset-top))] left-3 z-30 hidden lg:block">
-                            <button 
-                                type="button"
-                                onClick={ui.toggleSidebar}
-                                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                                aria-label="Open Sidebar"
-                            >
-                                <PanelLeft size={22} />
-                            </button>
-                        </div>
-                    )}
                     {(activeView !== 'chat' || currentMode === AppMode.LIVE) && (
                         <div className="absolute top-[calc(0.625rem+env(safe-area-inset-top))] left-3 z-30 lg:hidden">
                             <button 

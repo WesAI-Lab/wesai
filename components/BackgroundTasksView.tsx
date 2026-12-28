@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import clsx from 'clsx';
 import WorkspaceViewShell from './WorkspaceViewShell';
+import Tooltip from './Tooltip';
 import type { BackgroundJobRecord } from '../services/backgroundJobService';
 import type { ArtifactItem } from '../contexts/ArtifactContext';
 import type { Project } from '../types';
@@ -156,14 +157,17 @@ const BackgroundTasksView: React.FC<BackgroundTasksViewProps> = ({
   };
 
   const headerActions = hasCompleted ? (
-    <button
-      type="button"
-      onClick={onClearCompleted}
-      className="inline-flex items-center gap-1.5 min-h-[44px] lg:min-h-0 px-3 py-2 rounded-xl border border-zinc-200 dark:border-white/10 text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0"
-    >
-      <Trash2 size={13} />
-      <span>Clear finished</span>
-    </button>
+    <Tooltip content="Clear finished tasks" side="bottom">
+      <button
+        type="button"
+        onClick={onClearCompleted}
+        aria-label="Clear finished tasks"
+        className="inline-flex items-center justify-center gap-1.5 min-w-[44px] min-h-[44px] sm:min-w-0 lg:min-h-0 px-2.5 sm:px-3 py-2 rounded-xl border border-zinc-200 dark:border-white/10 text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0"
+      >
+        <Trash2 size={14} aria-hidden="true" />
+        <span className="hidden sm:inline">Clear finished</span>
+      </button>
+    </Tooltip>
   ) : undefined;
 
   return (

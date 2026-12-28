@@ -446,15 +446,28 @@ const InputArea: React.FC<InputAreaProps> = ({
             {/* Active Non-Chat Mode Badge (except THINKING which is toggled inline on the right) */}
             {mode !== AppMode.CHAT && mode !== AppMode.THINKING && (
               <div className="shrink-0 order-2 sm:order-none animate-in fade-in slide-in-from-left-2 duration-200">
-                <Tooltip content="Reset to Chat Mode" side="top">
+                <Tooltip
+                  content={`Reset ${
+                    mode === AppMode.SEARCH
+                      ? 'Search'
+                      : mode === AppMode.IMAGE
+                      ? 'Image'
+                      : mode === AppMode.VIDEO
+                      ? 'Video'
+                      : mode === AppMode.FAST
+                      ? 'Fast'
+                      : 'Chat'
+                  } mode`}
+                  side="top"
+                >
                   <div
                     className={clsx(
-                      'flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium border select-none whitespace-nowrap',
+                      'flex items-center gap-1 min-h-[36px] sm:min-h-0 px-2 sm:px-2.5 py-1 rounded-full text-xs font-medium border select-none whitespace-nowrap',
                       activeModeColor
                     )}
                   >
-                    <ModeIcon size={12} />
-                    <span>
+                    <ModeIcon size={13} aria-hidden="true" />
+                    <span className="hidden sm:inline">
                       {mode === AppMode.SEARCH
                         ? 'Search'
                         : mode === AppMode.IMAGE
@@ -466,11 +479,22 @@ const InputArea: React.FC<InputAreaProps> = ({
                         : 'Chat'}
                     </span>
                     <button
+                      type="button"
                       onClick={() => onSetMode(AppMode.CHAT)}
-                      className="ml-0.5 hover:bg-black/5 dark:hover:bg-white/10 rounded-full p-0.5 transition-colors opacity-60 hover:opacity-100 cursor-pointer"
-                      aria-label="Reset mode"
+                      className="ml-0.5 flex items-center justify-center w-6 h-6 sm:w-auto sm:h-auto hover:bg-black/5 dark:hover:bg-white/10 rounded-full sm:p-0.5 transition-colors opacity-70 hover:opacity-100 cursor-pointer"
+                      aria-label={`Reset ${
+                        mode === AppMode.SEARCH
+                          ? 'Search'
+                          : mode === AppMode.IMAGE
+                          ? 'Image'
+                          : mode === AppMode.VIDEO
+                          ? 'Video'
+                          : mode === AppMode.FAST
+                          ? 'Fast'
+                          : 'Chat'
+                      } mode`}
                     >
-                      <X size={10} />
+                      <X size={11} aria-hidden="true" />
                     </button>
                   </div>
                 </Tooltip>
@@ -517,14 +541,16 @@ const InputArea: React.FC<InputAreaProps> = ({
                       type="button"
                       onClick={() => setIsSkillPickerOpen((prev) => !prev)}
                       className={clsx(
-                        'flex items-center gap-1.5 h-full text-[13px] font-medium whitespace-nowrap rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-ink dark:focus-visible:ring-primary',
-                        activeSkill && onSelectSkill ? 'pl-2.5 pr-1' : 'px-2.5'
+                        'flex items-center justify-center gap-1.5 h-full text-[13px] font-medium whitespace-nowrap rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-ink dark:focus-visible:ring-primary',
+                        activeSkill && onSelectSkill
+                          ? 'pl-2.5 pr-1 md:pl-2.5 md:pr-1'
+                          : 'min-w-[44px] md:min-w-0 px-2.5'
                       )}
                       aria-label={activeSkill ? `Active skill: ${activeSkill.name}. Change skill` : 'Select WesAI skill'}
                       aria-haspopup="dialog"
                       aria-expanded={isSkillPickerOpen}
                     >
-                      <Sparkles size={14} className={clsx('shrink-0', activeSkill && 'text-accent-ink')} aria-hidden="true" />
+                      <Sparkles size={15} className={clsx('shrink-0', activeSkill && 'text-accent-ink')} aria-hidden="true" />
                       <span className="hidden md:inline truncate max-w-[110px]">
                         {activeSkill ? activeSkill.name : 'Skills'}
                       </span>
@@ -540,7 +566,7 @@ const InputArea: React.FC<InputAreaProps> = ({
                     <button
                       type="button"
                       onClick={() => onSelectSkill(null)}
-                      className="mr-1 hover:bg-black/10 dark:hover:bg-white/20 rounded-full p-0.5 transition-colors cursor-pointer shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-ink dark:focus-visible:ring-primary"
+                      className="mr-0.5 lg:mr-1 flex items-center justify-center w-8 h-11 lg:w-auto lg:h-auto hover:bg-black/10 dark:hover:bg-white/20 rounded-full lg:p-0.5 transition-colors cursor-pointer shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-ink dark:focus-visible:ring-primary"
                       aria-label={`Clear active skill ${activeSkill.name}`}
                     >
                       <X size={11} aria-hidden="true" />
@@ -565,21 +591,23 @@ const InputArea: React.FC<InputAreaProps> = ({
                 />
               </div>
 
-              <button
-                type="button"
-                onClick={handleToggleThink}
-                className={clsx(
-                  'flex items-center justify-center gap-1.5 px-2.5 min-w-[44px] lg:min-w-[36px] h-11 lg:h-8 rounded-full text-[13px] font-medium transition-colors whitespace-nowrap',
-                  isThinking
-                    ? 'bg-primary/15 text-accent-ink'
-                    : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-white/10 hover:text-zinc-800 dark:hover:text-zinc-200'
-                )}
-                aria-pressed={isThinking}
-                aria-label="Toggle thinking mode"
-              >
-                <Brain size={15} strokeWidth={1.75} />
-                <span className="hidden sm:inline">Think</span>
-              </button>
+              <Tooltip content={isThinking ? 'Disable thinking mode' : 'Enable thinking mode'} side="top">
+                <button
+                  type="button"
+                  onClick={handleToggleThink}
+                  className={clsx(
+                    'flex items-center justify-center gap-1.5 w-11 sm:w-auto sm:px-2.5 lg:min-w-[36px] h-11 lg:h-8 rounded-full text-[13px] font-medium transition-colors whitespace-nowrap',
+                    isThinking
+                      ? 'bg-primary/15 text-accent-ink'
+                      : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-white/10 hover:text-zinc-800 dark:hover:text-zinc-200'
+                  )}
+                  aria-pressed={isThinking}
+                  aria-label="Toggle thinking mode"
+                >
+                  <Brain size={15} strokeWidth={1.75} aria-hidden="true" />
+                  <span className="hidden sm:inline">Think</span>
+                </button>
+              </Tooltip>
 
               <Tooltip content="Voice Mode" side="top">
                 <button

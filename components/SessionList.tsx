@@ -42,6 +42,7 @@ interface SessionListProps {
     showChats: boolean;
     onShowChats: () => void;
     sortMode: SessionSortMode;
+    onChangeSortMode?: (mode: SessionSortMode) => void;
     autoCollapseLargeLists: boolean;
     collapsedGroups: Record<string, boolean>;
     onToggleGroupCollapsed: (groupName: string, currentlyCollapsed: boolean) => void;
@@ -70,6 +71,7 @@ const SessionList: React.FC<SessionListProps> = ({
     showChats,
     onShowChats,
     sortMode,
+    onChangeSortMode,
     autoCollapseLargeLists,
     collapsedGroups,
     onToggleGroupCollapsed,
@@ -184,13 +186,21 @@ const SessionList: React.FC<SessionListProps> = ({
             </span>
             {/* Compact Chats Sort & Collapse Toolbar */}
             <div className="group flex min-w-0 items-center justify-between gap-2 px-2 pb-1.5">
-                <span className="text-[11px] font-medium text-zinc-400 dark:text-zinc-500 tabular-nums truncate">
+                <span className="text-xs lg:text-[11px] font-medium text-zinc-500 dark:text-zinc-400 lg:text-zinc-400 lg:dark:text-zinc-500 tabular-nums truncate">
                     Chats · {activeSessions.length}
                 </span>
 
-                <div className="flex items-center gap-0.5 shrink-0">
-                    <HoverIconButton size="xs" tone="neutral" tooltip="Customize chat history" tooltipSide="bottom" onClick={onOpenCustomize} aria-label="Customize chat history" className="opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100">
-                        <Settings2 size={13} />
+                <div className="flex items-center gap-1 lg:gap-0.5 shrink-0">
+                    <HoverIconButton
+                        size="xs"
+                        tone="neutral"
+                        tooltip="Customize chat history"
+                        tooltipSide="bottom"
+                        onClick={onOpenCustomize}
+                        aria-label="Customize chat history"
+                        className="min-w-[44px] min-h-[44px] lg:min-w-0 lg:min-h-0 flex items-center justify-center opacity-100 lg:opacity-0 transition-opacity lg:group-hover:opacity-100 lg:focus-visible:opacity-100"
+                    >
+                        <Settings2 size={16} className="lg:w-[13px] lg:h-[13px]" />
                     </HoverIconButton>
 
                     {!isSearching && groups.filter((g) => !g.isPinned).length > 1 && (
@@ -208,28 +218,61 @@ const SessionList: React.FC<SessionListProps> = ({
                             aria-label={
                                 allCurrentlyCollapsed ? 'Expand all chat groups' : 'Collapse all chat groups'
                             }
+                            className="min-w-[44px] min-h-[44px] lg:min-w-0 lg:min-h-0 flex items-center justify-center"
                         >
                             {allCurrentlyCollapsed ? (
-                                <ChevronsUpDown size={13} />
+                                <ChevronsUpDown size={16} className="lg:w-[13px] lg:h-[13px]" />
                             ) : (
-                                <ChevronsDownUp size={13} />
+                                <ChevronsDownUp size={16} className="lg:w-[13px] lg:h-[13px]" />
                             )}
                         </HoverIconButton>
                     )}
                 </div>
             </div>
 
-            {/* Compact Tag Filter Row (only shown when tags exist) */}
+            {/* Mobile/Tablet Quick Sort Bar */}
+            {onChangeSortMode && (
+                <div
+                    className="lg:hidden grid grid-cols-4 gap-1 mx-2 mb-2.5 p-1 rounded-xl bg-zinc-100 dark:bg-white/[0.06] border border-zinc-200/70 dark:border-white/[0.06]"
+                    role="group"
+                    aria-label="Sort chat history"
+                >
+                    {([
+                        { id: 'date', label: 'Date', ariaLabel: 'Sort by date' },
+                        { id: 'mode', label: 'Mode', ariaLabel: 'Sort by mode' },
+                        { id: 'tag', label: 'Tag', ariaLabel: 'Sort by tag' },
+                        { id: 'alpha', label: 'A–Z', ariaLabel: 'Sort alphabetically' },
+                    ] as const).map(({ id, label, ariaLabel }) => (
+                        <button
+                            key={id}
+                            type="button"
+                            aria-label={ariaLabel}
+                            aria-pressed={sortMode === id}
+                            onClick={() => onChangeSortMode(id)}
+                            className={clsx(
+                                'min-h-[40px] rounded-lg px-2 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary',
+                                sortMode === id
+                                    ? 'bg-accent-solid shadow-sm'
+                                    : 'text-zinc-600 dark:text-zinc-300 hover:bg-white/60 dark:hover:bg-white/[0.06]'
+                            )}
+                        >
+                            {label}
+                        </button>
+                    ))}
+                </div>
+            )}
+
+            {/* Tag Filter Row (only shown when tags exist) */}
             {allTags.length > 0 && (
-                <div className="flex items-center gap-1 overflow-x-auto no-scrollbar px-2 pb-2" role="group" aria-label="Filter chats by tag">
+                <div className="flex items-center gap-1.5 lg:gap-1 overflow-x-auto no-scrollbar px-2 pb-2.5 lg:pb-2" role="group" aria-label="Filter chats by tag">
                     <button
                         type="button"
                         onClick={() => setActiveTag(null)}
                         className={clsx(
-                            'px-2 py-0.5 rounded-md text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors border',
+                            'min-h-[40px] lg:min-h-0 px-3 lg:px-2 py-1.5 lg:py-0.5 rounded-lg lg:rounded-md text-xs lg:text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors border',
                             effectiveTag === null
                                 ? 'bg-zinc-900 dark:bg-white text-white dark:text-[#020202] border-transparent'
-                                : 'text-zinc-500 dark:text-zinc-400 border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/5'
+                                : 'text-zinc-600 dark:text-zinc-300 lg:text-zinc-500 lg:dark:text-zinc-400 border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/5'
                         )}
                     >
                         All
@@ -240,10 +283,10 @@ const SessionList: React.FC<SessionListProps> = ({
                             type="button"
                             onClick={() => setActiveTag(effectiveTag === tag ? null : tag)}
                             className={clsx(
-                                'px-2 py-0.5 rounded-md text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors border',
+                                'min-h-[40px] lg:min-h-0 px-3 lg:px-2 py-1.5 lg:py-0.5 rounded-lg lg:rounded-md text-xs lg:text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors border',
                                 effectiveTag === tag
                                     ? 'bg-accent-solid border-transparent'
-                                    : 'text-zinc-500 dark:text-zinc-400 border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/5'
+                                    : 'text-zinc-600 dark:text-zinc-300 lg:text-zinc-500 lg:dark:text-zinc-400 border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/5'
                             )}
                         >
                             #{tag}

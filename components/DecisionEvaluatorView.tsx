@@ -26,6 +26,7 @@ import {
   type EvaluationMode,
 } from '../utils/decisionEvaluatorUtils';
 import WorkspaceViewShell from './WorkspaceViewShell';
+import Tooltip from './Tooltip';
 import DecisionInputPanel from './decisions/DecisionInputPanel';
 import DecisionRulesBuilder from './decisions/DecisionRulesBuilder';
 import DecisionResultsPanel from './decisions/DecisionResultsPanel';
@@ -300,7 +301,78 @@ const DecisionEvaluatorView: React.FC<DecisionEvaluatorViewProps> = ({
       fullBleedBody
       headerActions={
         <>
-          <div className="inline-flex items-center p-0.5 rounded-lg bg-zinc-100 dark:bg-white/[0.06] border border-zinc-200 dark:border-white/10">
+          {hasInsertableResult && onSendSummaryToChat && (
+            <Tooltip content="Insert summary into chat" side="bottom">
+              <button
+                type="button"
+                onClick={() => {
+                  if (evaluationMode === 'single' && result) {
+                    onSendSummaryToChat(
+                      formatOutcomeSummaryMarkdown(inputText, attachments, result)
+                    );
+                  } else if (evaluationMode === 'batch' && batchResult) {
+                    onSendSummaryToChat(
+                      formatBatchSummaryMarkdown(
+                        sortedBatchRows,
+                        ruleKeysInResults,
+                        effectiveSortKey,
+                        batchResult.totalLatencyMs,
+                        batchResult.model
+                      )
+                    );
+                  }
+                }}
+                aria-label="Insert into chat"
+                className="inline-flex items-center justify-center gap-1.5 min-w-[44px] min-h-[44px] sm:min-w-0 lg:min-h-0 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-medium border border-zinc-200 dark:border-white/10 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0"
+              >
+                <span className="hidden sm:inline">Insert into chat</span>
+                <ArrowUpRight size={14} aria-hidden="true" />
+              </button>
+            </Tooltip>
+          )}
+
+          <Tooltip
+            content={
+              isEvaluating
+                ? 'Evaluating…'
+                : evaluationMode === 'batch'
+                  ? 'Rank & Sort Items'
+                  : 'Run Evaluation'
+            }
+            side="bottom"
+          >
+            <button
+              type="button"
+              onClick={handleRunEvaluation}
+              disabled={isEvaluating}
+              aria-label={
+                isEvaluating
+                  ? 'Evaluating'
+                  : evaluationMode === 'batch'
+                    ? 'Rank and sort items'
+                    : 'Run evaluation'
+              }
+              className="inline-flex items-center justify-center gap-1.5 min-w-[44px] min-h-[44px] sm:min-w-0 lg:min-h-0 px-2.5 sm:px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-accent-solid hover:opacity-90 disabled:opacity-50 transition-opacity whitespace-nowrap shrink-0"
+            >
+              {isEvaluating ? (
+                <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+              ) : (
+                <Sparkles size={14} aria-hidden="true" />
+              )}
+              <span className="hidden sm:inline">
+                {isEvaluating
+                  ? 'Evaluating…'
+                  : evaluationMode === 'batch'
+                    ? 'Rank & Sort Items'
+                    : 'Run Evaluation'}
+              </span>
+            </button>
+          </Tooltip>
+        </>
+      }
+      headerSubBar={
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
+          <div className="inline-flex items-center p-0.5 rounded-lg bg-zinc-100 dark:bg-white/[0.06] border border-zinc-200 dark:border-white/10 shrink-0 self-start">
             <button
               type="button"
               onClick={() => {
@@ -308,13 +380,13 @@ const DecisionEvaluatorView: React.FC<DecisionEvaluatorViewProps> = ({
                 setErrorMsg(null);
               }}
               className={clsx(
-                'min-h-[44px] lg:min-h-0 px-2.5 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0',
+                'min-h-[36px] lg:min-h-0 px-2.5 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0',
                 evaluationMode === 'single'
                   ? 'bg-white dark:bg-[#27272c] text-zinc-950 dark:text-white shadow-sm'
                   : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
               )}
             >
-              Single Item
+              Single
             </button>
             <button
               type="button"
@@ -323,66 +395,16 @@ const DecisionEvaluatorView: React.FC<DecisionEvaluatorViewProps> = ({
                 setErrorMsg(null);
               }}
               className={clsx(
-                'min-h-[44px] lg:min-h-0 px-2.5 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0',
+                'min-h-[36px] lg:min-h-0 px-2.5 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0',
                 evaluationMode === 'batch'
                   ? 'bg-white dark:bg-[#27272c] text-zinc-950 dark:text-white shadow-sm'
                   : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
               )}
             >
-              Batch Rank &amp; Sort
+              Batch
             </button>
           </div>
-
-          {hasInsertableResult && onSendSummaryToChat && (
-            <button
-              type="button"
-              onClick={() => {
-                if (evaluationMode === 'single' && result) {
-                  onSendSummaryToChat(
-                    formatOutcomeSummaryMarkdown(inputText, attachments, result)
-                  );
-                } else if (evaluationMode === 'batch' && batchResult) {
-                  onSendSummaryToChat(
-                    formatBatchSummaryMarkdown(
-                      sortedBatchRows,
-                      ruleKeysInResults,
-                      effectiveSortKey,
-                      batchResult.totalLatencyMs,
-                      batchResult.model
-                    )
-                  );
-                }
-              }}
-              className="inline-flex items-center gap-1.5 min-h-[44px] lg:min-h-0 px-3 py-1.5 rounded-lg text-xs font-medium border border-zinc-200 dark:border-white/10 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0"
-            >
-              <span>Insert into chat</span>
-              <ArrowUpRight size={13} />
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={handleRunEvaluation}
-            disabled={isEvaluating}
-            className="inline-flex items-center gap-1.5 min-h-[44px] lg:min-h-0 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-accent-solid hover:opacity-90 disabled:opacity-50 transition-opacity whitespace-nowrap shrink-0"
-          >
-            {isEvaluating ? (
-              <Loader2 size={13} className="animate-spin" />
-            ) : (
-              <Sparkles size={13} />
-            )}
-            <span>
-              {isEvaluating
-                ? 'Evaluating…'
-                : evaluationMode === 'batch'
-                  ? 'Rank & Sort Items'
-                  : 'Run Evaluation'}
-            </span>
-          </button>
-        </>
-      }
-      headerSubBar={
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar min-w-0">
           {DECISION_PRESETS.map((preset) => {
             const isActive = selectedPresetId === preset.id;
             return (
@@ -401,6 +423,7 @@ const DecisionEvaluatorView: React.FC<DecisionEvaluatorViewProps> = ({
               </button>
             );
           })}
+          </div>
         </div>
       }
     >

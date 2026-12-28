@@ -21,6 +21,7 @@ import {
 } from '../data/artifactTemplates';
 import ArtifactPreview from './ArtifactPreview';
 import WorkspaceViewShell from './WorkspaceViewShell';
+import Tooltip from './Tooltip';
 
 interface TemplateLibraryViewProps {
   onLoadTemplate: (template: ArtifactTemplate) => void;
@@ -67,22 +68,28 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
         fullBleedBody
         headerActions={
           <>
-            <button
-              type="button"
-              onClick={() => setPreviewTemplate(null)}
-              className="inline-flex items-center gap-1.5 min-h-[44px] lg:min-h-0 px-3 py-1.5 rounded-lg text-xs font-medium text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0"
-            >
-              <ArrowLeft size={14} />
-              <span>All templates</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onLoadTemplate(previewTemplate)}
-              className="inline-flex items-center gap-1.5 min-h-[44px] lg:min-h-0 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-accent-solid hover:opacity-90 transition-opacity whitespace-nowrap shrink-0"
-            >
-              <span>Load into chat</span>
-              <ArrowUpRight size={14} />
-            </button>
+            <Tooltip content="All templates" side="bottom">
+              <button
+                type="button"
+                onClick={() => setPreviewTemplate(null)}
+                aria-label="All templates"
+                className="inline-flex items-center justify-center gap-1.5 min-w-[44px] min-h-[44px] sm:min-w-0 lg:min-h-0 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-medium text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0"
+              >
+                <ArrowLeft size={14} aria-hidden="true" />
+                <span className="hidden sm:inline">All templates</span>
+              </button>
+            </Tooltip>
+            <Tooltip content="Load into chat" side="bottom">
+              <button
+                type="button"
+                onClick={() => onLoadTemplate(previewTemplate)}
+                aria-label="Load into chat"
+                className="inline-flex items-center justify-center gap-1.5 min-w-[44px] min-h-[44px] sm:min-w-0 lg:min-h-0 px-2.5 sm:px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-accent-solid hover:opacity-90 transition-opacity whitespace-nowrap shrink-0"
+              >
+                <span className="hidden sm:inline">Load into chat</span>
+                <ArrowUpRight size={14} aria-hidden="true" />
+              </button>
+            </Tooltip>
           </>
         }
       >
@@ -98,38 +105,13 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
       title="Template Library"
       subtitle="Load an interactive HTML dashboard or utility directly into your chat to run or customize."
       isSidebarCollapsed={isSidebarCollapsed}
-      headerActions={
-        <div className="relative w-full sm:w-64">
-          <Search
-            size={14}
-            className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400 pointer-events-none"
-          />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search templates..."
-            aria-label="Search templates"
-            className="w-full bg-zinc-100 dark:bg-white/5 border border-zinc-200 dark:border-white/10 focus:bg-white dark:focus:bg-[#121215] focus:border-primary rounded-xl pl-9 pr-8 py-2 text-sm text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none transition-colors"
-          />
-          {searchQuery && (
-            <button
-              type="button"
-              onClick={() => setSearchQuery('')}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
-              aria-label="Clear search"
-            >
-              <X size={14} />
-            </button>
-          )}
-        </div>
-      }
       headerSubBar={
-        <div
-          className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar"
-          role="tablist"
-          aria-label="Template categories"
-        >
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-3">
+          <div
+            className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar min-w-0"
+            role="tablist"
+            aria-label="Template categories"
+          >
           {TEMPLATE_CATEGORIES.map((cat, index) => {
             const count =
               cat.id === 'all'
@@ -177,6 +159,31 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
               </button>
             );
           })}
+          </div>
+          <div className="relative w-full sm:w-60 shrink-0">
+            <Search
+              size={14}
+              className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400 pointer-events-none"
+            />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search templates..."
+              aria-label="Search templates"
+              className="w-full bg-zinc-100 dark:bg-white/5 border border-zinc-200 dark:border-white/10 focus:bg-white dark:focus:bg-[#121215] focus:border-primary rounded-xl pl-9 pr-8 py-2 sm:py-1.5 text-sm text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none transition-colors"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
+                aria-label="Clear search"
+              >
+                <X size={14} />
+              </button>
+            )}
+          </div>
         </div>
       }
     >

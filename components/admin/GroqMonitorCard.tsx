@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import type { AdminGroqStatusSnapshot } from '../../services/adminService';
 import { formatNumber } from '../../utils/adminDashboardUtils';
+import Tooltip from '../Tooltip';
 
 interface GroqMonitorCardProps {
   groq: AdminGroqStatusSnapshot;
@@ -50,7 +51,7 @@ const GroqMonitorCard: React.FC<GroqMonitorCardProps> = ({
       className="rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] overflow-hidden"
       aria-labelledby="groq-backup-heading"
     >
-      <div className="px-4 sm:px-6 py-4 border-b border-zinc-200 dark:border-white/10 flex flex-wrap items-center justify-between gap-3">
+      <div className="px-4 sm:px-6 py-4 border-b border-zinc-200 dark:border-white/10 flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h2
             id="groq-backup-heading"
@@ -64,15 +65,18 @@ const GroqMonitorCard: React.FC<GroqMonitorCardProps> = ({
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={onProbe}
-          disabled={isProbing}
-          className="min-h-[44px] lg:min-h-0 inline-flex items-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg text-xs font-medium border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.06] disabled:opacity-50 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-        >
-          <RefreshCw size={13} className={clsx(isProbing && 'animate-spin')} aria-hidden="true" />
-          <span>{isProbing ? 'Testing…' : 'Test Groq'}</span>
-        </button>
+        <Tooltip content={isProbing ? 'Testing Groq connection' : 'Test Groq connection'} side="bottom">
+          <button
+            type="button"
+            onClick={onProbe}
+            disabled={isProbing}
+            aria-label={isProbing ? 'Testing Groq connection' : 'Test Groq'}
+            className="min-w-[44px] min-h-[44px] sm:min-w-0 lg:min-h-0 inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2 sm:py-1.5 rounded-lg text-xs font-medium border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.06] disabled:opacity-50 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            <RefreshCw size={14} className={clsx(isProbing && 'animate-spin')} aria-hidden="true" />
+            <span className="hidden sm:inline">{isProbing ? 'Testing…' : 'Test Groq'}</span>
+          </button>
+        </Tooltip>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 sm:gap-6 px-4 sm:px-6 py-4 sm:py-5">
@@ -125,7 +129,7 @@ const GroqMonitorCard: React.FC<GroqMonitorCardProps> = ({
             </div>
           </dl>
 
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-4 pt-4 border-t border-zinc-200/80 dark:border-white/10">
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 sm:gap-4 pt-4 border-t border-zinc-200/80 dark:border-white/10">
             <div>
               <div className="text-[11px] text-zinc-500 dark:text-zinc-400">Calls</div>
               <div className="text-sm font-semibold font-mono tabular-nums text-zinc-900 dark:text-zinc-100 mt-0.5">

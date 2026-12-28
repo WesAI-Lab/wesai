@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import clsx from 'clsx';
 import WorkspaceViewShell from './WorkspaceViewShell';
+import Tooltip from './Tooltip';
 import ConfirmationModal from './ConfirmationModal';
 import { Project, ProjectColor, ProjectDraftInput, Session } from '../types';
 import {
@@ -193,31 +194,37 @@ const ProjectsView: React.FC<ProjectsViewProps> = ({
   };
 
   const headerActions = (
-    <div className="flex flex-wrap items-center gap-2">
-      <button
-        type="button"
-        onClick={onToggleWorkspaceRecall}
-        role="switch"
-        aria-checked={workspaceRecallEnabled}
-        className={clsx(
-          'inline-flex items-center gap-2 min-h-[44px] lg:min-h-0 px-3 py-2 rounded-xl text-xs font-medium border transition-colors whitespace-nowrap shrink-0',
-          workspaceRecallEnabled
-            ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-            : 'border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] text-zinc-600 dark:text-zinc-300'
-        )}
-      >
-        <History size={14} className="shrink-0" />
-        <span>Cross-chat recall: {workspaceRecallEnabled ? 'On' : 'Off'}</span>
-      </button>
+    <div className="flex items-center gap-1 sm:gap-2">
+      <Tooltip content={`Cross-chat recall: ${workspaceRecallEnabled ? 'On' : 'Off'}`} side="bottom">
+        <button
+          type="button"
+          onClick={onToggleWorkspaceRecall}
+          role="switch"
+          aria-checked={workspaceRecallEnabled}
+          aria-label={`Cross-chat recall: ${workspaceRecallEnabled ? 'On' : 'Off'}`}
+          className={clsx(
+            'inline-flex items-center justify-center gap-2 min-w-[44px] min-h-[44px] sm:min-w-0 lg:min-h-0 px-2.5 sm:px-3 py-2 rounded-xl text-xs font-medium border transition-colors whitespace-nowrap shrink-0',
+            workspaceRecallEnabled
+              ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+              : 'border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] text-zinc-600 dark:text-zinc-300'
+          )}
+        >
+          <History size={15} className="shrink-0" aria-hidden="true" />
+          <span className="hidden sm:inline">Cross-chat recall: {workspaceRecallEnabled ? 'On' : 'Off'}</span>
+        </button>
+      </Tooltip>
 
-      <button
-        type="button"
-        onClick={handleStartCreate}
-        className="inline-flex items-center gap-2 min-h-[44px] lg:min-h-0 px-3.5 py-2 rounded-xl bg-accent-solid text-xs font-semibold shadow-sm hover:opacity-90 transition-opacity whitespace-nowrap shrink-0"
-      >
-        <FolderPlus size={14} />
-        <span>New project</span>
-      </button>
+      <Tooltip content="New project" side="bottom">
+        <button
+          type="button"
+          onClick={handleStartCreate}
+          aria-label="New project"
+          className="inline-flex items-center justify-center gap-2 min-w-[44px] min-h-[44px] sm:min-w-0 lg:min-h-0 px-2.5 sm:px-3.5 py-2 rounded-xl bg-accent-solid text-xs font-semibold shadow-sm hover:opacity-90 transition-opacity whitespace-nowrap shrink-0"
+        >
+          <FolderPlus size={15} aria-hidden="true" />
+          <span className="hidden sm:inline">New project</span>
+        </button>
+      </Tooltip>
     </div>
   );
 
