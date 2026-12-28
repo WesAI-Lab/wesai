@@ -5,6 +5,7 @@ import Tooltip from './Tooltip';
 import clsx from 'clsx';
 import ModeSelector from './ModeSelector';
 import AttachmentPreviewList from './AttachmentPreviewList';
+import PastedSnippetList from './PastedSnippetList';
 import DragOverlay from './DragOverlay';
 import SkillPickerPopover from './SkillPickerPopover';
 import SlashCommandMenu, { buildSlashCommands, filterSlashCommands } from './SlashCommandMenu';
@@ -62,6 +63,10 @@ const InputArea: React.FC<InputAreaProps> = ({
   const {
     text,
     setText,
+    pastedSnippets,
+    handlePaste,
+    handleRemovePastedSnippet,
+    handleMovePastedInline,
     isMenuOpen,
     setIsMenuOpen,
     isFocused,
@@ -96,7 +101,7 @@ const InputArea: React.FC<InputAreaProps> = ({
 
   const acceptTypes = getAcceptTypesForMode(mode);
   const placeholder = getPlaceholderForMode(mode);
-  const canSend = (text.trim().length > 0 || attachments.length > 0) && !isLoading;
+  const canSend = (text.trim().length > 0 || attachments.length > 0 || pastedSnippets.length > 0) && !isLoading;
   const isHero = variant === 'hero';
   const isThinking = mode === AppMode.THINKING;
 
@@ -303,6 +308,12 @@ const InputArea: React.FC<InputAreaProps> = ({
             </div>
           )}
 
+          <PastedSnippetList
+            snippets={pastedSnippets}
+            onRemove={handleRemovePastedSnippet}
+            onMoveInline={handleMovePastedInline}
+          />
+
           <AttachmentPreviewList
             attachments={attachments}
             onPreview={onPreviewImage}
@@ -472,6 +483,7 @@ const InputArea: React.FC<InputAreaProps> = ({
               ref={textareaRef}
               value={text}
               onChange={(e) => setText(e.target.value)}
+              onPaste={handlePaste}
               onKeyDown={handleTextareaKeyDown}
               onFocus={() => setIsFocused(true)}
               onBlur={() => setIsFocused(false)}

@@ -1,4 +1,5 @@
-import React, { memo, useMemo } from 'react';
+import React, { memo, useMemo, useState } from 'react';
+import { ChevronDown, ChevronUp } from 'lucide-react';
 import { Message, Role, MessageType } from '../types';
 import clsx from 'clsx';
 import AttachmentGrid from './AttachmentGrid';
@@ -9,6 +10,7 @@ import MessageActions from './MessageActions';
 import WesAIIcon from './WesAIIcon';
 import MessageContent from './MessageContent';
 import { useMessageItem } from '../hooks/useMessageItem';
+import { formatTextStats, shouldCollapseUserMessage } from '../utils/pastedTextUtils';
 
 interface ChatMessageProps {
   message: Message;
@@ -53,6 +55,13 @@ const ChatMessage: React.FC<ChatMessageProps> = ({
   // --- Smooth Streaming Logic (Typewriter Effect) ---
   const displayedContent = useTypewriter(message.content, isStreaming);
 
+  const isCollapsibleUserMessage = isUser && !isImage && shouldCollapseUserMessage(message.content);
+  const [isExpanded, setIsExpanded] = useState(false);
+  const textStats = useMemo(
+      () => (isCollapsibleUserMessage ? formatTextStats(message.content) : ''),
+      [isCollapsibleUserMessage, message.content]
+  );
+
   if (isError) {
       return <GenerationErrorCard message={message} onRetry={onRetry} />;
   }
@@ -96,20 +105,45 @@ const ChatMessage: React.FC<ChatMessageProps> = ({
                         ? "bg-gradient-to-br from-zinc-100 to-zinc-50 dark:from-[#2a2a2a] dark:to-[#1a1a1a] px-4 py-3 sm:px-5 sm:py-3.5 rounded-2xl rounded-tr-sm text-zinc-800 dark:text-zinc-100 shadow-sm border border-zinc-200/50 dark:border-white/5 ring-1 ring-inset ring-white/50 dark:ring-white/5 text-left min-w-0 max-w-full" 
                         : "w-full text-zinc-800 dark:text-zinc-100 pl-1 py-1 min-w-0"
                     )}>
-                            <MessageContent 
-                                isImage={isImage}
-                                content={message.content}
-                                displayedContent={displayedContent}
-                                isStreaming={isStreaming}
-                                groundingMetadata={message.groundingMetadata}
-                                onPreviewImage={onPreviewImage}
-                            />
+                            <div className={clsx(isCollapsibleUserMessage && !isExpanded && "relative max-h-[210px] overflow-hidden")}>
+                                <MessageContent 
+                                    isImage={isImage}
+                                    content={message.content}
+                                    displayedContent={displayedContent}
+                                    isStreaming={isStreaming}
+                                    groundingMetadata={message.groundingMetadata}
+                                    onPreviewImage={onPreviewImage}
+                                />
+                                {isCollapsibleUserMessage && !isExpanded && (
+                                    <div
+                                        aria-hidden="true"
+                                        className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-zinc-50 dark:from-[#1b1b1c] via-zinc-50/85 dark:via-[#1b1b1c]/85 to-transparent"
+                                    />
+                                )}
+                            </div>
 
                             {/* Attachments */}
                             <AttachmentGrid 
                                 attachments={message.attachments || []} 
                                 onPreview={onPreviewImage} 
                             />
+
+                            {isCollapsibleUserMessage && (
+                                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 mt-2 border-t border-zinc-200/70 dark:border-white/10">
+                                    <span className="text-[11px] font-mono tabular-nums text-zinc-500 dark:text-zinc-400">
+                                        {textStats}
+                                    </span>
+                                    <button
+                                        type="button"
+                                        onClick={() => setIsExpanded((prev) => !prev)}
+                                        aria-expanded={isExpanded}
+                                        className="min-h-[44px] lg:min-h-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-colors shrink-0"
+                                    >
+                                        <span>{isExpanded ? 'Show less' : 'Show more'}</span>
+                                        {isExpanded ? <ChevronUp size={14} aria-hidden="true" /> : <ChevronDown size={14} aria-hidden="true" />}
+                                    </button>
+                                </div>
+                            )}
                     </div>
 
                     {/* Extracted Actions Component */}
