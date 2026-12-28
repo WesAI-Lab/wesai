@@ -130,15 +130,22 @@ const SidebarCustomizeModal: React.FC<SidebarCustomizeModalProps> = ({
 
         <div className="mt-3 space-y-2 border-t border-zinc-200/80 pt-3 dark:border-white/10">
           <div className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">Chat history</div>
-          <div className="grid grid-cols-3 gap-1 rounded-lg bg-zinc-100 p-0.5 dark:bg-white/[0.06]">
-            {(['date', 'mode', 'alpha'] as const).map((sortMode) => (
+          <div className="grid grid-cols-4 gap-1 rounded-lg bg-zinc-100 p-0.5 dark:bg-white/[0.06]" role="group" aria-label="Sort chat history">
+            {([
+              { id: 'date', label: 'Date', ariaLabel: 'Sort by date' },
+              { id: 'mode', label: 'Mode', ariaLabel: 'Sort by mode' },
+              { id: 'tag', label: 'Tag', ariaLabel: 'Sort by tag' },
+              { id: 'alpha', label: 'A–Z', ariaLabel: 'Sort alphabetically' },
+            ] as const).map(({ id, label, ariaLabel }) => (
               <button
-                key={sortMode}
+                key={id}
                 type="button"
-                onClick={() => onChangeSortMode(sortMode)}
-                className={clsx('rounded-md px-2 py-1 text-[11px] font-medium transition-colors', prefs.sortMode === sortMode ? 'bg-white text-zinc-950 shadow-sm dark:bg-[#27272c] dark:text-white' : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200')}
+                aria-label={ariaLabel}
+                aria-pressed={prefs.sortMode === id}
+                onClick={() => onChangeSortMode(id)}
+                className={clsx('rounded-md px-1.5 py-1 text-[11px] font-medium whitespace-nowrap transition-colors', prefs.sortMode === id ? 'bg-white text-zinc-950 shadow-sm dark:bg-[#27272c] dark:text-white' : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200')}
               >
-                {sortMode === 'date' ? 'By Date' : sortMode === 'mode' ? 'By Mode' : 'A–Z'}
+                {label}
               </button>
             ))}
           </div>

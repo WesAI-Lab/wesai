@@ -35,6 +35,7 @@ import {
   type GeminiAvailableModelStatus,
 } from '../../utils/geminiModelRouting';
 import { formatNumber, type WorkspaceInsightsSummary } from '../../utils/adminDashboardUtils';
+import GroqMonitorCard from './GroqMonitorCard';
 
 interface AdminQuotasTabProps {
   overview: AdminOverviewResponse;
@@ -55,6 +56,8 @@ interface AdminQuotasTabProps {
   onGeminiModelChange: (modelId: string | null) => void;
   isProbing: boolean;
   onRunLiveProbe: () => void;
+  isProbingGroq: boolean;
+  onProbeGroq: () => void;
   isLocalOrigin: boolean;
   localStatus: LocalLlamaStatus | null;
   isCheckingLocal: boolean;
@@ -117,6 +120,8 @@ const AdminQuotasTab: React.FC<AdminQuotasTabProps> = ({
   onGeminiModelChange,
   isProbing,
   onRunLiveProbe,
+  isProbingGroq,
+  onProbeGroq,
   isLocalOrigin,
   localStatus,
   isCheckingLocal,
@@ -631,6 +636,15 @@ const AdminQuotasTab: React.FC<AdminQuotasTabProps> = ({
           </div>
         </div>
       </section>
+
+      {/* Groq Text Backup Monitoring */}
+      {overview.groq && (
+        <GroqMonitorCard
+          groq={overview.groq}
+          isProbing={isProbingGroq}
+          onProbe={onProbeGroq}
+        />
+      )}
 
       {/* Local AI Status & Routing Preference */}
       <section

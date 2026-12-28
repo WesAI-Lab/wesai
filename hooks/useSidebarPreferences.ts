@@ -58,7 +58,10 @@ function loadPreferences(userId?: string | null): SidebarPreferences {
     if (!parsed || typeof parsed !== 'object') return DEFAULT_SIDEBAR_PREFERENCES;
 
     const sortMode: SessionSortMode =
-      parsed.sortMode === 'mode' || parsed.sortMode === 'alpha' || parsed.sortMode === 'date'
+      parsed.sortMode === 'mode' ||
+      parsed.sortMode === 'alpha' ||
+      parsed.sortMode === 'tag' ||
+      parsed.sortMode === 'date'
         ? parsed.sortMode
         : DEFAULT_SIDEBAR_PREFERENCES.sortMode;
 

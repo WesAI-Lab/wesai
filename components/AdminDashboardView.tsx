@@ -14,6 +14,7 @@ import { getFirestoreSessionMetrics } from '../services/firebase';
 import { getCachedMemories } from '../services/memoryService';
 import {
   fetchAdminOverview,
+  runGroqHealthProbe,
   runLiveQuotaProbe,
   updateAdminGeminiModel,
   loadAdminAllowlistFromFirestore,
@@ -82,6 +83,7 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   const [probeSnapshot, setProbeSnapshot] = useState<AdminQuotaProbeSnapshot | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isProbing, setIsProbing] = useState(false);
+  const [isProbingGroq, setIsProbingGroq] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [localStatus, setLocalStatus] = useState<LocalLlamaStatus | null>(null);
   const [isCheckingLocal, setIsCheckingLocal] = useState(false);
@@ -371,6 +373,28 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
     }
   }, [overview, addToast]);
 
+  const handleProbeGroq = useCallback(async () => {
+    setIsProbingGroq(true);
+    try {
+      const nextGroq = await runGroqHealthProbe();
+      setOverview((prev) => (prev ? { ...prev, groq: nextGroq } : prev));
+      const probeStatus = nextGroq.lastProbe?.status;
+      if (probeStatus === 'available') {
+        addToast(`Groq verified (${nextGroq.lastProbe?.latencyMs ?? 0}ms)`, 'success');
+      } else if (probeStatus === 'quota_limited') {
+        addToast('Groq rate limit reached — cooling down', 'error');
+      } else if (probeStatus === 'unconfigured') {
+        addToast('GROQ_API_KEY is not configured on the server', 'error');
+      } else {
+        addToast(nextGroq.lastProbe?.detail || 'Groq health check failed', 'error');
+      }
+    } catch (err: any) {
+      addToast(err?.message || 'Groq health check failed', 'error');
+    } finally {
+      setIsProbingGroq(false);
+    }
+  }, [addToast]);
+
   const handleAddAllowlistEmail = useCallback(
     async (e: React.FormEvent) => {
       e.preventDefault();
@@ -587,6 +611,8 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
             onGeminiModelChange={handleGeminiModelChange}
             isProbing={isProbing}
             onRunLiveProbe={handleRunLiveProbe}
+            isProbingGroq={isProbingGroq}
+            onProbeGroq={handleProbeGroq}
             isLocalOrigin={isLocalOrigin}
             localStatus={localStatus}
             isCheckingLocal={isCheckingLocal}

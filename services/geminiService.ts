@@ -21,7 +21,7 @@ import {
 } from '../utils/artifactEditUtils';
 
 export interface StreamFallbackNotice {
-  reason: 'quota_cooldown' | 'key_rotation' | 'model_fallback' | 'local_fallback';
+  reason: 'quota_cooldown' | 'key_rotation' | 'model_fallback' | 'local_fallback' | 'groq_fallback';
   fromModel?: string;
   toModel?: string;
 }
@@ -153,7 +153,8 @@ export const streamChatResponse = async (
                 reason:
                   event.reason === 'quota_cooldown' ||
                   event.reason === 'key_rotation' ||
-                  event.reason === 'model_fallback'
+                  event.reason === 'model_fallback' ||
+                  event.reason === 'groq_fallback'
                     ? event.reason
                     : 'model_fallback',
                 fromModel: typeof event.fromModel === 'string' ? event.fromModel : undefined,

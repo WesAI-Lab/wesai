@@ -61,6 +61,32 @@ export interface AdminQuotaProbeSnapshot {
   results: AdminQuotaProbeResult[];
 }
 
+export interface AdminGroqProbeSnapshot {
+  probedAt: number;
+  status: 'available' | 'quota_limited' | 'unconfigured' | 'error';
+  latencyMs: number;
+  model: string;
+  detail: string;
+}
+
+export interface AdminGroqStatusSnapshot {
+  configured: boolean;
+  model: string;
+  inCooldown: boolean;
+  cooldownRemainingSec: number;
+  calls: number;
+  successes: number;
+  quotaErrors429: number;
+  otherErrors: number;
+  avgLatencyMs: number;
+  inputTokens: number;
+  outputTokens: number;
+  totalTokens: number;
+  lastUsedAt: number | null;
+  lastError?: string;
+  lastProbe: AdminGroqProbeSnapshot | null;
+}
+
 export interface AdminOverviewResponse {
   admin: {
     email: string;
@@ -76,6 +102,7 @@ export interface AdminOverviewResponse {
     serverStartedAt: number;
     uptimeSeconds: number;
   };
+  groq?: AdminGroqStatusSnapshot;
   keyPool: GeminiKeyPoolSnapshot;
   geminiModelSelection: string | null;
   availableGeminiModels: GeminiAvailableModelStatus[];
@@ -217,6 +244,26 @@ export async function runLiveQuotaProbe(): Promise<AdminQuotaProbeSnapshot> {
     );
   }
   return payload as AdminQuotaProbeSnapshot;
+}
+
+export async function runGroqHealthProbe(): Promise<AdminGroqStatusSnapshot> {
+  const token = await getBearerToken();
+  const res = await fetch('/api/admin/probe-groq', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+  });
+  const payload = await res.json().catch(() => ({}));
+  if (!res.ok || !payload?.groq) {
+    throw new Error(
+      typeof payload?.error === 'string' && payload.error
+        ? payload.error
+        : `Groq health check failed (${res.status}).`
+    );
+  }
+  return payload.groq as AdminGroqStatusSnapshot;
 }
 
 export async function updateAdminGeminiModel(model: string | null): Promise<{

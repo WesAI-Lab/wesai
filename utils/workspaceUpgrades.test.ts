@@ -10,6 +10,7 @@ import {
   MAX_SESSION_TAGS,
   MAX_TAG_LENGTH,
   PINNED_GROUP_NAME,
+  UNTAGGED_GROUP_NAME,
 } from './sessionUtils';
 import { computeArtifactKey, getNextVersionNumber } from './artifactVersionUtils';
 import {
@@ -104,6 +105,34 @@ describe('sessionUtils (pin, tag, archive)', () => {
     assert.deepEqual(
       bySearchAndTag.flatMap((g) => g.items.map((s) => s.id)),
       ['2']
+    );
+  });
+
+  it('groups chats by tag alphabetically with pinned first and untagged last', () => {
+    const now = Date.now();
+    const sessions = [
+      makeSession({ id: 'pinned', title: 'Pinned', pinned: true, tags: ['work'], updatedAt: now }),
+      makeSession({ id: 'd-old', title: 'Design old', tags: ['design'], updatedAt: now - 20_000 }),
+      makeSession({ id: 'd-new', title: 'Design new', tags: ['design', 'ui'], updatedAt: now - 1_000 }),
+      makeSession({ id: 'a1', title: 'Alpha', tags: ['alpha', 'beta'], updatedAt: now - 5_000 }),
+      makeSession({ id: 'u1', title: 'No tag', tags: [], updatedAt: now - 2_000 }),
+      makeSession({ id: 'arch', title: 'Archived', archived: true, tags: ['alpha'], updatedAt: now }),
+    ];
+
+    const groups = groupSessions(sessions, '', 'tag');
+    assert.deepEqual(
+      groups.map((g) => g.name),
+      [PINNED_GROUP_NAME, '#alpha', '#design', UNTAGGED_GROUP_NAME]
+    );
+    assert.deepEqual(
+      groups[2].items.map((s) => s.id),
+      ['d-new', 'd-old']
+    );
+
+    const filteredBySecondary = groupSessions(sessions, '', 'tag', 'beta');
+    assert.deepEqual(
+      filteredBySecondary.map((g) => ({ name: g.name, ids: g.items.map((s) => s.id) })),
+      [{ name: '#beta', ids: ['a1'] }]
     );
   });
 

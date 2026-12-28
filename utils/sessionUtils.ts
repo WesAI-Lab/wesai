@@ -2,10 +2,11 @@ import { Session, Role } from '../types';
 
 export const GROUP_ORDER = ['Today', 'Yesterday', 'Previous 7 Days', 'Previous 30 Days', 'Older'];
 export const PINNED_GROUP_NAME = 'Pinned';
+export const UNTAGGED_GROUP_NAME = 'Untagged';
 export const MAX_SESSION_TAGS = 5;
 export const MAX_TAG_LENGTH = 24;
 
-export type SessionSortMode = 'date' | 'mode' | 'alpha';
+export type SessionSortMode = 'date' | 'mode' | 'alpha' | 'tag';
 
 export interface SessionGroup {
     name: string;
@@ -185,6 +186,33 @@ export const groupSessions = (
             .map(m => ({ name: MODE_LABELS[m], items: byMode.get(m) || [] }))
             .filter(g => g.items.length > 0);
         return [...result, ...modeGroups];
+    }
+
+    if (sortMode === 'tag') {
+        const sorted = [...regular].sort((a, b) => b.updatedAt - a.updatedAt);
+        const cleanActiveTag = activeTag ? normalizeTag(activeTag) : '';
+        const byTag = new Map<string, Session[]>();
+        const untagged: Session[] = [];
+        for (const s of sorted) {
+            const sessionTags = normalizeSessionTags(s.tags);
+            if (sessionTags.length === 0) {
+                untagged.push(s);
+                continue;
+            }
+            const groupTag = cleanActiveTag && sessionTags.includes(cleanActiveTag)
+                ? cleanActiveTag
+                : sessionTags[0];
+            const list = byTag.get(groupTag);
+            if (list) list.push(s);
+            else byTag.set(groupTag, [s]);
+        }
+        const tagGroups: SessionGroup[] = Array.from(byTag.entries())
+            .sort((a, b) => a[0].localeCompare(b[0]))
+            .map(([tag, items]) => ({ name: `#${tag}`, items }));
+        if (untagged.length > 0) {
+            tagGroups.push({ name: UNTAGGED_GROUP_NAME, items: untagged });
+        }
+        return [...result, ...tagGroups];
     }
 
     // Alphabetical (A-Z) buckets

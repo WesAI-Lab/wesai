@@ -131,8 +131,15 @@ export const useChatHandler = ({
 
         let lastUpdate = 0;
         let notifiedFallbackThisTurn = false;
+        let notifiedGroqFallbackThisTurn = false;
 
         const handleFallbackNotice = (notice: StreamFallbackNotice) => {
+            if (notice.reason === 'groq_fallback') {
+                if (notifiedGroqFallbackThisTurn) return;
+                notifiedGroqFallbackThisTurn = true;
+                addToast('Switched to backup model (high load).', 'info');
+                return;
+            }
             if (notifiedFallbackThisTurn) return;
             notifiedFallbackThisTurn = true;
             if (notice.reason === 'quota_cooldown') {

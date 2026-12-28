@@ -43,6 +43,18 @@ import {
   runWithConcurrency,
 } from './utils/runtimeReliability';
 import {
+  buildGroqMessages,
+  getGroqModel,
+  getGroqStatusSnapshot,
+  isGroqConfigured,
+  isGroqInCooldown,
+  isGroqTextMode,
+  probeGroqHealth,
+  recordGroqFailure,
+  recordGroqSuccess,
+  streamGroqChat,
+} from './utils/groqClient';
+import {
   MAX_SKILL_INSTRUCTIONS_LEN,
   MAX_SKILL_NAME_LEN,
 } from './utils/skillUtils';
@@ -748,8 +760,9 @@ app.post('/api/gemini/chat/stream', async (req, res) => {
 
     const aggregator = new StreamAggregator();
     let lastChunkEmitTime = 0;
+    let lastFatalGeminiError: unknown = null;
 
-    await runStreamWithFallback({
+    const streamResult = await runStreamWithFallback({
       models: attemptTargets,
       signal: abortController.signal,
       retry: {
@@ -838,13 +851,122 @@ app.post('/api/gemini/chat/stream', async (req, res) => {
         });
       },
       onFatalError: (lastError) => {
-        sendEvent({ type: 'error', error: parseGeminiError(lastError) });
+        lastFatalGeminiError = lastError;
       },
       isNonFallbackError: (err: any) => {
         const msg = String(err?.message || '').toLowerCase();
         return msg.includes('invalid_argument');
       },
     });
+
+    if (!streamResult.completed && !streamResult.aborted && !abortController.signal.aborted) {
+      const geminiError = streamResult.lastError ?? lastFatalGeminiError;
+      const parsedGeminiMsg = parseGeminiError(geminiError);
+      const { isQuota, isAuthOrBilling } = classifyGeminiFailure(geminiError, parsedGeminiMsg);
+
+      let hasUnsupportedAttachment = false;
+      const currentTextAttachments: string[] = [];
+      for (const att of attachments) {
+        const extracted = extractAttachmentAsText(att.data, att.mimeType, att.fileName);
+        if (extracted?.text) {
+          currentTextAttachments.push(extracted.text);
+        } else {
+          hasUnsupportedAttachment = true;
+          break;
+        }
+      }
+
+      const canTryGroq =
+        isGroqConfigured() &&
+        !isGroqInCooldown() &&
+        isGroqTextMode(mode) &&
+        aggregator.text.length === 0 &&
+        !hasUnsupportedAttachment &&
+        !isAuthOrBilling &&
+        (isQuota || isTransientGeminiError(geminiError));
+
+      if (canTryGroq) {
+        const groqHistory: Array<{ role: 'user' | 'assistant'; content: string }> = [];
+        for (const item of rawHistory.slice(-40)) {
+          const m = item as IncomingMessage;
+          if (!m || typeof m !== 'object' || m.type === 'error') continue;
+          const segments: string[] = [];
+          for (const att of sanitizeAttachments(m.attachments)) {
+            const extracted = extractAttachmentAsText(att.data, att.mimeType, att.fileName);
+            if (extracted?.text) segments.push(extracted.text);
+          }
+          if (typeof m.content === 'string' && m.content.trim().length > 0) {
+            segments.push(m.content.trim());
+          }
+          if (segments.length > 0) {
+            groqHistory.push({
+              role: m.role === 'user' ? 'user' : 'assistant',
+              content: segments.join('\n\n'),
+            });
+          }
+        }
+
+        const flattenedNewMessage = [...currentTextAttachments, newMessage.trim()]
+          .filter(Boolean)
+          .join('\n\n');
+        const groqMessages = buildGroqMessages({
+          systemInstruction:
+            typeof chatConfig.systemInstruction === 'string'
+              ? chatConfig.systemInstruction
+              : undefined,
+          history: groqHistory,
+          newMessage: flattenedNewMessage,
+        });
+
+        sendEvent({
+          type: 'fallback',
+          reason: 'groq_fallback',
+          toModel: getGroqModel(),
+        });
+
+        const groqStartedAt = Date.now();
+        try {
+          let lastGroqEmitTime = 0;
+          const { text, model, usage, latencyMs } = await streamGroqChat({
+            messages: groqMessages,
+            signal: abortController.signal,
+            onDelta: (fullText) => {
+              const now = Date.now();
+              if (now - lastGroqEmitTime > STREAMING_UPDATE_INTERVAL_MS) {
+                sendEvent({ type: 'chunk', text: fullText, metadata: [] });
+                lastGroqEmitTime = now;
+              }
+            },
+          });
+          recordGroqSuccess({ latencyMs, usage });
+          sendEvent({ type: 'chunk', text, metadata: [] });
+          sendEvent({
+            type: 'done',
+            text,
+            metadata: [],
+            toolCalls: [],
+            model,
+            route: 'groq',
+          });
+          return;
+        } catch (groqError) {
+          if (abortController.signal.aborted || isAbortError(groqError)) {
+            return;
+          }
+          recordGroqFailure(groqError, { latencyMs: Math.max(0, Date.now() - groqStartedAt) });
+          console.warn(
+            JSON.stringify({
+              ts: new Date().toISOString(),
+              level: 'warn',
+              event: 'groq_fallback_failed',
+              error: redactStringSecrets(String((groqError as any)?.message || groqError)),
+            })
+          );
+        }
+      }
+
+      sendEvent({ type: 'error', error: parsedGeminiMsg });
+    }
   } catch (err: any) {
     if (!abortController.signal.aborted) {
       sendEvent({ type: 'error', error: parseGeminiError(err) });
@@ -2304,6 +2426,7 @@ app.get('/api/admin/overview', async (req, res) => {
       serverStartedAt: overview.startedAt,
       uptimeSeconds: overview.uptimeSeconds,
     },
+    groq: getGroqStatusSnapshot(),
     keyPool: geminiKeyPool.getSnapshot(loadGeminiKeySlotsFromEnv(process.env)),
     geminiModelSelection: adminSelectedGeminiModel,
     availableGeminiModels: buildGeminiModelAvailabilityList(overview.lastQuotaProbe),
@@ -2385,6 +2508,15 @@ app.put('/api/admin/gemini-model', async (req, res) => {
     selectedModel: adminSelectedGeminiModel,
     availableGeminiModels: buildGeminiModelAvailabilityList(overview.lastQuotaProbe),
   });
+});
+
+// Admin-triggered live health check for the optional Groq text backup provider
+app.post('/api/admin/probe-groq', async (req, res) => {
+  const admin = await requireVerifiedAdmin(req, res);
+  if (!admin) return;
+
+  await probeGroqHealth();
+  res.json({ groq: getGroqStatusSnapshot() });
 });
 
 // Admin-triggered live quota & availability probe across free-tier and restricted Gemini models
