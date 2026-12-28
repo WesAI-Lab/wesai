@@ -304,7 +304,7 @@ const LegalPage: React.FC<LegalPageProps> = ({ document: initialDoc }) => {
 
               <div className="flex items-center gap-2 shrink-0">
                 <a
-                  href="mailto:nocapjustcarry@gmail.com?subject=Legal%20Inquiry%20-%20WesAI"
+                  href="mailto:tsumikageno@gmail.com?subject=Legal%20Inquiry%20-%20WesAI"
                   className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-zinc-800 dark:bg-white dark:text-[#020202] dark:hover:bg-zinc-200"
                 >
                   <Mail size={13} aria-hidden="true" />

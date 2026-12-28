@@ -68,7 +68,7 @@ describe('publicHtmlRenderer', () => {
     assert.ok(html.includes('href="/privacy"'));
     assert.ok(html.includes('href="/terms"'));
     assert.ok(html.includes('Google Sign-In'));
-    assert.ok(html.includes('nocapjustcarry@gmail.com'));
+    assert.ok(html.includes('tsumikageno@gmail.com'));
     assert.ok(
       html.includes('<meta name="google-site-verification" content="verify-token-123&quot;bad" />')
     );

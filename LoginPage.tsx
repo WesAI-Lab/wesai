@@ -501,10 +501,10 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
                     Download your chats and memories as JSON or clear history anytime in Settings,
                     or email{' '}
                     <a
-                      href="mailto:nocapjustcarry@gmail.com"
+                      href="mailto:tsumikageno@gmail.com"
                       className="text-accent-ink hover:underline"
                     >
-                      nocapjustcarry@gmail.com
+                      tsumikageno@gmail.com
                     </a>
                     .
                   </p>

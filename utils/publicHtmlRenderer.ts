@@ -149,7 +149,7 @@ function renderPublicHomeHtml(): string {
     <section id="data-privacy" style="margin-top:40px;">
       <h2>How WesAI Uses Google Sign-In &amp; Protects Your Data</h2>
       <p>WesAI uses Google Sign-In (via Firebase Authentication) solely to authenticate your workspace identity (email address, display name, and optional profile photo) and isolate your private threads, uploaded files, artifacts, and personal memories under your account.</p>
-      <p>WesAI does not access your Gmail, Google Drive, or Calendar without explicit opt-in, does not display third-party advertising, and does not sell user data. You can export or delete your data at any time inside Settings or by emailing <a href="mailto:nocapjustcarry@gmail.com">nocapjustcarry@gmail.com</a>.</p>
+      <p>WesAI does not access your Gmail, Google Drive, or Calendar without explicit opt-in, does not display third-party advertising, and does not sell user data. You can export or delete your data at any time inside Settings or by emailing <a href="mailto:tsumikageno@gmail.com">tsumikageno@gmail.com</a>.</p>
     </section>
   </main>
   ${renderPublicSsrFooterHtml()}

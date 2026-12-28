@@ -14,7 +14,7 @@ export interface LegalDocument {
 }
 
 const lastUpdated = 'December 27, 2026';
-const contactEmail = 'nocapjustcarry@gmail.com';
+const contactEmail = 'tsumikageno@gmail.com';
 
 export const LEGAL_COPY: Record<'privacy' | 'terms', LegalDocument> = {
   privacy: {
