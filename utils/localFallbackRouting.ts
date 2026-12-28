@@ -3,6 +3,21 @@ import { createAbortError, isAbortError } from './runtimeReliability';
 
 export type AiExecutionRoute = 'remote' | 'local' | 'local_fallback';
 
+export function isLoopbackHostname(hostname?: string | null): boolean {
+  const normalized = String(hostname || '').trim().toLowerCase();
+  return (
+    normalized === 'localhost' ||
+    normalized === '127.0.0.1' ||
+    normalized === '::1' ||
+    normalized === '[::1]'
+  );
+}
+
+export function isLocalInferenceOriginAllowed(): boolean {
+  if (typeof window === 'undefined') return false;
+  return isLoopbackHostname(window.location?.hostname);
+}
+
 export function isLocalPrimaryCapableMode(mode: AppMode): boolean {
   return mode === AppMode.CHAT || mode === AppMode.FAST || mode === AppMode.THINKING;
 }

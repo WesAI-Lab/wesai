@@ -69,4 +69,21 @@ describe('sharedArtifactUtils', () => {
       })
     );
   });
+
+  it('applies safe fallbacks for missing optional metadata and ignores query/hash on share URL parsing', () => {
+    const defaults = sanitizeSharedArtifactInput({
+      title: '   ',
+      kind: 'markdown',
+      language: '',
+      fileName: 'a'.repeat(200),
+      content: '# Summary',
+    });
+    assert.equal(defaults.title, 'Shared Artifact');
+    assert.equal(defaults.language, 'markdown');
+    assert.equal(defaults.fileName?.length, 160);
+
+    assert.equal(parseShareIdFromPathname('/share/sh_valid-99'), 'sh_valid-99');
+    assert.equal(parseShareIdFromPathname('/share/sh_../escape'), null);
+    assert.equal(isValidShareId('sh_abc.123'), false);
+  });
 });

@@ -1,4 +1,5 @@
 import { Message, Attachment, AppMode, GroundingSource, Skill } from '../types';
+import { getCurrentUserIdToken } from './authService';
 import { buildMemoryPromptContext } from './memoryService';
 import {
   canFallbackToLocalLlama,
@@ -19,6 +20,12 @@ import {
   validateArtifactEditRequest,
 } from '../utils/artifactEditUtils';
 
+export interface StreamFallbackNotice {
+  reason: 'quota_cooldown' | 'key_rotation' | 'model_fallback' | 'local_fallback';
+  fromModel?: string;
+  toModel?: string;
+}
+
 export const streamChatResponse = async (
   history: Message[],
   newMessage: string,
@@ -28,7 +35,8 @@ export const streamChatResponse = async (
   mode: AppMode = AppMode.CHAT,
   signal?: AbortSignal,
   activeSkill?: Pick<Skill, 'name' | 'instructions'> | null,
-  workspaceContext?: { projectContext?: string; recallContext?: string }
+  workspaceContext?: { projectContext?: string; recallContext?: string },
+  onFallback?: (notice: StreamFallbackNotice) => void
 ): Promise<{ text: string; metadata: GroundingSource[]; toolCalls: any[] }> => {
   const customInstruction =
     typeof window !== 'undefined' ? localStorage.getItem('wesai_custom_instruction') : null;
@@ -68,9 +76,13 @@ export const streamChatResponse = async (
   };
 
   const runRemote = async () => {
+    const idToken = await getCurrentUserIdToken();
     const response = await fetch('/api/gemini/chat/stream', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
+      },
       body: JSON.stringify({
         history,
         newMessage,
@@ -136,6 +148,17 @@ export const streamChatResponse = async (
               finalText = event.text ?? finalText;
               finalMetadata = Array.isArray(event.metadata) ? event.metadata : finalMetadata;
               onChunk(finalText, finalMetadata);
+            } else if (event.type === 'fallback') {
+              onFallback?.({
+                reason:
+                  event.reason === 'quota_cooldown' ||
+                  event.reason === 'key_rotation' ||
+                  event.reason === 'model_fallback'
+                    ? event.reason
+                    : 'model_fallback',
+                fromModel: typeof event.fromModel === 'string' ? event.fromModel : undefined,
+                toModel: typeof event.toModel === 'string' ? event.toModel : undefined,
+              });
             } else if (event.type === 'done') {
               finalText = event.text ?? finalText;
               finalMetadata = Array.isArray(event.metadata) ? event.metadata : finalMetadata;
@@ -171,6 +194,9 @@ export const streamChatResponse = async (
     runLocal: () => {
       const isFallback = !((preferLocal || !isOnline) && !triedLocalPrimary && canUseLocalLlama(mode));
       triedLocalPrimary = true;
+      if (isFallback) {
+        onFallback?.({ reason: 'local_fallback' });
+      }
       return runLocal(isFallback);
     },
   });

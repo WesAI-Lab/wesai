@@ -163,6 +163,7 @@ export async function runStreamWithFallback<TChunk>(params: {
   onChunk: (chunk: TChunk) => void;
   onComplete: (model: string, latencyMs: number) => void;
   onError: (model: string, err: unknown, latencyMs: number) => void;
+  onFallback?: (info: { fromModel: string; toModel: string; error: unknown }) => void;
   onFatalError: (err: unknown) => void;
   isNonFallbackError?: (err: unknown) => boolean;
   retry?: {
@@ -176,7 +177,8 @@ export async function runStreamWithFallback<TChunk>(params: {
   const now = params.now ?? Date.now;
   let lastError: unknown;
 
-  for (const model of params.models) {
+  for (let i = 0; i < params.models.length; i += 1) {
+    const model = params.models[i];
     if (params.signal.aborted) {
       return { completed: false, aborted: true };
     }
@@ -219,6 +221,10 @@ export async function runStreamWithFallback<TChunk>(params: {
       params.onError(model, err, Math.max(0, now() - startedAt));
       if (params.isNonFallbackError?.(err)) {
         break;
+      }
+      const nextModel = params.models[i + 1];
+      if (nextModel) {
+        params.onFallback?.({ fromModel: model, toModel: nextModel, error: err });
       }
     }
   }

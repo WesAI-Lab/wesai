@@ -1,7 +1,7 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 import { AppMode, Message, Role, MessageType, Attachment, GroundingSource, Skill, Project, Session } from '../types';
-import { streamChatResponse } from '../services/geminiService';
+import { streamChatResponse, type StreamFallbackNotice } from '../services/geminiService';
 import {
     extractChatMemorySuggestions,
     addMemory,
@@ -130,6 +130,29 @@ export const useChatHandler = ({
         await sessionActions.addMessage(updatedSessionId, placeholderMsg);
 
         let lastUpdate = 0;
+        let notifiedFallbackThisTurn = false;
+
+        const handleFallbackNotice = (notice: StreamFallbackNotice) => {
+            if (notifiedFallbackThisTurn) return;
+            notifiedFallbackThisTurn = true;
+            if (notice.reason === 'quota_cooldown') {
+                addToast(
+                    notice.toModel
+                        ? `Rate limit reached — switched to backup (${notice.toModel})`
+                        : 'Rate limit reached — switched to backup route',
+                    'info'
+                );
+            } else if (notice.reason === 'local_fallback') {
+                addToast('Cloud AI unavailable — using local backup model', 'info');
+            } else {
+                addToast(
+                    notice.toModel
+                        ? `Primary model busy — switched to ${notice.toModel}`
+                        : 'Primary route busy — switched to backup route',
+                    'info'
+                );
+            }
+        };
 
         const { text: fullResponseText, metadata, toolCalls } = await streamChatResponse(
             currentMessages, // Pass the messages *before* the placeholder
@@ -147,7 +170,8 @@ export const useChatHandler = ({
             currentModeRef.current,
             abortControllerRef.current?.signal,
             activeSkill,
-            workspaceContext
+            workspaceContext,
+            handleFallbackNotice
         );
 
         // Final save with complete text and metadata

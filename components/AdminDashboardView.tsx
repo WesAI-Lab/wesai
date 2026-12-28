@@ -48,6 +48,9 @@ import {
   type QuotaAlertSeverity,
 } from '../utils/quotaAlerts';
 import {
+  isLocalInferenceOriginAllowed,
+} from '../utils/localFallbackRouting';
+import {
   checkLocalLlamaStatus,
   getLocalLlamaDefaultModel,
   getLocalLlamaPreference,
@@ -111,6 +114,7 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [localStatus, setLocalStatus] = useState<LocalLlamaStatus | null>(null);
   const [isCheckingLocal, setIsCheckingLocal] = useState(false);
+  const isLocalOrigin = isLocalInferenceOriginAllowed();
   const [preferLocal, setPreferLocal] = useState(() => getLocalLlamaPreference());
   const [selectedLocalModel, setSelectedLocalModel] = useState(() => getLocalLlamaModelSelection() || '');
   const [localAnnouncement, setLocalAnnouncement] = useState('');
@@ -195,6 +199,18 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   }, [loadDashboard]);
 
   const checkLocalAi = useCallback(async () => {
+    if (!isLocalOrigin) {
+      setLocalStatus({
+        available: false,
+        endpoint: 'http://localhost:9931',
+        models: [],
+        activeModel: null,
+        latencyMs: 0,
+        checkedAt: Date.now(),
+        detail: 'Local llama.cpp probing is disabled on remote origins (localhost development only).',
+      });
+      return;
+    }
     setIsCheckingLocal(true);
     setLocalAnnouncement('Checking local AI…');
     try {
@@ -220,7 +236,7 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
     } finally {
       setIsCheckingLocal(false);
     }
-  }, []);
+  }, [isLocalOrigin]);
 
   useEffect(() => {
     checkLocalAi();
@@ -265,6 +281,10 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   }, []);
 
   const handleToggleLocalPreference = () => {
+    if (!isLocalOrigin) {
+      addToast('Local AI is available only when opened on localhost', 'info');
+      return;
+    }
     const next = !preferLocal;
     setPreferLocal(next);
     setLocalLlamaPreference(next);
@@ -1216,11 +1236,11 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   <button
                     type="button"
                     onClick={checkLocalAi}
-                    disabled={isCheckingLocal}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg text-xs font-medium border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.06] disabled:opacity-50 transition-colors"
+                    disabled={isCheckingLocal || !isLocalOrigin}
+                    className="min-h-[44px] lg:min-h-0 inline-flex items-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg text-xs font-medium border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.06] disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                   >
                     <RefreshCw size={13} className={clsx(isCheckingLocal && 'animate-spin')} aria-hidden="true" />
-                    <span>Check local server</span>
+                    <span>{isLocalOrigin ? 'Check local server' : 'Localhost only'}</span>
                   </button>
                 </div>
 
@@ -1291,28 +1311,37 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                     <div>
                       <p id="local-ai-preference-label" className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">Prefer local AI</p>
                       <p id="local-ai-preference-help" className="text-xs text-zinc-500 dark:text-zinc-400 mt-1.5 leading-relaxed">
-                        {preferLocal
-                          ? 'Try llama.cpp first for Chat, Fast, Think, titles, and memory. Gemini remains the fallback.'
-                          : 'Gemini runs first. Connected llama.cpp models are still used automatically as fallback when Gemini is unavailable.'}
+                        {!isLocalOrigin
+                          ? 'Disabled on hosted domains. Browsers cannot reach localhost:9931 from remote origins, so production requests always route through Gemini.'
+                          : preferLocal
+                            ? 'Try llama.cpp first for Chat, Fast, Think, titles, and memory. Gemini remains the fallback.'
+                            : 'Gemini runs first. Connected llama.cpp models are still used automatically as fallback when Gemini is unavailable.'}
                       </p>
+                      {isLocalOrigin && localStatus && !localStatus.available && (
+                        <p className="mt-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-800 dark:text-amber-300 leading-relaxed">
+                          Local server probe failed on {localStatus.endpoint}. Start your local llama.cpp server or keep fallback mode active.
+                        </p>
+                      )}
                     </div>
                     <button
                       type="button"
                       role="switch"
-                      aria-checked={preferLocal}
+                      aria-checked={isLocalOrigin && preferLocal}
+                      aria-disabled={!isLocalOrigin}
+                      disabled={!isLocalOrigin}
                       aria-labelledby="local-ai-preference-label"
                       aria-describedby="local-ai-preference-help"
                       onClick={handleToggleLocalPreference}
                       className={clsx(
-                        'w-full inline-flex items-center justify-between gap-3 rounded-lg px-3.5 py-2.5 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary',
-                        preferLocal
+                        'min-h-[44px] lg:min-h-0 w-full inline-flex items-center justify-between gap-3 rounded-lg px-3.5 py-2.5 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-55 disabled:cursor-not-allowed',
+                        isLocalOrigin && preferLocal
                           ? 'bg-primary/10 text-accent-ink'
                           : 'bg-zinc-200/70 text-zinc-600 dark:bg-white/10 dark:text-zinc-300'
                       )}
                     >
-                      <span>{preferLocal ? 'Enabled' : 'Fallback only'}</span>
-                      <span aria-hidden="true" className={clsx('w-8 h-4 rounded-full p-0.5 transition-colors', preferLocal ? 'bg-primary' : 'bg-zinc-400 dark:bg-zinc-600')}>
-                        <span className={clsx('block w-3 h-3 rounded-full bg-white shadow-sm transition-transform', preferLocal && 'translate-x-4')} />
+                      <span>{!isLocalOrigin ? 'Localhost only' : preferLocal ? 'Enabled' : 'Fallback only'}</span>
+                      <span aria-hidden="true" className={clsx('w-8 h-4 rounded-full p-0.5 transition-colors', isLocalOrigin && preferLocal ? 'bg-primary' : 'bg-zinc-400 dark:bg-zinc-600')}>
+                        <span className={clsx('block w-3 h-3 rounded-full bg-white shadow-sm transition-transform', isLocalOrigin && preferLocal && 'translate-x-4')} />
                       </span>
                     </button>
                   </div>

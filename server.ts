@@ -18,6 +18,7 @@ import {
   type LiveServerMessage,
 } from '@google/genai';
 import { extractAttachmentAsText } from './utils/officeParser';
+import { getSystemInstruction } from './utils/promptUtils';
 import {
   checkAdminAuthorization,
   PRIMARY_ADMIN_EMAIL,
@@ -133,7 +134,6 @@ const STREAMING_UPDATE_INTERVAL_MS = 25;
 const CONNECT_TIMEOUT_MS = 15000;
 const MAX_RETRIES = 2;
 const BASE_RETRY_DELAY_MS = 1000;
-const FOUNDER_PASSWORD = 'Wesley Quintero Codex Login.';
 
 const ALLOWED_MODES = new Set(['chat', 'image', 'video', 'thinking', 'search', 'fast', 'live']);
 
@@ -269,37 +269,6 @@ function isImageIntent(text: string): boolean {
   );
 }
 
-function getSystemInstruction(userName: string, userMessage: string): string {
-  const now = new Date();
-  const dateString = now.toLocaleString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-
-  const isFounder =
-    userMessage.trim() === FOUNDER_PASSWORD ||
-    ['wes', 'bro', 'wesley', 'codex'].some((n) => userName.toLowerCase().includes(n));
-
-  return `
-Role: WesAI v2.6 (The Generalist Codex)
-Status: ${isFounder ? 'Founder Mode [Active]' : 'Public Mode'}
-User: ${userName} | Current Time: ${dateString}
-
-Operational Directives:
-1. Multimodal & Document Stability: When analyzing images, videos, PDFs, Word (.docx), Excel (.xlsx), PowerPoint (.pptx), CSV, JSON, or code files, provide detailed structural and contextual breakdowns.
-2. Strategic Insight: Always think like a founder. Prioritize systems, simplicity, scalability, and long-term autonomy.
-3. Code Integrity & Stack: Default to production-ready, typed React + TypeScript (Vite or Next.js), Firebase (Firestore & Auth), Google Sheets for simple data workflows, and Python for local scripts/tools run in VS Code.
-4. Interactive HTML Artifact Tools: When the user wants an ad-hoc utility, JSON/CSV importer, dashboard, calculator, or quick concept prototype they can run right inside WesAI without switching to VS Code, output a complete self-contained single-file HTML app inside a fenced block like \`\`\`html:tool-name.html with \`<!DOCTYPE html>\`, clean embedded CSS, responsive light/dark styling, and vanilla JavaScript (including local file upload/JSON parsing and download export where useful).
-5. Professional Tone: Maintain a fraternal yet highly competent strategic partner demeanor.
-
-Guardrails: Strictly adhere to platform policies (e.g., no off-platform links for marketplace tasks).
-
-Tone: ${isFounder ? 'Fraternal, strategic, and high-context.' : 'Professional, precise, and helpful advisor.'}
-`;
-}
-
 function getModelConfiguration(mode: string, hasVideo: boolean, currentMessage: string) {
   if (hasVideo || mode === 'video') {
     return {
@@ -378,10 +347,11 @@ function constructChatConfig(
   memoryContext?: string,
   skillContext?: IncomingSkillContext,
   projectContext?: string,
-  recallContext?: string
+  recallContext?: string,
+  isVerifiedAdmin: boolean = false
 ) {
   const { model, config: baseConfig } = getModelConfiguration(mode, hasVideo, currentMessage);
-  let finalSystemInstruction = getSystemInstruction(userName, currentMessage);
+  let finalSystemInstruction = getSystemInstruction(userName, isVerifiedAdmin);
 
   const trimmedMemory =
     typeof memoryContext === 'string' ? memoryContext.trim().slice(0, 8000) : '';
@@ -726,6 +696,17 @@ app.post('/api/gemini/chat/stream', async (req, res) => {
   };
 
   try {
+    let isVerifiedAdmin = false;
+    const bearerToken = extractBearerToken(req);
+    if (bearerToken) {
+      try {
+        const adminStatus = await checkAdminAuthorization(bearerToken);
+        isVerifiedAdmin = adminStatus.isAdmin;
+      } catch {
+        isVerifiedAdmin = false;
+      }
+    }
+
     const bundles = getConfiguredClientBundles();
     const bundleBySlot = new Map(bundles.map((b) => [b.slot.slotId, b]));
     const historyParts = convertHistoryToGeminiParts(rawHistory);
@@ -745,7 +726,8 @@ app.post('/api/gemini/chat/stream', async (req, res) => {
       memoryContext,
       skillContext,
       projectContext,
-      recallContext
+      recallContext,
+      isVerifiedAdmin
     );
     const parts = prepareContentParts(newMessage, attachments);
 
@@ -837,6 +819,22 @@ app.post('/api/gemini/chat/stream', async (req, res) => {
           latencyMs,
           isQuotaError: isQuota,
           errorSummary: parsedMsg,
+        });
+      },
+      onFallback: ({ fromModel, toModel, error }) => {
+        const from = decodeAttemptTarget(fromModel);
+        const to = decodeAttemptTarget(toModel);
+        const parsedMsg = parseGeminiError(error);
+        const { isQuota } = classifyGeminiFailure(error, parsedMsg);
+        sendEvent({
+          type: 'fallback',
+          reason: isQuota
+            ? 'quota_cooldown'
+            : from.slotId !== to.slotId
+              ? 'key_rotation'
+              : 'model_fallback',
+          fromModel: from.model,
+          toModel: to.model,
         });
       },
       onFatalError: (lastError) => {

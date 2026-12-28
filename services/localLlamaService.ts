@@ -7,6 +7,7 @@ import {
 import { composeSkillInstructionBlock } from '../utils/skillUtils';
 import {
   isLocalFallbackCapableMode,
+  isLocalInferenceOriginAllowed,
   isLocalPrimaryCapableMode,
 } from '../utils/localFallbackRouting';
 import { isAbortError } from '../utils/runtimeReliability';
@@ -70,12 +71,13 @@ export interface LocalLlamaStatus {
 }
 
 export const getLocalLlamaPreference = (): boolean => {
-  if (typeof window === 'undefined') return false;
+  if (!isLocalInferenceOriginAllowed()) return false;
   return window.localStorage.getItem(LOCAL_PREFERENCE_STORAGE_KEY) === 'true';
 };
 
 export const setLocalLlamaPreference = (enabled: boolean): void => {
   if (typeof window === 'undefined') return;
+  if (enabled && !isLocalInferenceOriginAllowed()) return;
   window.localStorage.setItem(LOCAL_PREFERENCE_STORAGE_KEY, String(enabled));
   window.dispatchEvent(new CustomEvent('wesai-local-preference-change'));
 };
@@ -102,10 +104,10 @@ export const setLocalLlamaModelSelection = (modelId: string | null): void => {
 const isLocalCapableMode = (mode: AppMode): boolean => isLocalPrimaryCapableMode(mode);
 
 export const canUseLocalLlama = (mode: AppMode): boolean =>
-  isLocalPrimaryCapableMode(mode) && typeof window !== 'undefined';
+  isLocalPrimaryCapableMode(mode) && isLocalInferenceOriginAllowed();
 
 export const canFallbackToLocalLlama = (mode: AppMode): boolean =>
-  isLocalFallbackCapableMode(mode) && typeof window !== 'undefined';
+  isLocalFallbackCapableMode(mode) && isLocalInferenceOriginAllowed();
 
 const fetchLocalModels = async (signal?: AbortSignal): Promise<LocalModel[]> => {
   const controller = new AbortController();

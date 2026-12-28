@@ -126,6 +126,7 @@ describe('runStreamWithFallback (SSE cancellation & fallback)', () => {
     const controller = new AbortController();
     const chunks: string[] = [];
     const openedModels: string[] = [];
+    const fallbacks: Array<{ fromModel: string; toModel: string }> = [];
     let completed = 0;
     let errors = 0;
     let fatalErrors = 0;
@@ -149,6 +150,9 @@ describe('runStreamWithFallback (SSE cancellation & fallback)', () => {
       onError: () => {
         errors += 1;
       },
+      onFallback: ({ fromModel, toModel }) => {
+        fallbacks.push({ fromModel, toModel });
+      },
       onFatalError: () => {
         fatalErrors += 1;
       },
@@ -158,14 +162,16 @@ describe('runStreamWithFallback (SSE cancellation & fallback)', () => {
     assert.equal(result.completed, false);
     assert.deepEqual(chunks, ['chunk-1']);
     assert.deepEqual(openedModels, ['primary']);
+    assert.equal(fallbacks.length, 0);
     assert.equal(completed, 0);
     assert.equal(errors, 0);
     assert.equal(fatalErrors, 0);
   });
 
-  it('falls back to secondary model after primary exhausts retries', async () => {
+  it('falls back to secondary model after primary exhausts retries and emits onFallback', async () => {
     const opened: string[] = [];
     const errors: string[] = [];
+    const fallbacks: Array<{ fromModel: string; toModel: string }> = [];
     const chunks: string[] = [];
     let completedModel = '';
 
@@ -188,6 +194,9 @@ describe('runStreamWithFallback (SSE cancellation & fallback)', () => {
         completedModel = m;
       },
       onError: (m) => errors.push(m),
+      onFallback: ({ fromModel, toModel }) => {
+        fallbacks.push({ fromModel, toModel });
+      },
       onFatalError: () => {
         assert.fail('Should not call onFatalError when fallback succeeds');
       },
@@ -197,6 +206,7 @@ describe('runStreamWithFallback (SSE cancellation & fallback)', () => {
     assert.equal(completedModel, 'fallback');
     assert.deepEqual(opened, ['primary', 'primary', 'fallback']);
     assert.deepEqual(errors, ['primary']);
+    assert.deepEqual(fallbacks, [{ fromModel: 'primary', toModel: 'fallback' }]);
     assert.equal(chunks.join(''), 'hello world');
   });
 });

@@ -182,6 +182,17 @@ export async function getSession(): Promise<AuthSession | null> {
   return fbUser ? { user: mapFirebaseUser(fbUser) } : null;
 }
 
+export async function getCurrentUserIdToken(): Promise<string | null> {
+  try {
+    await auth.authStateReady();
+    const fbUser = auth.currentUser;
+    if (!fbUser) return null;
+    return await fbUser.getIdToken();
+  } catch {
+    return null;
+  }
+}
+
 export async function signInWithGoogle(): Promise<AuthSession> {
   const result = await signInWithPopup(auth, googleProvider);
   await ensureUserProfileDoc(result.user).catch((err) => {

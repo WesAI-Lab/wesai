@@ -5,6 +5,7 @@ import {
   executeWithLocalFallback,
   isLocalFallbackCapableMode,
   isLocalPrimaryCapableMode,
+  isLoopbackHostname,
   normalizeGeneratedChatTitle,
   parseMemorySuggestionList,
 } from './localFallbackRouting';
@@ -160,4 +161,17 @@ test('normalizeGeneratedChatTitle and parseMemorySuggestionList sanitize local o
     'Builds React apps with TypeScript',
     'Prefers concise answers',
   ]);
+});
+
+test('isLoopbackHostname permits localhost origins and rejects remote production hosts', () => {
+  assert.equal(isLoopbackHostname('localhost'), true);
+  assert.equal(isLoopbackHostname('LOCALHOST'), true);
+  assert.equal(isLoopbackHostname('127.0.0.1'), true);
+  assert.equal(isLoopbackHostname('::1'), true);
+  assert.equal(isLoopbackHostname('[::1]'), true);
+
+  assert.equal(isLoopbackHostname('wesai.onrender.com'), false);
+  assert.equal(isLoopbackHostname('localhost.evil.com'), false);
+  assert.equal(isLoopbackHostname(''), false);
+  assert.equal(isLoopbackHostname(null), false);
 });

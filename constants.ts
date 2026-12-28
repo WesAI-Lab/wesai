@@ -52,8 +52,3 @@ export const QUICK_ACTION_DATA = [
   { id: 'strategy', label: "Strategic Plan", prompt: "Draft a comprehensive quarterly execution plan for a startup focusing on enterprise adoption.", color: "text-amber-500", bg: "bg-amber-500/10" },
   { id: 'image_gen', label: "Visual Studio", prompt: "Generate a photorealistic 8k image of a futuristic glass office with a glowing neon sign that reads 'WesAI'.", color: "text-purple-500", bg: "bg-purple-500/10" }
 ];
-
-// ---------------------------------------------
-// Password / Founder Portal
-// ---------------------------------------------
-export const FOUNDER_PASSWORD = "Wesley Quintero Codex Login.";
