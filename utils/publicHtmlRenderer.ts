@@ -93,13 +93,28 @@ function renderLegalDocumentHtml(doc: LegalDocument): string {
     <p style="font-size:13px;opacity:0.75;">WesAI · Effective ${escapeHtml(doc.lastUpdated)}</p>
     <h1 style="font-size:32px;line-height:1.2;margin:8px 0 12px;">${escapeHtml(doc.title)}</h1>
     <p>${escapeHtml(doc.description)}</p>
+    <p style="margin-top:12px;"><a href="/${otherSlug}">View ${otherTitle}</a></p>
     ${sectionsHtml}
   </main>
-  <footer style="margin-top:40px;padding-top:20px;border-top:1px solid rgba(128,128,128,0.25);display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;font-size:14px;">
-    <span>WesAI · Contact: <a href="mailto:nocapjustcarry@gmail.com">nocapjustcarry@gmail.com</a></span>
-    <a href="/${otherSlug}">View ${otherTitle}</a>
-  </footer>
+  ${renderPublicSsrFooterHtml()}
 </div>`;
+}
+
+function renderPublicSsrFooterHtml(): string {
+  return `<footer style="margin-top:48px;padding-top:20px;border-top:1px solid rgba(128,128,128,0.25);display:flex;flex-wrap:wrap;justify-content:space-between;gap:20px;font-size:14px;">
+    <div>
+      <strong>WesAI</strong> · Wesley / WesAI · <a href="mailto:tsumikageno@gmail.com">tsumikageno@gmail.com</a>
+      <div style="margin-top:4px;opacity:0.8;">A home for support, updates, and feedback.</div>
+    </div>
+    <nav aria-label="Footer links" style="display:flex;flex-wrap:wrap;gap:16px;align-items:center;">
+      <a href="https://g.dev/kagenotsumi" target="_blank" rel="noopener noreferrer">g.dev/kagenotsumi</a>
+      <a href="https://x.com/kagenotsumi" target="_blank" rel="noopener noreferrer">x.com/kagenotsumi</a>
+      <a href="https://discord.gg/BDKWcSXFx" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/WesAI-Lab/wesai/issues" target="_blank" rel="noopener noreferrer">GitHub Issues</a>
+      <a href="/privacy">Privacy Policy</a>
+      <a href="/terms">Terms of Service</a>
+    </nav>
+  </footer>`;
 }
 
 function renderPublicHomeHtml(): string {
@@ -137,14 +152,7 @@ function renderPublicHomeHtml(): string {
       <p>WesAI does not access your Gmail, Google Drive, or Calendar without explicit opt-in, does not display third-party advertising, and does not sell user data. You can export or delete your data at any time inside Settings or by emailing <a href="mailto:nocapjustcarry@gmail.com">nocapjustcarry@gmail.com</a>.</p>
     </section>
   </main>
-  <footer style="margin-top:48px;padding-top:20px;border-top:1px solid rgba(128,128,128,0.25);display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;font-size:14px;">
-    <span>WesAI · Private AI Workspace</span>
-    <nav aria-label="Footer legal links" style="display:flex;gap:16px;">
-      <a href="/privacy">Privacy Policy</a>
-      <a href="/terms">Terms of Service</a>
-      <a href="mailto:nocapjustcarry@gmail.com">nocapjustcarry@gmail.com</a>
-    </nav>
-  </footer>
+  ${renderPublicSsrFooterHtml()}
 </div>`;
 }
 

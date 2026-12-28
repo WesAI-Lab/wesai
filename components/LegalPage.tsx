@@ -13,6 +13,7 @@ import {
   FileText,
 } from 'lucide-react';
 import WesAILogo from './WesAILogo';
+import PublicFooter from './PublicFooter';
 import { LEGAL_COPY, type LegalDocument } from '../data/legalCopy';
 import { useTheme } from '../hooks/useTheme';
 
@@ -343,6 +344,8 @@ const LegalPage: React.FC<LegalPageProps> = ({ document: initialDoc }) => {
           </a>
         </div>
       </main>
+
+      <PublicFooter onNavigateLegal={handleSwitchTab} />
     </div>
   );
 };

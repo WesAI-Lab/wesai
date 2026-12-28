@@ -19,6 +19,7 @@ import {
 import ArtifactPreview from './ArtifactPreview';
 import LoadingScreen from './LoadingScreen';
 import WesAILogo from './WesAILogo';
+import PublicFooter from './PublicFooter';
 import { getSharedArtifact, type SharedArtifact } from '../services/sharedArtifactService';
 import { getFileExtensionForLanguage } from '../utils/fileUtils';
 import { parseCSV } from '../utils/textUtils';
@@ -102,30 +103,33 @@ const SharedArtifactView: React.FC<SharedArtifactViewProps> = ({ shareId }) => {
 
   if (error || !artifact) {
     return (
-      <main
-        id="main"
-        tabIndex={-1}
-        className="min-h-screen bg-[#f3f4f7] dark:bg-[#020202] text-zinc-900 dark:text-[#f3f4f7] flex flex-col items-center justify-center p-6"
-      >
-        <div className="max-w-md w-full rounded-2xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111113] p-8 text-center shadow-sm">
-          <div className="w-12 h-12 mx-auto mb-4 rounded-xl bg-zinc-100 dark:bg-white/5 flex items-center justify-center text-zinc-500">
-            <Link2Off size={22} />
+      <div className="min-h-screen flex flex-col bg-[#f3f4f7] dark:bg-[#020202] text-zinc-900 dark:text-[#f3f4f7]">
+        <main
+          id="main"
+          tabIndex={-1}
+          className="flex-1 flex flex-col items-center justify-center p-6"
+        >
+          <div className="max-w-md w-full rounded-2xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111113] p-8 text-center shadow-sm">
+            <div className="w-12 h-12 mx-auto mb-4 rounded-xl bg-zinc-100 dark:bg-white/5 flex items-center justify-center text-zinc-500">
+              <Link2Off size={22} />
+            </div>
+            <h1 className="text-xl font-semibold mb-2">
+              {error ? 'Could not load artifact' : 'Link unavailable'}
+            </h1>
+            <p className="text-sm text-zinc-500 dark:text-zinc-400 mb-6">
+              {error || 'This shared artifact link may have been revoked or does not exist.'}
+            </p>
+            <a
+              href="/"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium bg-accent-solid hover:opacity-90 transition-opacity"
+            >
+              <ArrowLeft size={15} />
+              <span>Open WesAI</span>
+            </a>
           </div>
-          <h1 className="text-xl font-semibold mb-2">
-            {error ? 'Could not load artifact' : 'Link unavailable'}
-          </h1>
-          <p className="text-sm text-zinc-500 dark:text-zinc-400 mb-6">
-            {error || 'This shared artifact link may have been revoked or does not exist.'}
-          </p>
-          <a
-            href="/"
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium bg-accent-solid hover:opacity-90 transition-opacity"
-          >
-            <ArrowLeft size={15} />
-            <span>Open WesAI</span>
-          </a>
-        </div>
-      </main>
+        </main>
+        <PublicFooter compact />
+      </div>
     );
   }
 
@@ -281,6 +285,7 @@ const SharedArtifactView: React.FC<SharedArtifactViewProps> = ({ shareId }) => {
           </div>
         )}
       </main>
+      <PublicFooter compact />
     </div>
   );
 };

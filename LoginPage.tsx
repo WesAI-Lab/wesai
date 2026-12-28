@@ -8,14 +8,12 @@ import {
   Loader2,
   Mail,
   MessageSquare,
-  Moon,
   ShieldCheck,
-  Sun,
 } from 'lucide-react';
 import clsx from 'clsx';
 import { signInWithGoogle, getSession, onAuthStateChange } from './services/authService';
 import WesAILogo from './components/WesAILogo';
-import { useTheme } from './hooks/useTheme';
+import PublicFooter from './components/PublicFooter';
 
 interface LoginPageProps {
   onLoginSuccess: () => void;
@@ -114,7 +112,6 @@ const CAPABILITIES = [
 ];
 
 export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
-  const { theme, toggleTheme } = useTheme();
   const [error, setError] = useState<string | null>(null);
   const [isSigningIn, setIsSigningIn] = useState(false);
   const [activeTab, setActiveTab] = useState<ShowcaseTabId>('chat');
@@ -518,40 +515,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
         </section>
       </main>
 
-      {/* Quiet Footer */}
-      <footer className="border-t border-zinc-200/80 dark:border-white/10 bg-white/80 dark:bg-[#0a0a0c] pb-[env(safe-area-inset-bottom)]">
-        <div className="mx-auto flex max-w-6xl flex-col sm:flex-row sm:items-center justify-between gap-4 px-4 sm:px-6 lg:px-8 py-6 text-xs text-zinc-600 dark:text-zinc-400">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span className="font-semibold text-zinc-950 dark:text-white">WesAI</span>
-            <span aria-hidden="true">·</span>
-            <span>Private AI Workspace operated by Wesley Quintero</span>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-            <a href="/privacy" className="hover:text-zinc-950 dark:hover:text-white hover:underline underline-offset-4">
-              Privacy Policy
-            </a>
-            <a href="/terms" className="hover:text-zinc-950 dark:hover:text-white hover:underline underline-offset-4">
-              Terms of Service
-            </a>
-            <a
-              href="mailto:nocapjustcarry@gmail.com"
-              className="hover:text-zinc-950 dark:hover:text-white hover:underline underline-offset-4"
-            >
-              nocapjustcarry@gmail.com
-            </a>
-            <button
-              type="button"
-              onClick={toggleTheme}
-              aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
-              className="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 dark:border-white/10 px-2.5 py-1 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors"
-            >
-              {theme === 'dark' ? <Sun size={13} aria-hidden="true" /> : <Moon size={13} aria-hidden="true" />}
-              <span>{theme === 'dark' ? 'Light' : 'Dark'}</span>
-            </button>
-          </div>
-        </div>
-      </footer>
+      <PublicFooter />
     </div>
   );
 };

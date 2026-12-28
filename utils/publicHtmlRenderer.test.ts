@@ -126,4 +126,19 @@ describe('publicHtmlRenderer', () => {
     assert.ok(robots.includes('Disallow: /api/'));
     assert.ok(robots.includes('Sitemap: https://wesai.onrender.com/sitemap.xml'));
   });
+
+  it('includes Contact, Socials, Discord, and GitHub Issues links in the SSR footer across public pages', () => {
+    for (const pathname of ['/', '/privacy', '/terms']) {
+      const html = renderPublicShellHtml(BASE_TEMPLATE, {
+        pathname,
+        appUrl: 'https://wesai.onrender.com',
+      });
+      assert.ok(html.includes('Wesley / WesAI'));
+      assert.ok(html.includes('mailto:tsumikageno@gmail.com'));
+      assert.ok(html.includes('https://g.dev/kagenotsumi'));
+      assert.ok(html.includes('https://x.com/kagenotsumi'));
+      assert.ok(html.includes('https://discord.gg/BDKWcSXFx'));
+      assert.ok(html.includes('https://github.com/WesAI-Lab/wesai/issues'));
+    }
+  });
 });
