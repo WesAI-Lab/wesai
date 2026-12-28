@@ -1035,6 +1035,11 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                         <dt className="text-zinc-500 dark:text-zinc-400">Routing mode</dt>
                         <dd className="text-zinc-800 dark:text-zinc-200 mt-0.5">
                           {selectedGeminiModel ? 'Pinned model + fallback' : 'Auto (Mode-based + fallback)'}
+                          {localStatus?.available
+                            ? preferLocal
+                              ? ' · Local AI first'
+                              : ' · Local AI fallback ready'
+                            : ''}
                         </dd>
                       </div>
                       <div>
@@ -1277,7 +1282,7 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                         )}
                       </select>
                       <p id="local-ai-model-help" className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
-                        Used for local Chat, Fast, and Think requests when local AI is enabled.
+                        Used when local AI is preferred or automatically as fallback for Chat, Fast, Think, Search, titles, and memory if Gemini fails.
                       </p>
                     </div>
                   </div>
@@ -1286,7 +1291,9 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                     <div>
                       <p id="local-ai-preference-label" className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">Prefer local AI</p>
                       <p id="local-ai-preference-help" className="text-xs text-zinc-500 dark:text-zinc-400 mt-1.5 leading-relaxed">
-                        Try llama.cpp first for Chat, Fast, and Think. Gemini remains the fallback.
+                        {preferLocal
+                          ? 'Try llama.cpp first for Chat, Fast, Think, titles, and memory. Gemini remains the fallback.'
+                          : 'Gemini runs first. Connected llama.cpp models are still used automatically as fallback when Gemini is unavailable.'}
                       </p>
                     </div>
                     <button
@@ -1303,7 +1310,7 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                           : 'bg-zinc-200/70 text-zinc-600 dark:bg-white/10 dark:text-zinc-300'
                       )}
                     >
-                      <span>{preferLocal ? 'Enabled' : 'Automatic only'}</span>
+                      <span>{preferLocal ? 'Enabled' : 'Fallback only'}</span>
                       <span aria-hidden="true" className={clsx('w-8 h-4 rounded-full p-0.5 transition-colors', preferLocal ? 'bg-primary' : 'bg-zinc-400 dark:bg-zinc-600')}>
                         <span className={clsx('block w-3 h-3 rounded-full bg-white shadow-sm transition-transform', preferLocal && 'translate-x-4')} />
                       </span>

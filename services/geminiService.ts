@@ -1,11 +1,17 @@
 import { Message, Attachment, AppMode, GroundingSource, Skill } from '../types';
 import { buildMemoryPromptContext } from './memoryService';
 import {
+  canFallbackToLocalLlama,
   canUseLocalLlama,
+  completeLocalLlamaPrompt,
   getLocalLlamaPreference,
   streamLocalLlamaResponse,
 } from './localLlamaService';
 import { getStoredGeminiModelSelection } from '../utils/geminiModelRouting';
+import {
+  executeWithLocalFallback,
+  normalizeGeneratedChatTitle,
+} from '../utils/localFallbackRouting';
 
 export const streamChatResponse = async (
   history: Message[],
@@ -29,11 +35,11 @@ export const streamChatResponse = async (
         }
       : undefined;
 
-  const preferLocal =
-    (typeof navigator !== 'undefined' && navigator.onLine === false) || getLocalLlamaPreference();
-  const shouldUseLocal = canUseLocalLlama(mode);
+  const isOnline = typeof navigator === 'undefined' || navigator.onLine !== false;
+  const preferLocal = getLocalLlamaPreference();
+  const preferredModel = getStoredGeminiModelSelection() ?? undefined;
 
-  const useLocal = async () => {
+  const runLocal = async (isFallback: boolean) => {
     const result = await streamLocalLlamaResponse({
       history,
       newMessage,
@@ -43,22 +49,14 @@ export const streamChatResponse = async (
       customInstruction,
       memoryContext,
       skillContext,
+      mode,
+      isFallback,
       signal,
     });
     return { text: result.text, metadata: [], toolCalls: [] };
   };
 
-  if (shouldUseLocal && preferLocal) {
-    try {
-      return await useLocal();
-    } catch (localError) {
-      if (typeof navigator === 'undefined' || navigator.onLine === false) throw localError;
-    }
-  }
-
-  const preferredModel = getStoredGeminiModelSelection() ?? undefined;
-
-  try {
+  const runRemote = async () => {
     const response = await fetch('/api/gemini/chat/stream', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -147,14 +145,24 @@ export const streamChatResponse = async (
     }
 
     return { text: finalText, metadata: finalMetadata, toolCalls: finalToolCalls };
-  } catch (remoteError) {
-    if (!shouldUseLocal || signal?.aborted) throw remoteError;
-    try {
-      return await useLocal();
-    } catch {
-      throw remoteError;
-    }
-  }
+  };
+
+  let triedLocalPrimary = false;
+  const { result } = await executeWithLocalFallback({
+    preferLocal,
+    isOnline,
+    allowLocalPrimary: canUseLocalLlama(mode),
+    allowLocalFallback: canFallbackToLocalLlama(mode),
+    signal,
+    runRemote,
+    runLocal: () => {
+      const isFallback = !((preferLocal || !isOnline) && !triedLocalPrimary && canUseLocalLlama(mode));
+      triedLocalPrimary = true;
+      return runLocal(isFallback);
+    },
+  });
+
+  return result;
 };
 
 export const generateImage = async (
@@ -182,20 +190,56 @@ export const generateChatTitle = async (
   assistantMessage?: string
 ): Promise<string> => {
   const preferredModel = getStoredGeminiModelSelection() ?? undefined;
-  const response = await fetch('/api/gemini/title', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      userMessage: userMessage.slice(0, 1000),
-      assistantMessage: assistantMessage?.slice(0, 1000),
-      preferredModel,
-    }),
+  const isOnline = typeof navigator === 'undefined' || navigator.onLine !== false;
+  const preferLocal = getLocalLlamaPreference();
+  const canLocal = typeof window !== 'undefined';
+
+  const { result } = await executeWithLocalFallback({
+    preferLocal,
+    isOnline,
+    allowLocalPrimary: canLocal,
+    allowLocalFallback: canLocal,
+    runRemote: async () => {
+      const response = await fetch('/api/gemini/title', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userMessage: userMessage.slice(0, 1000),
+          assistantMessage: assistantMessage?.slice(0, 1000),
+          preferredModel,
+        }),
+      });
+
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data?.title) {
+        throw new Error(data?.error || 'Could not generate title.');
+      }
+
+      return String(data.title).trim();
+    },
+    runLocal: async () => {
+      const clippedUser = userMessage.trim().slice(0, 800);
+      const clippedAssistant = assistantMessage?.trim().slice(0, 800) || '';
+      const prompt = `Generate a concise, descriptive title (3 to 6 words, max 48 characters) for the chat below.
+Rules:
+- Return ONLY the title text, with no quotation marks, no markdown, no prefixes like "Title:", and no trailing period.
+- Use natural Title Case matching the user's language.
+- Focus on the core topic or goal, not greetings.
+
+User: ${clippedUser || '(attachment or short message)'}${clippedAssistant ? `\nAssistant: ${clippedAssistant}` : ''}`;
+
+      const completion = await completeLocalLlamaPrompt({
+        prompt,
+        maxTokens: 32,
+        temperature: 0.3,
+      });
+      const cleaned = normalizeGeneratedChatTitle(completion.text);
+      if (!cleaned) {
+        throw new Error('Could not generate local title.');
+      }
+      return cleaned;
+    },
   });
 
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok || !data?.title) {
-    throw new Error(data?.error || 'Could not generate title.');
-  }
-
-  return String(data.title).trim();
+  return result;
 };

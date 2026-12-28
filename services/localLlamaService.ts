@@ -5,6 +5,11 @@ import {
   LOCAL_LLAMA_URL,
 } from '../constants';
 import { composeSkillInstructionBlock } from '../utils/skillUtils';
+import {
+  isLocalFallbackCapableMode,
+  isLocalPrimaryCapableMode,
+} from '../utils/localFallbackRouting';
+import { isAbortError } from '../utils/runtimeReliability';
 
 interface LocalChatOptions {
   history: Message[];
@@ -15,6 +20,16 @@ interface LocalChatOptions {
   customInstruction?: string | null;
   memoryContext?: string;
   skillContext?: Pick<Skill, 'name' | 'instructions'> | null;
+  mode?: AppMode;
+  isFallback?: boolean;
+  signal?: AbortSignal;
+}
+
+interface LocalCompletionOptions {
+  systemPrompt?: string;
+  prompt: string;
+  maxTokens?: number;
+  temperature?: number;
   signal?: AbortSignal;
 }
 
@@ -33,6 +48,7 @@ interface LocalChatResult {
 const LOCAL_URL_STORAGE_KEY = 'wesai_local_llama_url';
 const LOCAL_PREFERENCE_STORAGE_KEY = 'wesai_local_llama_preferred';
 const LOCAL_MODEL_STORAGE_KEY = 'wesai_local_llama_model';
+const LOCAL_PROBE_TIMEOUT_MS = 2500;
 let cachedModelId: string | null = null;
 
 const getLocalUrl = (): string => {
@@ -81,28 +97,45 @@ export const setLocalLlamaModelSelection = (modelId: string | null): void => {
   }));
 };
 
-const isLocalCapableMode = (mode: AppMode): boolean =>
-  mode === AppMode.CHAT || mode === AppMode.FAST || mode === AppMode.THINKING;
+const isLocalCapableMode = (mode: AppMode): boolean => isLocalPrimaryCapableMode(mode);
 
 export const canUseLocalLlama = (mode: AppMode): boolean =>
-  isLocalCapableMode(mode) && typeof window !== 'undefined';
+  isLocalPrimaryCapableMode(mode) && typeof window !== 'undefined';
+
+export const canFallbackToLocalLlama = (mode: AppMode): boolean =>
+  isLocalFallbackCapableMode(mode) && typeof window !== 'undefined';
 
 const fetchLocalModels = async (signal?: AbortSignal): Promise<LocalModel[]> => {
-  const response = await fetch(`${getLocalUrl()}/v1/models`, {
-    method: 'GET',
-    cache: 'no-store',
-    signal,
-  });
-  if (!response.ok) {
-    throw new Error(`Local model server unavailable (${response.status}).`);
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), LOCAL_PROBE_TIMEOUT_MS);
+  const forwardAbort = () => controller.abort();
+  if (signal?.aborted) {
+    clearTimeout(timeout);
+    controller.abort();
+  } else {
+    signal?.addEventListener('abort', forwardAbort, { once: true });
   }
 
-  const payload = await response.json().catch(() => ({}));
-  return Array.isArray(payload?.data)
-    ? (payload.data as LocalModel[]).filter(
-        (model) => model?.id && !LOCAL_LLAMA_MODEL_EXCLUSIONS.includes(model.id)
-      )
-    : [];
+  try {
+    const response = await fetch(`${getLocalUrl()}/v1/models`, {
+      method: 'GET',
+      cache: 'no-store',
+      signal: controller.signal,
+    });
+    if (!response.ok) {
+      throw new Error(`Local model server unavailable (${response.status}).`);
+    }
+
+    const payload = await response.json().catch(() => ({}));
+    return Array.isArray(payload?.data)
+      ? (payload.data as LocalModel[]).filter(
+          (model) => model?.id && !LOCAL_LLAMA_MODEL_EXCLUSIONS.includes(model.id)
+        )
+      : [];
+  } finally {
+    clearTimeout(timeout);
+    signal?.removeEventListener('abort', forwardAbort);
+  }
 };
 
 const selectLocalModel = (models: LocalModel[]): LocalModel | undefined => {
@@ -122,8 +155,7 @@ const getLocalModel = async (signal?: AbortSignal): Promise<LocalModel> => {
   if (cachedModelId && (!selectedId || selectedId === cachedModelId)) return { id: cachedModelId };
 
   const models = await fetchLocalModels(signal);
-  const selected =
-    selectLocalModel(models);
+  const selected = selectLocalModel(models);
 
   if (!selected?.id) {
     throw new Error('No local llama.cpp model is available.');
@@ -152,6 +184,7 @@ export const checkLocalLlamaStatus = async (signal?: AbortSignal): Promise<Local
       detail: `${models.length} cached model${models.length === 1 ? '' : 's'} discovered`,
     };
   } catch (error: any) {
+    cachedModelId = null;
     return {
       available: false,
       endpoint,
@@ -196,11 +229,15 @@ const buildLocalMessages = ({
   customInstruction,
   memoryContext,
   skillContext,
+  mode,
+  isFallback,
 }: Omit<LocalChatOptions, 'onChunk' | 'signal'>) => {
   const skillBlock = composeSkillInstructionBlock(skillContext);
   const systemParts = [
     `You are WesAI, a helpful generalist AI workspace partner. Address the user as ${userName || 'Partner'}.`,
-    'You are running locally in offline mode. Be concise, honest about limitations, and do not claim to have used tools or current web data.',
+    isFallback && mode === AppMode.SEARCH
+      ? 'Web Search is temporarily unavailable, so you are answering via the local offline fallback model without live web search or tools. Be concise and honest about limitations.'
+      : 'You are running locally in offline mode. Be concise, honest about limitations, and do not claim to have used tools or current web data.',
     skillBlock,
     customInstruction?.trim() ? `User custom instruction:\n${customInstruction.trim().slice(0, 8000)}` : '',
     memoryContext?.trim() ? `Relevant user memory:\n${memoryContext.trim().slice(0, 8000)}` : '',
@@ -225,69 +262,135 @@ export const streamLocalLlamaResponse = async ({
   customInstruction,
   memoryContext,
   skillContext,
+  mode,
+  isFallback,
   signal,
 }: LocalChatOptions): Promise<LocalChatResult> => {
-  const model = await getLocalModel(signal);
-  const response = await fetch(`${getLocalUrl()}/v1/chat/completions`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      model: model.id,
-      messages: buildLocalMessages({
-        history,
-        newMessage,
-        attachments,
-        userName,
-        customInstruction,
-        memoryContext,
-        skillContext,
-      }),
-      stream: true,
-      temperature: 0.7,
-      max_tokens: 2048,
-    }),
-    signal,
-  });
-
-  if (!response.ok) {
-    const detail = await response.text().catch(() => '');
-    throw new Error(detail || `Local model request failed (${response.status}).`);
-  }
-  if (!response.body) throw new Error('Local model streaming response unavailable.');
-
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = '';
-  let finalText = '';
-
   try {
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-      const frames = buffer.split(/\r?\n\r?\n/);
-      buffer = frames.pop() ?? '';
+    const model = await getLocalModel(signal);
+    const response = await fetch(`${getLocalUrl()}/v1/chat/completions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: model.id,
+        messages: buildLocalMessages({
+          history,
+          newMessage,
+          attachments,
+          userName,
+          customInstruction,
+          memoryContext,
+          skillContext,
+          mode,
+          isFallback,
+        }),
+        stream: true,
+        temperature: 0.7,
+        max_tokens: 2048,
+      }),
+      signal,
+    });
 
-      for (const frame of frames) {
-        for (const line of frame.split(/\r?\n/)) {
-          if (!line.startsWith('data:')) continue;
-          const payload = line.slice(5).trim();
-          if (!payload || payload === '[DONE]') continue;
+    if (!response.ok) {
+      const detail = await response.text().catch(() => '');
+      throw new Error(detail || `Local model request failed (${response.status}).`);
+    }
+    if (!response.body) throw new Error('Local model streaming response unavailable.');
 
-          const event = JSON.parse(payload);
-          const delta = event?.choices?.[0]?.delta?.content;
-          if (typeof delta === 'string' && delta) {
-            finalText += delta;
-            onChunk(finalText);
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let finalText = '';
+
+    try {
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const frames = buffer.split(/\r?\n\r?\n/);
+        buffer = frames.pop() ?? '';
+
+        for (const frame of frames) {
+          for (const line of frame.split(/\r?\n/)) {
+            if (!line.startsWith('data:')) continue;
+            const payload = line.slice(5).trim();
+            if (!payload || payload === '[DONE]') continue;
+
+            try {
+              const event = JSON.parse(payload);
+              const delta = event?.choices?.[0]?.delta?.content;
+              if (typeof delta === 'string' && delta) {
+                finalText += delta;
+                onChunk(finalText);
+              }
+            } catch {
+              // Ignore malformed SSE chunks
+            }
           }
         }
       }
+    } finally {
+      reader.releaseLock();
     }
-  } finally {
-    reader.releaseLock();
+
+    return { text: finalText, model: model.id };
+  } catch (err) {
+    if (!signal?.aborted && !isAbortError(err)) {
+      cachedModelId = null;
+    }
+    throw err;
+  }
+};
+
+export const completeLocalLlamaPrompt = async ({
+  systemPrompt,
+  prompt,
+  maxTokens = 512,
+  temperature = 0.4,
+  signal,
+}: LocalCompletionOptions): Promise<LocalChatResult> => {
+  if (typeof window === 'undefined') {
+    throw new Error('Local model server is unavailable outside the browser.');
   }
 
-  return { text: finalText, model: model.id };
+  try {
+    const model = await getLocalModel(signal);
+    const messages = [
+      ...(systemPrompt?.trim() ? [{ role: 'system', content: systemPrompt.trim() }] : []),
+      { role: 'user', content: prompt },
+    ];
+
+    const response = await fetch(`${getLocalUrl()}/v1/chat/completions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: model.id,
+        messages,
+        stream: false,
+        temperature,
+        max_tokens: maxTokens,
+      }),
+      signal,
+    });
+
+    if (!response.ok) {
+      const detail = await response.text().catch(() => '');
+      throw new Error(detail || `Local model request failed (${response.status}).`);
+    }
+
+    const payload = await response.json().catch(() => ({}));
+    const text = String(payload?.choices?.[0]?.message?.content ?? '').trim();
+    if (!text) {
+      throw new Error('Local model returned an empty completion.');
+    }
+
+    return { text, model: model.id };
+  } catch (err) {
+    if (!signal?.aborted && !isAbortError(err)) {
+      cachedModelId = null;
+    }
+    throw err;
+  }
 };
 
 export const resetLocalLlamaModelCache = () => {

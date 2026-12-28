@@ -20,6 +20,14 @@ import { v4 as uuidv4 } from 'uuid';
 import { auth, db, OperationType, handleFirestoreError, trackFirestoreOps } from './firebase';
 import { ensureUserProfileDoc } from './authService';
 import { getStoredGeminiModelSelection } from '../utils/geminiModelRouting';
+import {
+  completeLocalLlamaPrompt,
+  getLocalLlamaPreference,
+} from './localLlamaService';
+import {
+  executeWithLocalFallback,
+  parseMemorySuggestionList,
+} from '../utils/localFallbackRouting';
 
 export type MemorySource = 'manual' | 'import' | 'chat';
 
@@ -533,22 +541,57 @@ export async function generateMemorySummary(
   userName?: string
 ): Promise<string> {
   const preferredModel = getStoredGeminiModelSelection() ?? undefined;
-  const response = await fetch('/api/gemini/memory/summary', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      memories: memories.map((m) => m.content),
-      userName,
-      preferredModel,
-    }),
+  const isOnline = typeof navigator === 'undefined' || navigator.onLine !== false;
+  const preferLocal = getLocalLlamaPreference();
+  const canLocal = typeof window !== 'undefined' && memories.length > 0;
+
+  const { result: summaryText } = await executeWithLocalFallback({
+    preferLocal,
+    isOnline,
+    allowLocalPrimary: canLocal,
+    allowLocalFallback: canLocal,
+    runRemote: async () => {
+      const response = await fetch('/api/gemini/memory/summary', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          memories: memories.map((m) => m.content),
+          userName,
+          preferredModel,
+        }),
+      });
+
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data?.summary) {
+        throw new Error(data?.error || 'Could not generate memory summary.');
+      }
+
+      return String(data.summary);
+    },
+    runLocal: async () => {
+      const clipped = memories
+        .slice(0, 80)
+        .map((m) => m.content.trim().slice(0, 500))
+        .filter(Boolean);
+      const prompt = `Summarize what is known about the user based ONLY on the saved memory notes below.
+Rules:
+- Write 1 short, warm, well-structured paragraph (3 to 5 sentences max, no fluff).
+- Avoid first-person pronouns (I, my, me). Use natural second-person phrasing ("You...") or clear descriptive language.
+- Do not invent facts not present in the notes.
+
+Saved memories:
+${clipped.map((m) => `- ${m}`).join('\n')}`;
+
+      const completion = await completeLocalLlamaPrompt({
+        prompt,
+        maxTokens: 320,
+        temperature: 0.3,
+      });
+      return completion.text.slice(0, 4000);
+    },
   });
 
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok || !data?.summary) {
-    throw new Error(data?.error || 'Could not generate memory summary.');
-  }
-
-  return saveMemorySummary(String(data.summary));
+  return saveMemorySummary(summaryText);
 }
 
 export async function extractChatMemorySuggestions(
@@ -560,27 +603,67 @@ export async function extractChatMemorySuggestions(
 
   try {
     const existing = getCachedMemories();
+    const existingContents = existing.map((m) => m.content);
     const preferredModel = getStoredGeminiModelSelection() ?? undefined;
-    const response = await fetch('/api/gemini/memory/extract', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        userMessage: userMessage.slice(0, 2000),
-        assistantMessage: assistantMessage.slice(0, 2000),
-        existingMemories: existing.map((m) => m.content),
-        preferredModel,
-      }),
-    });
-    if (!response.ok) return [];
-    const data = await response.json().catch(() => ({}));
-    if (!Array.isArray(data?.suggestions)) return [];
+    const isOnline = typeof navigator === 'undefined' || navigator.onLine !== false;
+    const preferLocal = getLocalLlamaPreference();
+    const canLocal = typeof window !== 'undefined';
 
-    const existingSet = new Set(existing.map((m) => m.content.trim().toLowerCase()));
-    return data.suggestions
-      .filter((s: unknown): s is string => typeof s === 'string' && s.trim().length >= 6)
-      .map((s: string) => s.trim())
-      .filter((s: string) => !existingSet.has(s.toLowerCase()))
-      .slice(0, 3);
+    const { result } = await executeWithLocalFallback({
+      preferLocal,
+      isOnline,
+      allowLocalPrimary: canLocal,
+      allowLocalFallback: canLocal,
+      runRemote: async () => {
+        const response = await fetch('/api/gemini/memory/extract', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            userMessage: userMessage.slice(0, 2000),
+            assistantMessage: assistantMessage.slice(0, 2000),
+            existingMemories: existingContents,
+            preferredModel,
+          }),
+        });
+        if (!response.ok) {
+          throw new Error(`Memory extract failed (${response.status}).`);
+        }
+        const data = await response.json().catch(() => ({}));
+        if (!Array.isArray(data?.suggestions)) return [];
+
+        const existingSet = new Set(existingContents.map((m) => m.trim().toLowerCase()));
+        return data.suggestions
+          .filter((s: unknown): s is string => typeof s === 'string' && s.trim().length >= 6)
+          .map((s: string) => s.trim())
+          .filter((s: string) => !existingSet.has(s.toLowerCase()))
+          .slice(0, 3);
+      },
+      runLocal: async () => {
+        const prompt = `Identify 0 to 3 durable, helpful facts about the user revealed in this chat exchange that are worth remembering for future conversations (such as their role, ongoing project, preferred tech stack, tools, workflow, goals, or communication preference).
+
+Rules:
+- Return ONLY JSON matching: {"suggestions": ["..."]}
+- Write each item as a single concise, neutral statement (under 140 chars), avoiding first-person pronouns (e.g., "Prefers TypeScript with React and Vite").
+- Return {"suggestions": []} if nothing durable was shared, if the user was only asking a one-off question, or if all points are already covered below.
+- Never include passwords, API keys, tokens, or sensitive personal data.
+
+Already saved memories:
+${existingContents.length > 0 ? existingContents.slice(0, 80).map((m) => `- ${m}`).join('\n') : '(none)'}
+
+Exchange:
+User: ${userMessage.trim().slice(0, 2000)}
+Assistant: ${assistantMessage.trim().slice(0, 2000)}`;
+
+        const completion = await completeLocalLlamaPrompt({
+          prompt,
+          maxTokens: 256,
+          temperature: 0.2,
+        });
+        return parseMemorySuggestionList(completion.text, existingContents);
+      },
+    });
+
+    return result;
   } catch {
     return [];
   }
