@@ -63,6 +63,8 @@ The server uses lazy, shared `GoogleGenAI` SDK clients (`sharedAi`, `sharedLiveA
 
 ### Render (canonical full-stack deployment)
 
+Live at `https://wesai.onrender.com` (`/privacy`, `/terms`, `/healthz`).
+
 [render.yaml](../render.yaml) defines the supported full-stack service:
 
 1. Install dependencies (`npm install --include=dev`) and build the Vite frontend (`npm run build`).

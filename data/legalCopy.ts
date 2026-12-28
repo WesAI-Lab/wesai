@@ -13,8 +13,8 @@ export interface LegalDocument {
   sections: LegalSection[];
 }
 
-const lastUpdated = 'December 26, 2026';
-const contactEmail = 'tsumikageno@gmail.com';
+const lastUpdated = 'December 27, 2026';
+const contactEmail = 'nocapjustcarry@gmail.com';
 
 export const LEGAL_COPY: Record<'privacy' | 'terms', LegalDocument> = {
   privacy: {

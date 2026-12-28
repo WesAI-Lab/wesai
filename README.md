@@ -9,6 +9,13 @@
     <img src="https://img.shields.io/badge/runtime-Node.js%20%2B%20Express%20%2B%20Vite-020202?style=flat-square" alt="Runtime" />
     <img src="https://img.shields.io/badge/storage-Firebase%20Firestore-34d399?style=flat-square" alt="Storage" />
   </p>
+
+  <p>
+    <a href="https://wesai.onrender.com">Live App</a> ·
+    <a href="https://wesai.onrender.com/privacy">Privacy Policy</a> ·
+    <a href="https://wesai.onrender.com/terms">Terms of Service</a> ·
+    <a href="https://wesai.onrender.com/healthz">Health Check</a>
+  </p>
 </div>
 
 **WesAI** (v2.7) is a full-stack AI workspace built with **React 19**, **Vite**, **Express**, and **WebSockets**, routing all Gemini chat streaming, structured scoring, memory extraction, image generation, admin telemetry, and real-time Live audio requests through the server.
@@ -65,6 +72,7 @@ Detailed engineering documentation lives in [`AGENT.md`](./AGENT.md) and [`docs/
 - [Brand Kit](./docs/BRAND-KIT.md) — Official logo assets, color tokens, typography, and component consistency rules
 - [Architecture](./docs/ARCHITECTURE.md) — System boundaries, server endpoints, workspace views, and trust boundaries
 - [Operations Guide](./docs/OPERATIONS.md) — Local setup, CI, Render deployment, admin setup, and quota probes
+- [Firebase Auth Template](./docs/FIREBASE-AUTH-TEMPLATE.md) — Google sign-in branding checklist, custom `authDomain` migration steps, and email templates
 - [Roadmap](./docs/ROADMAP.md) — Completed milestones and upcoming outcomes
 
 ---
@@ -128,8 +136,9 @@ WesAI runs a persistent Express backend (`server.ts`) with SSE streaming and a G
    - `ADMIN_EMAILS` — *(Optional)* Extra verified emails allowed to access `/api/admin/*`
    - `NODE_ENV` — `production`
 4. **Authorize the Domain for Google Sign-In**:
-   - Copy your live `https://<your-app>.onrender.com` URL.
-   - Add `<your-app>.onrender.com` under **Firebase Console -> Authentication -> Settings -> Authorized domains**.
+   - Live production URL: `https://wesai.onrender.com` (`/privacy`, `/terms`, `/healthz`).
+   - Add `wesai.onrender.com` under **Firebase Console -> Authentication -> Settings -> Authorized domains**.
+   - Support / legal contact: `nocapjustcarry@gmail.com`.
 
 ---
 

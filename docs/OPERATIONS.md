@@ -81,7 +81,15 @@ When an alert banner appears:
 
 ## Render deployment
 
-The supported deployment is defined by [render.yaml](../render.yaml):
+The supported deployment is defined by [render.yaml](../render.yaml) and is live at:
+
+- **App**: `https://wesai.onrender.com`
+- **Privacy Policy**: `https://wesai.onrender.com/privacy`
+- **Terms of Service**: `https://wesai.onrender.com/terms`
+- **Health Check**: `https://wesai.onrender.com/healthz` (verified `{"status":"ok","geminiConfigured":true}`)
+- **Contact / Support Email**: `nocapjustcarry@gmail.com`
+
+Service configuration:
 
 - Runtime: Node 24
 - Build: `npm install --include=dev && npm run build`
@@ -92,7 +100,7 @@ The supported deployment is defined by [render.yaml](../render.yaml):
 
 After deployment:
 
-1. Request `/healthz` and confirm `status` is `ok`, `geminiConfigured` is `true`, and `x-request-id` is present.
+1. Request `https://wesai.onrender.com/healthz` and confirm `status` is `ok`, `geminiConfigured` is `true`, and `x-request-id` is present.
 2. Sign in with Google and confirm the deployed domain is an authorized Firebase domain.
 3. Test a streamed chat response and an HTML artifact preview.
 4. Test Sort & Decide (`gemini-decision-2`) and, if signed in as an admin, open **Admin & Quotas** to run a quota probe and confirm daily rollup sync.
