@@ -52,16 +52,16 @@ const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
   if (!isOpen || !mounted) return null;
 
   return createPortal(
-    <div ref={dialogRef} tabIndex={-1} className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto p-4" role="alertdialog" aria-modal="true" aria-labelledby="confirmation-modal-title" aria-describedby="confirmation-modal-message">
+    <div ref={dialogRef} tabIndex={-1} className="fixed inset-0 z-[100] flex items-center justify-center overflow-hidden p-4" role="alertdialog" aria-modal="true" aria-labelledby="confirmation-modal-title" aria-describedby="confirmation-modal-message">
       {/* Backdrop */}
       <div 
-        className="modal-backdrop absolute inset-0 transition-opacity animate-in fade-in duration-200"
+        className="modal-backdrop fixed inset-0 transition-opacity animate-in fade-in duration-200"
         onClick={onClose}
         aria-hidden="true"
       />
       
       {/* Modal Content */}
-      <div className="modal-surface relative my-auto w-full max-w-sm max-h-[calc(100dvh-2rem)] overflow-y-auto animate-in fade-in zoom-in-95 duration-200 custom-scrollbar">
+      <div className="modal-surface relative z-10 my-auto w-full max-w-sm max-h-[calc(100dvh-2rem)] overflow-y-auto animate-in fade-in zoom-in-95 duration-200 custom-scrollbar">
         <div className="p-6">
           <div className="flex items-center gap-4 mb-4">
             <div className={`flex-shrink-0 p-3 rounded-full ${iconClasses}`}>

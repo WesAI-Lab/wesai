@@ -296,7 +296,7 @@ const InputArea: React.FC<InputAreaProps> = ({
             <SlashCommandMenu
               isOpen={isSlashMenuOpen}
               query={text}
-              onClose={() => setSlashDismissedFor(null)}
+              onClose={handleCloseSlashMenu}
               onSetMode={(nextMode) => {
                 onSetMode(nextMode);
                 setText('');

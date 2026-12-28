@@ -93,6 +93,7 @@ const Sidebar: React.FC<SidebarProps> = ({
   isAdminOpen
 }) => {
   const [isCustomizeOpen, setIsCustomizeOpen] = React.useState(false);
+  const [isMoreOpen, setIsMoreOpen] = React.useState(false);
   const sidebarRef = React.useRef<HTMLDivElement>(null);
   // Logic extracted to hook
   const {
@@ -109,7 +110,7 @@ const Sidebar: React.FC<SidebarProps> = ({
   } = useSidebarLogic({ onUpdateSessionTitle, onDeleteSession });
 
   const isMobile = useIsMobile();
-  const isMobileDrawerActive = isMobile && isOpen && !isCustomizeOpen && !sessionToDelete && !isSearchOpen;
+  const isMobileDrawerActive = isMobile && isOpen && !isCustomizeOpen && !isMoreOpen && !sessionToDelete && !isSearchOpen;
   useDialogFocus(isMobileDrawerActive, sidebarRef, onCloseMobile);
 
   const {
@@ -173,6 +174,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                 isAdminOpen={isAdminOpen}
                 prefs={prefs}
                 onOpenCustomize={() => setIsCustomizeOpen(true)}
+                onMoreOpenChange={setIsMoreOpen}
             />
 
             {/* Session List */}

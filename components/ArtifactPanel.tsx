@@ -443,16 +443,18 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
   }, [activeArtifact, isHtmlArtifact, isEditing]);
 
   const handleDialogEscape = useCallback(() => {
-    if (isVersionsOpen) {
+    if (isShareOpen) {
+      setIsShareOpen(false);
+    } else if (isVersionsOpen) {
       setIsVersionsOpen(false);
     } else if (isMaximized) {
       setIsMaximized(false);
     } else {
       closeArtifact();
     }
-  }, [closeArtifact, isMaximized, isVersionsOpen]);
+  }, [closeArtifact, isMaximized, isShareOpen, isVersionsOpen]);
 
-  useDialogFocus(isModalOverlay && !versionToDelete, panelRef, handleDialogEscape);
+  useDialogFocus(isModalOverlay && !versionToDelete && !isRevokeShareModalOpen, panelRef, handleDialogEscape);
 
   // Close on Escape key & Save version on Cmd/Ctrl+S while editing
   useEffect(() => {
@@ -463,13 +465,13 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId }) => {
         handleSaveVersion();
         return;
       }
-      if (e.key === 'Escape' && !isModalOverlay && !versionToDelete) {
+      if (e.key === 'Escape' && !isModalOverlay && !versionToDelete && !isRevokeShareModalOpen) {
         handleDialogEscape();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [activeArtifact, handleDialogEscape, isEditing, isHtmlArtifact, isModalOverlay, versionToDelete, handleSaveVersion]);
+  }, [activeArtifact, handleDialogEscape, isEditing, isHtmlArtifact, isModalOverlay, isRevokeShareModalOpen, versionToDelete, handleSaveVersion]);
 
   // Drag-to-resize left handle on desktop
   useEffect(() => {

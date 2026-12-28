@@ -1,4 +1,4 @@
-import React, { memo, useEffect, useRef, useState } from 'react';
+import React, { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
     SquarePen,
@@ -12,6 +12,7 @@ import {
     ShieldCheck,
     SlidersHorizontal,
     Sparkles,
+    X,
 } from 'lucide-react';
 import clsx from 'clsx';
 import WesAILogo from './WesAILogo';
@@ -40,71 +41,147 @@ interface SidebarHeaderProps {
     isAdminOpen?: boolean;
     prefs: SidebarPreferences;
     onOpenCustomize: () => void;
+    onMoreOpenChange?: (isOpen: boolean) => void;
 }
 
 interface SidebarPopoverProps {
     isOpen: boolean;
     anchorRef: React.RefObject<HTMLButtonElement | null>;
     onClose: () => void;
+    title: string;
     label: string;
     placement?: 'left' | 'right';
     children: React.ReactNode;
 }
 
+const POPOVER_GUTTER = 12;
+const POPOVER_ANCHOR_GAP = 8;
+const POPOVER_MAX_WIDTH = 256;
+const POPOVER_MAX_HEIGHT = 420;
+const POPOVER_MIN_HEIGHT = 120;
+
 const SidebarPopover: React.FC<SidebarPopoverProps> = ({
     isOpen,
     anchorRef,
     onClose,
+    title,
     label,
     placement = 'left',
     children,
 }) => {
-    const [position, setPosition] = useState({ top: 0, left: 0 });
-    const popoverRef = useRef<HTMLDivElement>(null);
+    const [style, setStyle] = useState<React.CSSProperties>({
+        top: POPOVER_GUTTER,
+        left: POPOVER_GUTTER,
+        width: POPOVER_MAX_WIDTH,
+        maxHeight: POPOVER_MAX_HEIGHT,
+    });
+    const containerRef = useRef<HTMLDivElement>(null);
+    const closeButtonRef = useRef<HTMLButtonElement>(null);
 
-    useDialogFocus(isOpen, popoverRef, onClose);
+    useDialogFocus(isOpen, containerRef, onClose, closeButtonRef);
+
+    const updatePosition = useCallback(() => {
+        const anchor = anchorRef.current;
+        if (!anchor) return;
+        const rect = anchor.getBoundingClientRect();
+        const vv = window.visualViewport;
+        const vh = vv ? vv.height : window.innerHeight;
+        const vw = vv ? vv.width : window.innerWidth;
+        const offsetTop = vv ? vv.offsetTop : 0;
+        const offsetLeft = vv ? vv.offsetLeft : 0;
+
+        const width = Math.max(200, Math.min(POPOVER_MAX_WIDTH, vw - POPOVER_GUTTER * 2));
+        const preferredLeft =
+            placement === 'right' ? rect.right + POPOVER_ANCHOR_GAP : rect.left - width - POPOVER_ANCHOR_GAP;
+        const left =
+            preferredLeft + width <= offsetLeft + vw - POPOVER_GUTTER && preferredLeft >= offsetLeft + POPOVER_GUTTER
+                ? preferredLeft
+                : Math.max(
+                      offsetLeft + POPOVER_GUTTER,
+                      Math.min(rect.left, offsetLeft + vw - width - POPOVER_GUTTER)
+                  );
+
+        const spaceBelow = offsetTop + vh - rect.bottom - POPOVER_ANCHOR_GAP - POPOVER_GUTTER;
+        const spaceAbove = rect.top - offsetTop - POPOVER_ANCHOR_GAP - POPOVER_GUTTER;
+        const openBelow = spaceBelow >= 200 || spaceBelow >= spaceAbove;
+
+        if (openBelow) {
+            setStyle({
+                top: Math.max(offsetTop + POPOVER_GUTTER, rect.bottom + POPOVER_ANCHOR_GAP),
+                left,
+                width,
+                maxHeight: Math.max(POPOVER_MIN_HEIGHT, Math.min(POPOVER_MAX_HEIGHT, spaceBelow)),
+            });
+        } else {
+            setStyle({
+                bottom: Math.max(POPOVER_GUTTER, window.innerHeight - rect.top + POPOVER_ANCHOR_GAP),
+                left,
+                width,
+                maxHeight: Math.max(POPOVER_MIN_HEIGHT, Math.min(POPOVER_MAX_HEIGHT, spaceAbove)),
+            });
+        }
+    }, [anchorRef, placement]);
+
+    useLayoutEffect(() => {
+        if (!isOpen) return;
+        updatePosition();
+    }, [isOpen, updatePosition]);
 
     useEffect(() => {
         if (!isOpen) return;
-
-        const updatePosition = () => {
-            const anchor = anchorRef.current;
-            if (!anchor) return;
-            const rect = anchor.getBoundingClientRect();
-            const width = 256;
-            const gutter = 8;
-            const left = placement === 'right' ? rect.right + gutter : rect.left - width - gutter;
-            setPosition({
-                top: Math.min(rect.bottom + gutter, window.innerHeight - gutter),
-                left: Math.max(gutter, Math.min(left, window.innerWidth - width - gutter)),
-            });
-        };
-
-        updatePosition();
+        const vv = window.visualViewport;
         window.addEventListener('resize', updatePosition);
         window.addEventListener('scroll', updatePosition, true);
+        vv?.addEventListener('resize', updatePosition);
+        vv?.addEventListener('scroll', updatePosition);
         return () => {
             window.removeEventListener('resize', updatePosition);
             window.removeEventListener('scroll', updatePosition, true);
+            vv?.removeEventListener('resize', updatePosition);
+            vv?.removeEventListener('scroll', updatePosition);
         };
-    }, [anchorRef, isOpen, placement]);
+    }, [isOpen, updatePosition]);
 
     if (!isOpen) return null;
 
     return createPortal(
-        <>
-            <button type="button" className="fixed inset-0 z-[70] cursor-default" onClick={onClose} aria-label={`Close ${label}`} />
+        <div
+            ref={containerRef}
+            tabIndex={-1}
+            className="fixed inset-0 z-[80] outline-none"
+        >
             <div
-                ref={popoverRef}
-                tabIndex={-1}
+                className="fixed inset-0 bg-black/20 dark:bg-black/40 transition-opacity"
+                onClick={onClose}
+                aria-hidden="true"
+            />
+            <div
                 role="dialog"
+                aria-modal="true"
                 aria-label={label}
-                className="fixed z-[80] max-h-[calc(100dvh-1rem)] w-64 overflow-y-auto rounded-xl border border-zinc-200 bg-white p-2 shadow-xl dark:border-white/10 dark:bg-[#111114] custom-scrollbar outline-none"
-                style={{ top: position.top, left: position.left }}
+                className="fixed z-10 flex flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-2xl dark:border-white/10 dark:bg-[#111114] animate-in fade-in zoom-in-95 duration-150"
+                style={style}
             >
-                {children}
+                <div className="shrink-0 flex items-center justify-between gap-2 px-3 py-2 border-b border-zinc-100 dark:border-white/10">
+                    <span className="text-xs font-semibold text-zinc-900 dark:text-white truncate">{title}</span>
+                    <button
+                        ref={closeButtonRef}
+                        type="button"
+                        onClick={onClose}
+                        aria-label={`Close ${label}`}
+                        className={clsx(
+                            'p-1 rounded-md text-zinc-500 hover:text-zinc-900 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-white/10 transition-colors shrink-0',
+                            HOVER_TOKENS.focusRing
+                        )}
+                    >
+                        <X size={14} aria-hidden="true" />
+                    </button>
+                </div>
+                <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-1.5 custom-scrollbar">
+                    {children}
+                </div>
             </div>
-        </>,
+        </div>,
         document.body
     );
 };
@@ -130,9 +207,17 @@ const SidebarHeader: React.FC<SidebarHeaderProps> = ({
     isAdminOpen = false,
     prefs,
     onOpenCustomize,
+    onMoreOpenChange,
 }) => {
     const [isMoreOpen, setIsMoreOpen] = useState(false);
     const moreButtonRef = useRef<HTMLButtonElement>(null);
+
+    useEffect(() => {
+        onMoreOpenChange?.(isMoreOpen);
+        return () => {
+            if (isMoreOpen) onMoreOpenChange?.(false);
+        };
+    }, [isMoreOpen, onMoreOpenChange]);
 
     return (
         <div className="px-3 pt-3.5 pb-2 shrink-0 overflow-x-hidden">
@@ -268,6 +353,7 @@ const SidebarHeader: React.FC<SidebarHeaderProps> = ({
                         type="button"
                         ref={moreButtonRef}
                         onClick={() => setIsMoreOpen((v) => !v)}
+                        aria-haspopup="dialog"
                         aria-expanded={isMoreOpen}
                         className={clsx(HOVER_TOKENS.sidebarNavItem, HOVER_TOKENS.focusRing, isMoreOpen ? HOVER_TOKENS.sidebarNavActive : HOVER_TOKENS.sidebarNavIdle)}
                     >
@@ -275,7 +361,7 @@ const SidebarHeader: React.FC<SidebarHeaderProps> = ({
                         <span className="truncate">More</span>
                     </button>
                     {isMoreOpen && (
-                        <SidebarPopover isOpen={isMoreOpen} anchorRef={moreButtonRef} onClose={() => setIsMoreOpen(false)} label="More navigation options" placement="right">
+                        <SidebarPopover isOpen={isMoreOpen} anchorRef={moreButtonRef} onClose={() => setIsMoreOpen(false)} title="More" label="More navigation options" placement="right">
                             {onOpenTemplates && !prefs.showTemplates && <button type="button" onClick={() => { setIsMoreOpen(false); onOpenTemplates(); }} className={clsx(HOVER_TOKENS.sidebarNavItem, HOVER_TOKENS.focusRing, isTemplatesOpen ? HOVER_TOKENS.sidebarNavActive : HOVER_TOKENS.sidebarNavIdle)}><LayoutTemplate size={16} /><span>Templates</span></button>}
                             {onOpenDecisions && !prefs.showDecisions && <button type="button" onClick={() => { setIsMoreOpen(false); onOpenDecisions(); }} className={clsx(HOVER_TOKENS.sidebarNavItem, HOVER_TOKENS.focusRing, isDecisionsOpen ? HOVER_TOKENS.sidebarNavActive : HOVER_TOKENS.sidebarNavIdle)}><Scale size={16} /><span>Sort &amp; Decide</span></button>}
                             {onOpenMemory && !prefs.showMemory && <button type="button" onClick={() => { setIsMoreOpen(false); onOpenMemory(); }} className={clsx(HOVER_TOKENS.sidebarNavItem, HOVER_TOKENS.focusRing, isMemoryOpen ? HOVER_TOKENS.sidebarNavActive : HOVER_TOKENS.sidebarNavIdle)}><Brain size={16} /><span>Memory</span></button>}

@@ -433,6 +433,7 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAccount 
                 
                 {ui.sidebarOpen && (
                     <div 
+                        data-dialog-keep-alive="true"
                         className="fixed inset-0 bg-black/50 z-30 md:hidden backdrop-blur-sm animate-in fade-in duration-200"
                         onClick={ui.closeMobileSidebar}
                         aria-hidden="true"

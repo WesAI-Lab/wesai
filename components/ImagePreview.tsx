@@ -34,22 +34,23 @@ const ImagePreview: React.FC<ImagePreviewProps> = ({ src, onClose, alt = "Previe
         className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/90 backdrop-blur-md animate-in fade-in duration-200"
         onClick={onClose}
     >
-        <div className="relative max-w-5xl max-h-[90vh] w-full flex items-center justify-center">
-            <button
-                ref={closeRef}
-                className="absolute -top-12 right-0 p-2 text-white/70 hover:text-white bg-white/10 hover:bg-white/20 rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-                onClick={(e) => {
-                    e.stopPropagation();
-                    onClose();
-                }}
-                aria-label="Close preview"
-            >
-                <X size={24} />
-            </button>
+        <button
+            ref={closeRef}
+            type="button"
+            className="fixed top-4 right-4 z-10 p-2 text-white/80 hover:text-white bg-black/50 hover:bg-black/70 border border-white/15 rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+            onClick={(e) => {
+                e.stopPropagation();
+                onClose();
+            }}
+            aria-label="Close preview"
+        >
+            <X size={24} aria-hidden="true" />
+        </button>
+        <div className="relative max-w-5xl max-h-[calc(100dvh-2rem)] w-full flex items-center justify-center">
             <img 
                 src={src} 
                 alt={alt} 
-                className="max-w-full max-h-[90vh] object-contain rounded-lg shadow-2xl animate-in zoom-in-95 duration-300"
+                className="max-w-full max-h-[calc(100dvh-2rem)] object-contain rounded-lg shadow-2xl animate-in zoom-in-95 duration-300"
                 onClick={(e) => e.stopPropagation()} 
             />
         </div>

@@ -237,7 +237,7 @@ const WelcomeTour: React.FC<WelcomeTourProps> = ({ onComplete, isOpen }) => {
              >
                 
                 {/* Header Image/Icon Area */}
-                <div className="bg-gradient-to-r from-[#34d399]/15 to-[#22d3ee]/15 p-6 pb-4 border-b border-zinc-100 dark:border-white/5">
+                <div className="shrink-0 bg-gradient-to-r from-[#34d399]/15 to-[#22d3ee]/15 p-6 pb-4 border-b border-zinc-100 dark:border-white/5">
                     <div className="flex items-start justify-between">
                         <div className="p-2 rounded-lg bg-white dark:bg-white/10 shadow-sm text-emerald-700 dark:text-[#34d399]">
                              <Map size={20} />
@@ -264,7 +264,7 @@ const WelcomeTour: React.FC<WelcomeTourProps> = ({ onComplete, isOpen }) => {
                 </div>
 
                 {/* Footer Controls */}
-                <div className="p-4 bg-zinc-50 dark:bg-black/20 flex items-center justify-between border-t border-zinc-100 dark:border-white/5">
+                <div className="shrink-0 p-4 bg-zinc-50 dark:bg-black/20 flex items-center justify-between border-t border-zinc-100 dark:border-white/5">
                     <div className="flex gap-1">
                         {TOUR_STEPS.map((_, idx) => (
                             <div 

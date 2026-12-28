@@ -42,6 +42,12 @@ import {
 import { saveCustomInstructionToCloud } from '../services/authService';
 import { saveSession } from '../services/storageService';
 import { useToast } from '../contexts/ToastContext';
+import {
+  buildWesAiMemoryExport,
+  downloadWesAiMemoryExport,
+  formatMemoriesAsBullets,
+  parseWesAiMemoryExportJson,
+} from '../utils/memoryExportUtils';
 import WorkspaceViewShell from './WorkspaceViewShell';
 import ConfirmationModal from './ConfirmationModal';
 
@@ -325,6 +331,38 @@ const MemoryView: React.FC<MemoryViewProps> = ({
     }
   }, [importText, addToast]);
 
+  const handleExportMemoryJson = useCallback(() => {
+    if (memories.length === 0 && !summary.trim() && !customInstruction.trim()) {
+      addToast('No memories or instructions to export yet', 'info');
+      return;
+    }
+    const payload = buildWesAiMemoryExport({
+      memories,
+      enabled,
+      summary,
+      customInstruction,
+    });
+    downloadWesAiMemoryExport(payload);
+    addToast(
+      `Exported ${payload.memories.length} ${payload.memories.length === 1 ? 'memory' : 'memories'} (WesAI format)`,
+      'success'
+    );
+  }, [memories, enabled, summary, customInstruction, addToast]);
+
+  const handleCopyMemoryNotes = useCallback(async () => {
+    const notes = formatMemoriesAsBullets({ memories, summary, customInstruction });
+    if (!notes.trim()) {
+      addToast('No memories or instructions to copy yet', 'info');
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(notes);
+      addToast('Memories copied as notes', 'success');
+    } catch {
+      addToast('Could not copy memories', 'error');
+    }
+  }, [memories, summary, customInstruction, addToast]);
+
   const handleImportChatsFile = useCallback(
     async (e: React.ChangeEvent<HTMLInputElement>) => {
       const file = e.target.files?.[0];
@@ -334,9 +372,39 @@ const MemoryView: React.FC<MemoryViewProps> = ({
       setIsImportingChats(true);
       try {
         const text = await file.text();
+
+        // Check if this is a WesAI memory export file first for seamless round-trip import
+        const memoryExport = parseWesAiMemoryExportJson(text);
+        if (memoryExport) {
+          if (memoryExport.memories.length > 0) {
+            const existingSet = new Set(memories.map((m) => m.content.trim().toLowerCase()));
+            const newItems = memoryExport.memories
+              .map((m) => m.content)
+              .filter((c) => !existingSet.has(c.trim().toLowerCase()));
+            if (newItems.length > 0) {
+              const added = await addMemoriesBulk(newItems, 'import');
+              setMemories((prev) => [...added.slice().reverse(), ...prev]);
+            }
+            addToast(
+              newItems.length > 0
+                ? `Imported ${newItems.length} ${newItems.length === 1 ? 'memory' : 'memories'} from WesAI export`
+                : 'All memories in that file are already saved',
+              newItems.length > 0 ? 'success' : 'info'
+            );
+          } else {
+            addToast('That WesAI memory export has no saved facts', 'info');
+          }
+          if (memoryExport.customInstruction && !customInstruction.trim()) {
+            setCustomInstruction(memoryExport.customInstruction);
+            localStorage.setItem('wesai_custom_instruction', memoryExport.customInstruction);
+            await saveCustomInstructionToCloud(memoryExport.customInstruction);
+          }
+          return;
+        }
+
         const imported = parseChatExportJson(text);
         if (imported.length === 0) {
-          addToast('No compatible conversations found in that JSON file', 'info');
+          addToast('No compatible conversations or memories found in that JSON file', 'info');
           return;
         }
         for (const session of imported) {
@@ -350,7 +418,7 @@ const MemoryView: React.FC<MemoryViewProps> = ({
         setIsImportingChats(false);
       }
     },
-    [userId, onSessionsImported, addToast]
+    [userId, onSessionsImported, addToast, memories, customInstruction]
   );
 
   const handleSaveInstructions = useCallback(async () => {
@@ -546,21 +614,59 @@ const MemoryView: React.FC<MemoryViewProps> = ({
                 className="w-full text-left rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-white/10 p-5 hover:border-zinc-300 dark:hover:border-white/20 transition-colors flex items-center justify-between gap-4 group"
               >
                 <div className="space-y-2 min-w-0">
-                  <Download size={20} className="text-zinc-700 dark:text-zinc-300" />
+                  <Upload size={20} className="text-zinc-700 dark:text-zinc-300" aria-hidden="true" />
                   <div>
                     <h3 className="text-[15px] font-semibold text-zinc-900 dark:text-white">
                       Import memory &amp; chats
                     </h3>
                     <p className="text-sm text-zinc-500 dark:text-zinc-400 mt-0.5 leading-relaxed">
-                      Bring over context from ChatGPT, Claude, Gemini, or upload exported .json chats
+                      Bring over context from ChatGPT, Claude, Gemini, or upload exported .json chats &amp; memories
                     </p>
                   </div>
                 </div>
                 <ChevronRight
                   size={18}
+                  aria-hidden="true"
                   className="text-zinc-400 group-hover:translate-x-0.5 transition-transform shrink-0"
                 />
               </button>
+
+              {/* Export Memory Card */}
+              <div className="rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-white/10 p-5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="space-y-2 min-w-0">
+                    <Download size={20} className="text-zinc-700 dark:text-zinc-300" aria-hidden="true" />
+                    <div>
+                      <h3 className="text-[15px] font-semibold text-zinc-900 dark:text-white">
+                        Export memory (WesAI format)
+                      </h3>
+                      <p className="text-sm text-zinc-500 dark:text-zinc-400 mt-0.5 leading-relaxed">
+                        Download your saved memories, summary, and instructions as a portable <code>.json</code> file you can back up or re-import anytime.
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={handleCopyMemoryNotes}
+                      disabled={memories.length === 0 && !summary.trim() && !customInstruction.trim()}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium text-zinc-700 dark:text-zinc-200 border border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/[0.06] disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap"
+                    >
+                      <Copy size={13} aria-hidden="true" />
+                      <span>Copy notes</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleExportMemoryJson}
+                      disabled={memories.length === 0 && !summary.trim() && !customInstruction.trim()}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-zinc-900 dark:bg-white text-white dark:text-[#020202] hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed transition-opacity whitespace-nowrap"
+                    >
+                      <Download size={13} aria-hidden="true" />
+                      <span>Export .json</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
 
               {/* Instructions for WesAI Card */}
               <button
@@ -717,9 +823,9 @@ const MemoryView: React.FC<MemoryViewProps> = ({
 
             {/* Import chats (.json) */}
             <div className="pt-6 border-t border-zinc-200 dark:border-white/10">
-              <h2 className="text-lg font-semibold text-zinc-950 dark:text-white">Import chats</h2>
+              <h2 className="text-lg font-semibold text-zinc-950 dark:text-white">Import chats or memory backup</h2>
               <p className="text-sm text-zinc-500 dark:text-zinc-400 mt-1">
-                Export your chats as a <code>.json</code> file (ChatGPT or WesAI format) and upload them directly into your thread history.
+                Upload a <code>.json</code> export (ChatGPT chats, WesAI chats, or a WesAI memory backup file).
               </p>
 
               <input
@@ -806,13 +912,23 @@ const MemoryView: React.FC<MemoryViewProps> = ({
                   )}
                 </div>
 
-                <button
-                  type="button"
-                  onClick={handleClearAll}
-                  className="text-xs font-medium text-red-500 hover:text-red-400 px-2.5 py-2 rounded-lg hover:bg-red-500/10 transition-colors shrink-0"
-                >
-                  Delete all
-                </button>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={handleExportMemoryJson}
+                    className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-200 px-2.5 py-2 rounded-lg border border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap"
+                  >
+                    <Download size={13} aria-hidden="true" />
+                    <span className="hidden sm:inline">Export</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleClearAll}
+                    className="text-xs font-medium text-red-500 hover:text-red-400 px-2.5 py-2 rounded-lg hover:bg-red-500/10 transition-colors shrink-0 whitespace-nowrap"
+                  >
+                    Delete all
+                  </button>
+                </div>
               </div>
             )}
 

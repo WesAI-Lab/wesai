@@ -29,9 +29,13 @@ import { useToast } from '../contexts/ToastContext';
 import { useDialogFocus } from '../hooks/useDialogFocus';
 import { useSkills } from '../hooks/useSkills';
 import {
+  getCachedMemories,
+  getCachedMemoryEnabled,
+  getCachedMemorySummary,
   getCachedAutoExtractEnabled,
   setAutoExtractEnabled,
 } from '../services/memoryService';
+import { buildWesAiMemoryExport, downloadWesAiMemoryExport } from '../utils/memoryExportUtils';
 
 type SettingsTab = 'general' | 'account' | 'personalization' | 'shortcuts' | 'data';
 
@@ -186,6 +190,32 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
     URL.revokeObjectURL(url);
   }, [sessions]);
 
+  const handleExportMemory = useCallback(() => {
+    const cachedMemories = getCachedMemories(user?.id);
+    const cachedSummary = getCachedMemorySummary(user?.id);
+    const cachedEnabled = getCachedMemoryEnabled(user?.id);
+    const instruction =
+      customInstruction.trim() ||
+      (typeof window !== 'undefined' ? localStorage.getItem('wesai_custom_instruction') || '' : '');
+
+    if (cachedMemories.length === 0 && !cachedSummary.trim() && !instruction.trim()) {
+      addToast('No memories or instructions to export yet', 'info');
+      return;
+    }
+
+    const payload = buildWesAiMemoryExport({
+      memories: cachedMemories,
+      enabled: cachedEnabled,
+      summary: cachedSummary,
+      customInstruction: instruction,
+    });
+    downloadWesAiMemoryExport(payload);
+    addToast(
+      `Exported ${payload.memories.length} ${payload.memories.length === 1 ? 'memory' : 'memories'} (WesAI format)`,
+      'success'
+    );
+  }, [user?.id, customInstruction, addToast]);
+
   const handleSwitchAccountClick = useCallback(async () => {
     if (!onSwitchAccount || isSwitchingAccount) return;
     setIsSwitchingAccount(true);
@@ -224,18 +254,18 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
       <div
         ref={dialogRef}
         tabIndex={-1}
-        className="fixed inset-0 z-[90] flex items-center justify-center overflow-y-auto p-3 sm:p-6"
+        className="fixed inset-0 z-[90] flex items-center justify-center overflow-hidden p-3 sm:p-6 outline-none"
         role="dialog"
         aria-modal="true"
         aria-label="Settings"
       >
         <div
-          className="modal-backdrop absolute inset-0 transition-opacity duration-200"
+          className="modal-backdrop fixed inset-0 transition-opacity duration-200"
           onClick={onClose}
           aria-hidden="true"
         />
 
-        <div className="modal-surface relative my-auto w-full max-w-3xl h-[min(620px,calc(100dvh-2rem))] max-h-[calc(100dvh-2rem)] overflow-hidden flex flex-col md:flex-row animate-in fade-in zoom-in-95 duration-200">
+        <div className="modal-surface relative z-10 my-auto w-full max-w-3xl h-[min(620px,calc(100dvh-2rem))] max-h-[calc(100dvh-2rem)] overflow-hidden flex flex-col md:flex-row animate-in fade-in zoom-in-95 duration-200">
           {/* Sidebar Navigation (desktop) / Top Tab Bar (mobile) */}
           <aside className="md:w-52 shrink-0 bg-[#f8f9fb] dark:bg-[#141416] border-b md:border-b-0 md:border-r border-zinc-200/80 dark:border-white/[0.08] flex flex-col">
             <div className="flex items-center justify-between px-4 pt-4 pb-3 md:px-5 md:pt-5 md:pb-4">
@@ -766,6 +796,21 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                         className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium text-zinc-800 dark:text-zinc-200 border border-zinc-200 dark:border-white/10 hover:bg-zinc-50 dark:hover:bg-white/[0.06] transition-colors disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap shrink-0"
                       >
                         <Download size={14} />
+                        <span>Export JSON</span>
+                      </button>
+                    }
+                  />
+
+                  <SettingsRow
+                    title="Export memory"
+                    description="Download saved memories, summary, and instructions as a portable WesAI JSON backup."
+                    action={
+                      <button
+                        type="button"
+                        onClick={handleExportMemory}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium text-zinc-800 dark:text-zinc-200 border border-zinc-200 dark:border-white/10 hover:bg-zinc-50 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0"
+                      >
+                        <Download size={14} aria-hidden="true" />
                         <span>Export JSON</span>
                       </button>
                     }

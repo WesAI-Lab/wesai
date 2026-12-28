@@ -45,16 +45,28 @@ const SidebarCustomizeModal: React.FC<SidebarCustomizeModalProps> = ({
       const anchor = anchorRef.current;
       if (!anchor) return;
       const rect = anchor.getBoundingClientRect();
-      const width = Math.min(320, window.innerWidth - 32);
+      const vv = window.visualViewport;
+      const vh = vv ? vv.height : window.innerHeight;
+      const vw = vv ? vv.width : window.innerWidth;
+      const offsetTop = vv ? vv.offsetTop : 0;
+      const offsetLeft = vv ? vv.offsetLeft : 0;
+      const width = Math.min(320, vw - 32);
       setPosition({
-        top: Math.max(16, Math.min(72, window.innerHeight - 520)),
-        left: Math.max(16, Math.min(rect.right + 12, window.innerWidth - width - 16)),
+        top: Math.max(offsetTop + 16, Math.min(offsetTop + 72, offsetTop + vh - 520)),
+        left: Math.max(offsetLeft + 16, Math.min(rect.right + 12, offsetLeft + vw - width - 16)),
       });
     };
 
     updatePosition();
+    const vv = window.visualViewport;
     window.addEventListener('resize', updatePosition);
-    return () => window.removeEventListener('resize', updatePosition);
+    vv?.addEventListener('resize', updatePosition);
+    vv?.addEventListener('scroll', updatePosition);
+    return () => {
+      window.removeEventListener('resize', updatePosition);
+      vv?.removeEventListener('resize', updatePosition);
+      vv?.removeEventListener('scroll', updatePosition);
+    };
   }, [anchorRef, isOpen]);
 
   if (!isOpen) return null;
@@ -71,9 +83,9 @@ const SidebarCustomizeModal: React.FC<SidebarCustomizeModalProps> = ({
 
   return createPortal(
     <div ref={dialogRef} tabIndex={-1} className="fixed inset-0 z-[90] outline-none" role="dialog" aria-modal="true" aria-labelledby="customize-sidebar-title">
-      <button type="button" className="absolute inset-0 cursor-default bg-transparent" onClick={onClose} aria-label="Close customize sidebar" />
-      <div className="modal-surface fixed max-h-[calc(100dvh-2rem)] w-[min(20rem,calc(100vw-2rem))] overflow-y-auto p-4 custom-scrollbar" style={{ top: position.top, left: position.left }}>
-        <div className="mb-3 flex items-center justify-between gap-3">
+      <div className="fixed inset-0 bg-black/20 dark:bg-black/40 transition-opacity" onClick={onClose} aria-hidden="true" />
+      <div className="modal-surface fixed z-10 flex flex-col max-h-[calc(100dvh-2rem)] w-[min(20rem,calc(100vw-2rem))] overflow-hidden" style={{ top: position.top, left: position.left }}>
+        <div className="shrink-0 flex items-center justify-between gap-3 px-4 py-3 border-b border-zinc-200/80 dark:border-white/10">
           <h2 id="customize-sidebar-title" className="text-sm font-semibold text-zinc-950 dark:text-white">Customize sidebar</h2>
           <div className="flex items-center gap-1">
             <button
@@ -91,6 +103,7 @@ const SidebarCustomizeModal: React.FC<SidebarCustomizeModalProps> = ({
           </div>
         </div>
 
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 custom-scrollbar">
         <div className="space-y-1">
           <div className="mb-1 text-[11px] font-medium text-zinc-500 dark:text-zinc-400">Sidebar sections</div>
           {visibilityItems.filter((item) => available[item.key]).map((item) => {
@@ -139,6 +152,7 @@ const SidebarCustomizeModal: React.FC<SidebarCustomizeModalProps> = ({
               <Check size={11} strokeWidth={3} />
             </span>
           </button>
+        </div>
         </div>
       </div>
     </div>,

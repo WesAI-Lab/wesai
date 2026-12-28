@@ -203,19 +203,19 @@ export const CodeSandboxRunner: React.FC<CodeSandboxRunnerProps> = ({
 
       <div className="relative w-full max-w-5xl h-[min(720px,calc(100dvh-2rem))] bg-[#0f0f12] border border-white/10 rounded-2xl shadow-2xl flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-200">
         {/* Header */}
-        <div className="flex items-center justify-between px-5 py-3.5 bg-[#141418] border-b border-white/10 shrink-0">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-[#34d399]">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 sm:px-5 py-3 bg-[#141418] border-b border-white/10 shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-[#34d399] shrink-0">
               <Terminal size={16} />
             </div>
-            <div>
-              <h2 className="text-sm font-semibold text-white">
+            <div className="min-w-0">
+              <h2 className="text-sm font-semibold text-white truncate">
                 {fileName ? `Sandbox: ${fileName}` : `Interactive Code Sandbox (${language})`}
               </h2>
-              <p className="text-xs text-zinc-400">Live code editing, execution &amp; self-healing AI fixes</p>
+              <p className="text-xs text-zinc-400 truncate">Live code editing, execution &amp; self-healing AI fixes</p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             {hasError && (
               <button
                 type="button"

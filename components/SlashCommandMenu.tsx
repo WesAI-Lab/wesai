@@ -269,18 +269,45 @@ export const SlashCommandMenu: React.FC<SlashCommandMenuProps> = ({
     }
   }, [isOpen, selectedIndex]);
 
+  // Dismiss on outside click or Escape even if textarea is not focused
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const handlePointerDown = (e: PointerEvent) => {
+      const target = e.target as Node | null;
+      if (!target) return;
+      if (listRef.current?.contains(target)) return;
+      if (target instanceof HTMLElement && target.id === 'wesai-message-input') return;
+      onClose();
+    };
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+
+    document.addEventListener('pointerdown', handlePointerDown);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isOpen, onClose]);
+
   if (!isOpen || filteredCommands.length === 0) return null;
 
   return (
     <div
       role="listbox"
       aria-label="Slash commands"
-      className="absolute bottom-full left-0 right-0 mb-2 z-50 max-h-72 overflow-y-auto rounded-2xl border border-zinc-200 bg-white p-1.5 shadow-2xl dark:border-white/10 dark:bg-[#111114] custom-scrollbar animate-in fade-in slide-in-from-bottom-2 duration-150"
+      className="absolute bottom-full left-0 right-0 mb-2 z-50 max-h-[min(18rem,calc(100dvh-10rem))] overflow-y-auto overscroll-contain rounded-2xl border border-zinc-200 bg-white p-1.5 shadow-2xl dark:border-white/10 dark:bg-[#111114] custom-scrollbar animate-in fade-in slide-in-from-bottom-2 duration-150"
       ref={listRef}
     >
       <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-400 flex items-center justify-between">
         <span>Commands ({filteredCommands.length})</span>
-        <span className="text-[9px] font-normal lowercase tracking-normal">↑↓ to navigate · Enter to select</span>
+        <span className="text-[9px] font-normal lowercase tracking-normal">↑↓ to navigate · Enter · Esc</span>
       </div>
 
       <div className="space-y-0.5 mt-1">
@@ -293,6 +320,7 @@ export const SlashCommandMenu: React.FC<SlashCommandMenuProps> = ({
               role="option"
               aria-selected={isSelected}
               data-active={isSelected ? 'true' : 'false'}
+              onMouseDown={(e) => e.preventDefault()}
               onClick={() => {
                 cmd.execute();
                 onClose();

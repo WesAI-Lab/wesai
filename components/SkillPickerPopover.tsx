@@ -128,20 +128,21 @@ export const SkillPickerPopover: React.FC<SkillPickerPopoverProps> = ({
   };
 
   return createPortal(
-    <>
-      <button
-        type="button"
-        className="fixed inset-0 z-[70] cursor-default bg-transparent"
+    <div
+      ref={popoverRef}
+      tabIndex={-1}
+      className="fixed inset-0 z-[80] outline-none"
+    >
+      <div
+        className="fixed inset-0 bg-black/15 dark:bg-black/35 transition-opacity"
         onClick={onClose}
-        aria-label="Close skill picker"
+        aria-hidden="true"
       />
       <div
-        ref={popoverRef}
-        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label="Choose WesAI skill"
-        className="fixed z-[80] flex flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xl dark:border-white/10 dark:bg-[#111114] outline-none animate-in fade-in zoom-in-95 duration-150"
+        className="fixed z-10 flex flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xl dark:border-white/10 dark:bg-[#111114] animate-in fade-in zoom-in-95 duration-150"
         style={style}
       >
         {/* Pinned Header */}
@@ -312,7 +313,7 @@ export const SkillPickerPopover: React.FC<SkillPickerPopoverProps> = ({
           </button>
         </div>
       </div>
-    </>,
+    </div>,
     document.body
   );
 };
