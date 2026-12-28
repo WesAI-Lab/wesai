@@ -19,6 +19,7 @@ import {
 import ArtifactPreview from './ArtifactPreview';
 import LoadingScreen from './LoadingScreen';
 import WesAILogo from './WesAILogo';
+import PublicHeader from './PublicHeader';
 import PublicFooter from './PublicFooter';
 import { getSharedArtifact, type SharedArtifact } from '../services/sharedArtifactService';
 import { getFileExtensionForLanguage } from '../utils/fileUtils';
@@ -103,7 +104,8 @@ const SharedArtifactView: React.FC<SharedArtifactViewProps> = ({ shareId }) => {
 
   if (error || !artifact) {
     return (
-      <div className="min-h-screen flex flex-col bg-[#f3f4f7] dark:bg-[#020202] text-zinc-900 dark:text-[#f3f4f7]">
+      <div className="min-h-screen flex flex-col bg-[#f4f5f8] dark:bg-[#020202] text-zinc-900 dark:text-[#f3f4f7]">
+        <PublicHeader activeRoute="share" />
         <main
           id="main"
           tabIndex={-1}
@@ -146,8 +148,8 @@ const SharedArtifactView: React.FC<SharedArtifactViewProps> = ({ shareId }) => {
       : FileCode;
 
   return (
-    <div className="h-screen w-full flex flex-col bg-[#f3f4f7] dark:bg-[#020202] text-zinc-900 dark:text-[#f3f4f7]">
-      <header className="h-14 shrink-0 border-b border-zinc-200 dark:border-white/10 bg-white dark:bg-[#0e0e10] px-4 flex items-center justify-between gap-3">
+    <div className="h-screen w-full flex flex-col bg-[#f4f5f8] dark:bg-[#020202] text-zinc-900 dark:text-[#f3f4f7]">
+      <header className="h-16 shrink-0 border-b border-zinc-200/80 dark:border-white/10 bg-white/90 dark:bg-[#0a0a0c]/90 backdrop-blur-md px-4 sm:px-6 flex items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
           <a
             href="/"

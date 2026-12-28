@@ -8,113 +8,100 @@ import {
   Loader2,
   Mail,
   MessageSquare,
+  Mic,
   ShieldCheck,
+  type LucideIcon,
 } from 'lucide-react';
 import clsx from 'clsx';
 import { signInWithGoogle, getSession, onAuthStateChange } from './services/authService';
-import WesAILogo from './components/WesAILogo';
+import PublicHeader from './components/PublicHeader';
 import PublicFooter from './components/PublicFooter';
+import MarketingWorkspaceShowcase from './components/MarketingWorkspaceShowcase';
+import artifactsFrameVisual from './src/assets/images/capability_artifacts_frame_1798444393454.jpg';
+import docsMatrixVisual from './src/assets/images/capability_docs_matrix_1798444392554.jpg';
+import voiceNeuralVisual from './src/assets/images/capability_voice_neural_1798444392998.jpg';
 
 interface LoginPageProps {
   onLoginSuccess: () => void;
 }
 
-type ShowcaseTabId = 'chat' | 'artifacts' | 'docs' | 'memory';
-
-interface ShowcasePreview {
-  id: ShowcaseTabId;
-  label: string;
-  heading: string;
-  summary: string;
-  highlights: string[];
+interface CapabilityCard {
+  num: string;
+  span: string;
+  icon: LucideIcon;
+  title: string;
+  body: string;
+  specLabel: string;
+  imageSrc?: string;
+  imageAlt?: string;
 }
 
-const SHOWCASE_PREVIEWS: ShowcasePreview[] = [
-  {
-    id: 'chat',
-    label: 'Chat & Search',
-    heading: 'Reason across ideas with cited answers',
-    summary:
-      'Ask follow-up questions in Chat, Think, Fast, or cited Search modes inside organized, persistent conversation threads.',
-    highlights: [
-      'Automatic fallback across Gemini models and optional local models',
-      'Live Web Search citations and voice conversations',
-      'Pinned threads, tags, search, and clean thread history',
-    ],
-  },
-  {
-    id: 'artifacts',
-    label: 'HTML & Code',
-    heading: 'Preview interactive tools right beside your chat',
-    summary:
-      'Generate single-file HTML calculators, dashboards, SVG diagrams, CSV tables, and typed code with live side-by-side preview and version history.',
-    highlights: [
-      'Live sandboxed HTML/SVG/CSS preview with one-click export',
-      'Revision history and side-by-side diff comparison',
-      'Built-in template gallery for financial, planning, and utility tools',
-    ],
-  },
-  {
-    id: 'docs',
-    label: 'Documents',
-    heading: 'Analyze PDFs, spreadsheets, slides, and images',
-    summary:
-      'Attach Word (.docx), Excel (.xlsx), PowerPoint (.pptx), PDF, CSV, JSON, or image files directly into your thread for structured review.',
-    highlights: [
-      'Structured extraction from multi-tab spreadsheets and decks',
-      'Side-by-side rubric comparison with Sort, Score & Decide',
-      'Downloadable summaries and spreadsheet exports',
-    ],
-  },
-  {
-    id: 'memory',
-    label: 'Memory & Skills',
-    heading: 'Keep your preferred style and workflow context',
-    summary:
-      'Save custom response instructions, reusable prompt skills, and factual notes that you can inspect, export as JSON, or delete anytime.',
-    highlights: [
-      'Per-account memory storage you control directly',
-      'One-click JSON export and full deletion controls',
-      'Reusable skills tailored for engineering, research, and writing',
-    ],
-  },
-];
-
-const CAPABILITIES = [
+const CAPABILITIES: CapabilityCard[] = [
   {
     num: '01.',
     span: 'md:col-span-7',
-    icon: MessageSquare,
-    title: 'Multi-Mode AI Reasoning & Web Grounding',
-    body: 'Move cleanly between everyday chat, deep step-by-step thinking, cited web search, image generation, and real-time voice conversations without leaving one workspace.',
+    icon: Code2,
+    title: 'Interactive HTML, SVG & Code Artifacts',
+    body: 'Generate single-file calculators, data dashboards, SVG diagrams, CSV tables, and typed code beside your conversation thread—complete with sandboxed live preview, revision history, and side-by-side diffs.',
+    specLabel: 'Split-pane live preview · Diff history',
+    imageSrc: artifactsFrameVisual,
+    imageAlt: 'Obsidian glass planes representing WesAI split-pane code and HTML artifacts',
   },
   {
     num: '02.',
     span: 'md:col-span-5',
-    icon: Code2,
-    title: 'Interactive HTML & Code Artifacts',
-    body: 'Turn prompts into runnable single-file web utilities, CSV tables, Markdown briefs, and syntax-highlighted code with live preview and diff history.',
+    icon: MessageSquare,
+    title: 'Multi-Mode Reasoning & Search Grounding',
+    body: 'Switch cleanly between fast everyday chat, deep step-by-step thinking, cited web search, and image generation with automatic key-pool rotation and optional local AI fallback.',
+    specLabel: 'Chat · Think · Fast · Search · Image',
   },
   {
     num: '03.',
     span: 'md:col-span-5',
     icon: FileSpreadsheet,
-    title: 'Multimodal Document & Batch Evaluation',
-    body: 'Upload PDFs, Word docs, Excel workbooks, PowerPoint decks, and screenshots, or benchmark multiple options side-by-side against custom scoring criteria.',
+    title: 'Document, Workbook & Rubric Analysis',
+    body: 'Attach PDFs, Word documents, Excel spreadsheets, PowerPoint decks, CSV files, and images directly into threads or score competing options side-by-side using structured rubrics.',
+    specLabel: 'PDF · DOCX · XLSX · PPTX · CSV',
+    imageSrc: docsMatrixVisual,
+    imageAlt: 'Layered smoked glass document sheets representing structured document extraction',
   },
   {
     num: '04.',
     span: 'md:col-span-7',
-    icon: Brain,
-    title: 'Private Memory, Custom Skills & Portability',
-    body: 'Store writing guidelines and recurring project notes under your personal profile, equip domain skills, and export your entire archive as standard JSON whenever you want.',
+    icon: Mic,
+    title: 'Real-Time Live Voice & Controlled Memory',
+    body: 'Hold low-latency bidirectional voice sessions over WebSockets, equip reusable workflow skills, and manage personal memory facts with one-click JSON export and full deletion.',
+    specLabel: 'Live PCM audio · Reusable skills · JSON export',
+    imageSrc: voiceNeuralVisual,
+    imageAlt: 'Concentric acoustic glass rings representing WesAI real-time voice sessions',
+  },
+];
+
+const ARCHITECTURE_SPECS = [
+  {
+    num: 'Spec 01',
+    title: 'Automatic Model & Key Resilience',
+    detail:
+      'Server-side routing automatically handles rate limits with multi-key cooldown rotation, model fallback chains, and optional local endpoint fallback.',
+  },
+  {
+    num: 'Spec 02',
+    title: 'Sandboxed Artifacts & Share Links',
+    detail:
+      'HTML and SVG outputs execute inside isolated sandbox frames with one-click HTML/SVG/CSV downloads and revocable read-only share snapshots.',
+  },
+  {
+    num: 'Spec 03',
+    title: 'Account-Isolated Persistence',
+    detail:
+      'Authenticated conversations, custom skills, templates, and saved memories live inside strict per-user Cloud Firestore rules under /users/{uid}.',
   },
 ];
 
 export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
   const [error, setError] = useState<string | null>(null);
   const [isSigningIn, setIsSigningIn] = useState(false);
-  const [activeTab, setActiveTab] = useState<ShowcaseTabId>('chat');
+  const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     let active = true;
@@ -151,94 +138,45 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
       await signInWithGoogle();
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : 'Unable to complete Google sign-in right now. Please try again.'
+        err instanceof Error
+          ? err.message
+          : 'Unable to complete Google sign-in right now. Please try again.'
       );
     } finally {
       setIsSigningIn(false);
     }
   };
 
-  const activeShowcase =
-    SHOWCASE_PREVIEWS.find((item) => item.id === activeTab) ?? SHOWCASE_PREVIEWS[0];
-
   return (
-    <div className="min-h-screen flex flex-col bg-[#f3f4f7] dark:bg-[#020202] text-zinc-900 dark:text-[#f3f4f7] font-sans transition-colors duration-200">
-      {/* Three-Zone Single-Row Top Bar */}
-      <header className="sticky top-0 z-30 border-b border-zinc-200/80 dark:border-white/10 bg-white/90 dark:bg-[#0a0a0c]/90 backdrop-blur-md pt-[env(safe-area-inset-top)]">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-8 px-4 sm:px-6 lg:px-8">
-          <a
-            href="/"
-            aria-label="WesAI Home"
-            className="shrink-0 whitespace-nowrap rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-          >
-            <WesAILogo variant="full" size="small" />
-          </a>
-
-          <nav
-            aria-label="Primary navigation"
-            className="hidden md:flex items-center gap-6 text-sm font-medium text-zinc-600 dark:text-zinc-400"
-          >
-            <a
-              href="#capabilities"
-              className="whitespace-nowrap shrink-0 hover:text-zinc-950 dark:hover:text-white hover:underline underline-offset-4 transition-colors"
-            >
-              Capabilities
-            </a>
-            <a
-              href="#data-privacy"
-              className="whitespace-nowrap shrink-0 hover:text-zinc-950 dark:hover:text-white hover:underline underline-offset-4 transition-colors"
-            >
-              Google Sign-In
-            </a>
-            <a
-              href="/privacy"
-              className="whitespace-nowrap shrink-0 hover:text-zinc-950 dark:hover:text-white hover:underline underline-offset-4 transition-colors"
-            >
-              Privacy Policy
-            </a>
-            <a
-              href="/terms"
-              className="whitespace-nowrap shrink-0 hover:text-zinc-950 dark:hover:text-white hover:underline underline-offset-4 transition-colors"
-            >
-              Terms of Service
-            </a>
-          </nav>
-
-          <button
-            type="button"
-            onClick={handleGoogleSignIn}
-            disabled={isSigningIn}
-            className="inline-flex items-center gap-2 rounded-lg bg-accent-gradient px-4 py-2 text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 hover:opacity-90 disabled:opacity-60 transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 dark:focus-visible:ring-offset-[#0a0a0c]"
-          >
-            {isSigningIn ? (
-              <Loader2 size={15} className="animate-spin" aria-hidden="true" />
-            ) : (
-              <ArrowRight size={15} aria-hidden="true" />
-            )}
-            <span>{isSigningIn ? 'Signing in…' : 'Sign in'}</span>
-          </button>
-        </div>
-      </header>
+    <div className="min-h-screen flex flex-col bg-[#f4f5f8] dark:bg-[#020202] text-zinc-900 dark:text-[#f3f4f7] font-sans transition-colors duration-200">
+      <PublicHeader
+        activeRoute="home"
+        onSignIn={handleGoogleSignIn}
+        isSigningIn={isSigningIn}
+      />
 
       <main id="main" tabIndex={-1} className="flex-1 outline-none">
-        {/* Hero Proposition + Interactive Workspace Preview */}
-        <section className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 pt-10 pb-14 sm:pt-16 sm:pb-20">
+        {/* Precision Light-Canvas Hero + Obsidian Interactive Workspace Simulator */}
+        <section
+          id="workflows"
+          className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 pt-10 pb-14 sm:pt-14 sm:pb-20"
+        >
           <div className="grid grid-cols-1 lg:grid-cols-12 items-stretch gap-8 lg:gap-10">
-            <div className="lg:col-span-7 flex flex-col justify-center">
-              <div className="flex flex-wrap items-center gap-2 text-xs sm:text-sm text-zinc-500 dark:text-zinc-400">
+            <div className="lg:col-span-5 flex flex-col justify-center">
+              <div className="flex flex-wrap items-center gap-2 text-xs sm:text-sm text-zinc-600 dark:text-zinc-400">
                 <span className="font-semibold text-accent-ink">WesAI</span>
                 <span aria-hidden="true">·</span>
                 <span>AI Research, Document &amp; Artifact Workspace</span>
               </div>
 
-              <h1 className="mt-4 font-display text-[clamp(2.25rem,4vw,3.5rem)] font-bold tracking-tight text-zinc-950 dark:text-[#f3f4f7] leading-[1.1] [text-wrap:balance]">
-                WesAI is your unified workspace for research, code, and interactive tools.
+              <h1 className="mt-4 font-display text-[clamp(2.2rem,3.8vw,3.35rem)] font-bold tracking-tight text-zinc-950 dark:text-[#f3f4f7] leading-[1.08] [text-wrap:balance]">
+                Precision AI workspace for research, code, and structured data.
               </h1>
 
-              <p className="mt-5 max-w-[65ch] text-base sm:text-lg text-zinc-600 dark:text-zinc-300 leading-relaxed">
-                Ask complex questions, analyze PDFs, spreadsheets, and slide decks, generate
-                runnable HTML tools and code, collaborate via Live voice streaming, and keep your
-                own private memory inside one account-isolated workspace.
+              <p className="mt-5 max-w-[58ch] text-base text-zinc-600 dark:text-zinc-300 leading-relaxed">
+                Work across reasoning chat, cited web search, runnable HTML artifacts, office
+                documents, spreadsheets, and Live voice streaming—isolated per Google account with
+                zero data selling.
               </p>
 
               {error && (
@@ -260,7 +198,12 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
                   {isSigningIn ? (
                     <Loader2 size={16} className="animate-spin" aria-hidden="true" />
                   ) : (
-                    <svg aria-hidden="true" focusable="false" className="h-4 w-4 shrink-0" viewBox="0 0 24 24">
+                    <svg
+                      aria-hidden="true"
+                      focusable="false"
+                      className="h-4 w-4 shrink-0"
+                      viewBox="0 0 24 24"
+                    >
                       <path
                         d="M22.46 12.21c0-.75-.06-1.5-.18-2.2H12v4.18h5.92a5.05 5.05 0 0 1-2.19 3.32v2.7h3.48c2.04-1.88 3.22-4.7 3.22-8.08z"
                         fill="#4285F4"
@@ -291,7 +234,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
               </div>
 
               <div className="mt-6 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-zinc-500 dark:text-zinc-400">
-                <span>Private per-account Cloud Firestore storage</span>
+                <span>Private per-account Cloud Firestore workspace</span>
                 <span aria-hidden="true">·</span>
                 <a href="/privacy" className="text-accent-ink hover:underline underline-offset-4">
                   Privacy Policy
@@ -303,124 +246,121 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
               </div>
             </div>
 
-            {/* Interactive Workspace Architecture Preview */}
-            <div className="lg:col-span-5 flex flex-col">
-              <div className="flex-1 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] p-5 sm:p-6 flex flex-col justify-between gap-5">
-                <div>
-                  <div className="flex items-center justify-between gap-3 pb-4 border-b border-zinc-200/80 dark:border-white/[0.08]">
-                    <span className="text-xs font-semibold text-zinc-900 dark:text-white">
-                      Inside the WesAI Workspace
-                    </span>
-                    <span className="text-xs font-mono tabular-nums text-zinc-500 dark:text-zinc-400">
-                      4 Core Workflows
-                    </span>
-                  </div>
-
-                  {/* Interactive Tab Switcher */}
-                  <div
-                    role="tablist"
-                    aria-label="WesAI workflow previews"
-                    className="mt-4 flex items-center gap-1 overflow-x-auto rounded-lg bg-zinc-100 dark:bg-white/[0.05] p-1 no-scrollbar"
-                  >
-                    {SHOWCASE_PREVIEWS.map((tab) => {
-                      const isActive = tab.id === activeTab;
-                      return (
-                        <button
-                          key={tab.id}
-                          type="button"
-                          role="tab"
-                          aria-selected={isActive}
-                          onClick={() => setActiveTab(tab.id)}
-                          className={clsx(
-                            'px-2.5 py-1.5 rounded-md text-xs font-medium whitespace-nowrap shrink-0 transition-colors',
-                            isActive
-                              ? 'bg-white dark:bg-[#1c1c21] text-zinc-950 dark:text-white shadow-sm'
-                              : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-200'
-                          )}
-                        >
-                          {tab.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  <div className="mt-5 space-y-3">
-                    <h2 className="text-base sm:text-lg font-semibold text-zinc-950 dark:text-white">
-                      {activeShowcase.heading}
-                    </h2>
-                    <p className="text-sm text-zinc-600 dark:text-zinc-300 leading-relaxed">
-                      {activeShowcase.summary}
-                    </p>
-                    <ul className="pt-2 space-y-2 text-xs sm:text-sm text-zinc-700 dark:text-zinc-300">
-                      {activeShowcase.highlights.map((point) => (
-                        <li key={point} className="flex items-start gap-2.5">
-                          <span
-                            aria-hidden="true"
-                            className="mt-1.5 h-1.5 w-1.5 rounded-full bg-accent-solid shrink-0"
-                          />
-                          <span>{point}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                </div>
-
-                <div className="pt-4 border-t border-zinc-200/80 dark:border-white/[0.08] flex items-center justify-between gap-3 text-xs text-zinc-500 dark:text-zinc-400">
-                  <span>Sign in with Google to save threads &amp; artifacts</span>
-                  <a href="/privacy" className="font-medium text-accent-ink hover:underline whitespace-nowrap">
-                    Data policy &rarr;
-                  </a>
-                </div>
-              </div>
+            <div className="lg:col-span-7 flex flex-col">
+              <MarketingWorkspaceShowcase />
             </div>
           </div>
         </section>
 
-        {/* Core Capabilities Bento Grid */}
+        {/* Asymmetric Bento Capabilities with Bespoke Obsidian Visuals */}
         <section
           id="capabilities"
-          className="border-t border-zinc-200/80 dark:border-white/10 bg-white/60 dark:bg-[#08080a] py-14 sm:py-20"
+          className="border-t border-zinc-200/80 dark:border-white/10 bg-white dark:bg-[#08080a] py-14 sm:py-20"
         >
           <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
             <div className="max-w-2xl">
               <p className="text-xs font-semibold text-accent-ink">Core Capabilities</p>
               <h2 className="mt-2 font-display text-2xl sm:text-3xl font-bold tracking-tight text-zinc-950 dark:text-white [text-wrap:balance]">
-                What WesAI helps you accomplish every day
+                Engineered for daily technical and research work
               </h2>
               <p className="mt-3 text-sm sm:text-base text-zinc-600 dark:text-zinc-300 leading-relaxed">
-                Built to replace scattered prompts, document viewers, and one-off tools with one
-                coherent, keyboard-friendly workspace.
+                Replace disconnected prompt windows, document viewers, and one-off code sandboxes
+                with a unified, keyboard-driven workspace.
               </p>
             </div>
 
-            <div className="mt-8 grid grid-cols-1 md:grid-cols-12 gap-4 sm:gap-5">
+            <div className="mt-9 grid grid-cols-1 md:grid-cols-12 gap-5">
               {CAPABILITIES.map((cap) => {
                 const Icon = cap.icon;
+                const imgBroken = Boolean(failedImages[cap.num]);
+
                 return (
                   <article
                     key={cap.num}
                     className={clsx(
                       cap.span,
-                      'rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] p-5 sm:p-6 flex flex-col justify-between gap-4'
+                      'rounded-2xl border border-zinc-200 dark:border-white/10 bg-[#f8f9fb] dark:bg-[#101115] overflow-hidden flex flex-col justify-between'
                     )}
                   >
-                    <div className="flex items-center justify-between gap-3">
-                      <span className="text-xs font-mono tabular-nums font-semibold text-accent-ink">
-                        {cap.num}
-                      </span>
-                      <Icon size={18} className="text-zinc-500 dark:text-zinc-400" aria-hidden="true" />
-                    </div>
-                    <div>
-                      <h3 className="text-base sm:text-lg font-semibold text-zinc-950 dark:text-white">
-                        {cap.title}
-                      </h3>
-                      <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-300 leading-relaxed">
-                        {cap.body}
-                      </p>
+                    {cap.imageSrc && (
+                      <div className="relative aspect-[16/9] sm:aspect-[2/1] w-full overflow-hidden border-b border-zinc-200 dark:border-white/10 bg-[#0b0c10]">
+                        {!imgBroken ? (
+                          <img
+                            src={cap.imageSrc}
+                            alt={cap.imageAlt || cap.title}
+                            referrerPolicy="no-referrer"
+                            onError={() =>
+                              setFailedImages((prev) => ({ ...prev, [cap.num]: true }))
+                            }
+                            className="h-full w-full object-cover"
+                          />
+                        ) : (
+                          <div className="h-full w-full flex items-center justify-center bg-[radial-gradient(circle_at_30%_30%,rgba(52,211,153,0.16),transparent_60%)] text-zinc-400">
+                            <Icon size={28} aria-hidden="true" />
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    <div className="p-5 sm:p-6 flex-1 flex flex-col justify-between gap-5">
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="text-xs font-mono tabular-nums font-semibold text-accent-ink">
+                          {cap.num}
+                        </span>
+                        <span className="text-[11px] font-mono text-zinc-500 dark:text-zinc-400">
+                          {cap.specLabel}
+                        </span>
+                      </div>
+
+                      <div>
+                        <div className="flex items-center gap-2.5">
+                          <Icon
+                            size={17}
+                            className="text-zinc-700 dark:text-zinc-300 shrink-0"
+                            aria-hidden="true"
+                          />
+                          <h3 className="text-base sm:text-lg font-semibold text-zinc-950 dark:text-white">
+                            {cap.title}
+                          </h3>
+                        </div>
+                        <p className="mt-2.5 text-sm text-zinc-600 dark:text-zinc-300 leading-relaxed">
+                          {cap.body}
+                        </p>
+                      </div>
                     </div>
                   </article>
                 );
               })}
+            </div>
+          </div>
+        </section>
+
+        {/* Architecture & Reliability Specifications */}
+        <section className="border-t border-zinc-200/80 dark:border-white/10 bg-[#0a0b0e] text-zinc-100 py-14 sm:py-16">
+          <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-8 border-b border-white/10">
+              <div>
+                <p className="text-xs font-semibold text-[#34d399]">System Architecture</p>
+                <h2 className="mt-2 font-display text-2xl font-bold tracking-tight text-white [text-wrap:balance]">
+                  Built for predictable execution and privacy
+                </h2>
+              </div>
+              <p className="text-xs font-mono text-zinc-400">
+                Express · React · Firebase Auth &amp; Firestore
+              </p>
+            </div>
+
+            <div className="mt-8 grid grid-cols-1 md:grid-cols-3 gap-6">
+              {ARCHITECTURE_SPECS.map((spec) => (
+                <div
+                  key={spec.num}
+                  className="rounded-xl border border-white/10 bg-[#12141a] p-5 space-y-2.5"
+                >
+                  <p className="text-[11px] font-mono text-[#34d399]">{spec.num}</p>
+                  <h3 className="text-sm sm:text-base font-semibold text-white">{spec.title}</h3>
+                  <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">{spec.detail}</p>
+                </div>
+              ))}
             </div>
           </div>
         </section>
@@ -438,12 +378,12 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
                   Why WesAI asks for Google Sign-In and how your data is protected
                 </h2>
                 <p className="mt-3 text-sm sm:text-base text-zinc-600 dark:text-zinc-300 leading-relaxed">
-                  Review our exact scope usage and tenant isolation guarantees before you sign in.
+                  Review our exact scope usage and tenant isolation guarantees before signing in.
                 </p>
                 <div className="mt-6 flex flex-wrap items-center gap-3">
                   <a
                     href="/privacy"
-                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-zinc-900 dark:bg-white px-4 py-2 text-xs sm:text-sm font-semibold text-white dark:text-[#020202] hover:opacity-90 transition-opacity whitespace-nowrap"
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-zinc-950 dark:bg-white px-4 py-2 text-xs sm:text-sm font-semibold text-white dark:text-[#020202] hover:opacity-90 transition-opacity whitespace-nowrap"
                   >
                     <ShieldCheck size={15} aria-hidden="true" />
                     <span>Read Privacy Policy</span>
@@ -470,7 +410,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
                 </div>
 
                 <div className="rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] p-5 space-y-2">
-                  <ShieldCheck size={17} className="text-accent-ink" aria-hidden="true" />
+                  <Brain size={17} className="text-accent-ink" aria-hidden="true" />
                   <h3 className="text-sm font-semibold text-zinc-950 dark:text-white">
                     Strict Account Isolation
                   </h3>

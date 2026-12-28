@@ -141,4 +141,13 @@ describe('publicHtmlRenderer', () => {
       assert.ok(html.includes('https://github.com/WesAI-Lab/wesai/issues'));
     }
   });
+
+  it('extracts token if full Google Search Console meta tag was pasted into GOOGLE_SITE_VERIFICATION', () => {
+    const html = renderPublicShellHtml(BASE_TEMPLATE, {
+      pathname: '/',
+      appUrl: 'https://wesai.onrender.com',
+      googleSiteVerification: '<meta name="google-site-verification" content="gsc-token-xyz" />',
+    });
+    assert.ok(html.includes('<meta name="google-site-verification" content="gsc-token-xyz" />'));
+  });
 });

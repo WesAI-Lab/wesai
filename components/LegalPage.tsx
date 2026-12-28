@@ -1,9 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   ArrowLeft,
-  Moon,
   ShieldCheck,
-  Sun,
   Printer,
   Copy,
   Check,
@@ -12,17 +10,15 @@ import {
   Mail,
   FileText,
 } from 'lucide-react';
-import WesAILogo from './WesAILogo';
+import PublicHeader from './PublicHeader';
 import PublicFooter from './PublicFooter';
 import { LEGAL_COPY, type LegalDocument } from '../data/legalCopy';
-import { useTheme } from '../hooks/useTheme';
 
 interface LegalPageProps {
   document: LegalDocument;
 }
 
 const LegalPage: React.FC<LegalPageProps> = ({ document: initialDoc }) => {
-  const { theme, toggleTheme } = useTheme();
   const [activeDocKey, setActiveDocKey] = useState<'privacy' | 'terms'>(initialDoc.id || 'privacy');
   const [copiedLink, setCopiedLink] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -86,17 +82,23 @@ const LegalPage: React.FC<LegalPageProps> = ({ document: initialDoc }) => {
   };
 
   return (
-    <div className="min-h-screen bg-[#f3f4f7] font-sans text-zinc-900 transition-colors duration-200 dark:bg-[#020202] dark:text-zinc-100 print:bg-white print:text-black">
-      {/* Top Sticky Header */}
-      <header className="sticky top-0 z-30 border-b border-zinc-200/80 bg-white/90 backdrop-blur-md dark:border-white/10 dark:bg-[#0a0a0a]/90 print:hidden">
-        <div className="mx-auto flex w-full max-w-5xl items-center justify-between gap-4 px-5 py-3.5 sm:px-8">
-          <a href="/" aria-label="Back to WesAI workspace" className="shrink-0 transition-opacity hover:opacity-85">
-            <WesAILogo variant="full" size="small" />
+    <div className="min-h-screen flex flex-col bg-[#f4f5f8] font-sans text-zinc-900 transition-colors duration-200 dark:bg-[#020202] dark:text-zinc-100 print:bg-white print:text-black">
+      <PublicHeader activeRoute={activeDocKey} onNavigateLegal={handleSwitchTab} />
+
+      {/* Main Container */}
+      <main id="main" tabIndex={-1} className="flex-1 mx-auto w-full max-w-4xl px-5 py-8 sm:px-8 sm:py-12 outline-none print:p-0" aria-labelledby="legal-title">
+        {/* Navigation Breadcrumb & Document Tools */}
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3 print:hidden">
+          <a
+            href="/"
+            className="inline-flex items-center gap-2 text-xs font-medium text-zinc-600 transition-colors hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-white"
+          >
+            <ArrowLeft size={14} aria-hidden="true" />
+            <span>Back to Home</span>
           </a>
 
-          {/* Tab Switcher & Utilities */}
-          <div className="flex items-center gap-2 sm:gap-3">
-            <nav aria-label="Legal documents navigation" className="flex items-center rounded-lg border border-zinc-200 bg-zinc-100 p-0.5 dark:border-white/10 dark:bg-white/5">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center rounded-lg border border-zinc-200 bg-white p-0.5 dark:border-white/10 dark:bg-white/5">
               <a
                 href="/privacy"
                 aria-current={activeDocKey === 'privacy' ? 'page' : undefined}
@@ -105,9 +107,9 @@ const LegalPage: React.FC<LegalPageProps> = ({ document: initialDoc }) => {
                   e.preventDefault();
                   handleSwitchTab('privacy');
                 }}
-                className={`rounded-md px-3 py-1.5 text-xs font-medium transition-all ${
+                className={`rounded-md px-2.5 py-1 text-xs font-medium transition-all whitespace-nowrap ${
                   activeDocKey === 'privacy'
-                    ? 'bg-white text-accent-ink shadow-sm dark:bg-[#111114]'
+                    ? 'bg-zinc-950 text-white dark:bg-white dark:text-[#020202]'
                     : 'text-zinc-600 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-white'
                 }`}
               >
@@ -121,63 +123,35 @@ const LegalPage: React.FC<LegalPageProps> = ({ document: initialDoc }) => {
                   e.preventDefault();
                   handleSwitchTab('terms');
                 }}
-                className={`rounded-md px-3 py-1.5 text-xs font-medium transition-all ${
+                className={`rounded-md px-2.5 py-1 text-xs font-medium transition-all whitespace-nowrap ${
                   activeDocKey === 'terms'
-                    ? 'bg-white text-accent-ink shadow-sm dark:bg-[#111114]'
+                    ? 'bg-zinc-950 text-white dark:bg-white dark:text-[#020202]'
                     : 'text-zinc-600 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-white'
                 }`}
               >
                 Terms of Service
               </a>
-            </nav>
+            </div>
 
             <button
               type="button"
               onClick={handlePrint}
-              className="hidden items-center gap-1.5 rounded-lg border border-zinc-200 px-2.5 py-1.5 text-xs font-medium text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-zinc-950 dark:border-white/10 dark:text-zinc-400 dark:hover:bg-white/10 dark:hover:text-white sm:inline-flex"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-zinc-950 dark:border-white/10 dark:bg-white/5 dark:text-zinc-400 dark:hover:bg-white/10 dark:hover:text-white"
               title="Print or Save as PDF"
             >
-              <Printer size={14} aria-hidden="true" />
+              <Printer size={13} aria-hidden="true" />
               <span>Print</span>
             </button>
 
             <button
               type="button"
               onClick={handleCopyLink}
-              className="hidden items-center gap-1.5 rounded-lg border border-zinc-200 px-2.5 py-1.5 text-xs font-medium text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-zinc-950 dark:border-white/10 dark:text-zinc-400 dark:hover:bg-white/10 dark:hover:text-white sm:inline-flex"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-zinc-950 dark:border-white/10 dark:bg-white/5 dark:text-zinc-400 dark:hover:bg-white/10 dark:hover:text-white"
               title="Copy URL"
             >
-              {copiedLink ? <Check size={14} className="text-emerald-500" /> : <Copy size={14} />}
+              {copiedLink ? <Check size={13} className="text-emerald-500" /> : <Copy size={13} />}
               <span>{copiedLink ? 'Copied' : 'Share'}</span>
             </button>
-
-            <button
-              type="button"
-              onClick={toggleTheme}
-              className="rounded-lg p-2 text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-950 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary dark:text-zinc-400 dark:hover:bg-white/10 dark:hover:text-white"
-              aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
-              title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
-            >
-              {theme === 'dark' ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />}
-            </button>
-          </div>
-        </div>
-      </header>
-
-      {/* Main Container */}
-      <main className="mx-auto w-full max-w-4xl px-5 py-8 sm:px-8 sm:py-12 print:p-0" aria-labelledby="legal-title">
-        {/* Navigation Breadcrumb & Back Link */}
-        <div className="mb-6 flex items-center justify-between print:hidden">
-          <a
-            href="/"
-            className="inline-flex items-center gap-2 text-xs font-medium text-zinc-600 transition-colors hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-white"
-          >
-            <ArrowLeft size={14} aria-hidden="true" />
-            <span>Back to Workspace</span>
-          </a>
-
-          <div className="text-xs text-zinc-500 dark:text-zinc-500">
-            WesAI Legal Codex • Version 2.0
           </div>
         </div>
 

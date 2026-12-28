@@ -81,14 +81,7 @@ function renderLegalDocumentHtml(doc: LegalDocument): string {
     .join('');
 
   return `<div data-ssr="wesai-legal" style="max-width:820px;margin:0 auto;padding:32px 20px;font-family:'Plus Jakarta Sans',system-ui,sans-serif;line-height:1.65;">
-  <header style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:16px;padding-bottom:20px;border-bottom:1px solid rgba(128,128,128,0.25);">
-    <a href="/" style="font-weight:700;font-size:20px;text-decoration:none;color:inherit;">WesAI</a>
-    <nav aria-label="Legal navigation" style="display:flex;gap:16px;font-size:14px;">
-      <a href="/">Home</a>
-      <a href="/privacy">Privacy Policy</a>
-      <a href="/terms">Terms of Service</a>
-    </nav>
-  </header>
+  ${renderPublicSsrHeaderHtml()}
   <main id="main" style="margin-top:28px;">
     <p style="font-size:13px;opacity:0.75;">WesAI · Effective ${escapeHtml(doc.lastUpdated)}</p>
     <h1 style="font-size:32px;line-height:1.2;margin:8px 0 12px;">${escapeHtml(doc.title)}</h1>
@@ -98,6 +91,18 @@ function renderLegalDocumentHtml(doc: LegalDocument): string {
   </main>
   ${renderPublicSsrFooterHtml()}
 </div>`;
+}
+
+function renderPublicSsrHeaderHtml(): string {
+  return `<header style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:24px;padding-bottom:20px;border-bottom:1px solid rgba(128,128,128,0.25);">
+    <a href="/" style="font-weight:700;font-size:20px;text-decoration:none;color:inherit;">WesAI</a>
+    <nav aria-label="Primary navigation" style="display:flex;flex-wrap:wrap;gap:20px;font-size:14px;">
+      <a href="/#workflows">Workflows</a>
+      <a href="/#capabilities">Capabilities</a>
+      <a href="/privacy">Privacy Policy</a>
+      <a href="/terms">Terms of Service</a>
+    </nav>
+  </header>`;
 }
 
 function renderPublicSsrFooterHtml(): string {
@@ -119,15 +124,7 @@ function renderPublicSsrFooterHtml(): string {
 
 function renderPublicHomeHtml(): string {
   return `<div data-ssr="wesai-home" style="max-width:1120px;margin:0 auto;padding:32px 20px;font-family:'Plus Jakarta Sans',system-ui,sans-serif;line-height:1.6;">
-  <header style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:24px;padding-bottom:20px;border-bottom:1px solid rgba(128,128,128,0.25);">
-    <a href="/" style="font-weight:700;font-size:20px;text-decoration:none;color:inherit;">WesAI</a>
-    <nav aria-label="Primary navigation" style="display:flex;flex-wrap:wrap;gap:20px;font-size:14px;">
-      <a href="#capabilities">Capabilities</a>
-      <a href="#data-privacy">Google Sign-In</a>
-      <a href="/privacy">Privacy Policy</a>
-      <a href="/terms">Terms of Service</a>
-    </nav>
-  </header>
+  ${renderPublicSsrHeaderHtml()}
   <main id="main" style="margin-top:40px;">
     <section>
       <p style="font-size:13px;opacity:0.75;">WesAI · Multi-Model AI Workspace</p>
@@ -156,11 +153,21 @@ function renderPublicHomeHtml(): string {
 </div>`;
 }
 
+function extractVerificationToken(raw: string | undefined): string {
+  const trimmed = (raw || '').trim();
+  if (!trimmed) return '';
+  const contentMatch = trimmed.match(/content=["']([^"']+)["']/i);
+  if (contentMatch?.[1]) {
+    return contentMatch[1].trim();
+  }
+  return trimmed;
+}
+
 export function renderPublicShellHtml(templateHtml: string, options: PublicHtmlOptions): string {
   const normalizedPath = normalizePathname(options.pathname);
   const meta = getRouteMeta(normalizedPath);
   const canonicalUrl = buildCanonicalUrl(options.appUrl, meta.canonicalPath);
-  const verificationToken = (options.googleSiteVerification || '').trim();
+  const verificationToken = extractVerificationToken(options.googleSiteVerification);
 
   let html = templateHtml;
 

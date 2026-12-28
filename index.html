@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" class="dark">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
@@ -14,7 +14,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="WesAI">
     <meta name="mobile-web-app-capable" content="yes">
-    <meta name="theme-color" content="#020202">
+    <meta name="theme-color" content="#f3f4f7">
     <link rel="manifest" href="/manifest.webmanifest">
     <link rel="apple-touch-icon" href="/LOGO.png">
 
@@ -60,14 +60,25 @@
     <script>
       // Polyfill process for browser environments to prevent crashes on load
       window.process = window.process || { env: {} };
-      // Apply saved accent palette before first paint to avoid turquoise flash
+      // Apply saved theme and accent palette before first paint
       (function () {
         try {
+          var savedTheme = localStorage.getItem('wesai_theme');
+          var parsedTheme = savedTheme ? JSON.parse(savedTheme) : 'light';
+          var metaTheme = document.querySelector('meta[name="theme-color"]');
+          if (parsedTheme === 'dark') {
+            document.documentElement.classList.add('dark');
+            if (metaTheme) metaTheme.setAttribute('content', '#020202');
+          } else {
+            document.documentElement.classList.remove('dark');
+            if (metaTheme) metaTheme.setAttribute('content', '#f3f4f7');
+          }
           var valid = ['turquoise', 'emerald', 'azure', 'cobalt', 'violet', 'amber', 'rose'];
           var saved = localStorage.getItem('wesai_accent_palette');
           var palette = valid.indexOf(saved) !== -1 ? saved : 'turquoise';
           document.documentElement.setAttribute('data-palette', palette);
         } catch (e) {
+          document.documentElement.classList.remove('dark');
           document.documentElement.setAttribute('data-palette', 'turquoise');
         }
       })();
