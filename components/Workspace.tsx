@@ -68,9 +68,10 @@ const TemplateLibraryBridge: React.FC<{
 interface WorkspaceProps {
     user: UserProfile;
     onSignOut: () => Promise<void>;
+    onSwitchAccount?: () => Promise<UserProfile>;
 }
 
-const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
+const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAccount }) => {
     // --- Data & Session Layer ---
     const { 
         sessions, 
@@ -633,6 +634,7 @@ const Workspace: React.FC<WorkspaceProps> = ({ user, onSignOut }) => {
                             onClose={() => ui.setIsSettingsOpen(false)}
                             user={user}
                             onSignOut={onSignOut}
+                            onSwitchAccount={onSwitchAccount}
                             onClearAllHistory={() => sessionActions.clearAllSessions(userName)}
                             theme={theme}
                             onToggleTheme={toggleTheme}

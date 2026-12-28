@@ -1,5 +1,6 @@
 import {
   User,
+  GoogleAuthProvider,
   onAuthStateChanged,
   signInWithPopup,
   signOut as firebaseSignOut,
@@ -8,6 +9,7 @@ import { doc, runTransaction, updateDoc, serverTimestamp } from 'firebase/firest
 import { auth, db, googleProvider, OperationType, handleFirestoreError } from './firebase';
 import { UserProfile } from '../types';
 import { clearSkillsLocalCache, persistDefaultSkillCache } from './skillsService';
+import { resetTracking } from './storageService';
 
 const LS_CUSTOM_INSTRUCTION_KEY = 'wesai_custom_instruction';
 const LS_CACHE_KEY = 'wesai_sessions_cache';
@@ -20,6 +22,32 @@ const MAX_PHOTO_URL = 2048;
 // Deduplicate concurrent profile sync calls (e.g. onAuthStateChanged + signInWithPopup)
 const inFlightProfileSync = new Map<string, Promise<void>>();
 const syncedProfileUids = new Set<string>();
+let lastObservedUid: string | null = null;
+
+function clearAccountLocalState(uid?: string | null): void {
+  resetTracking();
+  if (uid) {
+    syncedProfileUids.delete(uid);
+    inFlightProfileSync.delete(uid);
+  } else {
+    syncedProfileUids.clear();
+    inFlightProfileSync.clear();
+  }
+  if (typeof window !== 'undefined') {
+    localStorage.removeItem(LS_CACHE_KEY);
+    localStorage.removeItem(LS_CUSTOM_INSTRUCTION_KEY);
+    localStorage.removeItem('wesai_user_avatar');
+    localStorage.removeItem('wesai_memories_cache');
+    localStorage.removeItem('wesai_memory_enabled');
+    localStorage.removeItem('wesai_memory_summary');
+    if (uid) {
+      localStorage.removeItem(`wesai_memories_cache_${uid}`);
+      localStorage.removeItem(`wesai_memory_enabled_${uid}`);
+      localStorage.removeItem(`wesai_memory_summary_${uid}`);
+    }
+    clearSkillsLocalCache(uid ?? undefined);
+  }
+}
 
 export type AuthSession = {
   user: UserProfile;
@@ -162,40 +190,41 @@ export async function signInWithGoogle(): Promise<AuthSession> {
   return { user: mapFirebaseUser(result.user) };
 }
 
+export async function switchGoogleAccount(): Promise<AuthSession> {
+  const previousUid = auth.currentUser?.uid;
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
+  const result = await signInWithPopup(auth, provider);
+  if (previousUid && result.user.uid !== previousUid && lastObservedUid !== result.user.uid) {
+    clearAccountLocalState(previousUid);
+    lastObservedUid = result.user.uid;
+  }
+  await ensureUserProfileDoc(result.user).catch((err) => {
+    console.warn('Could not sync user profile document on account switch:', err);
+  });
+  return { user: mapFirebaseUser(result.user) };
+}
+
 export async function signOut(): Promise<void> {
   const uid = auth.currentUser?.uid;
   await firebaseSignOut(auth);
-  if (uid) {
-    syncedProfileUids.delete(uid);
-    inFlightProfileSync.delete(uid);
-  } else {
-    syncedProfileUids.clear();
-    inFlightProfileSync.clear();
-  }
-  if (typeof window !== 'undefined') {
-    localStorage.removeItem(LS_CACHE_KEY);
-    localStorage.removeItem(LS_CUSTOM_INSTRUCTION_KEY);
-    localStorage.removeItem('wesai_user_avatar');
-    localStorage.removeItem('wesai_memories_cache');
-    localStorage.removeItem('wesai_memory_enabled');
-    localStorage.removeItem('wesai_memory_summary');
-    if (uid) {
-      localStorage.removeItem(`wesai_memories_cache_${uid}`);
-      localStorage.removeItem(`wesai_memory_enabled_${uid}`);
-      localStorage.removeItem(`wesai_memory_summary_${uid}`);
-    }
-    clearSkillsLocalCache(uid);
-  }
+  lastObservedUid = null;
+  clearAccountLocalState(uid);
 }
 
 export function onAuthStateChange(callback: AuthListener): () => void {
   return onAuthStateChanged(auth, (fbUser) => {
     if (fbUser) {
+      if (lastObservedUid && lastObservedUid !== fbUser.uid) {
+        clearAccountLocalState(lastObservedUid);
+      }
+      lastObservedUid = fbUser.uid;
       ensureUserProfileDoc(fbUser).catch((err) => {
         console.warn('Could not sync user profile document:', err);
       });
       callback('SIGNED_IN', { user: mapFirebaseUser(fbUser) });
     } else {
+      lastObservedUid = null;
       callback('SIGNED_OUT', null);
     }
   });

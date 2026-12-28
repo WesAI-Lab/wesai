@@ -1,6 +1,11 @@
 import { useState, useEffect, useCallback } from 'react';
 import { UserProfile } from '../types';
-import { getSession, onAuthStateChange, signOut as firebaseSignOut } from '../services/authService';
+import {
+  getSession,
+  onAuthStateChange,
+  signOut as firebaseSignOut,
+  switchGoogleAccount,
+} from '../services/authService';
 
 export const useAuth = () => {
   const [user, setUser] = useState<UserProfile | null>(null);
@@ -44,9 +49,16 @@ export const useAuth = () => {
     setUser(null);
   }, []);
 
+  const handleSwitchAccount = useCallback(async () => {
+    const session = await switchGoogleAccount();
+    setUser(session.user);
+    return session.user;
+  }, []);
+
   return {
     user,
     authLoading,
-    signOut: handleSignOut
+    signOut: handleSignOut,
+    switchAccount: handleSwitchAccount,
   };
 };

@@ -11,6 +11,7 @@ import {
   Camera,
   Loader2,
   LogOut,
+  ArrowLeftRight,
   Check,
   ArrowUpRight,
   Download,
@@ -24,6 +25,7 @@ import { SettingsRow, ThemeOptionCard, ShortcutRow } from './SettingsComponents'
 import { UserProfile, Session, Skill } from '../types';
 import { useUserSettings } from '../hooks/useUserSettings';
 import { useArtifact } from '../contexts/ArtifactContext';
+import { useToast } from '../contexts/ToastContext';
 import { useDialogFocus } from '../hooks/useDialogFocus';
 import { useSkills } from '../hooks/useSkills';
 import {
@@ -38,6 +40,7 @@ interface SettingsModalProps {
   onClose: () => void;
   user: UserProfile | null;
   onSignOut: () => void;
+  onSwitchAccount?: () => Promise<UserProfile | void>;
   onClearAllHistory: () => void;
   theme: 'light' | 'dark';
   onToggleTheme: () => void;
@@ -82,6 +85,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   onClose,
   user,
   onSignOut,
+  onSwitchAccount,
   onClearAllHistory,
   theme,
   onToggleTheme,
@@ -97,8 +101,11 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   const [mounted, setMounted] = useState(false);
   const [activeTab, setActiveTab] = useState<SettingsTab>('general');
   const [showClearConfirm, setShowClearConfirm] = useState(false);
+  const [isSwitchingAccount, setIsSwitchingAccount] = useState(false);
+  const [switchAccountError, setSwitchAccountError] = useState<string | null>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const { autoOpenArtifacts, setAutoOpenArtifacts } = useArtifact();
+  const { addToast } = useToast();
   const [autoExtractMemories, setAutoExtractMemories] = useState<boolean>(() =>
     getCachedAutoExtractEnabled(user?.id)
   );
@@ -178,6 +185,33 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
     link.remove();
     URL.revokeObjectURL(url);
   }, [sessions]);
+
+  const handleSwitchAccountClick = useCallback(async () => {
+    if (!onSwitchAccount || isSwitchingAccount) return;
+    setIsSwitchingAccount(true);
+    setSwitchAccountError(null);
+    try {
+      const nextUser = await onSwitchAccount();
+      onClose();
+      if (nextUser && nextUser.email) {
+        addToast(`Switched account to ${nextUser.email}`, 'success');
+      } else {
+        addToast('Account switched', 'success');
+      }
+    } catch (err: any) {
+      const code = typeof err?.code === 'string' ? err.code : '';
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        return;
+      }
+      if (code === 'auth/popup-blocked') {
+        setSwitchAccountError('Popup blocked by browser. Allow popups for this site and try again.');
+      } else {
+        setSwitchAccountError(err?.message || 'Could not switch accounts. Please try again.');
+      }
+    } finally {
+      setIsSwitchingAccount(false);
+    }
+  }, [onSwitchAccount, isSwitchingAccount, onClose, addToast]);
 
   if (!isOpen || !mounted) return null;
 
@@ -494,19 +528,42 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                     />
                   </div>
 
-                  {/* Sign Out */}
+                  {/* Switch Account & Sign Out */}
                   <div className="pt-5 mt-2 border-t border-zinc-200/80 dark:border-white/10">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onClose();
-                        onSignOut();
-                      }}
-                      className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium text-zinc-800 dark:text-zinc-200 border border-zinc-200 dark:border-white/10 hover:bg-zinc-50 dark:hover:bg-white/[0.06] transition-colors"
-                    >
-                      <LogOut size={15} />
-                      <span>Sign out</span>
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      {onSwitchAccount && (
+                        <button
+                          type="button"
+                          onClick={handleSwitchAccountClick}
+                          disabled={isSwitchingAccount}
+                          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium bg-zinc-900 dark:bg-white text-white dark:text-zinc-950 hover:opacity-90 transition-opacity disabled:opacity-50"
+                        >
+                          {isSwitchingAccount ? (
+                            <Loader2 size={15} className="animate-spin" aria-hidden="true" />
+                          ) : (
+                            <ArrowLeftRight size={15} aria-hidden="true" />
+                          )}
+                          <span>{isSwitchingAccount ? 'Switching…' : 'Switch account'}</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClose();
+                          onSignOut();
+                        }}
+                        disabled={isSwitchingAccount}
+                        className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium text-zinc-800 dark:text-zinc-200 border border-zinc-200 dark:border-white/10 hover:bg-zinc-50 dark:hover:bg-white/[0.06] transition-colors disabled:opacity-50"
+                      >
+                        <LogOut size={15} aria-hidden="true" />
+                        <span>Sign out</span>
+                      </button>
+                    </div>
+                    {switchAccountError && (
+                      <p role="alert" className="text-xs text-red-600 dark:text-red-400 mt-2.5">
+                        {switchAccountError}
+                      </p>
+                    )}
                   </div>
                 </div>
               )}

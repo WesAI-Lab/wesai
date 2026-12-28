@@ -9,7 +9,7 @@ import SharedArtifactView from './components/SharedArtifactView';
 import { parseShareIdFromPathname } from './utils/sharedArtifactUtils';
 
 const App: React.FC = () => {
-  const { user, authLoading, signOut } = useAuth();
+  const { user, authLoading, signOut, switchAccount } = useAuth();
   const pathname = window.location.pathname.replace(/\/$/, '') || '/';
   const shareId = parseShareIdFromPathname(pathname);
 
@@ -50,7 +50,7 @@ const App: React.FC = () => {
   return (
     <>
       {skipLink}
-      <Workspace user={user} onSignOut={signOut} />
+      <Workspace key={user.id} user={user} onSignOut={signOut} onSwitchAccount={switchAccount} />
     </>
   );
 };
