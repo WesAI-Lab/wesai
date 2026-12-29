@@ -472,9 +472,44 @@ const ProjectsView: React.FC<ProjectsViewProps> = ({
       title="Projects"
       subtitle="Organize custom folders or start from domain templates with shared instructions, notes, and preset #tags."
       headerActions={headerActions}
+      mobileActions={[
+        {
+          id: 'projects-new',
+          label: 'New project',
+          icon: FolderPlus,
+          onSelect: handleStartCreate,
+        },
+        {
+          id: 'projects-recall',
+          label: 'Cross-chat recall',
+          icon: History,
+          checked: workspaceRecallEnabled,
+          statusText: workspaceRecallEnabled ? 'On' : 'Off',
+          keepOpenOnSelect: true,
+          onSelect: onToggleWorkspaceRecall,
+        },
+        {
+          id: 'projects-tab-folders',
+          label: 'My Folders',
+          icon: FolderKanban,
+          checked: activeTab === 'folders',
+          statusText: String(projects.length),
+          dividerBefore: true,
+          sectionLabel: 'Section',
+          onSelect: () => setActiveTab('folders'),
+        },
+        {
+          id: 'projects-tab-templates',
+          label: 'Starter Templates',
+          icon: Layers,
+          checked: activeTab === 'templates',
+          statusText: String(PROJECT_TEMPLATES.length),
+          onSelect: () => setActiveTab('templates'),
+        },
+      ]}
       isSidebarCollapsed={isSidebarCollapsed}
       headerSubBar={
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center justify-between gap-3 min-w-0 w-full">
           <IconTabBar
             tabIdPrefix="projects-tab"
             ariaLabel="Projects sections"

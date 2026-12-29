@@ -207,6 +207,19 @@ const BackgroundTasksView: React.FC<BackgroundTasksViewProps> = ({
       title="Background Tasks"
       subtitle="Run long-form research briefs, architecture blueprints, or HTML builds in the background or on a schedule without blocking your active chat."
       headerActions={headerActions}
+      mobileActions={
+        hasCompleted
+          ? [
+              {
+                id: 'tasks-clear-completed',
+                label: 'Clear finished tasks',
+                icon: Trash2,
+                destructive: true,
+                onSelect: handleRequestClearCompleted,
+              },
+            ]
+          : undefined
+      }
       isSidebarCollapsed={isSidebarCollapsed}
     >
       <div className={clsx('grid gap-5 items-start', isWide ? 'grid-cols-1 lg:grid-cols-12' : 'grid-cols-1')}>

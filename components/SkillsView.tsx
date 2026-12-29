@@ -18,6 +18,12 @@ import {
   Star,
   Upload,
   Download,
+  LayoutGrid,
+  Code2,
+  PenTool,
+  Globe,
+  BarChart3,
+  CheckSquare,
 } from 'lucide-react';
 import WorkspaceViewShell from './WorkspaceViewShell';
 import Tooltip from './Tooltip';
@@ -327,16 +333,47 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
       title="WesAI Skills"
       subtitle="Equip your AI workspace with ready-made expert templates or custom system workflows."
       isSidebarCollapsed={isSidebarCollapsed}
+      mobileActions={[
+        {
+          id: 'skills-new',
+          label: 'New custom skill',
+          icon: Plus,
+          onSelect: () => handleOpenCreate(),
+        },
+        {
+          id: 'skills-import',
+          label: isImporting ? 'Importing JSON…' : 'Import skills JSON',
+          icon: Upload,
+          disabled: isImporting,
+          onSelect: () => importInputRef.current?.click(),
+        },
+        {
+          id: 'skills-export',
+          label: 'Export skills JSON',
+          icon: Download,
+          onSelect: handleExportSkillsJson,
+        },
+        {
+          id: 'skills-tab-templates',
+          label: 'Ready-made Templates',
+          icon: Layers,
+          checked: activeTab === 'templates',
+          statusText: String(SKILL_TEMPLATES.length),
+          dividerBefore: true,
+          sectionLabel: 'Section',
+          onSelect: () => setActiveTab('templates'),
+        },
+        {
+          id: 'skills-tab-custom',
+          label: 'Custom Skills',
+          icon: Sparkles,
+          checked: activeTab === 'custom',
+          statusText: String(customSkills.length),
+          onSelect: () => setActiveTab('custom'),
+        },
+      ]}
       headerActions={
         <div className={clsx('flex items-center', isCompact ? 'gap-1' : 'gap-1.5 sm:gap-2')}>
-          <input
-            ref={importInputRef}
-            type="file"
-            accept=".json,application/json"
-            onChange={handleImportSkillsFile}
-            className="hidden"
-            aria-hidden="true"
-          />
           <Tooltip content="Import skills from JSON" side="bottom">
             <button
               type="button"
@@ -384,11 +421,19 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
       }
       headerSubBar={
         <div className={isShortViewport ? 'space-y-2' : 'space-y-2.5'}>
+          <input
+            ref={importInputRef}
+            type="file"
+            accept=".json,application/json"
+            onChange={handleImportSkillsFile}
+            className="hidden"
+            aria-hidden="true"
+          />
           {/* Tabs & Search */}
           <div
             className={clsx(
-              'flex justify-between gap-2.5',
-              isCompact ? 'flex-col' : 'flex-row items-center'
+              'flex justify-between gap-2.5 min-w-0',
+              isWide ? 'flex-row items-center' : 'flex-col'
             )}
           >
             <IconTabBar
@@ -402,15 +447,15 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
               ]}
             />
 
-            <div className={clsx('relative', isCompact ? 'w-full' : isMedium ? 'w-52 shrink-0' : 'w-64 shrink-0')}>
-              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
+            <div className={clsx('relative min-w-0', isWide ? 'w-64 shrink-0' : 'w-full')}>
+              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400 pointer-events-none" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search skills..."
                 aria-label="Search skills"
-                className="w-full bg-zinc-100 dark:bg-black/30 border border-zinc-200 dark:border-white/10 rounded-xl pl-9 pr-8 py-1.5 text-xs text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none focus:border-primary"
+                className="w-full bg-zinc-100 dark:bg-black/30 border border-zinc-200 dark:border-white/10 rounded-xl pl-9 pr-8 py-2 sm:py-1.5 text-sm sm:text-xs text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none focus:border-primary"
               />
               {searchQuery && (
                 <button
@@ -425,41 +470,47 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
             </div>
           </div>
 
-          {/* Category Filter Chips + Pinned Filter */}
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
-            <button
-              type="button"
-              onClick={() => setPinnedOnly((prev) => !prev)}
-              aria-pressed={pinnedOnly}
-              className={clsx(
-                'inline-flex items-center gap-1 min-h-[40px] lg:min-h-0 px-3 py-1 rounded-full text-xs font-medium whitespace-nowrap transition-colors border shrink-0',
-                pinnedOnly
-                  ? 'border-amber-500/50 bg-amber-500/15 text-amber-700 dark:text-amber-300 font-semibold'
-                  : 'border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-white/5'
-              )}
-            >
-              <Star size={12} className={clsx(pinnedOnly && 'fill-current')} aria-hidden="true" />
-              <span>Pinned</span>
-            </button>
-            {SKILL_CATEGORIES.map((cat) => {
-              const isSelected = selectedCategory === cat.id;
-              return (
-                <button
-                  key={cat.id}
-                  type="button"
-                  onClick={() => setSelectedCategory(cat.id)}
-                  className={clsx(
-                    'min-h-[40px] lg:min-h-0 px-3 py-1 rounded-full text-xs font-medium whitespace-nowrap transition-colors border shrink-0',
-                    isSelected
-                      ? 'border-primary/50 bg-primary/10 text-accent-ink font-semibold'
-                      : 'border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-white/5'
-                  )}
-                >
-                  {cat.label}
-                </button>
-              );
-            })}
-          </div>
+          {/* Unified Category & Pinned Icon Tiles */}
+          <IconTabBar<'pinned' | 'all' | SkillCategory>
+            tabIdPrefix="skills-category"
+            ariaLabel="Skill categories"
+            asFilterGroup
+            activeId={selectedCategory}
+            onChange={(id) => {
+              if (id === 'pinned') {
+                setPinnedOnly((prev) => !prev);
+              } else {
+                setSelectedCategory(id);
+              }
+            }}
+            items={[
+              {
+                id: 'pinned',
+                label: 'Pinned',
+                shortLabel: 'Pinned',
+                icon: Star,
+                isActive: pinnedOnly,
+              },
+              ...SKILL_CATEGORIES.map((cat) => {
+                const iconMap: Record<'all' | SkillCategory, React.ElementType> = {
+                  all: LayoutGrid,
+                  coding: Code2,
+                  writing: PenTool,
+                  research: Globe,
+                  analysis: BarChart3,
+                  productivity: CheckSquare,
+                  custom: Sparkles,
+                };
+                return {
+                  id: cat.id,
+                  label: cat.label,
+                  shortLabel: cat.id === 'productivity' ? 'Tasks' : cat.label,
+                  icon: iconMap[cat.id],
+                  isActive: selectedCategory === cat.id,
+                };
+              }),
+            ]}
+          />
         </div>
       }
     >
@@ -468,7 +519,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
         <section
           aria-label="Auto skill picking configuration"
           className={clsx(
-            'rounded-2xl border flex justify-between transition-colors',
+            'rounded-2xl border flex justify-between transition-colors min-w-0',
             isShortViewport ? 'mb-4 p-3.5 sm:p-4 gap-3' : 'mb-5 p-4 sm:p-5 gap-4',
             isWide ? 'flex-row items-center' : 'flex-col',
             isAutoDefault
@@ -476,11 +527,11 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
               : 'bg-white dark:bg-[#111114] border-zinc-200 dark:border-white/10'
           )}
         >
-          <div className="flex items-start gap-3 min-w-0">
+          <div className="flex items-start gap-3 min-w-0 flex-1">
             <div className="w-10 h-10 rounded-xl bg-primary/15 text-accent-ink flex items-center justify-center shrink-0">
               <Wand2 size={18} aria-hidden="true" />
             </div>
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-sm sm:text-base font-semibold text-zinc-950 dark:text-white tracking-tight">
                   Auto Skill Picking
@@ -498,7 +549,12 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div
+            className={clsx(
+              'flex flex-wrap items-center gap-2 shrink-0',
+              !isWide && 'w-full'
+            )}
+          >
             <button
               type="button"
               onClick={async () => {
@@ -513,6 +569,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
               }}
               className={clsx(
                 'min-h-[44px] lg:min-h-0 px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap',
+                !isWide && 'flex-1 text-center',
                 isAutoDefault
                   ? 'bg-primary/15 text-accent-ink hover:bg-primary/25'
                   : 'border border-zinc-200 dark:border-white/10 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-white/[0.06]'
@@ -524,7 +581,10 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
               <button
                 type="button"
                 onClick={onUseAutoSkillInChat}
-                className="inline-flex items-center gap-1.5 min-h-[44px] lg:min-h-0 px-3.5 py-2 rounded-xl text-xs font-semibold bg-zinc-900 dark:bg-white text-white dark:text-[#020202] hover:opacity-90 transition-opacity whitespace-nowrap"
+                className={clsx(
+                  'inline-flex items-center justify-center gap-1.5 min-h-[44px] lg:min-h-0 px-3.5 py-2 rounded-xl text-xs font-semibold bg-zinc-900 dark:bg-white text-white dark:text-[#020202] hover:opacity-90 transition-opacity whitespace-nowrap',
+                  !isWide && 'flex-1'
+                )}
               >
                 <Wand2 size={13} aria-hidden="true" />
                 <span>Enable in active chat</span>

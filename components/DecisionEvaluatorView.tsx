@@ -1,6 +1,17 @@
 import React, { useState, useRef, useMemo, useCallback } from 'react';
 import clsx from 'clsx';
-import { ArrowUpRight, Loader2, Sparkles } from 'lucide-react';
+import {
+  AlertTriangle,
+  ArrowUpRight,
+  BarChart3,
+  ClipboardCheck,
+  FileText,
+  Layers,
+  LifeBuoy,
+  Loader2,
+  MessageSquare,
+  Sparkles,
+} from 'lucide-react';
 import type { Attachment } from '../types';
 import { processFileAttachments } from '../utils/fileUtils';
 import {
@@ -27,6 +38,7 @@ import {
 } from '../utils/decisionEvaluatorUtils';
 import WorkspaceViewShell from './WorkspaceViewShell';
 import Tooltip from './Tooltip';
+import IconTabBar from './IconTabBar';
 import DecisionInputPanel from './decisions/DecisionInputPanel';
 import DecisionRulesBuilder from './decisions/DecisionRulesBuilder';
 import DecisionResultsPanel from './decisions/DecisionResultsPanel';
@@ -332,6 +344,65 @@ const DecisionEvaluatorView: React.FC<DecisionEvaluatorViewProps> = ({
       subtitle="Calibrated sentiment polarity, competitor benchmarking, and rubric scoring via gemini-decision-2."
       isSidebarCollapsed={isSidebarCollapsed}
       fullBleedBody
+      mobileActions={[
+        {
+          id: 'decision-run',
+          label: isEvaluating
+            ? 'Evaluating…'
+            : evaluationMode === 'batch'
+              ? 'Rank & Sort Items'
+              : 'Run Evaluation',
+          icon: Sparkles,
+          disabled: isEvaluating,
+          onSelect: handleRunEvaluation,
+        },
+        ...(hasInsertableResult && onSendSummaryToChat
+          ? [
+              {
+                id: 'decision-insert',
+                label: 'Insert summary into chat',
+                icon: ArrowUpRight,
+                onSelect: () => {
+                  if (evaluationMode === 'single' && result) {
+                    onSendSummaryToChat(
+                      formatOutcomeSummaryMarkdown(inputText, attachments, result)
+                    );
+                  } else if (evaluationMode === 'batch' && batchResult) {
+                    onSendSummaryToChat(
+                      formatBatchSummaryMarkdown(
+                        sortedBatchRows,
+                        ruleKeysInResults,
+                        effectiveSortKey,
+                        batchResult.totalLatencyMs,
+                        batchResult.model
+                      )
+                    );
+                  }
+                },
+              },
+            ]
+          : []),
+        {
+          id: 'decision-mode-single',
+          label: 'Single item mode',
+          checked: evaluationMode === 'single',
+          dividerBefore: true,
+          sectionLabel: 'Evaluation Mode',
+          onSelect: () => {
+            setEvaluationMode('single');
+            setErrorMsg(null);
+          },
+        },
+        {
+          id: 'decision-mode-batch',
+          label: 'Batch compare mode',
+          checked: evaluationMode === 'batch',
+          onSelect: () => {
+            setEvaluationMode('batch');
+            setErrorMsg(null);
+          },
+        },
+      ]}
       headerActions={
         <>
           {hasInsertableResult && onSendSummaryToChat && (
@@ -412,59 +483,52 @@ const DecisionEvaluatorView: React.FC<DecisionEvaluatorViewProps> = ({
         </>
       }
       headerSubBar={
-        <div className={clsx('flex flex-col gap-2', !isCompact && 'sm:flex-row sm:items-center sm:gap-3')}>
-          <div className="inline-flex items-center p-0.5 rounded-lg bg-zinc-100 dark:bg-white/[0.06] border border-zinc-200 dark:border-white/10 shrink-0 self-start">
-            <button
-              type="button"
-              onClick={() => {
-                setEvaluationMode('single');
-                setErrorMsg(null);
-              }}
-              className={clsx(
-                'min-h-[36px] lg:min-h-0 px-2.5 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0',
-                evaluationMode === 'single'
-                  ? 'bg-white dark:bg-[#27272c] text-zinc-950 dark:text-white shadow-sm'
-                  : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
-              )}
-            >
-              Single
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setEvaluationMode('batch');
-                setErrorMsg(null);
-              }}
-              className={clsx(
-                'min-h-[36px] lg:min-h-0 px-2.5 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0',
-                evaluationMode === 'batch'
-                  ? 'bg-white dark:bg-[#27272c] text-zinc-950 dark:text-white shadow-sm'
-                  : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
-              )}
-            >
-              Batch
-            </button>
-          </div>
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar min-w-0">
-          {DECISION_PRESETS.map((preset) => {
-            const isActive = selectedPresetId === preset.id;
-            return (
-              <button
-                key={preset.id}
-                type="button"
-                onClick={() => applyPreset(preset)}
-                className={clsx(
-                  'min-h-[44px] lg:min-h-0 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors border shrink-0',
-                  isActive
-                    ? 'bg-zinc-900 dark:bg-white text-white dark:text-[#020202] border-transparent'
-                    : 'bg-transparent text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/5'
-                )}
-              >
-                {preset.label}
-              </button>
-            );
-          })}
-          </div>
+        <div
+          className={clsx(
+            'flex flex-col gap-2.5 min-w-0',
+            isWide && 'flex-row items-center justify-between gap-3'
+          )}
+        >
+          <IconTabBar
+            tabIdPrefix="decision-mode"
+            ariaLabel="Evaluation mode"
+            activeId={evaluationMode}
+            onChange={(mode) => {
+              setEvaluationMode(mode);
+              setErrorMsg(null);
+            }}
+            className={isWide ? 'w-auto shrink-0' : 'w-full'}
+            items={[
+              { id: 'single', label: 'Single', shortLabel: 'Single', icon: FileText },
+              { id: 'batch', label: 'Batch', shortLabel: 'Batch', icon: Layers },
+            ]}
+          />
+          <IconTabBar
+            tabIdPrefix="decision-preset"
+            ariaLabel="Evaluation presets"
+            asFilterGroup
+            activeId={selectedPresetId}
+            onChange={(presetId) => {
+              const target = DECISION_PRESETS.find((preset) => preset.id === presetId);
+              if (target) applyPreset(target);
+            }}
+            items={DECISION_PRESETS.map((preset) => {
+              const presetMeta: Record<string, { shortLabel: string; icon: React.ElementType }> = {
+                'sentiment-analysis': { shortLabel: 'Sentiment', icon: MessageSquare },
+                'competitor-benchmark': { shortLabel: 'Benchmark', icon: BarChart3 },
+                'support-triage': { shortLabel: 'Triage', icon: LifeBuoy },
+                'defect-check': { shortLabel: 'Defect', icon: AlertTriangle },
+                'rubric-score': { shortLabel: 'Rubric', icon: ClipboardCheck },
+              };
+              const meta = presetMeta[preset.id];
+              return {
+                id: preset.id,
+                label: preset.label,
+                shortLabel: meta?.shortLabel ?? preset.label,
+                icon: meta?.icon ?? Sparkles,
+              };
+            })}
+          />
         </div>
       }
     >

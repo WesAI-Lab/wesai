@@ -86,6 +86,21 @@ export function getWorkspaceLayoutTier(containerWidth: number): WorkspaceLayoutT
   return 'wide';
 }
 
+export function resolveWorkspaceLayoutTier(
+  containerWidth: number,
+  viewportWidth?: number
+): WorkspaceLayoutTier {
+  if (typeof viewportWidth === 'number' && Number.isFinite(viewportWidth) && viewportWidth > 0) {
+    if (isMobileViewportWidth(viewportWidth)) {
+      return 'compact';
+    }
+    if (!Number.isFinite(containerWidth) || containerWidth <= 0) {
+      return getWorkspaceLayoutTier(viewportWidth);
+    }
+  }
+  return getWorkspaceLayoutTier(containerWidth);
+}
+
 export function getArtifactWidthBounds(
   viewportWidth: number,
   reservedSidebarWidth = 0

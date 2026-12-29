@@ -4,7 +4,7 @@ import ThinkingIndicator from './ThinkingIndicator';
 import { Message, Role, AppMode } from '../types';
 import type { AutoPickedSkillMeta } from '../hooks/useChatHandler';
 import { useWorkspaceLayout } from '../contexts/WorkspaceLayoutContext';
-import { useIsCompactNav, useIsShortViewport } from '../hooks/useIsMobile';
+import { useIsCompactNav, useIsMobile, useIsShortViewport } from '../hooks/useIsMobile';
 import clsx from 'clsx';
 
 interface ChatStreamProps {
@@ -49,6 +49,7 @@ const ChatStream: React.FC<ChatStreamProps> = ({
     onLockAutoSkill,
 }) => {
     const { isCompact } = useWorkspaceLayout();
+    const isMobile = useIsMobile();
     const isCompactNav = useIsCompactNav();
     const isShortViewport = useIsShortViewport();
 
@@ -62,13 +63,15 @@ const ChatStream: React.FC<ChatStreamProps> = ({
                 <div
                     className={clsx(
                         'shrink-0',
-                        isCompactNav
-                            ? 'h-[calc(4rem+env(safe-area-inset-top))]'
-                            : isCompact
-                              ? 'h-12'
-                              : isShortViewport
-                                ? 'h-11'
-                                : 'h-14'
+                        isMobile
+                            ? 'h-[calc(3.5rem+env(safe-area-inset-top))]'
+                            : isCompactNav
+                              ? 'h-[calc(4rem+env(safe-area-inset-top))]'
+                              : isCompact
+                                ? 'h-12'
+                                : isShortViewport
+                                  ? 'h-11'
+                                  : 'h-14'
                     )}
                 />
 

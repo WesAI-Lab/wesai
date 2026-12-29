@@ -23,6 +23,7 @@ import {
   isMobileViewportWidth,
   isShortViewportHeight,
   isSplitLayoutEligible,
+  resolveWorkspaceLayoutTier,
   shouldAutoCollapseSidebarForArtifact,
   shouldUseCompactArtifactHeader,
 } from './responsiveLayout';
@@ -159,5 +160,17 @@ describe('responsiveLayout', () => {
 
     assert.equal(getWorkspaceLayoutTier(0), 'wide');
     assert.equal(getWorkspaceLayoutTier(Number.NaN), 'wide');
+  });
+
+  it('enforces compact layout on mobile viewports even when containerWidth is zero or unmeasured', () => {
+    assert.equal(resolveWorkspaceLayoutTier(0, 390), 'compact');
+    assert.equal(resolveWorkspaceLayoutTier(0, 767), 'compact');
+    assert.equal(resolveWorkspaceLayoutTier(1200, 390), 'compact');
+    assert.equal(resolveWorkspaceLayoutTier(0, 768), 'medium');
+    assert.equal(resolveWorkspaceLayoutTier(0, 899), 'medium');
+    assert.equal(resolveWorkspaceLayoutTier(0, 1280), 'wide');
+    assert.equal(resolveWorkspaceLayoutTier(520, 1280), 'compact');
+    assert.equal(resolveWorkspaceLayoutTier(740, 1280), 'medium');
+    assert.equal(resolveWorkspaceLayoutTier(960, 1280), 'wide');
   });
 });

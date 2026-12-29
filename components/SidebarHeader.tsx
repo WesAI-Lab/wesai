@@ -21,6 +21,7 @@ import clsx from 'clsx';
 import WesAILogo from './WesAILogo';
 import Tooltip from './Tooltip';
 import { HOVER_TOKENS, HoverIconButton } from './HoverActions';
+import { COMPACT_ICON_TILE_TOKENS } from './IconTabBar';
 import { useDialogFocus } from '../hooks/useDialogFocus';
 import { useIsMobile } from '../hooks/useIsMobile';
 import type { SidebarPreferences } from '../hooks/useSidebarPreferences';
@@ -32,11 +33,11 @@ function formatBadgeCount(count: number): string {
 interface NavTileProps {
     label: string;
     shortLabel?: string;
-    icon: React.ReactNode;
+    icon: React.ElementType;
     onClick: () => void;
     active?: boolean;
     count?: number;
-    badgeTone?: 'accent' | 'indigo';
+    iconClassName?: string;
     isDesktopCollapsed: boolean;
     ariaLabel?: string;
     ariaHasPopup?: 'dialog';
@@ -47,11 +48,11 @@ interface NavTileProps {
 const NavTile: React.FC<NavTileProps> = ({
     label,
     shortLabel,
-    icon,
+    icon: Icon,
     onClick,
     active = false,
     count = 0,
-    badgeTone = 'accent',
+    iconClassName,
     isDesktopCollapsed,
     ariaLabel,
     ariaHasPopup,
@@ -72,28 +73,32 @@ const NavTile: React.FC<NavTileProps> = ({
             aria-haspopup={ariaHasPopup}
             aria-expanded={ariaExpanded}
             className={clsx(
-                'relative flex flex-col items-center justify-center gap-1 min-h-[50px] px-1.5 py-1.5 rounded-lg text-[10px] font-medium whitespace-nowrap transition-colors duration-150',
-                HOVER_TOKENS.focusRing,
+                COMPACT_ICON_TILE_TOKENS.tileBase,
                 isDesktopCollapsed
-                    ? 'lg:w-10 lg:h-10 lg:min-h-0 lg:min-w-0 lg:mx-auto lg:rounded-lg lg:px-0 lg:py-0 lg:flex-col lg:justify-center'
-                    : 'lg:flex-row lg:justify-between lg:gap-1.5 lg:min-h-[34px] lg:px-3 lg:py-1.5 lg:rounded-lg lg:text-xs',
-                active
-                    ? 'bg-primary/10 text-zinc-950 dark:text-white shadow-sm lg:shadow-none'
-                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-100 hover:bg-black/[0.04] dark:hover:bg-white/[0.05]'
+                    ? 'lg:w-10 lg:h-10 lg:min-h-0 lg:min-w-0 lg:mx-auto lg:rounded-lg lg:px-0 lg:py-0 lg:gap-0 lg:justify-center'
+                    : 'lg:w-full lg:flex-row lg:justify-between lg:gap-1.5 lg:min-h-[34px] lg:px-3 lg:py-1.5 lg:rounded-lg lg:text-xs',
+                active ? COMPACT_ICON_TILE_TOKENS.tileActive : COMPACT_ICON_TILE_TOKENS.tileIdle
             )}
         >
             <span className={clsx('relative inline-flex items-center justify-center shrink-0', !isDesktopCollapsed && 'lg:gap-2.5')}>
                 <span className="relative shrink-0 flex items-center justify-center">
-                    {icon}
+                    <Icon
+                        size={COMPACT_ICON_TILE_TOKENS.iconSize}
+                        aria-hidden="true"
+                        className={clsx(
+                            'shrink-0',
+                            iconClassName ?? (active ? COMPACT_ICON_TILE_TOKENS.iconActive : COMPACT_ICON_TILE_TOKENS.iconIdle)
+                        )}
+                    />
                     {badgeText && (
                         <span
                             aria-hidden="true"
                             className={clsx(
-                                'absolute -top-1.5 -right-2.5 min-w-[15px] h-[15px] px-1 rounded-full text-[9px] font-semibold leading-none inline-flex items-center justify-center tabular-nums',
+                                COMPACT_ICON_TILE_TOKENS.badgeBase,
                                 isDesktopCollapsed ? 'inline-flex' : 'inline-flex lg:hidden',
                                 active
-                                    ? 'bg-primary/20 text-accent-ink'
-                                    : 'bg-zinc-200 dark:bg-white/15 text-zinc-700 dark:text-zinc-200'
+                                    ? COMPACT_ICON_TILE_TOKENS.badgeActive
+                                    : COMPACT_ICON_TILE_TOKENS.badgeIdle
                             )}
                         >
                             {badgeText}
@@ -102,7 +107,7 @@ const NavTile: React.FC<NavTileProps> = ({
                 </span>
             </span>
 
-            <span className={clsx('truncate max-w-full leading-none lg:hidden')}>
+            <span className={clsx(COMPACT_ICON_TILE_TOKENS.label, 'lg:hidden')}>
                 {shortLabel || label}
             </span>
             <span className={clsx('hidden leading-none truncate', !isDesktopCollapsed && 'lg:inline')}>
@@ -436,148 +441,261 @@ const SidebarHeader: React.FC<SidebarHeaderProps> = ({
                 </div>
             </div>
 
-            {/* Primary Navigation: icon-tile grid on mobile/tablet drawer, 64px rail when desktop collapsed, full rows on desktop open */}
-            <nav
-                className={clsx(
-                    "mb-2.5 min-w-0",
-                    isDesktopCollapsed
-                        ? "grid grid-cols-5 gap-1 lg:flex lg:flex-col lg:items-center lg:gap-1"
-                        : "grid grid-cols-5 gap-1 lg:block lg:space-y-0.5"
-                )}
-                aria-label="Workspace navigation"
-            >
-                <NavTile
-                    label="New chat"
-                    shortLabel="New"
-                    icon={<SquarePen size={16} className="shrink-0 text-zinc-600 dark:text-zinc-300" />}
-                    onClick={onNewSession}
-                    isDesktopCollapsed={isDesktopCollapsed}
-                />
+            {/* Primary Navigation: single 5-column mobile dock (overflow goes inside More), 64px rail when desktop collapsed, full rows on desktop open */}
+            {(() => {
+                const destinations = [
+                    onOpenLibrary
+                        ? {
+                              id: 'library',
+                              visible: prefs.showLibrary,
+                              label: 'Artifacts',
+                              shortLabel: 'Artifacts',
+                              icon: LayoutGrid,
+                              onClick: onOpenLibrary,
+                              active: isLibraryOpen,
+                              count: artifactCount,
+                          }
+                        : null,
+                    onOpenProjects
+                        ? {
+                              id: 'projects',
+                              visible: prefs.showProjects,
+                              label: 'Projects',
+                              shortLabel: 'Projects',
+                              icon: FolderKanban,
+                              onClick: onOpenProjects,
+                              active: isProjectsOpen,
+                              count: projectsCount,
+                          }
+                        : null,
+                    onOpenTasks
+                        ? {
+                              id: 'tasks',
+                              visible: prefs.showTasks,
+                              label: 'Background Tasks',
+                              shortLabel: 'Tasks',
+                              icon: Clock,
+                              onClick: onOpenTasks,
+                              active: isTasksOpen,
+                              count: activeTasksCount,
+                              ariaLabel:
+                                  activeTasksCount > 0
+                                      ? `Background Tasks (${activeTasksCount} active)`
+                                      : 'Background Tasks',
+                          }
+                        : null,
+                    onOpenTemplates
+                        ? {
+                              id: 'templates',
+                              visible: prefs.showTemplates,
+                              label: 'Templates',
+                              shortLabel: 'Templates',
+                              icon: LayoutTemplate,
+                              onClick: onOpenTemplates,
+                              active: isTemplatesOpen,
+                          }
+                        : null,
+                    onOpenDecisions
+                        ? {
+                              id: 'decisions',
+                              visible: prefs.showDecisions,
+                              label: 'Sort & Decide',
+                              shortLabel: 'Decide',
+                              icon: Scale,
+                              onClick: onOpenDecisions,
+                              active: isDecisionsOpen,
+                          }
+                        : null,
+                    onOpenMemory
+                        ? {
+                              id: 'memory',
+                              visible: prefs.showMemory,
+                              label: 'Memory',
+                              shortLabel: 'Memory',
+                              icon: Brain,
+                              onClick: onOpenMemory,
+                              active: isMemoryOpen,
+                          }
+                        : null,
+                    onOpenSkills
+                        ? {
+                              id: 'skills',
+                              visible: prefs.showSkills,
+                              label: 'Skills & Templates',
+                              shortLabel: 'Skills',
+                              icon: Sparkles,
+                              onClick: onOpenSkills,
+                              active: isSkillsOpen,
+                              iconClassName: 'text-accent-ink',
+                          }
+                        : null,
+                    onOpenAdmin
+                        ? {
+                              id: 'admin',
+                              visible: prefs.showAdmin,
+                              label: 'Admin & Quotas',
+                              shortLabel: 'Admin',
+                              icon: ShieldCheck,
+                              onClick: onOpenAdmin,
+                              active: isAdminOpen,
+                          }
+                        : null,
+                ].filter((item): item is NonNullable<typeof item> => item !== null);
 
-                {onOpenLibrary && prefs.showLibrary && (
-                    <NavTile
-                        label="Artifacts"
-                        shortLabel="Artifacts"
-                        icon={<LayoutGrid size={16} className="shrink-0" />}
-                        onClick={onOpenLibrary}
-                        active={isLibraryOpen}
-                        count={artifactCount}
-                        isDesktopCollapsed={isDesktopCollapsed}
-                    />
-                )}
+                const enabledDestinations = destinations.filter((item) => item.visible);
+                const mobilePrimaryIds = new Set(enabledDestinations.slice(0, 3).map((item) => item.id));
+                const mobileOverflowItems = enabledDestinations.filter((item) => !mobilePrimaryIds.has(item.id));
+                const hiddenPreferenceItems = destinations.filter((item) => !item.visible);
+                const hasActiveInMobileOverflow = mobileOverflowItems.some((item) => item.active);
+                const mobileColCount = 1 + Math.min(enabledDestinations.length, 3) + 1;
+                const mobileGridClass =
+                    mobileColCount <= 2
+                        ? 'grid grid-cols-2 gap-1'
+                        : mobileColCount === 3
+                          ? 'grid grid-cols-3 gap-1'
+                          : mobileColCount === 4
+                            ? 'grid grid-cols-4 gap-1'
+                            : COMPACT_ICON_TILE_TOKENS.gridRow5;
 
-                {onOpenProjects && prefs.showProjects && (
-                    <NavTile
-                        label="Projects"
-                        shortLabel="Projects"
-                        icon={<FolderKanban size={16} className="shrink-0" />}
-                        onClick={onOpenProjects}
-                        active={isProjectsOpen}
-                        count={projectsCount}
-                        isDesktopCollapsed={isDesktopCollapsed}
-                    />
-                )}
+                return (
+                    <nav
+                        className={clsx(
+                            'mb-2.5 min-w-0',
+                            isDesktopCollapsed
+                                ? `${mobileGridClass} lg:flex lg:flex-col lg:items-center lg:gap-1`
+                                : `${mobileGridClass} lg:block lg:space-y-0.5`
+                        )}
+                        aria-label="Workspace navigation"
+                    >
+                        <NavTile
+                            label="New chat"
+                            shortLabel="New"
+                            icon={SquarePen}
+                            onClick={onNewSession}
+                            isDesktopCollapsed={isDesktopCollapsed}
+                        />
 
-                {onOpenTasks && prefs.showTasks && (
-                    <NavTile
-                        label="Background Tasks"
-                        shortLabel="Tasks"
-                        icon={<Clock size={16} className="shrink-0" />}
-                        onClick={onOpenTasks}
-                        active={isTasksOpen}
-                        count={activeTasksCount}
-                        badgeTone="indigo"
-                        ariaLabel={
-                            activeTasksCount > 0
-                                ? `Background Tasks (${activeTasksCount} active)`
-                                : 'Background Tasks'
-                        }
-                        isDesktopCollapsed={isDesktopCollapsed}
-                    />
-                )}
+                        {enabledDestinations.map((item) => {
+                            const isVisibleOnMobile = mobilePrimaryIds.has(item.id);
+                            return (
+                                <div
+                                    key={item.id}
+                                    className={clsx(
+                                        isVisibleOnMobile ? 'contents' : 'hidden lg:block',
+                                        isDesktopCollapsed && 'lg:w-full lg:flex lg:justify-center'
+                                    )}
+                                >
+                                    <NavTile
+                                        label={item.label}
+                                        shortLabel={item.shortLabel}
+                                        icon={item.icon}
+                                        onClick={item.onClick}
+                                        active={item.active}
+                                        count={item.count}
+                                        ariaLabel={item.ariaLabel}
+                                        iconClassName={item.iconClassName}
+                                        isDesktopCollapsed={isDesktopCollapsed}
+                                    />
+                                </div>
+                            );
+                        })}
 
-                {onOpenTemplates && prefs.showTemplates && (
-                    <NavTile
-                        label="Templates"
-                        shortLabel="Templates"
-                        icon={<LayoutTemplate size={16} className="shrink-0" />}
-                        onClick={onOpenTemplates}
-                        active={isTemplatesOpen}
-                        isDesktopCollapsed={isDesktopCollapsed}
-                    />
-                )}
-
-                {onOpenDecisions && prefs.showDecisions && (
-                    <NavTile
-                        label="Sort & Decide"
-                        shortLabel="Decide"
-                        icon={<Scale size={16} className="shrink-0" />}
-                        onClick={onOpenDecisions}
-                        active={isDecisionsOpen}
-                        isDesktopCollapsed={isDesktopCollapsed}
-                    />
-                )}
-
-                {onOpenMemory && prefs.showMemory && (
-                    <NavTile
-                        label="Memory"
-                        shortLabel="Memory"
-                        icon={<Brain size={16} className="shrink-0" />}
-                        onClick={onOpenMemory}
-                        active={isMemoryOpen}
-                        isDesktopCollapsed={isDesktopCollapsed}
-                    />
-                )}
-
-                {onOpenSkills && prefs.showSkills && (
-                    <NavTile
-                        label="Skills & Templates"
-                        shortLabel="Skills"
-                        icon={<Sparkles size={16} className="shrink-0 text-accent-ink" />}
-                        onClick={onOpenSkills}
-                        active={isSkillsOpen}
-                        isDesktopCollapsed={isDesktopCollapsed}
-                    />
-                )}
-
-                {onOpenAdmin && prefs.showAdmin && (
-                    <NavTile
-                        label="Admin & Quotas"
-                        shortLabel="Admin"
-                        icon={<ShieldCheck size={16} className="shrink-0" />}
-                        onClick={onOpenAdmin}
-                        active={isAdminOpen}
-                        isDesktopCollapsed={isDesktopCollapsed}
-                    />
-                )}
-
-                <div className={clsx("relative", isDesktopCollapsed && "lg:w-full lg:flex lg:justify-center")}>
-                    <NavTile
-                        label="More"
-                        shortLabel="More"
-                        ariaLabel="More navigation options"
-                        ariaHasPopup="dialog"
-                        ariaExpanded={isMoreOpen}
-                        buttonRef={moreButtonRef}
-                        icon={<MoreHorizontal size={16} className="shrink-0" />}
-                        onClick={() => setIsMoreOpen((v) => !v)}
-                        active={isMoreOpen}
-                        isDesktopCollapsed={isDesktopCollapsed}
-                    />
-                    {isMoreOpen && (
-                        <SidebarPopover isOpen={isMoreOpen} anchorRef={moreButtonRef} onClose={() => setIsMoreOpen(false)} title="More" label="More navigation options" placement="right">
-                            {onOpenProjects && !prefs.showProjects && <button type="button" onClick={() => { setIsMoreOpen(false); onOpenProjects(); }} className={clsx(HOVER_TOKENS.sidebarNavItem, 'min-h-[44px] sm:min-h-0', HOVER_TOKENS.focusRing, isProjectsOpen ? HOVER_TOKENS.sidebarNavActive : HOVER_TOKENS.sidebarNavIdle)}><FolderKanban size={16} /><span>Projects</span></button>}
-                            {onOpenTasks && !prefs.showTasks && <button type="button" onClick={() => { setIsMoreOpen(false); onOpenTasks(); }} className={clsx(HOVER_TOKENS.sidebarNavItem, 'min-h-[44px] sm:min-h-0', HOVER_TOKENS.focusRing, isTasksOpen ? HOVER_TOKENS.sidebarNavActive : HOVER_TOKENS.sidebarNavIdle)}><Clock size={16} /><span>Background Tasks</span></button>}
-                            {onOpenTemplates && !prefs.showTemplates && <button type="button" onClick={() => { setIsMoreOpen(false); onOpenTemplates(); }} className={clsx(HOVER_TOKENS.sidebarNavItem, 'min-h-[44px] sm:min-h-0', HOVER_TOKENS.focusRing, isTemplatesOpen ? HOVER_TOKENS.sidebarNavActive : HOVER_TOKENS.sidebarNavIdle)}><LayoutTemplate size={16} /><span>Templates</span></button>}
-                            {onOpenDecisions && !prefs.showDecisions && <button type="button" onClick={() => { setIsMoreOpen(false); onOpenDecisions(); }} className={clsx(HOVER_TOKENS.sidebarNavItem, 'min-h-[44px] sm:min-h-0', HOVER_TOKENS.focusRing, isDecisionsOpen ? HOVER_TOKENS.sidebarNavActive : HOVER_TOKENS.sidebarNavIdle)}><Scale size={16} /><span>Sort &amp; Decide</span></button>}
-                            {onOpenMemory && !prefs.showMemory && <button type="button" onClick={() => { setIsMoreOpen(false); onOpenMemory(); }} className={clsx(HOVER_TOKENS.sidebarNavItem, 'min-h-[44px] sm:min-h-0', HOVER_TOKENS.focusRing, isMemoryOpen ? HOVER_TOKENS.sidebarNavActive : HOVER_TOKENS.sidebarNavIdle)}><Brain size={16} /><span>Memory</span></button>}
-                            {onOpenSkills && !prefs.showSkills && <button type="button" onClick={() => { setIsMoreOpen(false); onOpenSkills(); }} className={clsx(HOVER_TOKENS.sidebarNavItem, 'min-h-[44px] sm:min-h-0', HOVER_TOKENS.focusRing, isSkillsOpen ? HOVER_TOKENS.sidebarNavActive : HOVER_TOKENS.sidebarNavIdle)}><Sparkles size={16} className="text-accent-ink" /><span>Skills &amp; Templates</span></button>}
-                            {onOpenAdmin && !prefs.showAdmin && <button type="button" onClick={() => { setIsMoreOpen(false); onOpenAdmin(); }} className={clsx(HOVER_TOKENS.sidebarNavItem, 'min-h-[44px] sm:min-h-0', HOVER_TOKENS.focusRing, isAdminOpen ? HOVER_TOKENS.sidebarNavActive : HOVER_TOKENS.sidebarNavIdle)}><ShieldCheck size={16} /><span>Admin &amp; Quotas</span></button>}
-                            <button type="button" onClick={() => { setIsMoreOpen(false); onOpenCustomize(); }} className={clsx(HOVER_TOKENS.sidebarNavItem, 'min-h-[44px] sm:min-h-0', HOVER_TOKENS.focusRing, HOVER_TOKENS.sidebarNavIdle)}><SlidersHorizontal size={16} /><span>Customize sidebar</span></button>
-                        </SidebarPopover>
-                    )}
-                </div>
-            </nav>
+                        <div className={clsx('relative', isDesktopCollapsed && 'lg:w-full lg:flex lg:justify-center')}>
+                            <NavTile
+                                label="More"
+                                shortLabel="More"
+                                ariaLabel="More navigation options"
+                                ariaHasPopup="dialog"
+                                ariaExpanded={isMoreOpen}
+                                buttonRef={moreButtonRef}
+                                icon={MoreHorizontal}
+                                onClick={() => setIsMoreOpen((v) => !v)}
+                                active={isMoreOpen || hasActiveInMobileOverflow}
+                                isDesktopCollapsed={isDesktopCollapsed}
+                            />
+                            {isMoreOpen && (
+                                <SidebarPopover
+                                    isOpen={isMoreOpen}
+                                    anchorRef={moreButtonRef}
+                                    onClose={() => setIsMoreOpen(false)}
+                                    title="More"
+                                    label="More navigation options"
+                                    placement="right"
+                                >
+                                    {mobileOverflowItems.map((item) => {
+                                        const OverflowIcon = item.icon;
+                                        return (
+                                            <button
+                                                key={`mobile-more-${item.id}`}
+                                                type="button"
+                                                onClick={() => {
+                                                    setIsMoreOpen(false);
+                                                    item.onClick();
+                                                }}
+                                                className={clsx(
+                                                    'lg:hidden',
+                                                    HOVER_TOKENS.sidebarNavItem,
+                                                    'min-h-[44px] justify-between',
+                                                    HOVER_TOKENS.focusRing,
+                                                    item.active ? HOVER_TOKENS.sidebarNavActive : HOVER_TOKENS.sidebarNavIdle
+                                                )}
+                                            >
+                                                <span className="flex items-center gap-2.5 min-w-0">
+                                                    <OverflowIcon size={16} className={item.iconClassName} aria-hidden="true" />
+                                                    <span className="truncate">{item.label}</span>
+                                                </span>
+                                                {typeof item.count === 'number' && item.count > 0 && (
+                                                    <span className="text-[11px] font-semibold tabular-nums text-zinc-400 dark:text-zinc-500">
+                                                        {formatBadgeCount(item.count)}
+                                                    </span>
+                                                )}
+                                            </button>
+                                        );
+                                    })}
+                                    {hiddenPreferenceItems.map((item) => {
+                                        const HiddenIcon = item.icon;
+                                        return (
+                                            <button
+                                                key={`hidden-more-${item.id}`}
+                                                type="button"
+                                                onClick={() => {
+                                                    setIsMoreOpen(false);
+                                                    item.onClick();
+                                                }}
+                                                className={clsx(
+                                                    HOVER_TOKENS.sidebarNavItem,
+                                                    'min-h-[44px] sm:min-h-0',
+                                                    HOVER_TOKENS.focusRing,
+                                                    item.active ? HOVER_TOKENS.sidebarNavActive : HOVER_TOKENS.sidebarNavIdle
+                                                )}
+                                            >
+                                                <HiddenIcon size={16} className={item.iconClassName} aria-hidden="true" />
+                                                <span>{item.label}</span>
+                                            </button>
+                                        );
+                                    })}
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setIsMoreOpen(false);
+                                            onOpenCustomize();
+                                        }}
+                                        className={clsx(
+                                            HOVER_TOKENS.sidebarNavItem,
+                                            'min-h-[44px] sm:min-h-0',
+                                            HOVER_TOKENS.focusRing,
+                                            HOVER_TOKENS.sidebarNavIdle
+                                        )}
+                                    >
+                                        <SlidersHorizontal size={16} aria-hidden="true" />
+                                        <span>Customize sidebar</span>
+                                    </button>
+                                </SidebarPopover>
+                            )}
+                        </div>
+                    </nav>
+                );
+            })()}
         </div>
     );
 };

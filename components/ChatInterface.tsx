@@ -5,14 +5,30 @@ import InputArea from './InputArea';
 import MemorySuggestionBar from './MemorySuggestionBar';
 import ScrollToBottomButton from './ScrollToBottomButton';
 import Tooltip from './Tooltip';
-import { RotateCcw, FolderKanban, History, ChevronDown, Check, Plus, Menu, Download, FileText, FileJson } from 'lucide-react';
+import {
+  RotateCcw,
+  FolderKanban,
+  History,
+  ChevronDown,
+  ChevronRight,
+  ArrowLeft,
+  Check,
+  Plus,
+  Menu,
+  Download,
+  FileText,
+  FileJson,
+  Search,
+  SquarePen,
+} from 'lucide-react';
 import clsx from 'clsx';
 import { Message, AppMode, Attachment, Skill, Project } from '../types';
 import { PROJECT_COLOR_META } from '../utils/projectUtils';
 import type { TagSearchEntry } from '../utils/globalSearchUtils';
 import type { AutoPickedSkillMeta } from '../hooks/useChatHandler';
 import { useWorkspaceLayout } from '../contexts/WorkspaceLayoutContext';
-import { useIsCompactNav, useIsShortViewport } from '../hooks/useIsMobile';
+import { useIsCompactNav, useIsMobile, useIsShortViewport } from '../hooks/useIsMobile';
+import MobileActionMenu from './MobileActionMenu';
 
 interface ChatInterfaceProps {
   // Stream Props
@@ -152,6 +168,8 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
   const [prefill, setPrefill] = useState<{ text: string; seq: number } | null>(null);
   const [isProjectMenuOpen, setIsProjectMenuOpen] = useState(false);
   const [isExportMenuOpen, setIsExportMenuOpen] = useState(false);
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [mobileMenuScreen, setMobileMenuScreen] = useState<'main' | 'projects'>('main');
   const [headerHasFocus, setHeaderHasFocus] = useState(false);
   const projectMenuRef = useRef<HTMLDivElement>(null);
   const exportMenuRef = useRef<HTMLDivElement>(null);
@@ -189,7 +207,8 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
     };
   }, [isProjectMenuOpen, isExportMenuOpen]);
 
-  const { isCompact } = useWorkspaceLayout();
+  const { isCompact, onNewChat, onOpenSearch } = useWorkspaceLayout();
+  const isMobile = useIsMobile();
   const isCompactNav = useIsCompactNav();
   const isShortViewport = useIsShortViewport();
   const useInlineHeader = isCompact || isCompactNav;
@@ -200,12 +219,17 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
 
   const isEmptyState = !isLoading && messages.length <= 1 && currentMode !== AppMode.LIVE;
   const shouldHideHeader =
-    Boolean(isHeaderHidden) && !isEmptyState && !isProjectMenuOpen && !isExportMenuOpen && !headerHasFocus;
+    Boolean(isHeaderHidden) &&
+    !isEmptyState &&
+    !isProjectMenuOpen &&
+    !isExportMenuOpen &&
+    !isMobileMenuOpen &&
+    !headerHasFocus;
 
   return (
     <>
       <h1 className="sr-only">WesAI Chat</h1>
-      {/* Header / Thread Actions: inline bar on compact nav or narrow split panes, floating compact actions on wide desktop */}
+      {/* Header / Thread Actions: 2-button ChatGPT-style bar on mobile, inline bar on compact/tablet, floating on wide desktop */}
       <header
         aria-label="Chat thread toolbar"
         onFocusCapture={() => setHeaderHasFocus(true)}
@@ -215,25 +239,290 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
           }
         }}
         className={clsx(
-          'absolute z-20 flex items-center justify-between gap-2 transition-[transform,opacity] duration-200 ease-out motion-reduce:transition-none',
-          useInlineHeader
-            ? isCompactNav
-              ? 'top-0 inset-x-0 px-3 pb-2 pt-[calc(0.5rem+env(safe-area-inset-top))]'
-              : 'top-0 inset-x-0 px-3 py-1.5'
-            : 'inset-x-auto top-3 right-4 p-0 justify-end',
+          'absolute z-20 transition-[transform,opacity] duration-200 ease-out motion-reduce:transition-none',
+          isMobile
+            ? 'top-0 inset-x-0 px-2.5 pt-[calc(0.25rem+env(safe-area-inset-top))] pb-1.5 min-h-[52px] grid grid-cols-[44px_minmax(0,1fr)_44px] items-center gap-2'
+            : useInlineHeader
+              ? isCompactNav
+                ? 'top-0 inset-x-0 flex items-center justify-between gap-2 px-3 pb-2 pt-[calc(0.5rem+env(safe-area-inset-top))]'
+                : 'top-0 inset-x-0 flex items-center justify-between gap-2 px-3 py-1.5'
+              : 'inset-x-auto top-3 right-4 p-0 flex items-center justify-end gap-2',
           shouldHideHeader
-            ? useInlineHeader
+            ? isMobile || useInlineHeader
               ? '-translate-y-full opacity-0 pointer-events-none'
               : '-translate-y-4 opacity-0 pointer-events-none'
             : 'opacity-100'
         )}
       >
-        {useInlineHeader && (
+        {(isMobile || useInlineHeader) && (
           <div
             aria-hidden="true"
-            className="absolute inset-0 -z-10 border-b border-zinc-200/80 dark:border-white/10 bg-white/85 dark:bg-[#0a0a0c]/85 backdrop-blur-md"
+            className={clsx(
+              'absolute inset-0 -z-10 backdrop-blur-md',
+              isMobile
+                ? 'border-b border-zinc-200/70 dark:border-white/[0.06] bg-[#f3f4f7]/90 dark:bg-[#020202]/90'
+                : 'border-b border-zinc-200/80 dark:border-white/10 bg-white/85 dark:bg-[#0a0a0c]/85'
+            )}
           />
         )}
+
+        {isMobile ? (
+          <>
+            {onOpenMobileMenu ? (
+              <button
+                type="button"
+                onClick={onOpenMobileMenu}
+                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200/60 dark:hover:bg-white/10 active:scale-95 transition-all shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                aria-label="Open Sidebar"
+              >
+                <Menu size={20} aria-hidden="true" />
+              </button>
+            ) : (
+              <div aria-hidden="true" />
+            )}
+
+            <div className="min-w-0 flex items-center justify-center gap-1.5 px-1">
+              {activeProject && (
+                <span
+                  className={clsx(
+                    'w-2 h-2 rounded-full shrink-0',
+                    PROJECT_COLOR_META[activeProject.color].dotClass
+                  )}
+                  aria-hidden="true"
+                />
+              )}
+              <span className="text-[15px] font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 truncate">
+                {activeProject ? activeProject.name : 'WesAI'}
+              </span>
+            </div>
+
+            <div className="flex items-center justify-end">
+              <MobileActionMenu
+                triggerAriaLabel="Chat actions"
+                menuAriaLabel="Chat actions"
+                onOpenChange={(open) => {
+                  setIsMobileMenuOpen(open);
+                  if (!open) setMobileMenuScreen('main');
+                }}
+                renderContent={({ close }) =>
+                  mobileMenuScreen === 'projects' && onSelectSessionProject ? (
+                    <div className="space-y-0.5">
+                      <button
+                        type="button"
+                        onClick={() => setMobileMenuScreen('main')}
+                        className="w-full min-h-[40px] flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-xs font-semibold text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100/80 dark:hover:bg-white/[0.06] transition-colors"
+                      >
+                        <ArrowLeft size={14} aria-hidden="true" />
+                        <span>Assign Thread to Project</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          close();
+                          onSelectSessionProject(null);
+                        }}
+                        className={clsx(
+                          'w-full min-h-[44px] flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-[13px] text-left transition-colors',
+                          !activeProjectId
+                            ? 'bg-zinc-100 dark:bg-white/10 text-zinc-950 dark:text-white font-medium'
+                            : 'text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100/80 dark:hover:bg-white/[0.06]'
+                        )}
+                      >
+                        <span className="truncate">No project (standalone)</span>
+                        {!activeProjectId && <Check size={15} className="text-accent-ink dark:text-primary shrink-0" />}
+                      </button>
+
+                      {projects.length > 0 && (
+                        <div className="my-1 border-t border-zinc-100 dark:border-white/10 pt-1 max-h-56 overflow-y-auto custom-scrollbar space-y-0.5">
+                          {projects.map((proj) => {
+                            const isSelected = activeProjectId === proj.id;
+                            const colorMeta = PROJECT_COLOR_META[proj.color];
+                            return (
+                              <button
+                                key={proj.id}
+                                type="button"
+                                role="menuitem"
+                                onClick={() => {
+                                  close();
+                                  onSelectSessionProject(proj.id);
+                                }}
+                                className={clsx(
+                                  'w-full min-h-[44px] flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-[13px] text-left transition-colors',
+                                  isSelected
+                                    ? 'bg-zinc-100 dark:bg-white/10 text-zinc-950 dark:text-white font-medium'
+                                    : 'text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100/80 dark:hover:bg-white/[0.06]'
+                                )}
+                              >
+                                <span className="flex items-center gap-2 min-w-0">
+                                  <span
+                                    className={clsx('w-2 h-2 rounded-full shrink-0', colorMeta.dotClass)}
+                                    aria-hidden="true"
+                                  />
+                                  <span className="truncate">{proj.name}</span>
+                                </span>
+                                {isSelected && <Check size={15} className="text-accent-ink dark:text-primary shrink-0" />}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      {onOpenProjects && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            close();
+                            onOpenProjects();
+                          }}
+                          className="w-full min-h-[44px] flex items-center gap-2 px-2.5 py-2 mt-1 border-t border-zinc-100 dark:border-white/10 text-[13px] font-medium text-accent-ink dark:text-primary hover:bg-zinc-100/80 dark:hover:bg-white/[0.06] rounded-xl transition-colors"
+                        >
+                          <Plus size={15} className="shrink-0" aria-hidden="true" />
+                          <span>Manage Projects</span>
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="space-y-0.5">
+                      {onSelectSessionProject && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => setMobileMenuScreen('projects')}
+                          className="w-full min-h-[44px] flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-xl text-[13px] font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100/80 dark:hover:bg-white/[0.07] transition-colors"
+                        >
+                          <span className="flex items-center gap-2.5 min-w-0">
+                            <FolderKanban size={16} className="shrink-0 text-zinc-500 dark:text-zinc-400" aria-hidden="true" />
+                            <span className="truncate">Project</span>
+                          </span>
+                          <span className="flex items-center gap-1 text-xs text-zinc-500 dark:text-zinc-400 shrink-0 max-w-[110px]">
+                            <span className="truncate">{activeProject ? activeProject.name : 'None'}</span>
+                            <ChevronRight size={14} className="shrink-0" aria-hidden="true" />
+                          </span>
+                        </button>
+                      )}
+
+                      {onToggleWorkspaceRecall && (
+                        <button
+                          type="button"
+                          role="menuitemcheckbox"
+                          aria-checked={workspaceRecallEnabled}
+                          onClick={() => onToggleWorkspaceRecall()}
+                          className="w-full min-h-[44px] flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-xl text-[13px] font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100/80 dark:hover:bg-white/[0.07] transition-colors"
+                        >
+                          <span className="flex items-center gap-2.5 min-w-0">
+                            <History
+                              size={16}
+                              className={clsx(
+                                'shrink-0',
+                                workspaceRecallEnabled ? 'text-accent-ink dark:text-primary' : 'text-zinc-500 dark:text-zinc-400'
+                              )}
+                              aria-hidden="true"
+                            />
+                            <span className="truncate">Workspace recall</span>
+                          </span>
+                          <span
+                            className={clsx(
+                              'text-xs font-medium shrink-0',
+                              workspaceRecallEnabled ? 'text-accent-ink dark:text-primary' : 'text-zinc-400 dark:text-zinc-500'
+                            )}
+                          >
+                            {workspaceRecallEnabled ? 'On' : 'Off'}
+                          </span>
+                        </button>
+                      )}
+
+                      {messages.length > 0 && !isLoading && onExportConversation && (
+                        <>
+                          <div className="my-1 border-t border-zinc-100 dark:border-white/10" role="separator" />
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              close();
+                              onExportConversation('md');
+                            }}
+                            className="w-full min-h-[44px] flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-[13px] font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100/80 dark:hover:bg-white/[0.07] transition-colors"
+                          >
+                            <FileText size={16} className="shrink-0 text-accent-ink dark:text-primary" aria-hidden="true" />
+                            <span className="truncate">Export Markdown (.md)</span>
+                          </button>
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              close();
+                              onExportConversation('json');
+                            }}
+                            className="w-full min-h-[44px] flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-[13px] font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100/80 dark:hover:bg-white/[0.07] transition-colors"
+                          >
+                            <FileJson size={16} className="shrink-0 text-sky-500" aria-hidden="true" />
+                            <span className="truncate">Export JSON (.json)</span>
+                          </button>
+                        </>
+                      )}
+
+                      {messages.length > 1 && !isLoading && onClearThread && (
+                        <>
+                          <div className="my-1 border-t border-zinc-100 dark:border-white/10" role="separator" />
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              close();
+                              onClearThread();
+                            }}
+                            className="w-full min-h-[44px] flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-[13px] font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100/80 dark:hover:bg-white/[0.07] transition-colors"
+                          >
+                            <RotateCcw size={16} className="shrink-0 text-zinc-500 dark:text-zinc-400" aria-hidden="true" />
+                            <span className="truncate">Reset thread context</span>
+                          </button>
+                        </>
+                      )}
+
+                      {(onNewChat || onOpenSearch) && (
+                        <>
+                          <div className="my-1 border-t border-zinc-100 dark:border-white/10" role="separator" />
+                          {onNewChat && (
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                close();
+                                onNewChat();
+                              }}
+                              className="w-full min-h-[44px] flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-[13px] font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100/80 dark:hover:bg-white/[0.07] transition-colors"
+                            >
+                              <SquarePen size={16} className="shrink-0 text-zinc-500 dark:text-zinc-400" aria-hidden="true" />
+                              <span className="truncate">New chat</span>
+                            </button>
+                          )}
+                          {onOpenSearch && (
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                close();
+                                onOpenSearch();
+                              }}
+                              className="w-full min-h-[44px] flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-[13px] font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100/80 dark:hover:bg-white/[0.07] transition-colors"
+                            >
+                              <Search size={16} className="shrink-0 text-zinc-500 dark:text-zinc-400" aria-hidden="true" />
+                              <span className="truncate">Quick Search</span>
+                            </button>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  )
+                }
+              />
+            </div>
+          </>
+        ) : (
+          <>
         {isCompactNav && (
           <div className="flex items-center gap-2 min-w-0">
             {onOpenMobileMenu && (
@@ -497,6 +786,8 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
           </Tooltip>
         )}
         </div>
+          </>
+        )}
       </header>
 
       {isEmptyState ? (

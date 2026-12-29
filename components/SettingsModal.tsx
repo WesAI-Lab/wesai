@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import UserAvatar from './UserAvatar';
 import { SettingsRow, ThemeOptionCard, ShortcutRow } from './SettingsComponents';
+import { COMPACT_ICON_TILE_TOKENS } from './IconTabBar';
 import { UserProfile, Session, Skill } from '../types';
 import { useUserSettings } from '../hooks/useUserSettings';
 import { useArtifact } from '../contexts/ArtifactContext';
@@ -333,22 +334,21 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                     aria-current={isActive ? 'page' : undefined}
                     aria-label={label}
                     className={clsx(
-                      'flex flex-col md:flex-row items-center justify-center md:justify-start gap-1 md:gap-2.5 min-h-[48px] md:min-h-0 px-1 md:px-3 py-1.5 md:py-2 rounded-lg text-[10px] md:text-sm font-medium whitespace-nowrap shrink-0 transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary',
-                      isActive
-                        ? 'bg-primary/10 text-zinc-950 dark:text-white shadow-sm md:shadow-none'
-                        : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-100 hover:bg-black/[0.04] dark:hover:bg-white/[0.05]'
+                      COMPACT_ICON_TILE_TOKENS.tileBase,
+                      'md:flex-row md:justify-start md:gap-2.5 md:min-h-0 md:px-3 md:py-2 md:rounded-lg md:text-sm',
+                      isActive ? COMPACT_ICON_TILE_TOKENS.tileActive : COMPACT_ICON_TILE_TOKENS.tileIdle
                     )}
                   >
                     <Icon
-                      size={16}
+                      size={COMPACT_ICON_TILE_TOKENS.iconSize}
                       aria-hidden="true"
                       className={clsx(
                         isActive
-                          ? 'text-accent-ink'
-                          : 'text-zinc-400 dark:text-zinc-500'
+                          ? COMPACT_ICON_TILE_TOKENS.iconActive
+                          : COMPACT_ICON_TILE_TOKENS.iconIdle
                       )}
                     />
-                    <span className="md:hidden truncate max-w-full leading-none">{shortLabel}</span>
+                    <span className={clsx('md:hidden', COMPACT_ICON_TILE_TOKENS.label)}>{shortLabel}</span>
                     <span className="hidden md:inline">{label}</span>
                   </button>
                 );

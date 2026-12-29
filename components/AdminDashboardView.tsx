@@ -470,6 +470,51 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
       title="Operations & Quota Console"
       subtitle={`Admin & Quotas · Signed in as ${userEmail}`}
       isSidebarCollapsed={isSidebarCollapsed}
+      mobileActions={[
+        {
+          id: 'admin-probe',
+          label: isProbing ? 'Probing Quotas…' : 'Probe Live Quotas',
+          icon: Activity,
+          disabled: isProbing,
+          onSelect: handleRunLiveProbe,
+        },
+        {
+          id: 'admin-refresh',
+          label: isLoading ? 'Refreshing…' : 'Refresh Dashboard',
+          icon: RefreshCw,
+          disabled: isLoading,
+          onSelect: loadDashboard,
+        },
+        {
+          id: 'admin-export',
+          label: 'Export JSON Report',
+          icon: Download,
+          onSelect: handleExportReport,
+        },
+        {
+          id: 'admin-tab-quotas',
+          label: 'Quotas & Models',
+          icon: Cpu,
+          checked: activeTab === 'quotas',
+          dividerBefore: true,
+          sectionLabel: 'Console Section',
+          onSelect: () => setActiveTab('quotas'),
+        },
+        {
+          id: 'admin-tab-insights',
+          label: 'Workspace Insights',
+          icon: BarChart3,
+          checked: activeTab === 'insights',
+          onSelect: () => setActiveTab('insights'),
+        },
+        {
+          id: 'admin-tab-access',
+          label: 'Admin Access',
+          icon: ShieldCheck,
+          checked: activeTab === 'access',
+          onSelect: () => setActiveTab('access'),
+        },
+      ]}
       headerActions={
         <>
           <Tooltip content="Refresh dashboard" side="bottom">

@@ -673,6 +673,38 @@ const MemoryView: React.FC<MemoryViewProps> = ({
       title="Personal Intelligence"
       subtitle="Get more helpful responses and recommendations based on info about you and your world."
       isSidebarCollapsed={isSidebarCollapsed}
+      mobileActions={[
+        {
+          id: 'memory-tab-hub',
+          label: 'Overview',
+          icon: LayoutGrid,
+          checked: subView === 'hub',
+          sectionLabel: 'Memory Sections',
+          onSelect: () => setSubView('hub'),
+        },
+        {
+          id: 'memory-tab-manage',
+          label: 'Memories',
+          icon: Brain,
+          checked: subView === 'manage',
+          statusText: String(memories.length),
+          onSelect: () => setSubView('manage'),
+        },
+        {
+          id: 'memory-tab-import',
+          label: 'Import',
+          icon: Upload,
+          checked: subView === 'import',
+          onSelect: () => setSubView('import'),
+        },
+        {
+          id: 'memory-tab-instructions',
+          label: 'Instructions',
+          icon: SlidersHorizontal,
+          checked: subView === 'instructions',
+          onSelect: () => setSubView('instructions'),
+        },
+      ]}
       headerSubBar={
         <IconTabBar
           tabIdPrefix="memory-tab"

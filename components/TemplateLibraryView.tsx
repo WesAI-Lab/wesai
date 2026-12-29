@@ -68,7 +68,7 @@ import IconTabBar from './IconTabBar';
 import PublishTemplateModal from './PublishTemplateModal';
 import { MarkdownRenderers } from './MarkdownRenderers';
 import { useWorkspaceLayout } from '../contexts/WorkspaceLayoutContext';
-import { useIsShortViewport } from '../hooks/useIsMobile';
+import { useIsMobile, useIsShortViewport } from '../hooks/useIsMobile';
 
 export type TemplateScope = 'all' | 'favorites' | 'builtin' | 'mine' | 'community';
 
@@ -130,6 +130,7 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
   const { addToast } = useToast();
   const confirm = useConfirm();
   const { isCompact, isMedium, isWide } = useWorkspaceLayout();
+  const isMobile = useIsMobile();
   const isShortViewport = useIsShortViewport();
   const { isCopied, copyToClipboard } = useClipboard();
   const codeRef = useRef<HTMLElement>(null);
@@ -555,7 +556,97 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
         subtitle={`${previewTemplate.categoryLabel} · ${previewTemplate.fileName} · ${previewTemplate.kind.toUpperCase()}`}
         isSidebarCollapsed={isSidebarCollapsed}
         fullBleedBody
+        fixedHeightBodyOnMobile
+        mobileActions={[
+          {
+            id: 'tpl-back',
+            label: 'All templates',
+            icon: ArrowLeft,
+            onSelect: () => setPreviewTemplate(null),
+          },
+          {
+            id: 'tpl-load',
+            label: 'Load into chat',
+            icon: ArrowUpRight,
+            onSelect: () => onLoadTemplate(previewTemplate),
+          },
+          ...(hasPreviewTab
+            ? [
+                {
+                  id: 'tpl-view-preview',
+                  label: 'Preview',
+                  icon: Eye,
+                  checked: previewMode === 'preview',
+                  dividerBefore: true,
+                  sectionLabel: 'View Mode',
+                  onSelect: () => setPreviewMode('preview'),
+                },
+                {
+                  id: 'tpl-view-code',
+                  label: 'Code',
+                  icon: Code2,
+                  checked: previewMode === 'code',
+                  onSelect: () => setPreviewMode('code'),
+                },
+              ]
+            : []),
+          {
+            id: 'tpl-copy',
+            label: isCopied ? 'Copied' : 'Copy source',
+            icon: isCopied ? Check : Copy,
+            dividerBefore: true,
+            onSelect: () => copyToClipboard(previewTemplate.content),
+          },
+          {
+            id: 'tpl-download',
+            label: 'Download file',
+            icon: Download,
+            onSelect: () => handleDownloadTemplate(previewTemplate),
+          },
+          {
+            id: 'tpl-fav',
+            label: isFav ? 'Remove favorite' : 'Favorite template',
+            icon: Star,
+            checked: isFav,
+            onSelect: () => handleToggleFavorite(previewTemplate.id),
+          },
+          ...(canManage
+            ? [
+                {
+                  id: 'tpl-edit',
+                  label: 'Edit template',
+                  icon: Pencil,
+                  dividerBefore: true,
+                  onSelect: () => setEditingTemplate(previewTemplate.userTemplateRecord!),
+                },
+                {
+                  id: 'tpl-visibility',
+                  label: isPublic ? 'Make private' : 'Share publicly',
+                  icon: isPublic ? Lock : Globe,
+                  disabled: isBusy,
+                  onSelect: () => void handleToggleVisibility(previewTemplate),
+                },
+                {
+                  id: 'tpl-delete',
+                  label: 'Delete template',
+                  icon: Trash2,
+                  destructive: true,
+                  disabled: isBusy,
+                  onSelect: () => handleDeleteTemplate(previewTemplate),
+                },
+              ]
+            : [
+                {
+                  id: 'tpl-duplicate',
+                  label: 'Duplicate to My Templates',
+                  icon: CopyPlus,
+                  dividerBefore: true,
+                  onSelect: () => setForkTemplate(previewTemplate),
+                },
+              ]),
+        ]}
         headerSubBar={
+          isMobile ? undefined : (
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center p-0.5 rounded-lg bg-zinc-100 dark:bg-white/[0.06] border border-zinc-200/80 dark:border-white/10">
               {hasPreviewTab && (
@@ -613,6 +704,7 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
               </Tooltip>
             </div>
           </div>
+          )
         }
         headerActions={
           <>
@@ -740,12 +832,18 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
     );
   }
 
-  const scopeOptions: Array<{ id: TemplateScope; label: string; count: number; icon: React.ElementType }> = [
-    { id: 'all', label: 'All', count: allUniqueItems.length, icon: LayoutGrid },
-    { id: 'favorites', label: 'Favorites', count: favoriteItems.length, icon: Star },
-    { id: 'builtin', label: 'Built-in', count: builtInItems.length, icon: Sparkles },
-    { id: 'mine', label: 'My Templates', count: userItems.length, icon: Lock },
-    { id: 'community', label: 'Community', count: communityItems.length, icon: Globe },
+  const scopeOptions: Array<{
+    id: TemplateScope;
+    label: string;
+    shortLabel: string;
+    count: number;
+    icon: React.ElementType;
+  }> = [
+    { id: 'all', label: 'All', shortLabel: 'All', count: allUniqueItems.length, icon: LayoutGrid },
+    { id: 'favorites', label: 'Favorites', shortLabel: 'Favs', count: favoriteItems.length, icon: Star },
+    { id: 'builtin', label: 'Built-in', shortLabel: 'Built-in', count: builtInItems.length, icon: Sparkles },
+    { id: 'mine', label: 'My Templates', shortLabel: 'Mine', count: userItems.length, icon: Lock },
+    { id: 'community', label: 'Community', shortLabel: 'Public', count: communityItems.length, icon: Globe },
   ];
 
   const categoryIconMap: Record<'all' | ExtendedTemplateCategory, React.ElementType> = {
@@ -764,6 +862,15 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
       title="Template Library"
       subtitle="Load built-in starters, your private templates, or community-shared artifacts directly into chat."
       isSidebarCollapsed={isSidebarCollapsed}
+      mobileActions={[
+        {
+          id: 'templates-refresh',
+          label: isRefreshing ? 'Refreshing…' : 'Refresh templates',
+          icon: RefreshCw,
+          disabled: isRefreshing,
+          onSelect: () => void refreshTemplates(),
+        },
+      ]}
       headerActions={
         <Tooltip content="Refresh templates" side="bottom">
           <button
@@ -782,45 +889,23 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
         </Tooltip>
       }
       headerSubBar={
-        <div className={isShortViewport ? 'flex flex-col gap-2' : 'flex flex-col gap-2.5'}>
+        <div className={isShortViewport ? 'flex flex-col gap-2 min-w-0' : 'flex flex-col gap-2.5 min-w-0'}>
           <div
             className={clsx(
-              'flex justify-between gap-2',
+              'flex justify-between gap-2.5 min-w-0',
               isWide ? 'flex-row items-center' : 'flex-col'
             )}
           >
-            <div
-              role="tablist"
-              aria-label="Template sources"
-              className="inline-flex items-center p-1 rounded-xl bg-zinc-100 dark:bg-white/5 border border-zinc-200/80 dark:border-white/10 overflow-x-auto max-w-full"
-            >
-              {scopeOptions.map((opt) => {
-                const ScopeIcon = opt.icon;
-                const active = scope === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    onClick={() => setScope(opt.id)}
-                    className={clsx(
-                      'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0',
-                      active
-                        ? 'bg-white dark:bg-[#1a1a1f] text-zinc-950 dark:text-zinc-100 shadow-xs'
-                        : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
-                    )}
-                  >
-                    <ScopeIcon size={13} aria-hidden="true" />
-                    <span>{opt.label}</span>
-                    <span className="text-[11px] opacity-65">{opt.count}</span>
-                  </button>
-                );
-              })}
-            </div>
+            <IconTabBar
+              tabIdPrefix="template-scope"
+              ariaLabel="Template sources"
+              activeId={scope}
+              onChange={setScope}
+              items={scopeOptions}
+            />
 
-            <div className={clsx('flex items-center gap-2 shrink-0', isWide ? 'w-auto' : 'w-full')}>
-              <div className={clsx('relative flex-1 shrink-0', isWide && 'w-52 flex-initial')}>
+            <div className={clsx('flex items-center gap-2 min-w-0', isWide ? 'w-auto shrink-0' : 'w-full')}>
+              <div className={clsx('relative flex-1 min-w-0', isWide && 'w-52 flex-initial')}>
                 <Search
                   size={14}
                   className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400 pointer-events-none"
@@ -849,7 +934,7 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
                 value={sortMode}
                 onChange={(e) => setSortMode(e.target.value as LibrarySortMode)}
                 aria-label="Sort templates"
-                className="bg-zinc-100 dark:bg-white/5 border border-zinc-200 dark:border-white/10 rounded-xl px-2.5 py-2 sm:py-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-200 focus:outline-none focus:border-primary shrink-0"
+                className="min-h-[40px] sm:min-h-0 bg-zinc-100 dark:bg-white/5 border border-zinc-200 dark:border-white/10 rounded-xl px-2.5 py-2 sm:py-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-200 focus:outline-none focus:border-primary shrink-0"
               >
                 {LIBRARY_SORT_OPTIONS.map((opt) => (
                   <option key={opt.id} value={opt.id}>

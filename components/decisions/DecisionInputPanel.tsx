@@ -186,15 +186,15 @@ const DecisionInputPanel: React.FC<DecisionInputPanelProps> = ({
         </div>
       )}
 
-      <div className="space-y-2">
+      <div className="space-y-2.5 min-w-0">
         {batchItems.map((item, idx) => (
           <div
             key={item.id}
             role="group"
             aria-label={`Batch item ${idx + 1}${item.label ? `: ${item.label}` : ''}`}
-            className="p-3 rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-white/10 space-y-2"
+            className="p-3 rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-white/10 space-y-2 min-w-0"
           >
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 min-w-0">
               <span className="text-[11px] font-mono tabular-nums text-zinc-400 w-5 shrink-0">
                 {idx + 1}.
               </span>
@@ -204,7 +204,7 @@ const DecisionInputPanel: React.FC<DecisionInputPanelProps> = ({
                 onChange={(e) => onUpdateBatchItem(item.id, { label: e.target.value })}
                 placeholder={`Item ${idx + 1} label (e.g. Competitor A or Customer #1)`}
                 aria-label={`Batch item ${idx + 1} label`}
-                className="flex-1 px-2.5 py-1 rounded-lg bg-zinc-50 dark:bg-[#18181c] border border-zinc-200 dark:border-white/10 text-xs font-medium text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-primary"
+                className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-zinc-50 dark:bg-[#18181c] border border-zinc-200 dark:border-white/10 text-xs font-medium text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-primary"
               />
               {batchItems.length > 2 && (
                 <button
@@ -220,10 +220,10 @@ const DecisionInputPanel: React.FC<DecisionInputPanelProps> = ({
             <textarea
               value={item.input}
               onChange={(e) => onUpdateBatchItem(item.id, { input: e.target.value })}
-              rows={2}
+              rows={3}
               placeholder="Paste review, customer feedback, or competitor notes..."
               aria-label={`Batch item ${idx + 1} text`}
-              className="w-full px-2.5 py-1.5 rounded-lg bg-zinc-50 dark:bg-[#18181c] border border-zinc-200 dark:border-white/10 text-xs text-zinc-800 dark:text-zinc-200 focus:outline-none focus:border-primary resize-y"
+              className="w-full px-2.5 py-2 rounded-lg bg-zinc-50 dark:bg-[#18181c] border border-zinc-200 dark:border-white/10 text-xs leading-relaxed text-zinc-800 dark:text-zinc-200 focus:outline-none focus:border-primary resize-y"
             />
           </div>
         ))}

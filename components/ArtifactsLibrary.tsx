@@ -484,6 +484,43 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
             : `${allItems.length} generated ${allItems.length === 1 ? 'output' : 'outputs'} collected across your threads.`
       }
       isSidebarCollapsed={isSidebarCollapsed}
+      mobileActions={[
+        ...(activeTab === 'artifacts'
+          ? [
+              {
+                id: 'library-insights',
+                label: 'Library Insights',
+                icon: Sparkles,
+                onSelect: () => setIsSynthesisOpen(true),
+              },
+            ]
+          : [
+              {
+                id: 'library-refresh-links',
+                label: 'Refresh Shared Links',
+                icon: RefreshCw,
+                disabled: sharedLinksLoading,
+                onSelect: () => void loadSharedLinks(),
+              },
+            ]),
+        {
+          id: 'library-tab-artifacts',
+          label: 'Artifacts',
+          icon: FolderOpen,
+          checked: activeTab === 'artifacts',
+          dividerBefore: true,
+          sectionLabel: 'Library View',
+          onSelect: () => setActiveTab('artifacts'),
+        },
+        {
+          id: 'library-tab-links',
+          label: 'Shared Links',
+          icon: Link2,
+          checked: activeTab === 'links',
+          statusText: sharedLinksLoaded && sharedLinks.length > 0 ? String(sharedLinks.length) : undefined,
+          onSelect: () => setActiveTab('links'),
+        },
+      ]}
       headerActions={
         <div className="flex items-center gap-2 shrink-0">
           <div
@@ -545,7 +582,7 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
         activeTab === 'links' ? (
           <div
             className={clsx(
-              'flex justify-between gap-2',
+              'flex justify-between gap-2 min-w-0',
               isWide ? 'flex-row items-center gap-3' : 'flex-col'
             )}
           >
@@ -554,7 +591,7 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
                 ? 'Loading published links…'
                 : `${sharedLinks.length} active shared ${sharedLinks.length === 1 ? 'link' : 'links'}`}
             </p>
-            <div className={clsx('flex items-center gap-2', isWide ? 'w-auto' : 'w-full')}>
+            <div className={clsx('flex items-center gap-2 min-w-0', isWide ? 'w-auto' : 'w-full')}>
               <button
                 type="button"
                 onClick={() => void loadSharedLinks()}
@@ -564,7 +601,7 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
                 <RefreshCw size={13} className={sharedLinksLoading ? 'animate-spin' : undefined} aria-hidden="true" />
                 <span>Refresh</span>
               </button>
-              <div className={clsx('relative flex-1 min-w-[140px]', isWide && 'flex-initial w-60')}>
+              <div className={clsx('relative flex-1 min-w-0', isWide && 'flex-initial w-60')}>
                 <Search
                   size={14}
                   className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400 pointer-events-none"
@@ -593,7 +630,7 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
         ) : (
         <div
           className={clsx(
-            'flex justify-between gap-2',
+            'flex justify-between gap-2.5 min-w-0',
             isWide ? 'flex-row items-center gap-3' : 'flex-col'
           )}
         >
@@ -624,10 +661,34 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
           />
           <div
             className={clsx(
-              'flex items-center gap-2 shrink-0',
-              isWide ? 'w-auto flex-nowrap' : 'w-full flex-wrap'
+              'flex items-center gap-2 min-w-0',
+              isWide ? 'w-auto shrink-0 flex-nowrap' : 'w-full'
             )}
           >
+            <div className={clsx('relative flex-1 min-w-0', isWide && 'flex-initial w-52')}>
+              <Search
+                size={14}
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400 pointer-events-none"
+              />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search artifacts..."
+                aria-label="Search artifacts"
+                className="w-full bg-zinc-100 dark:bg-white/5 border border-zinc-200 dark:border-white/10 focus:bg-white dark:focus:bg-[#121215] focus:border-primary rounded-xl pl-9 pr-8 py-2 sm:py-1.5 text-sm text-zinc-900 dark:text-zinc-100 placeholder-zinc-500 dark:placeholder-zinc-400 focus:outline-none transition-colors"
+              />
+              {search && (
+                <button
+                  type="button"
+                  onClick={() => setSearch('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
+                  aria-label="Clear search"
+                >
+                  <X size={14} />
+                </button>
+              )}
+            </div>
             <Tooltip content={favoritesOnly ? 'Show all artifacts' : 'Show favorites only'} side="bottom">
               <button
                 type="button"
@@ -660,30 +721,6 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
                 </option>
               ))}
             </select>
-            <div className={clsx('relative flex-1 min-w-[140px] shrink-0', isWide && 'flex-initial w-52')}>
-              <Search
-                size={14}
-                className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400 pointer-events-none"
-              />
-              <input
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search artifacts..."
-                aria-label="Search artifacts"
-                className="w-full bg-zinc-100 dark:bg-white/5 border border-zinc-200 dark:border-white/10 focus:bg-white dark:focus:bg-[#121215] focus:border-primary rounded-xl pl-9 pr-8 py-2 sm:py-1.5 text-sm text-zinc-900 dark:text-zinc-100 placeholder-zinc-500 dark:placeholder-zinc-400 focus:outline-none transition-colors"
-              />
-              {search && (
-                <button
-                  type="button"
-                  onClick={() => setSearch('')}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
-                  aria-label="Clear search"
-                >
-                  <X size={14} />
-                </button>
-              )}
-            </div>
           </div>
           <span role="status" aria-live="polite" aria-atomic="true" className="sr-only">
             {search.trim() || filter !== 'all' || favoritesOnly
