@@ -7,6 +7,11 @@ import {
   getVisibleTagEntries,
   filterAndRankMemories,
   getGlobalSearchSnippet,
+  parseCommandPaletteQuery,
+  filterQuickActions,
+  rankAndFilterArtifacts,
+  rankAndFilterTemplates,
+  rankAndFilterProjects,
 } from './globalSearchUtils.ts';
 import { Role, MessageType, type Session } from '../types.ts';
 
@@ -222,6 +227,62 @@ describe('globalSearchUtils', () => {
       activeTagFilter: 'writing',
     });
     assert.deepEqual(chipMatched.map((m) => m.id), ['m2']);
+  });
+
+  it('detects > command mode and ranks quick actions cleanly', () => {
+    assert.deepEqual(parseCommandPaletteQuery('> theme '), {
+      isCommandMode: true,
+      commandText: 'theme',
+      searchQuery: '',
+    });
+    assert.deepEqual(parseCommandPaletteQuery('dashboard'), {
+      isCommandMode: false,
+      commandText: 'dashboard',
+      searchQuery: 'dashboard',
+    });
+
+    const actions = [
+      { id: 'a1', label: 'New Chat', description: 'Start a fresh thread', keywords: ['create'] },
+      { id: 'a2', label: 'Switch to Dark Mode', description: 'Toggle theme', keywords: ['appearance'] },
+      { id: 'a3', label: 'Go to Templates', description: 'Browse reusable templates', keywords: ['fork'] },
+    ];
+    assert.deepEqual(filterQuickActions(actions, 'theme').map((a) => a.id), ['a2']);
+    assert.deepEqual(filterQuickActions(actions, 'temp').map((a) => a.id), ['a3']);
+  });
+
+  it('ranks artifacts, templates, and projects accurately', () => {
+    const artifacts = [
+      { id: 'art1', title: 'Notes', kind: 'markdown', content: 'KPI revenue targets', timestamp: 100 },
+      { id: 'art2', title: 'KPI Dashboard', kind: 'html', fileName: 'kpi.html', content: '<div/>', timestamp: 50 },
+      { id: 'art3', title: 'Banner', kind: 'image', content: 'data:image/png;base64,kpi', timestamp: 200 },
+    ];
+    // Title match beats body match; image base64 is ignored
+    assert.deepEqual(
+      rankAndFilterArtifacts(artifacts, parseGlobalSearchQuery('kpi')).map((a) => a.id),
+      ['art2', 'art1']
+    );
+
+    const templates = [
+      { id: 't1', title: 'Budget Sheet', summary: 'Track monthly cashflow', category: 'finance', kind: 'html', fileName: 'budget.html' },
+      { id: 't2', title: 'Cashflow Tracker', summary: 'Forecast runway', category: 'finance', kind: 'html', fileName: 'runway.html' },
+    ];
+    assert.deepEqual(
+      rankAndFilterTemplates(templates, parseGlobalSearchQuery('cashflow')).map((t) => t.id),
+      ['t2', 't1']
+    );
+
+    const projects = [
+      { id: 'p1', name: 'Growth Ops', description: 'Q4 experiments', presetTags: ['marketing'], updatedAt: 10 },
+      { id: 'p2', name: 'Finance Hub', description: 'Monthly close', presetTags: ['ops', 'finance'], updatedAt: 20 },
+    ];
+    assert.deepEqual(
+      rankAndFilterProjects(projects, parseGlobalSearchQuery('#marketing')).map((p) => p.id),
+      ['p1']
+    );
+    assert.deepEqual(
+      rankAndFilterProjects(projects, parseGlobalSearchQuery('finance')).map((p) => p.id),
+      ['p2']
+    );
   });
 });
 

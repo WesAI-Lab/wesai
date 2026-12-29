@@ -3,7 +3,7 @@ import React, { useMemo, Suspense, useCallback, useEffect, useRef, useState } fr
 import { Menu } from 'lucide-react';
 import LoadingScreen from './LoadingScreen';
 import ErrorBoundary from './ErrorBoundary';
-import { Role, AppMode, UserProfile } from '../types';
+import { Role, AppMode, UserProfile, Session } from '../types';
 import { useMobileSwipe } from '../hooks/useMobileSwipe';
 import { useAutoScroll } from '../hooks/useAutoScroll';
 import { useSessionManager } from '../hooks/useSessionManager';
@@ -125,6 +125,79 @@ const TemplateLibraryBridge: React.FC<{
                 userId={userId}
                 isSidebarCollapsed={isSidebarCollapsed}
                 onLoadTemplate={(template) => onLoadTemplate(template, openArtifact)}
+            />
+        </Suspense>
+    );
+};
+
+const CommandPaletteBridge: React.FC<{
+    isOpen: boolean;
+    onClose: () => void;
+    sessions: Session[];
+    projects: Project[];
+    isAdmin: boolean;
+    theme: 'light' | 'dark';
+    userId: string;
+    onSelectSession: (sessionId: string) => void;
+    onPreviewImage: (src: string) => void;
+    onNavigateView: (view: 'chat' | 'library' | 'projects' | 'tasks' | 'templates' | 'decisions' | 'memory' | 'skills' | 'admin') => void;
+    onNewSession: () => void;
+    onLoadTemplate: (template: LoadableTemplate, openArtifact: (item: ArtifactItem) => void) => void;
+    onToggleTheme: () => void;
+    onOpenSettings: () => void;
+}> = ({
+    isOpen,
+    onClose,
+    sessions,
+    projects,
+    isAdmin,
+    theme,
+    userId,
+    onSelectSession,
+    onPreviewImage,
+    onNavigateView,
+    onNewSession,
+    onLoadTemplate,
+    onToggleTheme,
+    onOpenSettings,
+}) => {
+    const { openArtifact } = useArtifact();
+    return (
+        <Suspense fallback={null}>
+            <GlobalSearchModal
+                isOpen={isOpen}
+                onClose={onClose}
+                sessions={sessions}
+                projects={projects}
+                isAdmin={isAdmin}
+                theme={theme}
+                userId={userId}
+                onSelectSession={onSelectSession}
+                onOpenMemory={() => onNavigateView('memory')}
+                onNavigateView={onNavigateView}
+                onNewSession={onNewSession}
+                onOpenArtifact={(item) => {
+                    if (item.kind === 'image') {
+                        onPreviewImage(item.content);
+                        return;
+                    }
+                    openArtifact({
+                        id: item.id,
+                        title: item.title,
+                        language: item.language,
+                        kind: item.kind,
+                        content: item.content,
+                        fileName: item.fileName,
+                        initialView: item.kind === 'code' ? 'code' : 'preview',
+                        sessionId: item.sessionId,
+                        sessionTitle: item.sessionTitle,
+                        messageId: item.messageId,
+                        timestamp: item.timestamp,
+                    });
+                }}
+                onLoadTemplate={(template) => onLoadTemplate(template as LoadableTemplate, openArtifact)}
+                onToggleTheme={onToggleTheme}
+                onOpenSettings={onOpenSettings}
             />
         </Suspense>
     );
@@ -1401,22 +1474,33 @@ const WorkspaceInner: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAcc
                 />
 
                 {isGlobalSearchOpen && (
-                    <Suspense fallback={null}>
-                        <GlobalSearchModal
-                            isOpen={isGlobalSearchOpen}
-                            onClose={() => setIsGlobalSearchOpen(false)}
-                            sessions={sessions}
-                            onSelectSession={(id) => {
-                                setActiveView('chat');
-                                controller.handleSelectSession(id);
-                            }}
-                            onOpenMemory={() => {
-                                setActiveView('memory');
-                                ui.closeMobileSidebar();
-                            }}
-                            userId={user.id}
-                        />
-                    </Suspense>
+                    <CommandPaletteBridge
+                        isOpen={isGlobalSearchOpen}
+                        onClose={() => setIsGlobalSearchOpen(false)}
+                        sessions={sessions}
+                        projects={projects}
+                        isAdmin={isAdmin}
+                        theme={theme}
+                        userId={user.id}
+                        onSelectSession={(id) => {
+                            setActiveView('chat');
+                            controller.handleSelectSession(id);
+                            ui.closeMobileSidebar();
+                        }}
+                        onPreviewImage={ui.setPreviewImage}
+                        onNavigateView={(view) => {
+                            setActiveView(view);
+                            ui.closeMobileSidebar();
+                        }}
+                        onNewSession={() => {
+                            setActiveView('chat');
+                            controller.handleNewSession();
+                            ui.closeMobileSidebar();
+                        }}
+                        onLoadTemplate={handleLoadTemplate}
+                        onToggleTheme={toggleTheme}
+                        onOpenSettings={() => ui.setIsSettingsOpen(true)}
+                    />
                 )}
 
                 {ui.isSettingsOpen && (

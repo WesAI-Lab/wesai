@@ -21,6 +21,11 @@ import {
   Trash2,
   LayoutTemplate,
   Star,
+  Link2,
+  ExternalLink,
+  RefreshCw,
+  Loader2,
+  AlertCircle,
 } from 'lucide-react';
 import { Session, Message, MessageType } from '../types';
 import { useArtifact } from '../contexts/ArtifactContext';
@@ -48,6 +53,13 @@ import {
   toggleFavoriteId,
   type LibrarySortMode,
 } from '../utils/libraryPreferences';
+import { computeLibraryInsights, formatByteSize } from '../utils/libraryInsights';
+import {
+  listUserSharedArtifacts,
+  revokeSharedArtifactById,
+  type SharedArtifact,
+} from '../services/sharedArtifactService';
+import { buildShareUrl } from '../utils/sharedArtifactUtils';
 
 interface ArtifactsLibraryProps {
   userId?: string;
@@ -149,6 +161,14 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
     loadLibraryFavorites('artifacts', userId)
   );
   const [templateTarget, setTemplateTarget] = useState<LibraryArtifactItem | null>(null);
+  const [activeTab, setActiveTab] = useState<'artifacts' | 'links'>('artifacts');
+  const [sharedLinks, setSharedLinks] = useState<SharedArtifact[]>([]);
+  const [sharedLinksLoaded, setSharedLinksLoaded] = useState(false);
+  const [sharedLinksLoading, setSharedLinksLoading] = useState(false);
+  const [sharedLinksError, setSharedLinksError] = useState<string | null>(null);
+  const [sharedSearch, setSharedSearch] = useState('');
+  const [copiedLinkId, setCopiedLinkId] = useState<string | null>(null);
+  const [revokingId, setRevokingId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [isSynthesisOpen, setIsSynthesisOpen] = useState(false);
   const synthesisDialogRef = useRef<HTMLDivElement>(null);
@@ -159,7 +179,32 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
 
   useEffect(() => {
     setFavoriteIds(loadLibraryFavorites('artifacts', userId));
+    setSharedLinks([]);
+    setSharedLinksLoaded(false);
+    setSharedLinksError(null);
   }, [userId]);
+
+  const loadSharedLinks = useCallback(async () => {
+    setSharedLinksLoading(true);
+    setSharedLinksError(null);
+    try {
+      const items = await listUserSharedArtifacts(userId);
+      setSharedLinks(items);
+      setSharedLinksLoaded(true);
+    } catch (err) {
+      setSharedLinksError(
+        err instanceof Error ? err.message : 'Could not load shared links right now.'
+      );
+    } finally {
+      setSharedLinksLoading(false);
+    }
+  }, [userId]);
+
+  useEffect(() => {
+    if (activeTab === 'links' && !sharedLinksLoaded && !sharedLinksLoading) {
+      void loadSharedLinks();
+    }
+  }, [activeTab, sharedLinksLoaded, sharedLinksLoading, loadSharedLinks]);
 
   const handleToggleFavorite = useCallback(
     (id: string, e: React.MouseEvent) => {
@@ -175,16 +220,121 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
 
   const allItems = useMemo(() => extractArtifactsFromSessions(sessions), [sessions]);
 
-  const synthesisReport = useMemo(() => {
-    const total = allItems.length;
-    const htmlCount = allItems.filter(i => i.kind === 'html').length;
-    const codeCount = allItems.filter(i => i.kind === 'code').length;
-    const mdCount = allItems.filter(i => i.kind === 'markdown').length;
-    const imgCount = allItems.filter(i => i.kind === 'image').length;
-    const svgCount = allItems.filter(i => i.kind === 'svg').length;
-    const csvCount = allItems.filter(i => i.kind === 'csv').length;
-    return { total, htmlCount, codeCount, mdCount, imgCount, svgCount, csvCount };
-  }, [allItems]);
+  const insights = useMemo(
+    () => computeLibraryInsights(allItems, favoriteIds),
+    [allItems, favoriteIds]
+  );
+
+  const filteredSharedLinks = useMemo(() => {
+    const q = sharedSearch.trim().toLowerCase();
+    if (!q) return sharedLinks;
+    return sharedLinks.filter(
+      (link) =>
+        link.title.toLowerCase().includes(q) ||
+        link.kind.toLowerCase().includes(q) ||
+        (link.fileName && link.fileName.toLowerCase().includes(q)) ||
+        link.id.toLowerCase().includes(q)
+    );
+  }, [sharedLinks, sharedSearch]);
+
+  const handleCopyShareLink = useCallback(
+    async (shareId: string) => {
+      try {
+        const url = buildShareUrl(window.location.origin, shareId);
+        await navigator.clipboard.writeText(url);
+        setCopiedLinkId(shareId);
+        setTimeout(() => setCopiedLinkId((prev) => (prev === shareId ? null : prev)), 1500);
+        addToast('Copied share link.', 'success');
+      } catch {
+        addToast('Could not copy share link.', 'error');
+      }
+    },
+    [addToast]
+  );
+
+  const handleOpenSharedPreview = useCallback(
+    (link: SharedArtifact) => {
+      openArtifact({
+        id: `shared-${link.id}`,
+        title: link.title,
+        language: link.language,
+        kind: link.kind,
+        content: link.content,
+        fileName: link.fileName,
+        initialView: link.kind === 'code' ? 'code' : 'preview',
+        timestamp: link.updatedAt,
+      });
+    },
+    [openArtifact]
+  );
+
+  const handleRevokeSharedLink = useCallback(
+    (link: SharedArtifact) => {
+      void confirm({
+        title: 'Revoke Shared Link',
+        message: `Anyone with the link to "${link.title}" will lose access immediately. This cannot be undone.`,
+        confirmLabel: 'Revoke Link',
+        variant: 'danger',
+        onConfirm: async () => {
+          setRevokingId(link.id);
+          try {
+            await revokeSharedArtifactById(userId, link.id);
+            setSharedLinks((prev) => prev.filter((item) => item.id !== link.id));
+            addToast(`Revoked share link for "${link.title}".`, 'success');
+          } catch (err) {
+            addToast(
+              err instanceof Error ? err.message : 'Failed to revoke share link.',
+              'error'
+            );
+          } finally {
+            setRevokingId((prev) => (prev === link.id ? null : prev));
+          }
+        },
+      });
+    },
+    [confirm, userId, addToast]
+  );
+
+  const handleDownloadManifest = useCallback(() => {
+    try {
+      const manifest = {
+        exportedAt: new Date().toISOString(),
+        summary: {
+          totalArtifacts: insights.totalCount,
+          favorites: insights.favoriteCount,
+          totalSizeBytes: insights.totalBytes,
+          activeLast7Days: insights.recentActivity.last7d,
+        },
+        byKind: insights.kindBreakdown,
+        topThreads: insights.topThreads,
+        items: allItems.map((item) => ({
+          id: item.id,
+          title: item.title,
+          kind: item.kind,
+          language: item.language,
+          fileName: item.fileName,
+          sessionTitle: item.sessionTitle,
+          favorite: favoriteIds.has(item.id),
+          sizeBytes: item.kind === 'image' ? 0 : item.content.length,
+          timestamp: item.timestamp,
+        })),
+      };
+      const blob = new Blob([JSON.stringify(manifest, null, 2)], {
+        type: 'application/json;charset=utf-8;',
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `wesai_library_manifest_${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      addToast('Downloaded library manifest.', 'success');
+    } catch {
+      addToast('Could not export library manifest.', 'error');
+    }
+  }, [insights, allItems, favoriteIds, addToast]);
 
   const counts = useMemo(() => {
     const map: Record<string, number> = { all: allItems.length };
@@ -327,28 +477,120 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
     <WorkspaceViewShell
       title="Artifacts Library"
       subtitle={
-        allItems.length === 0
-          ? 'Every generated document, app, graphic, table, and image appears here.'
-          : `${allItems.length} generated ${allItems.length === 1 ? 'output' : 'outputs'} collected across your threads.`
+        activeTab === 'links'
+          ? 'Review, copy, preview, or revoke published read-only snapshot links.'
+          : allItems.length === 0
+            ? 'Every generated document, app, graphic, table, and image appears here.'
+            : `${allItems.length} generated ${allItems.length === 1 ? 'output' : 'outputs'} collected across your threads.`
       }
       isSidebarCollapsed={isSidebarCollapsed}
       headerActions={
-        <Tooltip content="Synthesize Insights" side="bottom">
-          <button
-            type="button"
-            onClick={() => setIsSynthesisOpen(true)}
-            aria-label="Synthesize Insights"
-            className={clsx(
-              'inline-flex items-center justify-center gap-1.5 min-w-[44px] min-h-[44px] rounded-xl text-xs font-semibold bg-primary/10 text-accent-ink border border-primary/20 hover:bg-primary/20 transition-colors whitespace-nowrap shrink-0',
-              isCompact ? 'px-2.5 py-2' : 'sm:min-w-0 lg:min-h-0 px-2.5 sm:px-3 py-2 sm:py-1.5'
-            )}
+        <div className="flex items-center gap-2 shrink-0">
+          <div
+            role="group"
+            aria-label="Library view mode"
+            className="inline-flex items-center bg-zinc-100 dark:bg-white/5 p-0.5 rounded-xl border border-zinc-200 dark:border-white/10"
           >
-            <Sparkles size={14} aria-hidden="true" />
-            {!isCompact && <span className="hidden sm:inline">Synthesize Insights</span>}
-          </button>
-        </Tooltip>
+            <button
+              type="button"
+              onClick={() => setActiveTab('artifacts')}
+              aria-pressed={activeTab === 'artifacts'}
+              className={clsx(
+                'inline-flex items-center gap-1.5 min-h-[36px] lg:min-h-0 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap',
+                activeTab === 'artifacts'
+                  ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-sm'
+                  : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+              )}
+            >
+              <FolderOpen size={13} aria-hidden="true" />
+              {!isCompact && <span className="hidden sm:inline">Artifacts</span>}
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('links')}
+              aria-pressed={activeTab === 'links'}
+              className={clsx(
+                'inline-flex items-center gap-1.5 min-h-[36px] lg:min-h-0 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap',
+                activeTab === 'links'
+                  ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-sm'
+                  : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+              )}
+            >
+              <Link2 size={13} aria-hidden="true" />
+              {!isCompact && <span className="hidden sm:inline">Shared Links</span>}
+              {sharedLinksLoaded && sharedLinks.length > 0 && (
+                <span className="tabular-nums text-[10px] opacity-75">{sharedLinks.length}</span>
+              )}
+            </button>
+          </div>
+          {activeTab === 'artifacts' && (
+            <Tooltip content="Library Insights" side="bottom">
+              <button
+                type="button"
+                onClick={() => setIsSynthesisOpen(true)}
+                aria-label="Library Insights"
+                className={clsx(
+                  'inline-flex items-center justify-center gap-1.5 min-w-[44px] min-h-[44px] rounded-xl text-xs font-semibold bg-primary/10 text-accent-ink border border-primary/20 hover:bg-primary/20 transition-colors whitespace-nowrap shrink-0',
+                  isCompact ? 'px-2.5 py-2' : 'sm:min-w-0 lg:min-h-0 px-2.5 sm:px-3 py-2 sm:py-1.5'
+                )}
+              >
+                <Sparkles size={14} aria-hidden="true" />
+                {!isCompact && <span className="hidden md:inline">Insights</span>}
+              </button>
+            </Tooltip>
+          )}
+        </div>
       }
       headerSubBar={
+        activeTab === 'links' ? (
+          <div
+            className={clsx(
+              'flex flex-col justify-between gap-2',
+              !isCompact && 'sm:flex-row sm:items-center sm:gap-3'
+            )}
+          >
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">
+              {sharedLinksLoading
+                ? 'Loading published links…'
+                : `${sharedLinks.length} active shared ${sharedLinks.length === 1 ? 'link' : 'links'}`}
+            </p>
+            <div className="flex items-center gap-2 w-full sm:w-auto">
+              <button
+                type="button"
+                onClick={() => void loadSharedLinks()}
+                disabled={sharedLinksLoading}
+                className="inline-flex items-center gap-1.5 min-h-[40px] sm:min-h-0 px-3 py-2 sm:py-1.5 rounded-xl text-xs font-medium bg-zinc-100 dark:bg-white/5 border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-colors disabled:opacity-60 shrink-0"
+              >
+                <RefreshCw size={13} className={sharedLinksLoading ? 'animate-spin' : undefined} aria-hidden="true" />
+                <span>Refresh</span>
+              </button>
+              <div className={clsx('relative flex-1 min-w-[140px]', !isCompact && 'sm:flex-initial sm:w-60')}>
+                <Search
+                  size={14}
+                  className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400 pointer-events-none"
+                />
+                <input
+                  type="text"
+                  value={sharedSearch}
+                  onChange={(e) => setSharedSearch(e.target.value)}
+                  placeholder="Search shared links..."
+                  aria-label="Search shared links"
+                  className="w-full bg-zinc-100 dark:bg-white/5 border border-zinc-200 dark:border-white/10 focus:bg-white dark:focus:bg-[#121215] focus:border-primary rounded-xl pl-9 pr-8 py-2 sm:py-1.5 text-sm text-zinc-900 dark:text-zinc-100 placeholder-zinc-500 dark:placeholder-zinc-400 focus:outline-none transition-colors"
+                />
+                {sharedSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setSharedSearch('')}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
+                    aria-label="Clear shared links search"
+                  >
+                    <X size={14} />
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        ) : (
         <div
           className={clsx(
             'flex flex-col justify-between gap-2',
@@ -449,9 +691,148 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
               : ''}
           </span>
         </div>
+        )
       }
     >
-          {filteredItems.length === 0 ? (
+          {activeTab === 'links' ? (
+            sharedLinksLoading && !sharedLinksLoaded ? (
+              <div className="flex flex-col items-center justify-center py-20 gap-3 text-zinc-500 dark:text-zinc-400">
+                <Loader2 size={22} className="animate-spin text-accent-ink" />
+                <p className="text-sm">Loading shared links…</p>
+              </div>
+            ) : sharedLinksError ? (
+              <div className="flex flex-col items-center justify-center text-center py-16 px-4">
+                <div className="w-12 h-12 rounded-2xl bg-red-500/10 border border-red-500/20 flex items-center justify-center mb-3 text-red-500">
+                  <AlertCircle size={22} />
+                </div>
+                <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
+                  Could not load shared links
+                </h2>
+                <p className="text-sm text-zinc-500 dark:text-zinc-400 max-w-sm mt-1">
+                  {sharedLinksError}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void loadSharedLinks()}
+                  className="mt-4 px-4 py-2 rounded-lg text-xs font-semibold bg-zinc-900 dark:bg-white text-white dark:text-[#020202] hover:opacity-90 transition-opacity"
+                >
+                  Retry
+                </button>
+              </div>
+            ) : filteredSharedLinks.length === 0 ? (
+              <div className="flex flex-col items-center justify-center text-center py-20 px-4">
+                <div className="w-14 h-14 rounded-2xl bg-accent-gradient-soft border border-primary/20 flex items-center justify-center mb-4">
+                  <Link2 size={24} className="text-accent-ink" />
+                </div>
+                <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
+                  {sharedLinks.length === 0 ? 'No shared links yet' : 'No matching links'}
+                </h2>
+                <p className="text-sm text-zinc-500 dark:text-zinc-400 max-w-sm mt-1.5">
+                  {sharedLinks.length === 0
+                    ? 'Open any HTML, SVG, Markdown, CSV, or code artifact and click Share to publish a read-only snapshot link.'
+                    : 'Try clearing your search query.'}
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {filteredSharedLinks.map((link) => {
+                  const meta = getKindMeta(link.kind);
+                  const KindIcon = meta.icon;
+                  const shareUrl =
+                    typeof window !== 'undefined'
+                      ? buildShareUrl(window.location.origin, link.id)
+                      : `/share/${link.id}`;
+                  return (
+                    <div
+                      key={link.id}
+                      className={clsx(
+                        'rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] p-4 flex gap-3 hover:border-zinc-300 dark:hover:border-white/20 transition-colors',
+                        isCompact ? 'flex-col' : 'flex-col sm:flex-row sm:items-center sm:justify-between'
+                      )}
+                    >
+                      <div className="flex items-start gap-3 min-w-0 flex-1">
+                        <div className="w-9 h-9 rounded-lg bg-zinc-100 dark:bg-white/5 border border-zinc-200 dark:border-white/10 flex items-center justify-center shrink-0 text-accent-ink">
+                          <KindIcon size={16} aria-hidden="true" />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2 min-w-0">
+                            <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                              {link.title}
+                            </h3>
+                            <span
+                              className={clsx(
+                                'px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase tracking-wide shrink-0',
+                                meta.badge
+                              )}
+                            >
+                              {meta.label}
+                            </span>
+                          </div>
+                          <p className="text-xs text-zinc-500 dark:text-zinc-400 truncate mt-0.5 tabular-nums">
+                            Updated {formatRelativeDate(link.updatedAt)} · {formatByteSize(link.content.length)}
+                            {link.fileName ? ` · ${link.fileName}` : ''}
+                          </p>
+                          <p className="text-[11px] font-mono text-zinc-400 dark:text-zinc-500 truncate mt-1">
+                            {shareUrl}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
+                        <button
+                          type="button"
+                          onClick={() => void handleCopyShareLink(link.id)}
+                          className="inline-flex items-center gap-1.5 min-h-[38px] sm:min-h-0 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors"
+                        >
+                          {copiedLinkId === link.id ? (
+                            <Check size={13} className="text-emerald-500" aria-hidden="true" />
+                          ) : (
+                            <Copy size={13} aria-hidden="true" />
+                          )}
+                          <span>{copiedLinkId === link.id ? 'Copied' : 'Copy'}</span>
+                        </button>
+                        <Tooltip content="Preview inside workspace" side="top">
+                          <button
+                            type="button"
+                            onClick={() => handleOpenSharedPreview(link)}
+                            aria-label={`Preview ${link.title}`}
+                            className="inline-flex items-center justify-center min-h-[38px] min-w-[38px] sm:min-h-[32px] sm:min-w-[32px] rounded-lg border border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-300 hover:text-accent-ink hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors"
+                          >
+                            <PanelRightOpen size={13} aria-hidden="true" />
+                          </button>
+                        </Tooltip>
+                        <Tooltip content="Open public link" side="top">
+                          <a
+                            href={shareUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            aria-label={`Open public link for ${link.title}`}
+                            className="inline-flex items-center justify-center min-h-[38px] min-w-[38px] sm:min-h-[32px] sm:min-w-[32px] rounded-lg border border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors"
+                          >
+                            <ExternalLink size={13} aria-hidden="true" />
+                          </a>
+                        </Tooltip>
+                        <Tooltip content="Revoke link" side="top">
+                          <button
+                            type="button"
+                            onClick={() => handleRevokeSharedLink(link)}
+                            disabled={revokingId === link.id}
+                            aria-label={`Revoke link for ${link.title}`}
+                            className="inline-flex items-center justify-center min-h-[38px] min-w-[38px] sm:min-h-[32px] sm:min-w-[32px] rounded-lg border border-zinc-200 dark:border-white/10 text-zinc-500 hover:text-red-500 hover:border-red-500/30 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors disabled:opacity-50"
+                          >
+                            {revokingId === link.id ? (
+                              <Loader2 size={13} className="animate-spin" aria-hidden="true" />
+                            ) : (
+                              <Trash2 size={13} aria-hidden="true" />
+                            )}
+                          </button>
+                        </Tooltip>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )
+          ) : filteredItems.length === 0 ? (
             <div className="flex flex-col items-center justify-center text-center py-20 px-4">
               <div className="w-14 h-14 rounded-2xl bg-accent-gradient-soft border border-primary/20 flex items-center justify-center mb-4">
                 <FolderOpen size={24} className="text-accent-ink" />
@@ -655,7 +1036,7 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
             onClick={closeSynthesis}
             aria-hidden="true"
           />
-          <div className="modal-surface relative z-10 flex flex-col w-full max-w-lg max-h-[calc(100dvh-2rem)] overflow-hidden">
+          <div className="modal-surface relative z-10 flex flex-col w-full max-w-xl max-h-[calc(100dvh-2rem)] overflow-hidden">
             <div className="shrink-0 flex items-center justify-between gap-3 px-5 sm:px-6 py-4 border-b border-zinc-200 dark:border-white/10">
               <div className="flex items-center gap-2.5 min-w-0">
                 <div className="p-2 rounded-xl bg-primary/10 text-accent-ink shrink-0">
@@ -663,10 +1044,10 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
                 </div>
                 <div className="min-w-0">
                   <h2 id="synthesis-modal-title" className="text-base font-semibold text-zinc-950 dark:text-white truncate">
-                    AI Library Synthesis &amp; Insights
+                    Library Insights
                   </h2>
                   <p className="text-xs text-zinc-500 dark:text-zinc-400 truncate">
-                    Synthesized overview of your generated assets and documents.
+                    Real-time breakdown across formats, threads, and output sizes.
                   </p>
                 </div>
               </div>
@@ -681,61 +1062,157 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
               </button>
             </div>
 
-            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 sm:px-6 py-4 space-y-4 custom-scrollbar">
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 sm:px-6 py-4 space-y-5 custom-scrollbar">
+              {/* Summary KPIs */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                 <div className="p-3 rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-[#15151a]">
-                  <div className="text-[11px] text-zinc-500">Total Artifacts</div>
-                  <div className="text-lg font-semibold font-mono tabular-nums text-zinc-900 dark:text-white mt-1">
-                    {synthesisReport.total}
+                  <div className="text-[11px] text-zinc-500">Artifacts</div>
+                  <div className="text-lg font-semibold font-mono tabular-nums text-zinc-900 dark:text-white mt-0.5">
+                    {insights.totalCount}
                   </div>
                 </div>
                 <div className="p-3 rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-[#15151a]">
-                  <div className="text-[11px] text-zinc-500">HTML Apps</div>
-                  <div className="text-lg font-semibold font-mono tabular-nums text-sky-600 dark:text-sky-400 mt-1">
-                    {synthesisReport.htmlCount}
+                  <div className="text-[11px] text-zinc-500">Text Size</div>
+                  <div className="text-lg font-semibold font-mono tabular-nums text-accent-ink mt-0.5">
+                    {formatByteSize(insights.totalBytes)}
                   </div>
                 </div>
                 <div className="p-3 rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-[#15151a]">
-                  <div className="text-[11px] text-zinc-500">Code Files</div>
-                  <div className="text-lg font-semibold font-mono tabular-nums text-accent-ink mt-1">
-                    {synthesisReport.codeCount}
+                  <div className="text-[11px] text-zinc-500">Favorites</div>
+                  <div className="text-lg font-semibold font-mono tabular-nums text-amber-600 dark:text-amber-400 mt-0.5">
+                    {insights.favoriteCount}
                   </div>
                 </div>
                 <div className="p-3 rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-[#15151a]">
-                  <div className="text-[11px] text-zinc-500">Markdown Docs</div>
-                  <div className="text-lg font-semibold font-mono tabular-nums text-teal-600 dark:text-teal-400 mt-1">
-                    {synthesisReport.mdCount}
-                  </div>
-                </div>
-                <div className="p-3 rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-[#15151a]">
-                  <div className="text-[11px] text-zinc-500">Generated Images</div>
-                  <div className="text-lg font-semibold font-mono tabular-nums text-purple-600 dark:text-purple-400 mt-1">
-                    {synthesisReport.imgCount}
-                  </div>
-                </div>
-                <div className="p-3 rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-[#15151a]">
-                  <div className="text-[11px] text-zinc-500">Spreadsheets</div>
-                  <div className="text-lg font-semibold font-mono tabular-nums text-cyan-600 dark:text-cyan-400 mt-1">
-                    {synthesisReport.csvCount}
+                  <div className="text-[11px] text-zinc-500">Last 7 Days</div>
+                  <div className="text-lg font-semibold font-mono tabular-nums text-emerald-600 dark:text-emerald-400 mt-0.5">
+                    {insights.recentActivity.last7d}
                   </div>
                 </div>
               </div>
 
-              <div className="p-3.5 rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-[#141418] text-xs text-zinc-700 dark:text-zinc-300 space-y-2">
-                <p className="font-semibold text-zinc-900 dark:text-zinc-100">Synthesis Summary</p>
-                <p className="leading-relaxed">
-                  Your library contains {synthesisReport.total} active items spanning interactive applications, documentation, and media assets. Real-time Firestore sync and multi-model routing are fully operational.
-                </p>
+              {/* By Type Bars */}
+              <div className="space-y-2">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
+                  Distribution by Format
+                </h3>
+                {insights.kindBreakdown.length === 0 ? (
+                  <p className="text-xs text-zinc-500">No artifacts recorded yet.</p>
+                ) : (
+                  <div className="space-y-2">
+                    {insights.kindBreakdown.map((row) => {
+                      const meta = getKindMeta(row.kind);
+                      return (
+                        <div key={row.kind} className="space-y-1">
+                          <div className="flex items-center justify-between text-xs gap-2">
+                            <span className="font-medium text-zinc-800 dark:text-zinc-200">
+                              {meta.label}
+                            </span>
+                            <span className="tabular-nums text-zinc-500 dark:text-zinc-400">
+                              {row.count} ({row.percentage}%)
+                              {row.bytes > 0 ? ` · ${formatByteSize(row.bytes)}` : ''}
+                            </span>
+                          </div>
+                          <div className="h-2 rounded-full bg-zinc-200/80 dark:bg-white/10 overflow-hidden">
+                            <div
+                              className="h-full rounded-full bg-primary transition-all"
+                              style={{ width: `${Math.max(4, row.percentage)}%` }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
+
+              {/* Most Productive Threads */}
+              {insights.topThreads.length > 0 && (
+                <div className="space-y-2">
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
+                    Top Source Threads
+                  </h3>
+                  <div className="rounded-xl border border-zinc-200 dark:border-white/10 divide-y divide-zinc-200 dark:divide-white/5 overflow-hidden">
+                    {insights.topThreads.map((thread) => (
+                      <button
+                        key={thread.sessionId}
+                        type="button"
+                        onClick={() => {
+                          closeSynthesis();
+                          onJumpToSession(thread.sessionId);
+                        }}
+                        className="w-full px-3.5 py-2.5 flex items-center justify-between gap-3 text-left bg-zinc-50/70 dark:bg-[#141418] hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <MessageSquare size={13} className="text-accent-ink shrink-0" aria-hidden="true" />
+                          <span className="text-xs font-medium text-zinc-900 dark:text-zinc-100 truncate">
+                            {thread.sessionTitle}
+                          </span>
+                        </div>
+                        <span className="text-[11px] font-mono tabular-nums text-zinc-500 dark:text-zinc-400 shrink-0">
+                          {thread.count} {thread.count === 1 ? 'item' : 'items'}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Largest Outputs */}
+              {insights.largestItems.length > 0 && (
+                <div className="space-y-2">
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
+                    Largest Outputs
+                  </h3>
+                  <div className="rounded-xl border border-zinc-200 dark:border-white/10 divide-y divide-zinc-200 dark:divide-white/5 overflow-hidden">
+                    {insights.largestItems.map((entry) => {
+                      const targetItem = allItems.find((i) => i.id === entry.id);
+                      return (
+                        <button
+                          key={entry.id}
+                          type="button"
+                          onClick={() => {
+                            if (!targetItem) return;
+                            closeSynthesis();
+                            handleOpenItem(targetItem);
+                          }}
+                          className="w-full px-3.5 py-2.5 flex items-center justify-between gap-3 text-left bg-zinc-50/70 dark:bg-[#141418] hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <p className="text-xs font-medium text-zinc-900 dark:text-zinc-100 truncate">
+                              {entry.title}
+                            </p>
+                            <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                              {getKindMeta(entry.kind).label} · {entry.sessionTitle}
+                            </p>
+                          </div>
+                          <span className="text-[11px] font-mono tabular-nums text-zinc-500 dark:text-zinc-400 shrink-0">
+                            {formatByteSize(entry.bytes)}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
 
-            <div className="shrink-0 flex justify-end px-5 sm:px-6 py-3 border-t border-zinc-200 dark:border-white/10 bg-zinc-50/70 dark:bg-[#111114]">
+            <div className="shrink-0 flex items-center justify-between gap-2 px-5 sm:px-6 py-3 border-t border-zinc-200 dark:border-white/10 bg-zinc-50/70 dark:bg-[#111114]">
+              <button
+                type="button"
+                onClick={handleDownloadManifest}
+                disabled={allItems.length === 0}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors disabled:opacity-50"
+              >
+                <Download size={13} aria-hidden="true" />
+                <span>Export Manifest</span>
+              </button>
               <button
                 type="button"
                 onClick={closeSynthesis}
                 className="px-4 py-2 rounded-xl text-xs font-semibold bg-zinc-900 dark:bg-white text-white dark:text-[#020202] hover:opacity-90 transition-opacity"
               >
-                Close Synthesis
+                Done
               </button>
             </div>
           </div>

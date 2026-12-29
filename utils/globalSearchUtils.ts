@@ -369,3 +369,237 @@ export function getGlobalSearchSnippet(session: Session, parsedQuery: ParsedGlob
   }
   return session.messages[session.messages.length - 1]?.content.slice(0, 96) || 'Empty session';
 }
+
+export interface ArtifactSearchEntry {
+  id: string;
+  title: string;
+  kind: string;
+  language?: string;
+  fileName?: string | null;
+  sessionTitle?: string;
+  content?: string;
+  timestamp?: number;
+}
+
+export interface TemplateSearchEntry {
+  id: string;
+  title: string;
+  summary: string;
+  category: string;
+  kind: string;
+  fileName: string;
+  source?: string;
+}
+
+export interface ProjectSearchEntry {
+  id: string;
+  name: string;
+  description?: string;
+  presetTags?: string[];
+  updatedAt?: number;
+}
+
+export interface CommandActionEntry {
+  id: string;
+  label: string;
+  description: string;
+  keywords: string[];
+}
+
+export function parseCommandPaletteQuery(rawQuery: string): {
+  isCommandMode: boolean;
+  commandText: string;
+  searchQuery: string;
+} {
+  const trimmed = (rawQuery ?? '').trim();
+  if (trimmed.startsWith('>')) {
+    const commandText = trimmed.slice(1).trim().toLowerCase();
+    return { isCommandMode: true, commandText, searchQuery: '' };
+  }
+  return { isCommandMode: false, commandText: trimmed.toLowerCase(), searchQuery: trimmed };
+}
+
+export function filterQuickActions<T extends CommandActionEntry>(
+  actions: readonly T[],
+  rawCommandText: string
+): T[] {
+  const needle = (rawCommandText ?? '').trim().toLowerCase();
+  if (!needle) return [...actions];
+  const terms = needle.split(/\s+/).filter(Boolean);
+
+  return actions
+    .map((action) => {
+      const labelLower = action.label.toLowerCase();
+      const descLower = action.description.toLowerCase();
+      const keywordsLower = action.keywords.map((k) => k.toLowerCase());
+
+      let score = 0;
+      for (const term of terms) {
+        let matched = false;
+        if (labelLower === term) {
+          score += 500;
+          matched = true;
+        } else if (labelLower.startsWith(term)) {
+          score += 300;
+          matched = true;
+        } else if (labelLower.includes(term)) {
+          score += 180;
+          matched = true;
+        } else if (keywordsLower.some((k) => k.includes(term))) {
+          score += 120;
+          matched = true;
+        } else if (descLower.includes(term)) {
+          score += 60;
+          matched = true;
+        }
+        if (!matched) return { action, score: 0 };
+      }
+      return { action, score };
+    })
+    .filter((entry) => entry.score > 0)
+    .sort((a, b) => b.score - a.score || a.action.label.localeCompare(b.action.label))
+    .map((entry) => entry.action);
+}
+
+export function rankAndFilterArtifacts<T extends ArtifactSearchEntry>(
+  items: readonly T[],
+  parsedQuery: ParsedGlobalSearchQuery
+): T[] {
+  const { keywords } = parsedQuery;
+  if (keywords.length === 0) {
+    return [...items].sort((a, b) => (b.timestamp ?? 0) - (a.timestamp ?? 0));
+  }
+
+  const scored: Array<{ item: T; score: number }> = [];
+  for (const item of items) {
+    const titleLower = (item.title || '').toLowerCase();
+    const fileLower = (item.fileName || '').toLowerCase();
+    const kindLower = (item.kind || '').toLowerCase();
+    const langLower = (item.language || '').toLowerCase();
+    const sessionLower = (item.sessionTitle || '').toLowerCase();
+    const bodyLower = kindLower === 'image' ? '' : (item.content || '').toLowerCase();
+
+    let score = 0;
+    let ok = true;
+    for (const kw of keywords) {
+      let termScore = 0;
+      if (titleLower.startsWith(kw)) termScore += 220;
+      else if (titleLower.includes(kw)) termScore += 140;
+      if (fileLower.includes(kw)) termScore += 110;
+      if (kindLower === kw || langLower === kw) termScore += 90;
+      else if (kindLower.includes(kw) || langLower.includes(kw)) termScore += 50;
+      if (sessionLower.includes(kw)) termScore += 45;
+      if (bodyLower && bodyLower.includes(kw)) termScore += 20;
+
+      if (termScore === 0) {
+        ok = false;
+        break;
+      }
+      score += termScore;
+    }
+
+    if (!ok) continue;
+    scored.push({ item, score });
+  }
+
+  scored.sort(
+    (a, b) => b.score - a.score || (b.item.timestamp ?? 0) - (a.item.timestamp ?? 0)
+  );
+  return scored.map((s) => s.item);
+}
+
+export function rankAndFilterTemplates<T extends TemplateSearchEntry>(
+  items: readonly T[],
+  parsedQuery: ParsedGlobalSearchQuery
+): T[] {
+  const { keywords } = parsedQuery;
+  if (keywords.length === 0) {
+    return [...items];
+  }
+
+  const scored: Array<{ item: T; score: number }> = [];
+  for (const item of items) {
+    const titleLower = (item.title || '').toLowerCase();
+    const summaryLower = (item.summary || '').toLowerCase();
+    const categoryLower = (item.category || '').toLowerCase();
+    const kindLower = (item.kind || '').toLowerCase();
+    const fileLower = (item.fileName || '').toLowerCase();
+
+    let score = 0;
+    let ok = true;
+    for (const kw of keywords) {
+      let termScore = 0;
+      if (titleLower.startsWith(kw)) termScore += 220;
+      else if (titleLower.includes(kw)) termScore += 140;
+      if (categoryLower.includes(kw) || kindLower.includes(kw)) termScore += 80;
+      if (fileLower.includes(kw)) termScore += 70;
+      if (summaryLower.includes(kw)) termScore += 45;
+
+      if (termScore === 0) {
+        ok = false;
+        break;
+      }
+      score += termScore;
+    }
+
+    if (!ok) continue;
+    scored.push({ item, score });
+  }
+
+  scored.sort((a, b) => b.score - a.score || a.item.title.localeCompare(b.item.title));
+  return scored.map((s) => s.item);
+}
+
+export function rankAndFilterProjects<T extends ProjectSearchEntry>(
+  items: readonly T[],
+  parsedQuery: ParsedGlobalSearchQuery
+): T[] {
+  const { keywords, tagTokens } = parsedQuery;
+  if (keywords.length === 0 && tagTokens.length === 0) {
+    return [...items].sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
+  }
+
+  const scored: Array<{ item: T; score: number }> = [];
+  for (const item of items) {
+    const nameLower = (item.name || '').toLowerCase();
+    const descLower = (item.description || '').toLowerCase();
+    const tags = normalizeSessionTags(item.presetTags);
+
+    if (
+      tagTokens.length > 0 &&
+      !tagTokens.every((tok) => tags.some((t) => t.includes(tok)))
+    ) {
+      continue;
+    }
+
+    let score = 0;
+    for (const tok of tagTokens) {
+      score += tags.reduce((max, t) => Math.max(max, scoreTagQueryMatch(t, [tok])), 0);
+    }
+
+    let ok = true;
+    for (const kw of keywords) {
+      let termScore = 0;
+      if (nameLower.startsWith(kw)) termScore += 240;
+      else if (nameLower.includes(kw)) termScore += 150;
+      if (descLower.includes(kw)) termScore += 55;
+      const tagScore = tags.reduce((max, t) => Math.max(max, scoreTagQueryMatch(t, [kw])), 0);
+      termScore += tagScore;
+
+      if (termScore === 0) {
+        ok = false;
+        break;
+      }
+      score += termScore;
+    }
+
+    if (!ok) continue;
+    scored.push({ item, score });
+  }
+
+  scored.sort(
+    (a, b) => b.score - a.score || (b.item.updatedAt ?? 0) - (a.item.updatedAt ?? 0)
+  );
+  return scored.map((s) => s.item);
+}
+

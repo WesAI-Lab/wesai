@@ -1,11 +1,16 @@
 import {
+  collection,
   deleteDoc,
   doc,
   getDoc,
+  getDocs,
+  limit,
+  query,
   serverTimestamp,
   setDoc,
   Timestamp,
   updateDoc,
+  where,
 } from 'firebase/firestore';
 import { v4 as uuidv4 } from 'uuid';
 import { auth, db, handleFirestoreError, OperationType, trackFirestoreOps } from './firebase';
@@ -227,4 +232,105 @@ export async function revokeSharedArtifact(
   }
 
   setCachedSharePointer(uid, artifactKey, null);
+}
+
+function clearCachedSharePointersByShareId(userId: string, shareId: string) {
+  if (!userId || !shareId || typeof window === 'undefined') return;
+  try {
+    const prefix = `${LS_PREFIX}${userId}_`;
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const key = localStorage.key(i);
+      if (!key || !key.startsWith(prefix)) continue;
+      const raw = localStorage.getItem(key);
+      if (!raw) continue;
+      try {
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.shareId === shareId) {
+          keysToRemove.push(key);
+        }
+      } catch {
+        // Ignore malformed cache entries
+      }
+    }
+    for (const key of keysToRemove) {
+      localStorage.removeItem(key);
+    }
+  } catch {
+    // Ignore storage access errors
+  }
+}
+
+export async function listUserSharedArtifacts(
+  userId?: string,
+  maxItems = 50
+): Promise<SharedArtifact[]> {
+  await auth.authStateReady();
+  const currentUser = auth.currentUser;
+  const uid = currentUser?.uid || userId;
+  if (!currentUser || !uid) {
+    return [];
+  }
+
+  const boundedLimit = Math.max(1, Math.min(100, Math.floor(maxItems)));
+  const q = query(
+    collection(db, 'sharedArtifacts'),
+    where('ownerId', '==', uid),
+    limit(boundedLimit)
+  );
+
+  try {
+    const snap = await getDocs(q);
+    trackFirestoreOps('read', Math.max(1, snap.size));
+
+    const results: SharedArtifact[] = [];
+    snap.forEach((docSnap) => {
+      const d = docSnap.data();
+      if (!isShareableArtifactKind(d.kind) || typeof d.content !== 'string') {
+        return;
+      }
+      results.push({
+        id: docSnap.id,
+        ownerId: String(d.ownerId || uid),
+        title: String(d.title || 'Shared Artifact').slice(0, MAX_SHARED_TITLE_LEN),
+        kind: d.kind,
+        language: String(d.language || d.kind).slice(0, MAX_SHARED_LANGUAGE_LEN),
+        ...(typeof d.fileName === 'string' && d.fileName.trim()
+          ? { fileName: d.fileName.slice(0, MAX_SHARED_FILE_NAME_LEN) }
+          : {}),
+        content: d.content.slice(0, MAX_SHARED_CONTENT_LEN),
+        createdAt: toMillis(d.createdAt),
+        updatedAt: toMillis(d.updatedAt),
+      });
+    });
+
+    results.sort((a, b) => b.updatedAt - a.updatedAt || a.title.localeCompare(b.title));
+    return results;
+  } catch (err) {
+    trackFirestoreOps('error', 1);
+    handleFirestoreError(err, OperationType.LIST, 'sharedArtifacts');
+  }
+}
+
+export async function revokeSharedArtifactById(
+  userId: string | undefined,
+  shareId: string
+): Promise<void> {
+  await auth.authStateReady();
+  const currentUser = auth.currentUser;
+  const uid = currentUser?.uid || userId;
+  if (!currentUser || !uid || !isValidShareId(shareId)) {
+    throw new Error('Sign in to revoke this share link.');
+  }
+
+  const docPath = `sharedArtifacts/${shareId}`;
+  try {
+    await deleteDoc(doc(db, 'sharedArtifacts', shareId));
+    trackFirestoreOps('delete', 1);
+  } catch (err) {
+    trackFirestoreOps('error', 1);
+    handleFirestoreError(err, OperationType.DELETE, docPath);
+  }
+
+  clearCachedSharePointersByShareId(uid, shareId);
 }
