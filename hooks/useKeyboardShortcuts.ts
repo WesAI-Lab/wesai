@@ -8,6 +8,7 @@ interface KeyboardShortcutOptions {
   onNavigateSession: (direction: 'next' | 'prev') => void;
   onToggleSidebar: () => void;
   onFocusInput: () => void;
+  onToggleNinjaGame?: () => void;
 }
 
 export const useKeyboardShortcuts = ({
@@ -16,7 +17,8 @@ export const useKeyboardShortcuts = ({
   onSetMode,
   onNavigateSession,
   onToggleSidebar,
-  onFocusInput
+  onFocusInput,
+  onToggleNinjaGame,
 }: KeyboardShortcutOptions) => {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -76,11 +78,14 @@ export const useKeyboardShortcuts = ({
         } else if (e.key === 'ArrowDown') {
             e.preventDefault();
             onNavigateSession('next');
+        } else if (onToggleNinjaGame && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.code === 'KeyG') {
+            e.preventDefault();
+            onToggleNinjaGame();
         }
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onNewSession, onToggleSettings, onSetMode, onNavigateSession, onToggleSidebar, onFocusInput]);
+  }, [onNewSession, onToggleSettings, onSetMode, onNavigateSession, onToggleSidebar, onFocusInput, onToggleNinjaGame]);
 };

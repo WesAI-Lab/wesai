@@ -16,6 +16,8 @@ import { useConfirm } from '../contexts/ConfirmationContext';
 import { ArtifactProvider, useArtifact } from '../contexts/ArtifactContext';
 import { WorkspaceLayoutProvider } from '../contexts/WorkspaceLayoutContext';
 import ChatInterface from './ChatInterface';
+import NinjaGameModal from './NinjaGameModal';
+import { getNinjaAiPhase } from '../utils/ninjaGameUtils';
 import { getInitialGreeting } from '../utils/promptUtils';
 import { createMessage } from '../utils/appUtils';
 import { updateArtifactInMessage } from '../utils/artifactExtractor';
@@ -1398,6 +1400,31 @@ const WorkspaceInner: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAcc
     );
 
     const [isGlobalSearchOpen, setIsGlobalSearchOpen] = useState(false);
+    const [isNinjaGameOpen, setIsNinjaGameOpen] = useState(false);
+    const [trackNinjaResponse, setTrackNinjaResponse] = useState(false);
+
+    const handleOpenNinjaGame = useCallback(() => {
+        setTrackNinjaResponse(isLoading);
+        setIsNinjaGameOpen(true);
+    }, [isLoading]);
+
+    const handleCloseNinjaGame = useCallback(() => {
+        setIsNinjaGameOpen(false);
+    }, []);
+
+    const handleToggleNinjaGame = useCallback(() => {
+        setIsNinjaGameOpen((prev) => {
+            if (!prev) {
+                setTrackNinjaResponse(isLoading);
+            }
+            return !prev;
+        });
+    }, [isLoading]);
+
+    const ninjaMessages = currentSession?.messages ?? [];
+    const isNinjaAwaitingFirstToken = isLoading && ninjaMessages[ninjaMessages.length - 1]?.role === Role.USER;
+    const ninjaAiPhase = getNinjaAiPhase(isLoading, isNinjaAwaitingFirstToken, trackNinjaResponse);
+    const ninjaWaitingLabel = isRoutingSkill ? 'Choosing best skill...' : 'Analyzing Codex...';
 
     const handleExportSession = useCallback(
         (format: 'md' | 'json') => {
@@ -1538,7 +1565,8 @@ const WorkspaceInner: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAcc
         onSetMode: controller.handleModeChange,
         onNavigateSession: controller.handleNavigateSession,
         onToggleSidebar: ui.toggleSidebar,
-        onFocusInput: () => document.getElementById('wesai-message-input')?.focus()
+        onFocusInput: () => document.getElementById('wesai-message-input')?.focus(),
+        onToggleNinjaGame: handleToggleNinjaGame,
     });
 
     if (isInitializing) return <LoadingScreen status="Decrypting Codex History..." />;
@@ -1842,6 +1870,7 @@ const WorkspaceInner: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAcc
                             aiEnabled={aiEnabled}
                             onToggleAiEnabled={handleToggleAiEnabled}
                             onOpenSandboxBlank={handleOpenBlankSandbox}
+                            onOpenNinjaGame={handleOpenNinjaGame}
                         />
                     )}
                     </WorkspaceLayoutProvider>
@@ -1877,6 +1906,13 @@ const WorkspaceInner: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAcc
                 <WelcomeTour 
                     isOpen={ui.isTourOpen} 
                     onComplete={ui.handleTourComplete} 
+                />
+
+                <NinjaGameModal
+                    isOpen={isNinjaGameOpen}
+                    onClose={handleCloseNinjaGame}
+                    aiPhase={ninjaAiPhase}
+                    waitingLabel={ninjaWaitingLabel}
                 />
 
                 {isGlobalSearchOpen && (

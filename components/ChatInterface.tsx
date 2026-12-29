@@ -113,6 +113,7 @@ interface ChatInterfaceProps {
   aiEnabled?: boolean;
   onToggleAiEnabled?: () => void;
   onOpenSandboxBlank?: (preset?: BlankSandboxPreset) => void;
+  onOpenNinjaGame?: () => void;
 }
 
 const ChatInterface: React.FC<ChatInterfaceProps> = ({
@@ -173,6 +174,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
   aiEnabled = true,
   onToggleAiEnabled,
   onOpenSandboxBlank,
+  onOpenNinjaGame,
 }) => {
   const [prefill, setPrefill] = useState<{ text: string; seq: number } | null>(null);
   const [isProjectMenuOpen, setIsProjectMenuOpen] = useState(false);
@@ -855,6 +857,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
             autoPickedSkillsByMsgId={autoPickedSkillsByMsgId}
             activeSkillId={activeSkillId}
             onLockAutoSkill={onLockAutoSkill}
+            onOpenNinjaGame={onOpenNinjaGame}
           />
 
           {/* Scroll to Bottom Button */}

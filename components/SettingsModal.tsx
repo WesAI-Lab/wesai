@@ -83,6 +83,7 @@ const SHORTCUTS: { label: string; keys: string[] }[] = [
   { label: 'Open settings', keys: ['Cmd', 'Shift', 'S'] },
   { label: 'Switch mode', keys: ['Alt', '1–6'] },
   { label: 'Previous / next chat', keys: ['Alt', '↑ / ↓'] },
+  { label: 'Play Ninja Jump', keys: ['Alt', 'G'] },
 ];
 
 const MAX_INSTRUCTION_CHARS = 8000;

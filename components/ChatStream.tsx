@@ -27,6 +27,7 @@ interface ChatStreamProps {
     autoPickedSkillsByMsgId?: Record<string, AutoPickedSkillMeta>;
     activeSkillId?: string | null;
     onLockAutoSkill?: (skillId: string) => void;
+    onOpenNinjaGame?: () => void;
 }
 
 const ChatStream: React.FC<ChatStreamProps> = ({
@@ -49,11 +50,13 @@ const ChatStream: React.FC<ChatStreamProps> = ({
     autoPickedSkillsByMsgId = {},
     activeSkillId = null,
     onLockAutoSkill,
+    onOpenNinjaGame,
 }) => {
     const { isCompact } = useWorkspaceLayout();
     const isMobile = useIsMobile();
     const isCompactNav = useIsCompactNav();
     const isShortViewport = useIsShortViewport();
+    const isAwaitingFirstToken = isLoading && messages[messages.length - 1]?.role === Role.USER;
 
     return (
         <div 
@@ -99,10 +102,11 @@ const ChatStream: React.FC<ChatStreamProps> = ({
                 })}
 
                 {/* Loader / Thinking Indicator */}
-                {isLoading && messages[messages.length-1]?.role === Role.USER && (
+                {isAwaitingFirstToken && (
                     <div className="py-6 flex justify-center animate-in fade-in duration-300">
                         <ThinkingIndicator
                             statusText={isRoutingSkill ? 'Choosing best skill...' : undefined}
+                            onOpenGame={onOpenNinjaGame}
                         />
                     </div>
                 )}
