@@ -12,7 +12,9 @@ import {
   FileCode,
   FileSpreadsheet,
   FileText,
+  GitFork,
   Globe,
+  LayoutTemplate,
   Link2Off,
   Shapes,
 } from 'lucide-react';
@@ -99,6 +101,18 @@ const SharedArtifactView: React.FC<SharedArtifactViewProps> = ({ shareId }) => {
     anchor.click();
     document.body.removeChild(anchor);
     URL.revokeObjectURL(url);
+  };
+
+  const handleForkAction = (action: 'chat' | 'template') => {
+    if (!artifact) return;
+    try {
+      sessionStorage.setItem('wesai_pending_fork_share_v1', JSON.stringify(artifact));
+    } catch {
+      // Fall back to ?forkShare= fetch in Workspace if sessionStorage is unavailable
+    }
+    navigateToLocalPath(
+      `/?forkShare=${encodeURIComponent(artifact.id)}&action=${action}`
+    );
   };
 
   if (loading) {
@@ -235,9 +249,36 @@ const SharedArtifactView: React.FC<SharedArtifactViewProps> = ({ shareId }) => {
             <Download size={15} />
           </button>
 
+          <button
+            type="button"
+            onClick={() => handleForkAction('template')}
+            title="Save this shared artifact to your Templates Library"
+            aria-label="Save as Template"
+            className="min-h-[44px] min-w-[44px] lg:min-h-0 lg:min-w-0 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors shrink-0"
+          >
+            <LayoutTemplate size={14} aria-hidden="true" />
+            <span className="hidden md:inline">Save Template</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleForkAction('chat')}
+            title="Fork this artifact into a WesAI chat session"
+            aria-label="Fork into Chat"
+            className="min-h-[44px] min-w-[44px] lg:min-h-0 lg:min-w-0 inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold bg-accent-solid hover:opacity-90 transition-opacity shrink-0"
+          >
+            <GitFork size={14} aria-hidden="true" />
+            <span className="hidden sm:inline">Fork into Chat</span>
+          </button>
+
           <a
             href="/"
-            className="hidden sm:inline-flex items-center gap-1.5 ml-1 px-3 py-1.5 rounded-lg text-xs font-medium border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors"
+            onClick={(e) => {
+              if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+              e.preventDefault();
+              navigateToLocalPath('/');
+            }}
+            className="hidden lg:inline-flex items-center gap-1.5 ml-0.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors"
           >
             Open WesAI
           </a>

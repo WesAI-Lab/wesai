@@ -603,3 +603,54 @@ export function rankAndFilterProjects<T extends ProjectSearchEntry>(
   return scored.map((s) => s.item);
 }
 
+export interface SkillSearchEntry {
+  id: string;
+  name: string;
+  description?: string;
+  category: string;
+  instructions?: string;
+  recommendedMode?: string;
+}
+
+export function rankAndFilterSkills<T extends SkillSearchEntry>(
+  skills: readonly T[],
+  parsedQuery: ParsedGlobalSearchQuery
+): T[] {
+  const { keywords } = parsedQuery;
+  if (keywords.length === 0) {
+    return [...skills];
+  }
+
+  const scored: Array<{ item: T; score: number }> = [];
+  for (const skill of skills) {
+    const nameLower = (skill.name || '').toLowerCase();
+    const descLower = (skill.description || '').toLowerCase();
+    const catLower = (skill.category || '').toLowerCase();
+    const instrLower = (skill.instructions || '').toLowerCase();
+
+    let score = 0;
+    let ok = true;
+    for (const kw of keywords) {
+      let termScore = 0;
+      if (nameLower.startsWith(kw)) termScore += 240;
+      else if (nameLower.includes(kw)) termScore += 150;
+      if (catLower.includes(kw)) termScore += 90;
+      if (descLower.includes(kw)) termScore += 60;
+      if (instrLower.includes(kw)) termScore += 25;
+
+      if (termScore === 0) {
+        ok = false;
+        break;
+      }
+      score += termScore;
+    }
+
+    if (!ok) continue;
+    scored.push({ item: skill, score });
+  }
+
+  scored.sort((a, b) => b.score - a.score || a.item.name.localeCompare(b.item.name));
+  return scored.map((s) => s.item);
+}
+
+

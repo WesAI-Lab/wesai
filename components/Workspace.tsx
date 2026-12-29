@@ -48,7 +48,15 @@ import { collectSearchTags } from '../utils/globalSearchUtils';
 import { buildUnifiedTagCatalog } from '../utils/templateAutoTagUtils';
 import { computeMissingPresetTags } from '../utils/projectUtils';
 import { isSessionEmpty } from '../utils/sessionUtils';
-import type { Project, Skill } from '../types';
+import type { Project, ProjectDraftInput, Skill } from '../types';
+import { getSharedArtifact, type SharedArtifact } from '../services/sharedArtifactService';
+import {
+    buildConversationExportFilename,
+    downloadTextFile,
+    formatSessionAsJson,
+    formatSessionAsMarkdown,
+} from '../utils/conversationExport';
+import type { LibraryArtifactItem } from '../utils/artifactExtractor';
 
 const ArtifactSessionSync: React.FC<{ sessionId: string | null }> = ({ sessionId }) => {
     const { closeArtifact } = useArtifact();
@@ -72,6 +80,7 @@ const DecisionEvaluatorView = React.lazy(() => import('./DecisionEvaluatorView')
 const ProjectsView = React.lazy(() => import('./ProjectsView'));
 const BackgroundTasksView = React.lazy(() => import('./BackgroundTasksView'));
 const ArtifactPanel = React.lazy(() => import('./ArtifactPanel'));
+const PublishTemplateModal = React.lazy(() => import('./PublishTemplateModal'));
 const GlobalSearchModal = React.lazy(() => import('./GlobalSearchModal'));
 const ImagePreview = React.lazy(() => import('./ImagePreview'));
 
@@ -130,11 +139,104 @@ const TemplateLibraryBridge: React.FC<{
     );
 };
 
+const ProjectsBridge: React.FC<{
+    userId: string;
+    projects: Project[];
+    sessions: Session[];
+    isLoading: boolean;
+    initialProjectId: string | null;
+    workspaceRecallEnabled: boolean;
+    onToggleWorkspaceRecall: () => void;
+    onAddProject: (draft: ProjectDraftInput) => Promise<Project>;
+    onEditProject: (id: string, draft: ProjectDraftInput) => Promise<Project>;
+    onRemoveProject: (id: string) => Promise<void>;
+    onDetachProjectFromSessions: (projectId: string) => Promise<void>;
+    onStartChatInProject: (projectId: string) => void;
+    onOpenSession: (sessionId: string) => void;
+    onAssignSessionToProject: (sessionId: string, projectId: string | null) => Promise<string>;
+    onUpdateSessionTags: (sessionId: string, tags: string[]) => Promise<string[]>;
+    onScheduleTaskInProject?: (project: Project) => void;
+    onPreviewImage: (src: string) => void;
+    onOpenMemory: () => void;
+    isSidebarCollapsed: boolean;
+}> = ({
+    userId,
+    projects,
+    sessions,
+    isLoading,
+    initialProjectId,
+    workspaceRecallEnabled,
+    onToggleWorkspaceRecall,
+    onAddProject,
+    onEditProject,
+    onRemoveProject,
+    onDetachProjectFromSessions,
+    onStartChatInProject,
+    onOpenSession,
+    onAssignSessionToProject,
+    onUpdateSessionTags,
+    onScheduleTaskInProject,
+    onPreviewImage,
+    onOpenMemory,
+    isSidebarCollapsed,
+}) => {
+    const { openArtifact } = useArtifact();
+    const handleOpenArtifact = useCallback(
+        (item: LibraryArtifactItem) => {
+            if (item.kind === 'image') {
+                onPreviewImage(item.content);
+                return;
+            }
+            openArtifact({
+                id: item.id,
+                title: item.title,
+                language: item.language,
+                kind: item.kind,
+                content: item.content,
+                fileName: item.fileName,
+                initialView: item.kind === 'code' ? 'code' : 'preview',
+                sessionId: item.sessionId,
+                sessionTitle: item.sessionTitle,
+                messageId: item.messageId,
+                timestamp: item.timestamp,
+            });
+        },
+        [onPreviewImage, openArtifact]
+    );
+    return (
+        <Suspense fallback={<LoadingScreen status="Loading Projects Workspace..." />}>
+            <ProjectsView
+                userId={userId}
+                projects={projects}
+                sessions={sessions}
+                isLoading={isLoading}
+                initialProjectId={initialProjectId}
+                workspaceRecallEnabled={workspaceRecallEnabled}
+                onToggleWorkspaceRecall={onToggleWorkspaceRecall}
+                onAddProject={onAddProject}
+                onEditProject={onEditProject}
+                onRemoveProject={onRemoveProject}
+                onDetachProjectFromSessions={onDetachProjectFromSessions}
+                onStartChatInProject={onStartChatInProject}
+                onOpenSession={onOpenSession}
+                onAssignSessionToProject={onAssignSessionToProject}
+                onUpdateSessionTags={onUpdateSessionTags}
+                onScheduleTaskInProject={onScheduleTaskInProject}
+                onOpenArtifact={handleOpenArtifact}
+                onOpenMemory={onOpenMemory}
+                isSidebarCollapsed={isSidebarCollapsed}
+            />
+        </Suspense>
+    );
+};
+
 const CommandPaletteBridge: React.FC<{
     isOpen: boolean;
     onClose: () => void;
     sessions: Session[];
     projects: Project[];
+    customSkills: Skill[];
+    hasActiveMessages: boolean;
     isAdmin: boolean;
     theme: 'light' | 'dark';
     userId: string;
@@ -143,6 +245,11 @@ const CommandPaletteBridge: React.FC<{
     onNavigateView: (view: 'chat' | 'library' | 'projects' | 'tasks' | 'templates' | 'decisions' | 'memory' | 'skills' | 'admin') => void;
     onNewSession: () => void;
     onLoadTemplate: (template: LoadableTemplate, openArtifact: (item: ArtifactItem) => void) => void;
+    onSelectSkill: (skill: Skill) => void;
+    onUseAutoSkillInChat: () => void;
+    onStartChatInProject: (projectId: string) => void;
+    onOpenProject: (projectId: string) => void;
+    onExportActiveSession: (format: 'md' | 'json') => void;
     onToggleTheme: () => void;
     onOpenSettings: () => void;
 }> = ({
@@ -150,6 +257,8 @@ const CommandPaletteBridge: React.FC<{
     onClose,
     sessions,
     projects,
+    customSkills,
+    hasActiveMessages,
     isAdmin,
     theme,
     userId,
@@ -158,6 +267,11 @@ const CommandPaletteBridge: React.FC<{
     onNavigateView,
     onNewSession,
     onLoadTemplate,
+    onSelectSkill,
+    onUseAutoSkillInChat,
+    onStartChatInProject,
+    onOpenProject,
+    onExportActiveSession,
     onToggleTheme,
     onOpenSettings,
 }) => {
@@ -169,6 +283,8 @@ const CommandPaletteBridge: React.FC<{
                 onClose={onClose}
                 sessions={sessions}
                 projects={projects}
+                customSkills={customSkills}
+                hasActiveMessages={hasActiveMessages}
                 isAdmin={isAdmin}
                 theme={theme}
                 userId={userId}
@@ -196,6 +312,11 @@ const CommandPaletteBridge: React.FC<{
                     });
                 }}
                 onLoadTemplate={(template) => onLoadTemplate(template as LoadableTemplate, openArtifact)}
+                onSelectSkill={onSelectSkill}
+                onUseAutoSkillInChat={onUseAutoSkillInChat}
+                onStartChatInProject={onStartChatInProject}
+                onOpenProject={onOpenProject}
+                onExportActiveSession={onExportActiveSession}
                 onToggleTheme={onToggleTheme}
                 onOpenSettings={onOpenSettings}
             />
@@ -265,6 +386,7 @@ const WorkspaceInner: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAcc
     const {
         activeArtifact,
         isPanelOpen,
+        openArtifact,
         reopenArtifact,
         updateActiveArtifactContent,
         updateActiveArtifactMeta,
@@ -298,6 +420,9 @@ const WorkspaceInner: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAcc
     const [focusSignal, setFocusSignal] = useState(0);
     const [externalPrefill, setExternalPrefill] = useState<{ text: string; seq: number } | null>(null);
     const [taskInitialProjectId, setTaskInitialProjectId] = useState<string | null>(null);
+    const [selectedProjectViewId, setSelectedProjectViewId] = useState<string | null>(null);
+    const [forkedTemplateModalTarget, setForkedTemplateModalTarget] = useState<SharedArtifact | null>(null);
+    const consumedForkShareRef = useRef<string | null>(null);
     const [memoryRefreshTick, setMemoryRefreshTick] = useState(0);
     const [workspaceRecallEnabled, setWorkspaceRecallEnabledState] = useState<boolean>(() =>
         getWorkspaceRecallEnabled(user?.id)
@@ -1125,6 +1250,127 @@ const WorkspaceInner: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAcc
 
     const [isGlobalSearchOpen, setIsGlobalSearchOpen] = useState(false);
 
+    const handleExportSession = useCallback(
+        (format: 'md' | 'json') => {
+            if (!currentSession || currentSession.messages.length === 0) {
+                addToast('No messages in the active conversation to export.', 'info');
+                return;
+            }
+            const proj = currentSession.projectId
+                ? projects.find((p) => p.id === currentSession.projectId) ?? null
+                : null;
+            const filename = buildConversationExportFilename(currentSession.title, format);
+            if (format === 'md') {
+                const md = formatSessionAsMarkdown(currentSession, proj);
+                downloadTextFile(filename, md, 'text/markdown;charset=utf-8;');
+            } else {
+                const json = formatSessionAsJson(currentSession, proj);
+                downloadTextFile(filename, json, 'application/json;charset=utf-8;');
+            }
+            addToast(`Exported conversation as ${format.toUpperCase()}`, 'success');
+        },
+        [currentSession, projects, addToast]
+    );
+
+    useEffect(() => {
+        if (isInitializing || typeof window === 'undefined') return;
+        const params = new URLSearchParams(window.location.search);
+        const forkShareId = params.get('forkShare');
+        if (!forkShareId || consumedForkShareRef.current === forkShareId) return;
+        consumedForkShareRef.current = forkShareId;
+        const action = params.get('action') === 'template' ? 'template' : 'chat';
+
+        window.history.replaceState(null, '', window.location.pathname || '/');
+
+        const consumeFork = async () => {
+            let shared: SharedArtifact | null = null;
+            try {
+                const rawCached = sessionStorage.getItem('wesai_pending_fork_share_v1');
+                sessionStorage.removeItem('wesai_pending_fork_share_v1');
+                if (rawCached) {
+                    const parsed = JSON.parse(rawCached) as SharedArtifact;
+                    if (parsed && parsed.id === forkShareId && typeof parsed.content === 'string') {
+                        shared = parsed;
+                    }
+                }
+            } catch {
+                // Ignore sessionStorage errors and fall back to Firestore fetch
+            }
+
+            if (!shared) {
+                try {
+                    shared = await getSharedArtifact(forkShareId);
+                } catch {
+                    shared = null;
+                }
+            }
+
+            if (!shared) {
+                addToast('Shared artifact is unavailable or was revoked.', 'error');
+                return;
+            }
+
+            if (action === 'template') {
+                setForkedTemplateModalTarget(shared);
+                return;
+            }
+
+            setActiveView('chat');
+            ui.closeMobileSidebar();
+
+            let targetSessionId = currentSessionId;
+            const needsNewChatSession = !targetSessionId || currentMode === AppMode.LIVE;
+            if (needsNewChatSession) {
+                const { session } = await sessionActions.openOrReuseEmptySession(userName, AppMode.CHAT);
+                targetSessionId = session.id;
+            }
+            if (!targetSessionId) return;
+
+            isAtBottomRef.current = true;
+            const displayFileName =
+                shared.fileName ||
+                `${shared.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'artifact'}.${shared.language || 'txt'}`;
+            const fenceLang = shared.language || shared.kind || 'text';
+            const userMsg = createMessage(
+                Role.USER,
+                `Fork shared artifact: **${shared.title}** (\`${displayFileName}\`)`
+            );
+            const modelMsg = createMessage(
+                Role.MODEL,
+                `Forked **${shared.title}** (\`${displayFileName}\`) into this conversation.\n\n\`\`\`${fenceLang}:${displayFileName}\n${shared.content}\n\`\`\``
+            );
+
+            await sessionActions.addMessage(targetSessionId, userMsg, true);
+            await sessionActions.addMessage(targetSessionId, modelMsg);
+
+            const artifactItem: ArtifactItem = {
+                id: `fork:${shared.id}:${Date.now()}`,
+                title: shared.title || displayFileName,
+                language: fenceLang,
+                kind: shared.kind,
+                content: shared.content,
+                fileName: displayFileName,
+                initialView: shared.kind === 'code' ? 'code' : 'preview',
+                sessionId: targetSessionId,
+                messageId: modelMsg.id,
+            };
+            requestAnimationFrame(() => openArtifact(artifactItem));
+            addToast(`Forked "${shared.title}" into chat`, 'success');
+        };
+
+        void consumeFork();
+    }, [
+        isInitializing,
+        currentSessionId,
+        currentMode,
+        sessionActions,
+        userName,
+        ui,
+        isAtBottomRef,
+        openArtifact,
+        addToast,
+    ]);
+
     useEffect(() => {
         const handleKeyDown = (e: KeyboardEvent) => {
             if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -1307,28 +1553,30 @@ const WorkspaceInner: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAcc
                             />
                         </Suspense>
                     ) : activeView === 'projects' ? (
-                        <Suspense fallback={<LoadingScreen status="Loading Projects Workspace..." />}>
-                            <ProjectsView
-                                projects={projects}
-                                sessions={sessions}
-                                isLoading={isProjectsLoading}
-                                workspaceRecallEnabled={workspaceRecallEnabled}
-                                onToggleWorkspaceRecall={handleToggleWorkspaceRecall}
-                                onAddProject={addProject}
-                                onEditProject={editProject}
-                                onRemoveProject={removeProject}
-                                onDetachProjectFromSessions={sessionActions.detachProjectFromSessions}
-                                onStartChatInProject={handleStartChatInProject}
-                                onOpenSession={(sessionId) => {
-                                    setActiveView('chat');
-                                    controller.handleSelectSession(sessionId);
-                                }}
-                                onAssignSessionToProject={handleAssignSessionToProject}
-                                onUpdateSessionTags={sessionActions.updateSessionTags}
-                                onScheduleTaskInProject={handleScheduleTaskInProject}
-                                isSidebarCollapsed={!ui.desktopSidebarOpen}
-                            />
-                        </Suspense>
+                        <ProjectsBridge
+                            userId={user.id}
+                            projects={projects}
+                            sessions={sessions}
+                            isLoading={isProjectsLoading}
+                            initialProjectId={selectedProjectViewId}
+                            workspaceRecallEnabled={workspaceRecallEnabled}
+                            onToggleWorkspaceRecall={handleToggleWorkspaceRecall}
+                            onAddProject={addProject}
+                            onEditProject={editProject}
+                            onRemoveProject={removeProject}
+                            onDetachProjectFromSessions={sessionActions.detachProjectFromSessions}
+                            onStartChatInProject={handleStartChatInProject}
+                            onOpenSession={(sessionId) => {
+                                setActiveView('chat');
+                                controller.handleSelectSession(sessionId);
+                            }}
+                            onAssignSessionToProject={handleAssignSessionToProject}
+                            onUpdateSessionTags={sessionActions.updateSessionTags}
+                            onScheduleTaskInProject={handleScheduleTaskInProject}
+                            onPreviewImage={ui.setPreviewImage}
+                            onOpenMemory={() => setActiveView('memory')}
+                            isSidebarCollapsed={!ui.desktopSidebarOpen}
+                        />
                     ) : activeView === 'tasks' ? (
                         <BackgroundTasksBridge
                             jobs={backgroundJobs}
@@ -1405,6 +1653,7 @@ const WorkspaceInner: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAcc
                             onSetMode={controller.handleModeChange}
                             onOpenMobileMenu={ui.toggleSidebar}
                             onClearThread={handleClearThread}
+                            onExportConversation={handleExportSession}
                             memorySuggestions={memorySuggestions}
                             onSaveMemorySuggestion={saveMemorySuggestion}
                             onSaveAllMemorySuggestions={saveAllMemorySuggestions}
@@ -1442,7 +1691,7 @@ const WorkspaceInner: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAcc
                     </WorkspaceLayoutProvider>
                 </main>
 
-                {(activeView === 'library' || activeView === 'tasks' || (activeView === 'chat' && currentMode !== AppMode.LIVE)) && (
+                {(activeView === 'library' || activeView === 'projects' || activeView === 'tasks' || (activeView === 'chat' && currentMode !== AppMode.LIVE)) && (
                     <LazyArtifactPanel
                         userId={user.id}
                         onSaveToLibrary={handleSaveArtifactToLibrary}
@@ -1479,6 +1728,8 @@ const WorkspaceInner: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAcc
                         onClose={() => setIsGlobalSearchOpen(false)}
                         sessions={sessions}
                         projects={projects}
+                        customSkills={customSkills}
+                        hasActiveMessages={(currentSession?.messages.length ?? 0) > 0}
                         isAdmin={isAdmin}
                         theme={theme}
                         userId={user.id}
@@ -1489,6 +1740,7 @@ const WorkspaceInner: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAcc
                         }}
                         onPreviewImage={ui.setPreviewImage}
                         onNavigateView={(view) => {
+                            if (view === 'projects') setSelectedProjectViewId(null);
                             setActiveView(view);
                             ui.closeMobileSidebar();
                         }}
@@ -1498,9 +1750,43 @@ const WorkspaceInner: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAcc
                             ui.closeMobileSidebar();
                         }}
                         onLoadTemplate={handleLoadTemplate}
+                        onSelectSkill={handleUseSkillInChat}
+                        onUseAutoSkillInChat={handleUseAutoSkillInChat}
+                        onStartChatInProject={handleStartChatInProject}
+                        onOpenProject={(projectId) => {
+                            setSelectedProjectViewId(projectId);
+                            setActiveView('projects');
+                            ui.closeMobileSidebar();
+                        }}
+                        onExportActiveSession={handleExportSession}
                         onToggleTheme={toggleTheme}
                         onOpenSettings={() => ui.setIsSettingsOpen(true)}
                     />
+                )}
+
+                {forkedTemplateModalTarget && (
+                    <Suspense fallback={null}>
+                        <PublishTemplateModal
+                            isOpen={Boolean(forkedTemplateModalTarget)}
+                            onClose={() => setForkedTemplateModalTarget(null)}
+                            userId={user.id}
+                            initialTitle={forkedTemplateModalTarget.title}
+                            initialFileName={forkedTemplateModalTarget.fileName}
+                            kind={forkedTemplateModalTarget.kind}
+                            language={forkedTemplateModalTarget.language}
+                            content={forkedTemplateModalTarget.content}
+                            modeLabel="Save Shared Artifact as Template"
+                            onPublished={() => {
+                                addToast('Saved shared artifact as a template!', 'success', {
+                                    duration: 6000,
+                                    action: {
+                                        label: 'View Templates',
+                                        onClick: () => setActiveView('templates'),
+                                    },
+                                });
+                            }}
+                        />
+                    </Suspense>
                 )}
 
                 {ui.isSettingsOpen && (

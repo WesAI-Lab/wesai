@@ -5,7 +5,7 @@ import InputArea from './InputArea';
 import MemorySuggestionBar from './MemorySuggestionBar';
 import ScrollToBottomButton from './ScrollToBottomButton';
 import Tooltip from './Tooltip';
-import { RotateCcw, FolderKanban, History, ChevronDown, Check, Plus, Menu } from 'lucide-react';
+import { RotateCcw, FolderKanban, History, ChevronDown, Check, Plus, Menu, Download, FileText, FileJson } from 'lucide-react';
 import clsx from 'clsx';
 import { Message, AppMode, Attachment, Skill, Project } from '../types';
 import { PROJECT_COLOR_META } from '../utils/projectUtils';
@@ -42,6 +42,7 @@ interface ChatInterfaceProps {
   // Management
   onOpenMobileMenu?: () => void;
   onClearThread?: () => void;
+  onExportConversation?: (format: 'md' | 'json') => void;
 
   // Post-chat Memory Suggestions
   memorySuggestions?: string[];
@@ -114,6 +115,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
   onSetMode,
   onOpenMobileMenu,
   onClearThread,
+  onExportConversation,
   memorySuggestions = [],
   onSaveMemorySuggestion,
   onSaveAllMemorySuggestions,
@@ -147,8 +149,10 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
 }) => {
   const [prefill, setPrefill] = useState<{ text: string; seq: number } | null>(null);
   const [isProjectMenuOpen, setIsProjectMenuOpen] = useState(false);
+  const [isExportMenuOpen, setIsExportMenuOpen] = useState(false);
   const [headerHasFocus, setHeaderHasFocus] = useState(false);
   const projectMenuRef = useRef<HTMLDivElement>(null);
+  const exportMenuRef = useRef<HTMLDivElement>(null);
 
   const handlePrefill = useCallback((text: string) => {
     setPrefill((prev) => ({ text, seq: (prev?.seq ?? 0) + 1 }));
@@ -160,14 +164,20 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
   }, [externalPrefill]);
 
   useEffect(() => {
-    if (!isProjectMenuOpen) return;
+    if (!isProjectMenuOpen && !isExportMenuOpen) return;
     const handleClickOutside = (e: MouseEvent) => {
-      if (projectMenuRef.current && !projectMenuRef.current.contains(e.target as Node)) {
+      if (isProjectMenuOpen && projectMenuRef.current && !projectMenuRef.current.contains(e.target as Node)) {
         setIsProjectMenuOpen(false);
+      }
+      if (isExportMenuOpen && exportMenuRef.current && !exportMenuRef.current.contains(e.target as Node)) {
+        setIsExportMenuOpen(false);
       }
     };
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setIsProjectMenuOpen(false);
+      if (e.key === 'Escape') {
+        setIsProjectMenuOpen(false);
+        setIsExportMenuOpen(false);
+      }
     };
     document.addEventListener('mousedown', handleClickOutside);
     window.addEventListener('keydown', handleKeyDown);
@@ -175,7 +185,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
       document.removeEventListener('mousedown', handleClickOutside);
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isProjectMenuOpen]);
+  }, [isProjectMenuOpen, isExportMenuOpen]);
 
   const activeProject = activeProjectId
     ? projects.find((p) => p.id === activeProjectId) ?? null
@@ -183,7 +193,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
 
   const isEmptyState = !isLoading && messages.length <= 1 && currentMode !== AppMode.LIVE;
   const shouldHideHeader =
-    Boolean(isHeaderHidden) && !isEmptyState && !isProjectMenuOpen && !headerHasFocus;
+    Boolean(isHeaderHidden) && !isEmptyState && !isProjectMenuOpen && !isExportMenuOpen && !headerHasFocus;
 
   return (
     <>
@@ -390,6 +400,56 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
               </span>
             </button>
           </Tooltip>
+        )}
+
+        {messages.length > 0 && !isLoading && onExportConversation && (
+          <div className="relative" ref={exportMenuRef}>
+            <Tooltip content="Export conversation" side="bottom">
+              <button
+                type="button"
+                onClick={() => setIsExportMenuOpen((prev) => !prev)}
+                aria-haspopup="menu"
+                aria-expanded={isExportMenuOpen}
+                aria-label="Export conversation"
+                className="min-h-[44px] min-w-[44px] lg:min-h-[38px] lg:min-w-[38px] flex items-center justify-center rounded-xl lg:rounded-lg bg-zinc-50 dark:bg-zinc-900/80 lg:bg-white/50 lg:dark:bg-zinc-800/50 backdrop-blur-md border border-zinc-200/80 dark:border-white/10 text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 transition-all shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              >
+                <Download size={15} aria-hidden="true" />
+              </button>
+            </Tooltip>
+
+            {isExportMenuOpen && (
+              <div
+                role="menu"
+                aria-label="Export conversation format"
+                className="absolute right-0 top-full mt-1.5 z-50 w-48 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#18181b] p-1.5 shadow-2xl animate-in zoom-in-95 duration-150"
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setIsExportMenuOpen(false);
+                    onExportConversation('md');
+                  }}
+                  className="w-full min-h-[40px] lg:min-h-[34px] flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/5 transition-colors text-left"
+                >
+                  <FileText size={14} className="shrink-0 text-accent-ink" aria-hidden="true" />
+                  <span>Export Markdown (.md)</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setIsExportMenuOpen(false);
+                    onExportConversation('json');
+                  }}
+                  className="w-full min-h-[40px] lg:min-h-[34px] flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/5 transition-colors text-left"
+                >
+                  <FileJson size={14} className="shrink-0 text-sky-500" aria-hidden="true" />
+                  <span>Export JSON (.json)</span>
+                </button>
+              </div>
+            )}
+          </div>
         )}
 
         {messages.length > 1 && !isLoading && onClearThread && (

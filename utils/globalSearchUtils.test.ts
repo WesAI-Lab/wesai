@@ -12,6 +12,7 @@ import {
   rankAndFilterArtifacts,
   rankAndFilterTemplates,
   rankAndFilterProjects,
+  rankAndFilterSkills,
 } from './globalSearchUtils.ts';
 import { Role, MessageType, type Session } from '../types.ts';
 
@@ -284,5 +285,22 @@ describe('globalSearchUtils', () => {
       ['p2']
     );
   });
+
+  it('ranks skills by name, category, description, and instructions', () => {
+    const skills = [
+      { id: 's1', name: 'PRD Writer', description: 'Spec generator', category: 'writing', instructions: 'Include React metrics' },
+      { id: 's2', name: 'React Architect', description: 'Component systems', category: 'coding', instructions: 'Use TypeScript hooks' },
+      { id: 's3', name: 'Bug Hunter', description: 'Debug React state', category: 'coding', instructions: 'Isolate root cause' },
+    ];
+    assert.deepEqual(
+      rankAndFilterSkills(skills, parseGlobalSearchQuery('react')).map((s) => s.id),
+      ['s2', 's3', 's1']
+    );
+    assert.deepEqual(
+      rankAndFilterSkills(skills, parseGlobalSearchQuery('coding')).map((s) => s.id),
+      ['s3', 's2']
+    );
+  });
 });
+
 

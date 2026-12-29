@@ -16,6 +16,15 @@ import {
   Layers,
   Copy,
   Hash,
+  Search,
+  FolderOpen,
+  Brain,
+  FileCode,
+  FileSpreadsheet,
+  FileText,
+  Globe,
+  Shapes,
+  Image as ImageIcon,
 } from 'lucide-react';
 import clsx from 'clsx';
 import WorkspaceViewShell from './WorkspaceViewShell';
@@ -36,15 +45,23 @@ import {
   normalizeProjectPresetTags,
   parseTagInputTokens,
 } from '../utils/projectUtils';
+import {
+  extractArtifactsFromSessions,
+  type LibraryArtifactItem,
+} from '../utils/artifactExtractor';
+import { getCachedMemories, MEMORIES_CHANGE_EVENT } from '../services/memoryService';
+import { filterProjectsForList, findProjectMemories } from '../utils/projectInsights';
 import { MAX_TAG_LENGTH } from '../utils/sessionUtils';
 import { useToast } from '../contexts/ToastContext';
 import { useConfirm } from '../contexts/ConfirmationContext';
 import { useWorkspaceLayout } from '../contexts/WorkspaceLayoutContext';
 
 interface ProjectsViewProps {
+  userId?: string;
   projects: Project[];
   sessions: Session[];
   isLoading: boolean;
+  initialProjectId?: string | null;
   workspaceRecallEnabled: boolean;
   onToggleWorkspaceRecall: () => void;
   onAddProject: (draft: ProjectDraftInput) => Promise<Project>;
@@ -56,6 +73,8 @@ interface ProjectsViewProps {
   onAssignSessionToProject: (sessionId: string, projectId: string | null) => Promise<string>;
   onUpdateSessionTags: (sessionId: string, tags: string[]) => Promise<string[]>;
   onScheduleTaskInProject?: (project: Project) => void;
+  onOpenArtifact?: (item: LibraryArtifactItem) => void;
+  onOpenMemory?: () => void;
   isSidebarCollapsed?: boolean;
 }
 
@@ -74,9 +93,11 @@ interface PendingPresetTagOffer {
 }
 
 const ProjectsView: React.FC<ProjectsViewProps> = ({
+  userId,
   projects,
   sessions,
   isLoading,
+  initialProjectId = null,
   workspaceRecallEnabled,
   onToggleWorkspaceRecall,
   onAddProject,
@@ -88,6 +109,8 @@ const ProjectsView: React.FC<ProjectsViewProps> = ({
   onAssignSessionToProject,
   onUpdateSessionTags,
   onScheduleTaskInProject,
+  onOpenArtifact,
+  onOpenMemory,
   isSidebarCollapsed = false,
 }) => {
   const { addToast } = useToast();
@@ -95,11 +118,14 @@ const ProjectsView: React.FC<ProjectsViewProps> = ({
   const { isCompact, isWide } = useWorkspaceLayout();
   const [activeTab, setActiveTab] = useState<'folders' | 'templates'>('folders');
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(
-    projects[0]?.id ?? null
+    () => initialProjectId || projects[0]?.id || null
   );
-  const [isCreating, setIsCreating] = useState(projects.length === 0);
+  const [isCreating, setIsCreating] = useState(projects.length === 0 && !initialProjectId);
   const [draft, setDraft] = useState<ProjectDraftInput>(EMPTY_DRAFT);
   const [tagInput, setTagInput] = useState('');
+  const [projectSearch, setProjectSearch] = useState('');
+  const [memoryTick, setMemoryTick] = useState(0);
+  const [copiedArtifactId, setCopiedArtifactId] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [isAddingTemplateId, setIsAddingTemplateId] = useState<string | null>(null);
   const [expandedTemplateIds, setExpandedTemplateIds] = useState<Record<string, boolean>>({});
@@ -122,6 +148,21 @@ const ProjectsView: React.FC<ProjectsViewProps> = ({
 
   // Keep draft synced when user picks an existing project
   useEffect(() => {
+    if (!initialProjectId) return;
+    if (projects.some((p) => p.id === initialProjectId)) {
+      setActiveTab('folders');
+      setIsCreating(false);
+      setSelectedProjectId(initialProjectId);
+    }
+  }, [initialProjectId, projects]);
+
+  useEffect(() => {
+    const handleMemoriesChange = () => setMemoryTick((t) => t + 1);
+    window.addEventListener(MEMORIES_CHANGE_EVENT, handleMemoriesChange);
+    return () => window.removeEventListener(MEMORIES_CHANGE_EVENT, handleMemoriesChange);
+  }, []);
+
+  useEffect(() => {
     if (isCreating) return;
     if (selectedProject) {
       setDraft({
@@ -143,6 +184,11 @@ const ProjectsView: React.FC<ProjectsViewProps> = ({
     [projects]
   );
 
+  const visibleProjects = useMemo(
+    () => filterProjectsForList(projects, projectSearch),
+    [projects, projectSearch]
+  );
+
   const projectChatCounts = useMemo(() => {
     const map = new Map<string, number>();
     for (const s of sessions) {
@@ -159,6 +205,17 @@ const ProjectsView: React.FC<ProjectsViewProps> = ({
       .filter((s) => s.projectId === selectedProject.id && !s.archived)
       .sort((a, b) => b.updatedAt - a.updatedAt);
   }, [sessions, selectedProject, isCreating]);
+
+  const projectArtifacts = useMemo(() => {
+    if (!selectedProject || isCreating || projectSessions.length === 0) return [];
+    return extractArtifactsFromSessions(projectSessions);
+  }, [selectedProject, isCreating, projectSessions]);
+
+  const projectMemories = useMemo(() => {
+    if (!selectedProject || isCreating) return [];
+    const cached = getCachedMemories(userId);
+    return findProjectMemories(selectedProject, cached, 8);
+  }, [selectedProject, isCreating, userId, memoryTick]);
 
   const unassignedSessions = useMemo(() => {
     if (!selectedProject || isCreating) return [];
@@ -587,48 +644,80 @@ const ProjectsView: React.FC<ProjectsViewProps> = ({
                 </button>
               </div>
             ) : (
-              <div className="space-y-1 max-h-72 lg:max-h-none overflow-y-auto custom-scrollbar">
-                {projects.map((project) => {
-                  const isSelected = !isCreating && selectedProject?.id === project.id;
-                  const colorMeta = PROJECT_COLOR_META[project.color] || PROJECT_COLOR_META.indigo;
-                  const chatCount = projectChatCounts.get(project.id) ?? 0;
-                  const presetTags = normalizeProjectPresetTags(project.presetTags);
-                  return (
-                    <button
-                      key={project.id}
-                      type="button"
-                      onClick={() => handleSelectProject(project)}
-                      className={clsx(
-                        'w-full min-h-[48px] flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl text-left transition-colors',
-                        isSelected
-                          ? 'bg-zinc-100 dark:bg-white/[0.08] text-zinc-950 dark:text-white'
-                          : 'text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-white/[0.04]'
-                      )}
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <span
-                          className={clsx('w-2.5 h-2.5 rounded-full shrink-0', colorMeta.dotClass)}
-                          aria-hidden="true"
-                        />
-                        <div className="min-w-0">
-                          <div className="text-sm font-medium truncate">{project.name}</div>
-                          {presetTags.length > 0 ? (
-                            <div className="text-[11px] font-mono text-zinc-400 dark:text-zinc-500 truncate">
-                              {presetTags.map((t) => `#${t}`).join(' · ')}
+              <div className="space-y-2">
+                {projects.length > 1 && (
+                  <div className="relative">
+                    <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" aria-hidden="true" />
+                    <input
+                      type="text"
+                      value={projectSearch}
+                      onChange={(e) => setProjectSearch(e.target.value)}
+                      placeholder="Filter folders or #tags…"
+                      aria-label="Filter project folders"
+                      className="w-full pl-8 pr-7 py-1.5 rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-[#0b0b0e] text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:border-primary"
+                    />
+                    {projectSearch && (
+                      <button
+                        type="button"
+                        onClick={() => setProjectSearch('')}
+                        aria-label="Clear folder filter"
+                        className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
+                      >
+                        <X size={12} />
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                {visibleProjects.length === 0 ? (
+                  <div className="py-5 text-center text-xs text-zinc-400">
+                    No folders match "{projectSearch.trim()}"
+                  </div>
+                ) : (
+                  <div className="space-y-1 max-h-72 lg:max-h-none overflow-y-auto custom-scrollbar">
+                    {visibleProjects.map((project) => {
+                      const isSelected = !isCreating && selectedProject?.id === project.id;
+                      const colorMeta = PROJECT_COLOR_META[project.color] || PROJECT_COLOR_META.indigo;
+                      const chatCount = projectChatCounts.get(project.id) ?? 0;
+                      const presetTags = normalizeProjectPresetTags(project.presetTags);
+                      return (
+                        <button
+                          key={project.id}
+                          type="button"
+                          onClick={() => handleSelectProject(project)}
+                          className={clsx(
+                            'w-full min-h-[48px] flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl text-left transition-colors',
+                            isSelected
+                              ? 'bg-zinc-100 dark:bg-white/[0.08] text-zinc-950 dark:text-white'
+                              : 'text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-white/[0.04]'
+                          )}
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <span
+                              className={clsx('w-2.5 h-2.5 rounded-full shrink-0', colorMeta.dotClass)}
+                              aria-hidden="true"
+                            />
+                            <div className="min-w-0">
+                              <div className="text-sm font-medium truncate">{project.name}</div>
+                              {presetTags.length > 0 ? (
+                                <div className="text-[11px] font-mono text-zinc-400 dark:text-zinc-500 truncate">
+                                  {presetTags.map((t) => `#${t}`).join(' · ')}
+                                </div>
+                              ) : project.description ? (
+                                <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                                  {project.description}
+                                </div>
+                              ) : null}
                             </div>
-                          ) : project.description ? (
-                            <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
-                              {project.description}
-                            </div>
-                          ) : null}
-                        </div>
-                      </div>
-                      <span className="text-[11px] font-mono tabular-nums text-zinc-400 dark:text-zinc-500 shrink-0">
-                        {chatCount}
-                      </span>
-                    </button>
-                  );
-                })}
+                          </div>
+                          <span className="text-[11px] font-mono tabular-nums text-zinc-400 dark:text-zinc-500 shrink-0">
+                            {chatCount}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             )}
           </section>
@@ -1068,6 +1157,151 @@ const ProjectsView: React.FC<ProjectsViewProps> = ({
                           >
                             <X size={13} />
                           </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {!isCreating && selectedProject && (
+              <div className="rounded-2xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] p-4 sm:p-5 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-semibold text-zinc-900 dark:text-white flex items-center gap-2">
+                      <FolderOpen size={15} className="text-accent-ink" aria-hidden="true" />
+                      <span>Project Artifacts ({projectArtifacts.length})</span>
+                    </h3>
+                    <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                      Code, documents, tables, and visuals generated across chats in this folder.
+                    </p>
+                  </div>
+                </div>
+
+                {projectArtifacts.length === 0 ? (
+                  <div className="py-5 text-center text-xs text-zinc-500 dark:text-zinc-400 border border-dashed border-zinc-200 dark:border-white/10 rounded-xl">
+                    No saved outputs in this project yet.
+                  </div>
+                ) : (
+                  <div className={clsx('grid gap-2.5', isCompact ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-2')}>
+                    {projectArtifacts.slice(0, 8).map((item) => {
+                      const KindIcon =
+                        item.kind === 'html'
+                          ? Globe
+                          : item.kind === 'svg'
+                          ? Shapes
+                          : item.kind === 'csv'
+                          ? FileSpreadsheet
+                          : item.kind === 'markdown'
+                          ? FileText
+                          : item.kind === 'image'
+                          ? ImageIcon
+                          : FileCode;
+                      const isJustCopied = copiedArtifactId === item.id;
+                      return (
+                        <div
+                          key={item.id}
+                          className="flex items-center justify-between gap-2 p-3 rounded-xl border border-zinc-200/80 dark:border-white/10 bg-zinc-50/70 dark:bg-[#0b0b0e] hover:border-zinc-300 dark:hover:border-white/20 transition-colors min-w-0"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (onOpenArtifact) {
+                                onOpenArtifact(item);
+                              } else {
+                                onOpenSession(item.sessionId);
+                              }
+                            }}
+                            className="flex items-center gap-2.5 min-w-0 flex-1 text-left group"
+                          >
+                            <div className="w-8 h-8 rounded-lg bg-primary/10 text-accent-ink flex items-center justify-center shrink-0">
+                              <KindIcon size={15} aria-hidden="true" />
+                            </div>
+                            <div className="min-w-0">
+                              <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 group-hover:text-accent-ink truncate">
+                                {item.title}
+                              </div>
+                              <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                                {item.kind.toUpperCase()} · {item.sessionTitle}
+                              </div>
+                            </div>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              try {
+                                await navigator.clipboard.writeText(item.content);
+                                setCopiedArtifactId(item.id);
+                                addToast(`Copied "${item.title}"`, 'success');
+                                setTimeout(() => setCopiedArtifactId((prev) => (prev === item.id ? null : prev)), 1800);
+                              } catch {
+                                addToast('Could not copy artifact content', 'error');
+                              }
+                            }}
+                            aria-label={`Copy ${item.title}`}
+                            className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-100 hover:bg-zinc-200/60 dark:hover:bg-white/10 transition-colors shrink-0"
+                          >
+                            {isJustCopied ? <Check size={14} className="text-emerald-500" /> : <Copy size={14} />}
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {!isCreating && selectedProject && (
+              <div className="rounded-2xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] p-4 sm:p-5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-semibold text-zinc-900 dark:text-white flex items-center gap-2">
+                      <Brain size={15} className="text-accent-ink" aria-hidden="true" />
+                      <span>Related Memories ({projectMemories.length})</span>
+                    </h3>
+                    <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                      Personal Intelligence matched by this folder's name and preset #tags.
+                    </p>
+                  </div>
+                  {onOpenMemory && (
+                    <button
+                      type="button"
+                      onClick={onOpenMemory}
+                      className="inline-flex items-center gap-1 min-h-[36px] px-3 py-1.5 rounded-lg border border-zinc-200 dark:border-white/10 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-white/[0.06] transition-colors shrink-0"
+                    >
+                      <span>Manage in Memory</span>
+                      <ArrowUpRight size={13} aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
+
+                {projectMemories.length === 0 ? (
+                  <div className="py-5 text-center text-xs text-zinc-500 dark:text-zinc-400 border border-dashed border-zinc-200 dark:border-white/10 rounded-xl">
+                    No saved memories match this project's preset #tags or title yet.
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {projectMemories.map((mem) => (
+                      <div
+                        key={mem.id}
+                        className="p-3 rounded-xl border border-zinc-200/70 dark:border-white/10 bg-zinc-50/70 dark:bg-[#0b0b0e] space-y-1.5"
+                      >
+                        <p className="text-xs sm:text-sm text-zinc-800 dark:text-zinc-200 leading-relaxed">
+                          {mem.content}
+                        </p>
+                        <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-zinc-500 dark:text-zinc-400">
+                          <span className="font-medium text-accent-ink">{mem.tag}</span>
+                          <span aria-hidden="true">·</span>
+                          <span className="capitalize">{mem.source}</span>
+                          {(mem.contextTags || []).map((tag) => (
+                            <span
+                              key={tag}
+                              className="px-1.5 py-0.5 rounded bg-zinc-200/60 dark:bg-white/[0.06] font-mono text-[10px] text-zinc-600 dark:text-zinc-300"
+                            >
+                              #{tag}
+                            </span>
+                          ))}
                         </div>
                       </div>
                     ))}

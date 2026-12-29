@@ -23,8 +23,12 @@ import {
   CalendarClock,
   ShieldCheck,
   Terminal,
+  Wand2,
+  FileText,
+  FileJson,
 } from 'lucide-react';
-import { Project, Session } from '../types';
+import { Project, Session, Skill } from '../types';
+import { SKILL_CATEGORY_LABELS, SKILL_TEMPLATES } from '../data/skills';
 import { getCachedMemories, MEMORIES_CHANGE_EVENT } from '../services/memoryService';
 import {
   getCachedPublicTemplates,
@@ -52,6 +56,7 @@ import {
   rankAndFilterArtifacts,
   rankAndFilterProjects,
   rankAndFilterSessions,
+  rankAndFilterSkills,
   rankAndFilterTemplates,
   type CommandActionEntry,
   type RankedSessionMatch,
@@ -100,6 +105,8 @@ interface GlobalSearchModalProps {
   onClose: () => void;
   sessions: Session[];
   projects?: Project[];
+  customSkills?: Skill[];
+  hasActiveMessages?: boolean;
   isAdmin?: boolean;
   theme?: 'light' | 'dark';
   onSelectSession: (sessionId: string) => void;
@@ -108,6 +115,11 @@ interface GlobalSearchModalProps {
   onNewSession?: () => void;
   onOpenArtifact?: (item: LibraryArtifactItem) => void;
   onLoadTemplate?: (template: PaletteTemplatePayload) => void;
+  onSelectSkill?: (skill: Skill) => void;
+  onUseAutoSkillInChat?: () => void;
+  onStartChatInProject?: (projectId: string) => void;
+  onOpenProject?: (projectId: string) => void;
+  onExportActiveSession?: (format: 'md' | 'json') => void;
   onToggleTheme?: () => void;
   onOpenSettings?: () => void;
   userId?: string;
@@ -119,6 +131,7 @@ type FilterType =
   | 'sessions'
   | 'artifacts'
   | 'templates'
+  | 'skills'
   | 'projects'
   | 'memories';
 
@@ -128,6 +141,7 @@ type SearchResultItem =
   | { kind: 'session'; id: string; session: Session }
   | { kind: 'artifact'; id: string; artifact: LibraryArtifactItem }
   | { kind: 'template'; id: string; template: PaletteTemplatePayload }
+  | { kind: 'skill'; id: string; skill: Skill; isCustom: boolean }
   | { kind: 'project'; id: string; project: Project }
   | { kind: 'memory'; id: string; content: string; source: string; tag: string };
 
@@ -136,6 +150,8 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
   onClose,
   sessions,
   projects = [],
+  customSkills = [],
+  hasActiveMessages = false,
   isAdmin = false,
   theme = 'dark',
   onSelectSession,
@@ -144,6 +160,11 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
   onNewSession,
   onOpenArtifact,
   onLoadTemplate,
+  onSelectSkill,
+  onUseAutoSkillInChat,
+  onStartChatInProject,
+  onOpenProject,
+  onExportActiveSession,
   onToggleTheme,
   onOpenSettings,
   userId,
@@ -246,6 +267,33 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
     return [...mine, ...builtIn, ...community];
   }, [isOpen, userId]);
 
+  const allSkillEntries = useMemo(() => {
+    if (!isOpen) return [];
+    const customIds = new Set(customSkills.map((s) => s.id));
+    return [
+      ...customSkills.map((skill) => ({
+        id: skill.id,
+        name: skill.name,
+        description: skill.description,
+        category: skill.category,
+        instructions: skill.instructions,
+        recommendedMode: skill.recommendedMode,
+        skill,
+        isCustom: true,
+      })),
+      ...SKILL_TEMPLATES.filter((s) => !customIds.has(s.id)).map((skill) => ({
+        id: skill.id,
+        name: skill.name,
+        description: skill.description,
+        category: skill.category,
+        instructions: skill.instructions,
+        recommendedMode: skill.recommendedMode,
+        skill,
+        isCustom: false,
+      })),
+    ];
+  }, [isOpen, customSkills]);
+
   const quickActions = useMemo<QuickActionItem[]>(() => {
     const actions: QuickActionItem[] = [];
     if (onNewSession) {
@@ -257,6 +305,36 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
         icon: Plus,
         run: onNewSession,
       });
+    }
+    if (onUseAutoSkillInChat) {
+      actions.push({
+        id: 'auto-skill',
+        label: 'Enable Auto Skill Picking',
+        description: 'Let WesAI choose the best skill per message in the active chat',
+        keywords: ['auto', 'skill', 'routing', 'pick', 'intelligent'],
+        icon: Wand2,
+        run: onUseAutoSkillInChat,
+      });
+    }
+    if (hasActiveMessages && onExportActiveSession) {
+      actions.push(
+        {
+          id: 'export-chat-md',
+          label: 'Export Active Chat as Markdown',
+          description: 'Download the current conversation as a .md transcript',
+          keywords: ['export', 'markdown', 'download', 'save', 'transcript'],
+          icon: FileText,
+          run: () => onExportActiveSession('md'),
+        },
+        {
+          id: 'export-chat-json',
+          label: 'Export Active Chat as JSON',
+          description: 'Download structured messages and metadata as .json',
+          keywords: ['export', 'json', 'download', 'backup'],
+          icon: FileJson,
+          run: () => onExportActiveSession('json'),
+        }
+      );
     }
     if (onNavigateView) {
       actions.push(
@@ -349,7 +427,17 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
       });
     }
     return actions;
-  }, [isAdmin, onNavigateView, onNewSession, onOpenSettings, onToggleTheme, theme]);
+  }, [
+    hasActiveMessages,
+    isAdmin,
+    onExportActiveSession,
+    onNavigateView,
+    onNewSession,
+    onOpenSettings,
+    onToggleTheme,
+    onUseAutoSkillInChat,
+    theme,
+  ]);
 
   const paletteQuery = useMemo(() => parseCommandPaletteQuery(query), [query]);
   const parsedQuery = useMemo(
@@ -385,6 +473,10 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
     const rankedTemplates = activeTagFilter
       ? []
       : rankAndFilterTemplates(allTemplates, parsedQuery);
+
+    const rankedSkills = activeTagFilter
+      ? []
+      : rankAndFilterSkills(allSkillEntries, parsedQuery);
 
     const rankedProjects = rankAndFilterProjects(projects, parsedQuery);
 
@@ -422,6 +514,10 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
         0,
         effectiveFilter === 'templates' ? 20 : parsedQuery.raw ? 5 : 3
       ),
+      skills: (effectiveFilter === 'all' || effectiveFilter === 'skills' ? rankedSkills : []).slice(
+        0,
+        effectiveFilter === 'skills' ? 20 : parsedQuery.raw ? 5 : 4
+      ),
       projects: (effectiveFilter === 'all' || effectiveFilter === 'projects' ? rankedProjects : []).slice(
         0,
         effectiveFilter === 'projects' ? 20 : 4
@@ -433,6 +529,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
       totalMatchedSessions: rankedSessions.length,
       totalMatchedArtifacts: rankedArtifacts.length,
       totalMatchedTemplates: rankedTemplates.length,
+      totalMatchedSkills: rankedSkills.length,
       totalMatchedProjects: rankedProjects.length,
       totalMatchedMemories: rankedMemories.length,
     };
@@ -446,6 +543,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
     memories,
     allArtifacts,
     allTemplates,
+    allSkillEntries,
     projects,
     allTags,
   ]);
@@ -466,6 +564,9 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
     });
     results.templates.forEach((template) => {
       items.push({ kind: 'template', id: `template-${template.id}`, template });
+    });
+    results.skills.forEach((entry) => {
+      items.push({ kind: 'skill', id: `skill-${entry.id}`, skill: entry.skill, isCustom: entry.isCustom });
     });
     results.projects.forEach((project) => {
       items.push({ kind: 'project', id: `project-${project.id}`, project });
@@ -547,8 +648,20 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
         } else {
           onNavigateView?.('templates');
         }
+      } else if (item.kind === 'skill') {
+        if (onSelectSkill) {
+          onSelectSkill(item.skill);
+        } else {
+          onNavigateView?.('skills');
+        }
       } else if (item.kind === 'project') {
-        onNavigateView?.('projects');
+        if (onStartChatInProject) {
+          onStartChatInProject(item.project.id);
+        } else if (onOpenProject) {
+          onOpenProject(item.project.id);
+        } else {
+          onNavigateView?.('projects');
+        }
       } else {
         onOpenMemory?.();
       }
@@ -559,6 +672,9 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
       onSelectSession,
       onOpenArtifact,
       onLoadTemplate,
+      onSelectSkill,
+      onStartChatInProject,
+      onOpenProject,
       onNavigateView,
       onOpenMemory,
       onClose,
@@ -601,6 +717,8 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
   cursor += results.artifacts.length;
   const templatesOffset = cursor;
   cursor += results.templates.length;
+  const skillsOffset = cursor;
+  cursor += results.skills.length;
   const projectsOffset = cursor;
   cursor += results.projects.length;
   const memoriesOffset = cursor;
@@ -611,6 +729,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
     { id: 'sessions', label: `Chats (${results.totalMatchedSessions})` },
     { id: 'artifacts', label: `Artifacts (${results.totalMatchedArtifacts})` },
     { id: 'templates', label: `Templates (${results.totalMatchedTemplates})` },
+    { id: 'skills', label: `Skills (${results.totalMatchedSkills})` },
     { id: 'projects', label: `Projects (${results.totalMatchedProjects})` },
     { id: 'memories', label: `Memories (${results.totalMatchedMemories})` },
   ];
@@ -1087,6 +1206,74 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
             </div>
           )}
 
+          {/* Skills */}
+          {(effectiveFilter === 'all' || effectiveFilter === 'skills') && results.skills.length > 0 && (
+            <div>
+              <div className="px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+                Skills ({results.totalMatchedSkills})
+              </div>
+              <div className="space-y-1 mt-1">
+                {results.skills.map((entry, idx) => {
+                  const flatIdx = skillsOffset + idx;
+                  const isHighlighted = activeIndex === flatIdx;
+                  const catLabel = SKILL_CATEGORY_LABELS[entry.skill.category] || entry.skill.category;
+                  return (
+                    <div
+                      key={entry.id}
+                      id={`global-search-skill-${entry.id}`}
+                      ref={(el) => {
+                        itemRefs.current[flatIdx] = el;
+                      }}
+                      role="option"
+                      tabIndex={-1}
+                      aria-selected={isHighlighted}
+                      onMouseEnter={() => setActiveIndex(flatIdx)}
+                      onClick={() =>
+                        activateItem({
+                          kind: 'skill',
+                          id: `skill-${entry.id}`,
+                          skill: entry.skill,
+                          isCustom: entry.isCustom,
+                        })
+                      }
+                      className={clsx(
+                        'w-full text-left px-3 py-2 rounded-xl transition-colors flex items-center justify-between gap-3 group cursor-pointer',
+                        isHighlighted
+                          ? 'bg-zinc-100 dark:bg-white/[0.08]'
+                          : 'hover:bg-zinc-100/80 dark:hover:bg-white/[0.05]'
+                      )}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="w-7 h-7 rounded-lg bg-violet-500/10 border border-violet-500/20 flex items-center justify-center text-violet-600 dark:text-violet-400 shrink-0">
+                          <Wrench size={14} aria-hidden="true" />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                            {entry.name}
+                          </p>
+                          <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                            {catLabel} · {entry.isCustom ? 'Custom' : 'Template'}
+                            {entry.description ? ` · ${entry.description}` : ''}
+                          </p>
+                        </div>
+                      </div>
+                      <ArrowRight
+                        size={14}
+                        aria-hidden="true"
+                        className={clsx(
+                          'shrink-0 transition-colors',
+                          isHighlighted
+                            ? 'text-violet-600 dark:text-violet-400'
+                            : 'text-zinc-400 group-hover:text-violet-600 dark:group-hover:text-violet-400'
+                        )}
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {/* Projects */}
           {(effectiveFilter === 'all' || effectiveFilter === 'projects') && results.projects.length > 0 && (
             <div>
@@ -1118,7 +1305,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
                           : 'hover:bg-zinc-100/80 dark:hover:bg-white/[0.05]'
                       )}
                     >
-                      <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
                         <div className="w-7 h-7 rounded-lg bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-600 dark:text-amber-400 shrink-0">
                           <Folder size={14} aria-hidden="true" />
                         </div>
@@ -1127,20 +1314,37 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
                             {project.name}
                           </p>
                           <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
-                            {project.description || 'Project workspace'}
+                            {project.description ? `${project.description} · Start chat` : `Start new chat in ${project.name}`}
                           </p>
                         </div>
                       </div>
-                      <ArrowRight
-                        size={14}
-                        aria-hidden="true"
-                        className={clsx(
-                          'shrink-0 transition-colors',
-                          isHighlighted
-                            ? 'text-amber-600 dark:text-amber-400'
-                            : 'text-zinc-400 group-hover:text-amber-600 dark:group-hover:text-amber-400'
-                        )}
-                      />
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (onOpenProject) {
+                              onOpenProject(project.id);
+                            } else {
+                              onNavigateView?.('projects');
+                            }
+                            onClose();
+                          }}
+                          className="px-2 py-1 rounded-md text-[10px] font-medium border border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-colors"
+                        >
+                          Folder
+                        </button>
+                        <ArrowRight
+                          size={14}
+                          aria-hidden="true"
+                          className={clsx(
+                            'shrink-0 transition-colors',
+                            isHighlighted
+                              ? 'text-amber-600 dark:text-amber-400'
+                              : 'text-zinc-400 group-hover:text-amber-600 dark:group-hover:text-amber-400'
+                          )}
+                        />
+                      </div>
                     </div>
                   );
                 })}

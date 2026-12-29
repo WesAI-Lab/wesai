@@ -15,6 +15,9 @@ import {
   ChevronDown,
   ChevronUp,
   Wand2,
+  Star,
+  Upload,
+  Download,
 } from 'lucide-react';
 import WorkspaceViewShell from './WorkspaceViewShell';
 import Tooltip from './Tooltip';
@@ -24,6 +27,7 @@ import { SKILL_CATEGORIES, SKILL_CATEGORY_LABELS, SKILL_TEMPLATES } from '../dat
 import { Skill, SkillCategory, SkillModeHint } from '../types';
 import {
   AUTO_SKILL_ID,
+  MAX_CUSTOM_SKILLS,
   MAX_SKILL_NAME_LEN,
   MAX_SKILL_DESC_LEN,
   MAX_SKILL_INSTRUCTIONS_LEN,
@@ -33,6 +37,15 @@ import {
   isAutoSkillMode,
   SkillDraftInput,
 } from '../utils/skillUtils';
+import {
+  loadPinnedSkillIds,
+  parseSkillsImportJson,
+  savePinnedSkillIds,
+  serializeSkillsExport,
+  sortSkillsWithPins,
+  togglePinnedSkillId,
+} from '../utils/skillPreferences';
+import { downloadTextFile } from '../utils/conversationExport';
 import { useToast } from '../contexts/ToastContext';
 import { useConfirm } from '../contexts/ConfirmationContext';
 import { useWorkspaceLayout } from '../contexts/WorkspaceLayoutContext';
@@ -51,6 +64,7 @@ interface SkillsViewProps {
 }
 
 export const SkillsView: React.FC<SkillsViewProps> = ({
+  userId,
   customSkills,
   defaultSkillId,
   onSaveDefaultSkill,
@@ -67,6 +81,16 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
   const [activeTab, setActiveTab] = useState<'templates' | 'custom'>('templates');
   const [selectedCategory, setSelectedCategory] = useState<'all' | SkillCategory>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [pinnedOnly, setPinnedOnly] = useState(false);
+  const [pinnedSkillIds, setPinnedSkillIds] = useState<Set<string>>(() =>
+    loadPinnedSkillIds(userId)
+  );
+  const [isImporting, setIsImporting] = useState(false);
+  const importInputRef = useRef<HTMLInputElement>(null);
+
+  React.useEffect(() => {
+    setPinnedSkillIds(loadPinnedSkillIds(userId));
+  }, [userId]);
 
   const { isCompact } = useWorkspaceLayout();
   // Editor Modal State
@@ -87,15 +111,28 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
   const editorDialogRef = useRef<HTMLDivElement>(null);
   useDialogFocus(isEditorOpen, editorDialogRef, () => setIsEditorOpen(false));
 
-  const filteredTemplates = useMemo(
-    () => filterSkills(SKILL_TEMPLATES, { category: selectedCategory, query: searchQuery }),
-    [selectedCategory, searchQuery]
+  const handleTogglePin = useCallback(
+    (skill: Skill) => {
+      setPinnedSkillIds((prev) => {
+        const next = togglePinnedSkillId(prev, skill.id);
+        savePinnedSkillIds(next, userId);
+        return next;
+      });
+    },
+    [userId]
   );
 
-  const filteredCustom = useMemo(
-    () => filterSkills(customSkills, { category: selectedCategory, query: searchQuery }),
-    [customSkills, selectedCategory, searchQuery]
-  );
+  const filteredTemplates = useMemo(() => {
+    const matched = filterSkills(SKILL_TEMPLATES, { category: selectedCategory, query: searchQuery });
+    const pinFiltered = pinnedOnly ? matched.filter((s) => pinnedSkillIds.has(s.id)) : matched;
+    return sortSkillsWithPins(pinFiltered, pinnedSkillIds);
+  }, [selectedCategory, searchQuery, pinnedOnly, pinnedSkillIds]);
+
+  const filteredCustom = useMemo(() => {
+    const matched = filterSkills(customSkills, { category: selectedCategory, query: searchQuery });
+    const pinFiltered = pinnedOnly ? matched.filter((s) => pinnedSkillIds.has(s.id)) : matched;
+    return sortSkillsWithPins(pinFiltered, pinnedSkillIds);
+  }, [customSkills, selectedCategory, searchQuery, pinnedOnly, pinnedSkillIds]);
 
   const handleOpenCreate = useCallback((templateToClone?: Skill) => {
     if (templateToClone) {
@@ -220,26 +257,128 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
     [confirm, onRemoveSkill, addToast]
   );
 
+  const handleExportSkillsJson = useCallback(() => {
+    const sourceList = activeTab === 'custom' && customSkills.length > 0
+      ? customSkills
+      : activeTab === 'templates'
+      ? filteredTemplates
+      : customSkills;
+
+    if (sourceList.length === 0) {
+      addToast('No skills to export in this view', 'info');
+      return;
+    }
+
+    const json = serializeSkillsExport(sourceList);
+    const filename = `wesai-skills-${activeTab}-${new Date().toISOString().slice(0, 10)}.json`;
+    downloadTextFile(filename, json, 'application/json;charset=utf-8;');
+    addToast(`Exported ${sourceList.length} ${sourceList.length === 1 ? 'skill' : 'skills'} to JSON`, 'success');
+  }, [activeTab, customSkills, filteredTemplates, addToast]);
+
+  const handleImportSkillsFile = useCallback(
+    async (e: React.ChangeEvent<HTMLInputElement>) => {
+      const file = e.target.files?.[0];
+      e.target.value = '';
+      if (!file) return;
+
+      setIsImporting(true);
+      try {
+        const text = await file.text();
+        const parsed = parseSkillsImportJson(text);
+        if (parsed.error) {
+          addToast(parsed.error, 'error');
+          return;
+        }
+
+        const remainingSlots = Math.max(0, MAX_CUSTOM_SKILLS - customSkills.length);
+        if (remainingSlots === 0) {
+          addToast(`Custom skill limit (${MAX_CUSTOM_SKILLS}) reached. Delete one before importing.`, 'error');
+          return;
+        }
+
+        const toImport = parsed.drafts.slice(0, remainingSlots);
+        let importedCount = 0;
+        for (const draft of toImport) {
+          await onAddSkill(draft);
+          importedCount += 1;
+        }
+
+        setActiveTab('custom');
+        const skippedTotal = parsed.skippedCount + Math.max(0, parsed.drafts.length - toImport.length);
+        addToast(
+          skippedTotal > 0
+            ? `Imported ${importedCount} skills (${skippedTotal} skipped)`
+            : `Imported ${importedCount} ${importedCount === 1 ? 'skill' : 'skills'}`,
+          'success'
+        );
+      } catch (err: any) {
+        addToast(err?.message || 'Could not import skills JSON', 'error');
+      } finally {
+        setIsImporting(false);
+      }
+    },
+    [customSkills.length, onAddSkill, addToast]
+  );
+
   return (
     <WorkspaceViewShell
       title="WesAI Skills"
       subtitle="Equip your AI workspace with ready-made expert templates or custom system workflows."
       isSidebarCollapsed={isSidebarCollapsed}
       headerActions={
-        <Tooltip content="New custom skill" side="bottom">
-          <button
-            type="button"
-            onClick={() => handleOpenCreate()}
-            aria-label="New custom skill"
-            className={clsx(
-              'inline-flex items-center justify-center gap-2 min-w-[44px] min-h-[44px] px-2.5 py-2 rounded-xl text-sm font-semibold bg-zinc-900 dark:bg-white text-white dark:text-[#020202] hover:opacity-90 transition-opacity shadow-sm whitespace-nowrap shrink-0',
-              !isCompact && 'sm:min-w-0 lg:min-h-0 sm:px-4'
-            )}
-          >
-            <Plus size={16} aria-hidden="true" />
-            {!isCompact && <span className="hidden sm:inline">New custom skill</span>}
-          </button>
-        </Tooltip>
+        <div className={clsx('flex items-center', isCompact ? 'gap-1' : 'gap-1.5 sm:gap-2')}>
+          <input
+            ref={importInputRef}
+            type="file"
+            accept=".json,application/json"
+            onChange={handleImportSkillsFile}
+            className="hidden"
+            aria-hidden="true"
+          />
+          <Tooltip content="Import skills from JSON" side="bottom">
+            <button
+              type="button"
+              disabled={isImporting}
+              onClick={() => importInputRef.current?.click()}
+              aria-label="Import skills JSON"
+              className={clsx(
+                'inline-flex items-center justify-center gap-1.5 min-w-[44px] min-h-[44px] px-2.5 py-2 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-white/[0.06] disabled:opacity-50 transition-colors whitespace-nowrap shrink-0',
+                !isCompact && 'sm:min-w-0 lg:min-h-0 sm:px-3'
+              )}
+            >
+              {isImporting ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Upload size={14} aria-hidden="true" />}
+              {!isCompact && <span className="hidden md:inline">Import</span>}
+            </button>
+          </Tooltip>
+          <Tooltip content="Export visible skills to JSON" side="bottom">
+            <button
+              type="button"
+              onClick={handleExportSkillsJson}
+              aria-label="Export skills JSON"
+              className={clsx(
+                'inline-flex items-center justify-center gap-1.5 min-w-[44px] min-h-[44px] px-2.5 py-2 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0',
+                !isCompact && 'sm:min-w-0 lg:min-h-0 sm:px-3'
+              )}
+            >
+              <Download size={14} aria-hidden="true" />
+              {!isCompact && <span className="hidden md:inline">Export</span>}
+            </button>
+          </Tooltip>
+          <Tooltip content="New custom skill" side="bottom">
+            <button
+              type="button"
+              onClick={() => handleOpenCreate()}
+              aria-label="New custom skill"
+              className={clsx(
+                'inline-flex items-center justify-center gap-2 min-w-[44px] min-h-[44px] px-2.5 py-2 rounded-xl text-sm font-semibold bg-zinc-900 dark:bg-white text-white dark:text-[#020202] hover:opacity-90 transition-opacity shadow-sm whitespace-nowrap shrink-0',
+                !isCompact && 'sm:min-w-0 lg:min-h-0 sm:px-4'
+              )}
+            >
+              <Plus size={16} aria-hidden="true" />
+              {!isCompact && <span className="hidden sm:inline">New custom skill</span>}
+            </button>
+          </Tooltip>
+        </div>
       }
       headerSubBar={
         <div className="space-y-3">
@@ -284,8 +423,22 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
             </div>
           </div>
 
-          {/* Category Filter Chips */}
+          {/* Category Filter Chips + Pinned Filter */}
           <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+            <button
+              type="button"
+              onClick={() => setPinnedOnly((prev) => !prev)}
+              aria-pressed={pinnedOnly}
+              className={clsx(
+                'inline-flex items-center gap-1 min-h-[40px] lg:min-h-0 px-3 py-1 rounded-full text-xs font-medium whitespace-nowrap transition-colors border shrink-0',
+                pinnedOnly
+                  ? 'border-amber-500/50 bg-amber-500/15 text-amber-700 dark:text-amber-300 font-semibold'
+                  : 'border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-white/5'
+              )}
+            >
+              <Star size={12} className={clsx(pinnedOnly && 'fill-current')} aria-hidden="true" />
+              <span>Pinned</span>
+            </button>
             {SKILL_CATEGORIES.map((cat) => {
               const isSelected = selectedCategory === cat.id;
               return (
@@ -401,16 +554,32 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                     >
                       <div>
                         {/* Header & Meta */}
-                        <div className="flex items-start justify-between gap-3 mb-2">
+                        <div className="flex items-start justify-between gap-2 mb-2">
                           <h3 className="text-base font-semibold text-zinc-950 dark:text-white tracking-tight">
                             {skill.name}
                           </h3>
-                          {isDefault && (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-primary/10 text-accent-ink">
-                              <Check size={11} />
-                              Default
-                            </span>
-                          )}
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {isDefault && (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-primary/10 text-accent-ink">
+                                <Check size={11} />
+                                Default
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => handleTogglePin(skill)}
+                              aria-label={pinnedSkillIds.has(skill.id) ? `Unpin ${skill.name}` : `Pin ${skill.name}`}
+                              aria-pressed={pinnedSkillIds.has(skill.id)}
+                              className={clsx(
+                                'min-h-[36px] min-w-[36px] lg:min-h-[28px] lg:min-w-[28px] flex items-center justify-center rounded-lg transition-colors',
+                                pinnedSkillIds.has(skill.id)
+                                  ? 'text-amber-500 hover:bg-amber-500/10'
+                                  : 'text-zinc-400 hover:text-amber-500 hover:bg-zinc-100 dark:hover:bg-white/5'
+                              )}
+                            >
+                              <Star size={14} className={clsx(pinnedSkillIds.has(skill.id) && 'fill-current')} />
+                            </button>
+                          </div>
                         </div>
 
                         {/* Unboxed clean metadata with · separator */}
@@ -526,16 +695,32 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                     >
                       <div>
                         {/* Header & Meta */}
-                        <div className="flex items-start justify-between gap-3 mb-2">
+                        <div className="flex items-start justify-between gap-2 mb-2">
                           <h3 className="text-base font-semibold text-zinc-950 dark:text-white tracking-tight">
                             {skill.name}
                           </h3>
-                          {isDefault && (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-primary/10 text-accent-ink">
-                              <Check size={11} />
-                              Default
-                            </span>
-                          )}
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {isDefault && (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-primary/10 text-accent-ink">
+                                <Check size={11} />
+                                Default
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => handleTogglePin(skill)}
+                              aria-label={pinnedSkillIds.has(skill.id) ? `Unpin ${skill.name}` : `Pin ${skill.name}`}
+                              aria-pressed={pinnedSkillIds.has(skill.id)}
+                              className={clsx(
+                                'min-h-[36px] min-w-[36px] lg:min-h-[28px] lg:min-w-[28px] flex items-center justify-center rounded-lg transition-colors',
+                                pinnedSkillIds.has(skill.id)
+                                  ? 'text-amber-500 hover:bg-amber-500/10'
+                                  : 'text-zinc-400 hover:text-amber-500 hover:bg-zinc-100 dark:hover:bg-white/5'
+                              )}
+                            >
+                              <Star size={14} className={clsx(pinnedSkillIds.has(skill.id) && 'fill-current')} />
+                            </button>
+                          </div>
                         </div>
 
                         {/* Unboxed clean metadata with · separator */}
