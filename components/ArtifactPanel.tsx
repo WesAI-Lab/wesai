@@ -56,7 +56,7 @@ import {
 import { parseCSV } from '../utils/textUtils';
 import { printHtmlAsPdf } from '../utils/artifactExtractor';
 import { useDialogFocus } from '../hooks/useDialogFocus';
-import { useIsCompactNav } from '../hooks/useIsMobile';
+import { useIsArtifactOverlay, useIsShortViewport } from '../hooks/useIsMobile';
 import {
   computeArtifactKey,
   deleteArtifactVersion,
@@ -77,8 +77,8 @@ import { buildShareUrl, isShareableArtifactKind } from '../utils/sharedArtifactU
 import {
   ARTIFACT_MIN_WIDTH_PX,
   clampArtifactSplitWidth,
+  getArtifactHeaderTier,
   getArtifactWidthBounds,
-  shouldUseCompactArtifactHeader,
 } from '../utils/responsiveLayout';
 import { isAiEditableArtifactKind } from '../utils/artifactEditUtils';
 import { buildFixErrorChatPrompt } from '../utils/artifactContextUtils';
@@ -96,6 +96,7 @@ function escapeHtml(text: string): string {
 
 interface ArtifactPanelProps {
   userId?: string;
+  reservedSidebarWidth?: number;
   onSaveToLibrary?: (
     artifact: ArtifactItem,
     newContent: string,
@@ -109,7 +110,12 @@ interface ArtifactPanelProps {
   onTemplatePublished?: () => void;
 }
 
-const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId, onSaveToLibrary, onTemplatePublished }) => {
+const ArtifactPanel: React.FC<ArtifactPanelProps> = ({
+  userId,
+  reservedSidebarWidth = 0,
+  onSaveToLibrary,
+  onTemplatePublished,
+}) => {
   const {
     activeArtifact,
     isPanelOpen,
@@ -156,7 +162,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId, onSaveToLibrary, 
   const [isMaximized, setIsMaximized] = useState(false);
   const [panelWidth, setPanelWidth] = useState<number>(() => {
     if (typeof window === 'undefined') return 560;
-    return clampArtifactSplitWidth(window.innerWidth);
+    return clampArtifactSplitWidth(window.innerWidth, undefined, reservedSidebarWidth);
   });
   const [isResizing, setIsResizing] = useState(false);
   const [pdfBlobUrl, setPdfBlobUrl] = useState<string | null>(null);
@@ -197,7 +203,8 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId, onSaveToLibrary, 
   const panelRef = useRef<HTMLElement>(null);
   const triggerRef = useRef<HTMLElement | null>(null);
   const wasOpenRef = useRef(false);
-  const isOverlayViewport = useIsCompactNav();
+  const isOverlayViewport = useIsArtifactOverlay(reservedSidebarWidth);
+  const isShortViewport = useIsShortViewport();
   const isVisible = Boolean(activeArtifact && isPanelOpen);
   const isModalOverlay = isVisible && (isOverlayViewport || isMaximized);
   const [measuredPanelWidth, setMeasuredPanelWidth] = useState<number>(() => panelWidth);
@@ -217,20 +224,23 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId, onSaveToLibrary, 
     const observer = new ResizeObserver(syncWidth);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [isVisible, isMaximized]);
+  }, [isVisible, isMaximized, isOverlayViewport]);
 
   const effectivePanelWidth = isMaximized
     ? measuredPanelWidth
     : measuredPanelWidth > 0 && !isResizing
       ? measuredPanelWidth
       : panelWidth;
-  const useCompactHeader = shouldUseCompactArtifactHeader(effectivePanelWidth, isOverlayViewport);
+  const headerTier = getArtifactHeaderTier(effectivePanelWidth, isOverlayViewport);
+  const isCompactHeader = headerTier === 'compact';
+  const isFullHeader = headerTier === 'full';
+  const showQuickToolbarActions = headerTier === 'balanced' || headerTier === 'full';
 
   useEffect(() => {
-    if (!useCompactHeader && isMobileActionsOpen) {
+    if (isFullHeader && isMobileActionsOpen) {
       setIsMobileActionsOpen(false);
     }
-  }, [useCompactHeader, isMobileActionsOpen]);
+  }, [isFullHeader, isMobileActionsOpen]);
 
   // Remember the triggering element when opening on desktop and restore focus on close (KB-019)
   useEffect(() => {
@@ -939,17 +949,18 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId, onSaveToLibrary, 
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [activeArtifact, handleDialogEscape, isEditing, isEditableArtifact, isModalOverlay, isConfirmOpen, isSaveModalOpen, isPublishModalOpen, handleOpenSaveModal]);
 
-  // Keep split width balanced when rotating or resizing between desktop and tablet
+  // Keep split width balanced when rotating, resizing, or toggling desktop sidebar
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const syncWidth = () => {
-      setPanelWidth((prev) => clampArtifactSplitWidth(window.innerWidth, prev));
+      setPanelWidth((prev) => clampArtifactSplitWidth(window.innerWidth, prev, reservedSidebarWidth));
     };
+    syncWidth();
     window.addEventListener('resize', syncWidth);
     return () => window.removeEventListener('resize', syncWidth);
-  }, []);
+  }, [reservedSidebarWidth]);
 
-  // Drag-to-resize left handle on tablet & desktop
+  // Drag-to-resize left handle on docked desktop split (>=1180px)
   useEffect(() => {
     if (!isResizing) return;
     let animFrame: number | null = null;
@@ -957,7 +968,9 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId, onSaveToLibrary, 
     const handleMouseMove = (e: MouseEvent) => {
       if (animFrame) cancelAnimationFrame(animFrame);
       animFrame = requestAnimationFrame(() => {
-        setPanelWidth(clampArtifactSplitWidth(window.innerWidth, window.innerWidth - e.clientX));
+        setPanelWidth(
+          clampArtifactSplitWidth(window.innerWidth, window.innerWidth - e.clientX, reservedSidebarWidth)
+        );
       });
     };
 
@@ -981,7 +994,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId, onSaveToLibrary, 
       window.removeEventListener('pointerup', handleMouseUp);
       window.removeEventListener('blur', handleMouseUp);
     };
-  }, [isResizing]);
+  }, [isResizing, reservedSidebarWidth]);
 
   const csvData = useMemo(() => {
     if (activeArtifact?.kind !== 'csv') return [];
@@ -1109,7 +1122,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId, onSaveToLibrary, 
   const activeBounds =
     typeof window === 'undefined'
       ? { minWidth: MIN_WIDTH, maxWidth: 960 }
-      : getArtifactWidthBounds(window.innerWidth);
+      : getArtifactWidthBounds(window.innerWidth, reservedSidebarWidth);
 
   return (
     <aside
@@ -1118,17 +1131,18 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId, onSaveToLibrary, 
       role={isModalOverlay ? 'dialog' : undefined}
       aria-modal={isModalOverlay ? 'true' : undefined}
       className={clsx(
-        'flex flex-col bg-white dark:bg-[#0b0b0b] lg:border-l border-zinc-200 dark:border-white/10 shadow-xl z-40 shrink-0 outline-none',
-        'fixed inset-0 h-[100dvh] lg:h-full lg:relative lg:inset-auto pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] lg:pt-0 lg:pb-0',
-        isMaximized ? 'lg:fixed lg:inset-0 lg:w-full lg:h-[100dvh]' : 'lg:w-[var(--artifact-panel-w)]',
+        'flex flex-col bg-white dark:bg-[#0b0b0b] border-zinc-200 dark:border-white/10 shadow-xl z-40 shrink-0 outline-none',
+        isOverlayViewport || isMaximized
+          ? 'fixed inset-0 w-full h-[100dvh] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]'
+          : 'relative h-full border-l w-[var(--artifact-panel-w)]',
         !isResizing && 'transition-[width] duration-200 ease-out'
       )}
-      style={!isMaximized ? ({ '--artifact-panel-w': `${panelWidth}px` } as React.CSSProperties) : undefined}
+      style={!isOverlayViewport && !isMaximized ? ({ '--artifact-panel-w': `${panelWidth}px` } as React.CSSProperties) : undefined}
       aria-label="Artifact Preview Panel"
       aria-keyshortcuts="Escape"
     >
-      {/* Resize handle (tablet landscape & desktop >=1024px, when not maximized) */}
-      {!isMaximized && (
+      {/* Resize handle (docked desktop split >=1180px, when not maximized) */}
+      {!isOverlayViewport && !isMaximized && (
         <div
           onMouseDown={() => setIsResizing(true)}
           role="separator"
@@ -1139,7 +1153,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId, onSaveToLibrary, 
           aria-valuemax={activeBounds.maxWidth}
           aria-valuenow={Math.round(panelWidth)}
           onKeyDown={(e) => {
-            const bounds = getArtifactWidthBounds(window.innerWidth);
+            const bounds = getArtifactWidthBounds(window.innerWidth, reservedSidebarWidth);
             const step = e.shiftKey ? 64 : 24;
             if (e.key === 'ArrowLeft') {
               e.preventDefault();
@@ -1156,14 +1170,19 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId, onSaveToLibrary, 
             }
           }}
           className={clsx(
-            'hidden lg:block absolute top-0 bottom-0 -left-1 w-2 cursor-col-resize z-50 focus:outline-none focus-visible:bg-primary',
+            'absolute top-0 bottom-0 -left-1 w-2 cursor-col-resize z-50 focus:outline-none focus-visible:bg-primary',
             isResizing ? 'bg-primary/60' : 'hover:bg-primary/40 transition-colors'
           )}
         />
       )}
 
       {/* Header */}
-      <header className="flex items-center justify-between gap-2 px-3 sm:px-4 min-h-[56px] border-b border-zinc-200 dark:border-white/10 bg-zinc-50/80 dark:bg-[#111111] shrink-0 select-none">
+      <header
+        className={clsx(
+          'flex items-center justify-between gap-2 px-3 sm:px-4 border-b border-zinc-200 dark:border-white/10 bg-zinc-50/80 dark:bg-[#111111] shrink-0 select-none',
+          isShortViewport ? 'min-h-[48px]' : 'min-h-[56px]'
+        )}
+      >
         <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1">
           <div className={clsx('p-1.5 rounded-lg shrink-0', kindColor)}>
             <KindIcon size={16} />
@@ -1262,10 +1281,10 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId, onSaveToLibrary, 
 
         <div className="flex items-center gap-1 shrink-0 min-w-0">
           {/* View Mode Toggle (Preview | Code | Diff) — hidden during inline rename in compact mode */}
-          {(isPreviewable || canShowDiff) && !(useCompactHeader && isRenaming) && (
+          {(isPreviewable || canShowDiff) && !(isCompactHeader && isRenaming) && (
             <div className="flex items-center bg-zinc-200/70 dark:bg-white/5 p-0.5 rounded-lg border border-zinc-200 dark:border-white/10 mr-0.5 shrink-0">
               {isPreviewable && (
-                <Tooltip content={useCompactHeader ? 'Preview' : ''} side="bottom">
+                <Tooltip content={!isFullHeader ? 'Preview' : ''} side="bottom">
                   <button
                     type="button"
                     onClick={() => setViewMode('preview')}
@@ -1273,18 +1292,22 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId, onSaveToLibrary, 
                     aria-pressed={viewMode === 'preview'}
                     className={clsx(
                       'flex items-center justify-center gap-1 rounded-md text-[11px] font-semibold transition-all whitespace-nowrap',
-                      useCompactHeader ? 'px-2 min-h-[36px] min-w-[36px]' : 'px-2.5 py-1',
+                      isFullHeader
+                        ? 'px-2.5 py-1'
+                        : isCompactHeader
+                          ? 'px-2 min-h-[34px] min-w-[34px]'
+                          : 'px-2 py-1',
                       viewMode === 'preview'
                         ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-sm'
                         : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
                     )}
                   >
-                    <Eye size={useCompactHeader ? 14 : 12} aria-hidden="true" />
-                    {!useCompactHeader && <span>Preview</span>}
+                    <Eye size={isCompactHeader ? 14 : 12} aria-hidden="true" />
+                    {isFullHeader && <span>Preview</span>}
                   </button>
                 </Tooltip>
               )}
-              <Tooltip content={useCompactHeader ? 'Code' : ''} side="bottom">
+              <Tooltip content={!isFullHeader ? 'Code' : ''} side="bottom">
                 <button
                   type="button"
                   onClick={() => setViewMode('code')}
@@ -1292,18 +1315,22 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId, onSaveToLibrary, 
                   aria-pressed={viewMode === 'code'}
                   className={clsx(
                     'flex items-center justify-center gap-1 rounded-md text-[11px] font-semibold transition-all whitespace-nowrap',
-                    useCompactHeader ? 'px-2 min-h-[36px] min-w-[36px]' : 'px-2.5 py-1',
+                    isFullHeader
+                      ? 'px-2.5 py-1'
+                      : isCompactHeader
+                        ? 'px-2 min-h-[34px] min-w-[34px]'
+                        : 'px-2 py-1',
                     viewMode === 'code'
                       ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-sm'
                       : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
                   )}
                 >
-                  <Code2 size={useCompactHeader ? 14 : 12} aria-hidden="true" />
-                  {!useCompactHeader && <span>Code</span>}
+                  <Code2 size={isCompactHeader ? 14 : 12} aria-hidden="true" />
+                  {isFullHeader && <span>Code</span>}
                 </button>
               </Tooltip>
               {canShowDiff && (
-                <Tooltip content={useCompactHeader ? 'Diff' : ''} side="bottom">
+                <Tooltip content={!isFullHeader ? 'Diff' : ''} side="bottom">
                   <button
                     type="button"
                     onClick={() => setViewMode('diff')}
@@ -1311,23 +1338,238 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId, onSaveToLibrary, 
                     aria-pressed={viewMode === 'diff'}
                     className={clsx(
                       'flex items-center justify-center gap-1 rounded-md text-[11px] font-semibold transition-all whitespace-nowrap',
-                      useCompactHeader ? 'px-2 min-h-[36px] min-w-[36px]' : 'px-2.5 py-1',
+                      isFullHeader
+                        ? 'px-2.5 py-1'
+                        : isCompactHeader
+                          ? 'px-2 min-h-[34px] min-w-[34px]'
+                          : 'px-2 py-1',
                       viewMode === 'diff'
                         ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-sm'
                         : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
                     )}
                   >
-                    <GitCompareArrows size={useCompactHeader ? 14 : 12} aria-hidden="true" />
-                    {!useCompactHeader && <span>Diff</span>}
+                    <GitCompareArrows size={isCompactHeader ? 14 : 12} aria-hidden="true" />
+                    {isFullHeader && <span>Diff</span>}
                   </button>
                 </Tooltip>
               )}
             </div>
           )}
 
-          {/* Compact More Actions Trigger Button (mobile or narrow desktop split) */}
-          {useCompactHeader && (
-            <Tooltip content="Artifact actions" side="bottom">
+          {/* Primary Quick Actions (Balanced 500-779px & Full >=780px) */}
+          {showQuickToolbarActions && (
+            <div className="flex items-center gap-1 shrink-0 py-0.5">
+              {isFullHeader && canAskAiEdit && (
+                <Tooltip content="Ask WesAI in main chat (artifact attached)" side="bottom">
+                  <button
+                    type="button"
+                    onClick={handleAskWesAIInChat}
+                    className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200/70 dark:hover:bg-white/10 whitespace-nowrap shrink-0"
+                    aria-label="Ask WesAI in chat about this artifact"
+                  >
+                    <Sparkles size={12} />
+                    <span>Ask WesAI</span>
+                  </button>
+                </Tooltip>
+              )}
+
+              {isEditableArtifact && (
+                <Tooltip content={isEditing ? 'Exit Editor' : 'Edit Source'} side="bottom">
+                  <button
+                    type="button"
+                    onClick={handleToggleEdit}
+                    className={clsx(
+                      'flex items-center justify-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold transition-colors border whitespace-nowrap shrink-0',
+                      isEditing
+                        ? 'bg-primary/15 border-primary/30 text-accent-ink'
+                        : 'border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-white/10'
+                    )}
+                    aria-label={isEditing ? 'Exit source editor' : 'Edit artifact source'}
+                    aria-pressed={isEditing}
+                  >
+                    <Pencil size={12} />
+                    {(isFullHeader || effectivePanelWidth >= 600) && (
+                      <span>{isEditing ? 'Editing' : 'Edit'}</span>
+                    )}
+                  </button>
+                </Tooltip>
+              )}
+
+              {isFullHeader && isEditableArtifact && (
+                <Tooltip content="Version History" side="bottom">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsShareOpen(false);
+                      setIsVersionsOpen((prev) => !prev);
+                    }}
+                    className={clsx(
+                      'flex items-center justify-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold transition-colors border tabular-nums whitespace-nowrap shrink-0',
+                      isVersionsOpen
+                        ? 'bg-zinc-900 dark:bg-white text-white dark:text-[#020202] border-transparent'
+                        : 'border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-white/10'
+                    )}
+                    aria-label="Toggle version history"
+                    aria-expanded={isVersionsOpen}
+                  >
+                    <History size={12} />
+                    <span>{activeVersion ? `v${activeVersion.versionNumber}` : versions.length > 0 ? `v${versions[0].versionNumber}` : 'History'}</span>
+                  </button>
+                </Tooltip>
+              )}
+
+              {isFullHeader && isEditableArtifact && (
+                <Tooltip content="Publish as Template" side="bottom">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsVersionsOpen(false);
+                      setIsShareOpen(false);
+                      setIsPublishModalOpen(true);
+                    }}
+                    className="flex items-center justify-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold transition-colors border border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-white/10 whitespace-nowrap shrink-0"
+                    aria-label="Publish artifact as template"
+                  >
+                    <LayoutTemplate size={12} />
+                    <span className="hidden xl:inline">Template</span>
+                  </button>
+                </Tooltip>
+              )}
+
+              {isFullHeader && canShareArtifact && (
+                <Tooltip content={sharePointer ? 'Manage Shared Link' : 'Share Read-Only Link'} side="bottom">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsVersionsOpen(false);
+                      setIsShareOpen((prev) => !prev);
+                    }}
+                    className={clsx(
+                      'flex items-center justify-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold transition-colors border whitespace-nowrap shrink-0',
+                      isShareOpen
+                        ? 'bg-zinc-900 dark:bg-white text-white dark:text-[#020202] border-transparent'
+                        : sharePointer
+                        ? 'bg-primary/15 border-primary/30 text-accent-ink'
+                        : 'border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-white/10'
+                    )}
+                    aria-label="Share artifact"
+                    aria-expanded={isShareOpen}
+                  >
+                    <Share2 size={12} />
+                    <span>{sharePointer ? 'Shared' : 'Share'}</span>
+                  </button>
+                </Tooltip>
+              )}
+
+              {/* Save to Library Button */}
+              {isEditableArtifact && (
+                <Tooltip content="Save to Library (rename, extension & version)" side="bottom">
+                  <button
+                    type="button"
+                    onClick={handleOpenSaveModal}
+                    disabled={isSavingToLibrary}
+                    className={clsx(
+                      'flex items-center justify-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold transition-colors border whitespace-nowrap shrink-0',
+                      hasUnsavedChanges
+                        ? 'bg-primary/20 text-accent-ink border-primary/35 hover:bg-primary/30'
+                        : 'border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-white/10'
+                    )}
+                    aria-label="Save artifact to library"
+                  >
+                    <Save size={12} />
+                    {(isFullHeader || effectivePanelWidth >= 600) && (
+                      <span>{isSavingToLibrary ? 'Saving…' : 'Save'}</span>
+                    )}
+                  </button>
+                </Tooltip>
+              )}
+
+              {isFullHeader && viewMode === 'preview' && isRunnablePreviewArtifact && (
+                <Tooltip content="Reload Preview" side="bottom">
+                  <button
+                    type="button"
+                    onClick={handleReloadPreview}
+                    className="p-1.5 flex items-center justify-center rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-colors shrink-0"
+                    aria-label="Reload preview"
+                  >
+                    <RotateCw size={15} />
+                  </button>
+                </Tooltip>
+              )}
+
+              {isFullHeader && viewMode === 'code' && !isEditing && activeArtifact.kind !== 'pdf' && (
+                <Tooltip content={isWrapped ? 'Disable Wrapping' : 'Wrap Lines'} side="bottom">
+                  <button
+                    type="button"
+                    onClick={() => setIsWrapped((prev) => !prev)}
+                    className={clsx(
+                      'p-1.5 flex items-center justify-center rounded-lg transition-colors shrink-0',
+                      isWrapped
+                        ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                        : 'text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-white/10'
+                    )}
+                    aria-label="Toggle line wrap"
+                  >
+                    <WrapText size={15} />
+                  </button>
+                </Tooltip>
+              )}
+
+              {isFullHeader && canExportPdf && (
+                <Tooltip content="Save / Print as PDF" side="bottom">
+                  <button
+                    type="button"
+                    onClick={handleExportPdf}
+                    className="p-1.5 flex items-center justify-center rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-colors shrink-0"
+                    aria-label="Export as PDF"
+                  >
+                    <Printer size={15} />
+                  </button>
+                </Tooltip>
+              )}
+
+              {activeArtifact.kind !== 'pdf' && (
+                <Tooltip content={isCopied ? 'Copied' : 'Copy'} side="bottom">
+                  <button
+                    type="button"
+                    onClick={handleCopy}
+                    className="p-1.5 flex items-center justify-center rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-colors shrink-0"
+                    aria-label="Copy content"
+                  >
+                    {isCopied ? <Check size={15} className="text-emerald-500" /> : <Copy size={15} />}
+                  </button>
+                </Tooltip>
+              )}
+
+              <Tooltip content="Download" side="bottom">
+                <button
+                  type="button"
+                  onClick={handleDownload}
+                  className="p-1.5 flex items-center justify-center rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-colors shrink-0"
+                  aria-label="Download file"
+                >
+                  <Download size={15} />
+                </button>
+              </Tooltip>
+
+              {!isOverlayViewport && (
+                <Tooltip content={isMaximized ? 'Restore Split View' : 'Expand Panel'} side="bottom">
+                  <button
+                    type="button"
+                    onClick={() => setIsMaximized((prev) => !prev)}
+                    className="flex p-1.5 items-center justify-center rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-colors shrink-0"
+                    aria-label={isMaximized ? 'Restore panel size' : 'Maximize panel'}
+                  >
+                    {isMaximized ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+                  </button>
+                </Tooltip>
+              )}
+            </div>
+          )}
+
+          {/* Overflow Actions Trigger Button (compact overlay/narrow split OR balanced 500-779px split) */}
+          {!isFullHeader && (
+            <Tooltip content={isCompactHeader ? 'Artifact actions' : 'More actions'} side="bottom">
               <button
                 ref={mobileActionsButtonRef}
                 type="button"
@@ -1335,226 +1577,27 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId, onSaveToLibrary, 
                 aria-label="More artifact actions"
                 aria-haspopup="dialog"
                 aria-expanded={isMobileActionsOpen}
-                className="min-h-[40px] min-w-[40px] p-2 flex items-center justify-center rounded-lg border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-colors shrink-0"
-              >
-                <MoreHorizontal size={16} aria-hidden="true" />
-              </button>
-            </Tooltip>
-          )}
-
-          {/* Full Desktop Toolbar: Shown only when the panel itself is wide enough */}
-          {!useCompactHeader && (
-          <div className="flex items-center gap-1 shrink-0 py-1">
-          {canAskAiEdit && (
-            <Tooltip content="Ask WesAI in main chat (artifact attached)" side="bottom">
-              <button
-                type="button"
-                onClick={handleAskWesAIInChat}
-                className="flex items-center gap-1 px-2.5 min-h-[40px] lg:min-h-0 lg:py-1 rounded-lg text-[11px] font-semibold transition-colors border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200/70 dark:hover:bg-white/10 whitespace-nowrap shrink-0"
-                aria-label="Ask WesAI in chat about this artifact"
-              >
-                <Sparkles size={12} />
-                <span>Ask WesAI</span>
-              </button>
-            </Tooltip>
-          )}
-
-          {isEditableArtifact && (
-            <Tooltip content={isEditing ? 'Exit Editor' : 'Edit Source'} side="bottom">
-              <button
-                type="button"
-                onClick={handleToggleEdit}
                 className={clsx(
-                  'flex items-center justify-center gap-1 px-2.5 lg:px-2 min-h-[40px] min-w-[40px] lg:min-h-0 lg:min-w-0 lg:py-1 rounded-lg text-[11px] font-semibold transition-colors border shrink-0',
-                  isEditing
-                    ? 'bg-primary/15 border-primary/30 text-accent-ink'
-                    : 'border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-white/10'
+                  'flex items-center justify-center rounded-lg border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-colors shrink-0',
+                  isCompactHeader ? 'min-h-[38px] min-w-[38px] p-1.5' : 'p-1.5'
                 )}
-                aria-label={isEditing ? 'Exit source editor' : 'Edit artifact source'}
-                aria-pressed={isEditing}
               >
-                <Pencil size={12} />
-                <span className="hidden sm:inline">{isEditing ? 'Editing' : 'Edit'}</span>
+                <MoreHorizontal size={15} aria-hidden="true" />
               </button>
             </Tooltip>
-          )}
-
-          {isEditableArtifact && (
-            <Tooltip content="Version History" side="bottom">
-              <button
-                type="button"
-                onClick={() => {
-                  setIsShareOpen(false);
-                  setIsVersionsOpen((prev) => !prev);
-                }}
-                className={clsx(
-                  'flex items-center justify-center gap-1 px-2.5 lg:px-2 min-h-[40px] lg:min-h-0 lg:min-w-0 lg:py-1 rounded-lg text-[11px] font-semibold transition-colors border tabular-nums whitespace-nowrap shrink-0',
-                  isVersionsOpen
-                    ? 'bg-zinc-900 dark:bg-white text-white dark:text-[#020202] border-transparent'
-                    : 'border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-white/10'
-                )}
-                aria-label="Toggle version history"
-                aria-expanded={isVersionsOpen}
-              >
-                <History size={12} />
-                <span>{activeVersion ? `v${activeVersion.versionNumber}` : versions.length > 0 ? `v${versions[0].versionNumber}` : 'History'}</span>
-              </button>
-            </Tooltip>
-          )}
-
-          {isEditableArtifact && (
-            <Tooltip content="Publish as Template" side="bottom">
-              <button
-                type="button"
-                onClick={() => {
-                  setIsVersionsOpen(false);
-                  setIsShareOpen(false);
-                  setIsPublishModalOpen(true);
-                }}
-                className="flex items-center justify-center gap-1 px-2.5 lg:px-2 min-h-[40px] min-w-[40px] lg:min-h-0 lg:min-w-0 lg:py-1 rounded-lg text-[11px] font-semibold transition-colors border border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-white/10 whitespace-nowrap shrink-0"
-                aria-label="Publish artifact as template"
-              >
-                <LayoutTemplate size={12} />
-                <span className="hidden xl:inline">Template</span>
-              </button>
-            </Tooltip>
-          )}
-
-          {canShareArtifact && (
-            <Tooltip content={sharePointer ? 'Manage Shared Link' : 'Share Read-Only Link'} side="bottom">
-              <button
-                type="button"
-                onClick={() => {
-                  setIsVersionsOpen(false);
-                  setIsShareOpen((prev) => !prev);
-                }}
-                className={clsx(
-                  'flex items-center justify-center gap-1 px-2.5 lg:px-2 min-h-[40px] min-w-[40px] lg:min-h-0 lg:min-w-0 lg:py-1 rounded-lg text-[11px] font-semibold transition-colors border shrink-0',
-                  isShareOpen
-                    ? 'bg-zinc-900 dark:bg-white text-white dark:text-[#020202] border-transparent'
-                    : sharePointer
-                    ? 'bg-primary/15 border-primary/30 text-accent-ink'
-                    : 'border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-white/10'
-                )}
-                aria-label="Share artifact"
-                aria-expanded={isShareOpen}
-              >
-                <Share2 size={12} />
-                <span className="hidden sm:inline">{sharePointer ? 'Shared' : 'Share'}</span>
-              </button>
-            </Tooltip>
-          )}
-
-          {/* Save to Library in Place Button (opens rename/extension modal) */}
-          {isEditableArtifact && (
-            <Tooltip content="Save to Library (rename, extension & version)" side="bottom">
-              <button
-                type="button"
-                onClick={handleOpenSaveModal}
-                disabled={isSavingToLibrary}
-                className={clsx(
-                  'flex items-center justify-center gap-1 px-2.5 lg:px-2 min-h-[40px] min-w-[40px] lg:min-h-0 lg:min-w-0 lg:py-1 rounded-lg text-[11px] font-semibold transition-colors border shrink-0',
-                  hasUnsavedChanges
-                    ? 'bg-primary/20 text-accent-ink border-primary/35 hover:bg-primary/30'
-                    : 'border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-white/10'
-                )}
-                aria-label="Save artifact to library"
-              >
-                <Save size={12} />
-                <span className="hidden sm:inline">{isSavingToLibrary ? 'Saving…' : 'Save'}</span>
-              </button>
-            </Tooltip>
-          )}
-
-          {viewMode === 'preview' && isRunnablePreviewArtifact && (
-              <Tooltip content="Reload Preview" side="bottom">
-                <button
-                  type="button"
-                  onClick={handleReloadPreview}
-                  className="min-h-[40px] min-w-[40px] lg:min-h-0 lg:min-w-0 p-2 lg:p-1.5 flex items-center justify-center rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-colors shrink-0"
-                  aria-label="Reload preview"
-                >
-                  <RotateCw size={15} />
-                </button>
-              </Tooltip>
-            )}
-
-          {viewMode === 'code' && !isEditing && activeArtifact.kind !== 'pdf' && (
-            <Tooltip content={isWrapped ? 'Disable Wrapping' : 'Wrap Lines'} side="bottom">
-              <button
-                type="button"
-                onClick={() => setIsWrapped((prev) => !prev)}
-                className={clsx(
-                  'min-h-[40px] min-w-[40px] lg:min-h-0 lg:min-w-0 p-2 lg:p-1.5 flex items-center justify-center rounded-lg transition-colors shrink-0',
-                  isWrapped
-                    ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
-                    : 'text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-white/10'
-                )}
-                aria-label="Toggle line wrap"
-              >
-                <WrapText size={15} />
-              </button>
-            </Tooltip>
-          )}
-
-          {canExportPdf && (
-            <Tooltip content="Save / Print as PDF" side="bottom">
-              <button
-                type="button"
-                onClick={handleExportPdf}
-                className="min-h-[40px] min-w-[40px] lg:min-h-0 lg:min-w-0 p-2 lg:p-1.5 flex items-center justify-center rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-colors shrink-0"
-                aria-label="Export as PDF"
-              >
-                <Printer size={15} />
-              </button>
-            </Tooltip>
-          )}
-
-          {activeArtifact.kind !== 'pdf' && (
-            <Tooltip content={isCopied ? 'Copied' : 'Copy'} side="bottom">
-              <button
-                type="button"
-                onClick={handleCopy}
-                className="min-h-[40px] min-w-[40px] lg:min-h-0 lg:min-w-0 p-2 lg:p-1.5 flex items-center justify-center rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-colors shrink-0"
-                aria-label="Copy content"
-              >
-                {isCopied ? <Check size={15} className="text-emerald-500" /> : <Copy size={15} />}
-              </button>
-            </Tooltip>
-          )}
-
-          <Tooltip content="Download" side="bottom">
-            <button
-              type="button"
-              onClick={handleDownload}
-              className="min-h-[40px] min-w-[40px] lg:min-h-0 lg:min-w-0 p-2 lg:p-1.5 flex items-center justify-center rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-colors shrink-0"
-              aria-label="Download file"
-            >
-              <Download size={15} />
-            </button>
-          </Tooltip>
-
-          <Tooltip content={isMaximized ? 'Restore Split View' : 'Expand Panel'} side="bottom">
-            <button
-              type="button"
-              onClick={() => setIsMaximized((prev) => !prev)}
-              className="hidden lg:flex p-1.5 rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-colors shrink-0"
-              aria-label={isMaximized ? 'Restore panel size' : 'Maximize panel'}
-            >
-              {isMaximized ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
-            </button>
-          </Tooltip>
-          </div>
           )}
 
           <div className="w-px h-4 bg-zinc-200 dark:bg-white/10 mx-0.5 shrink-0" />
 
-          {/* Close button (kept visible on mobile and desktop) */}
+          {/* Close button (kept visible across all tiers) */}
           <Tooltip content="Close (Esc)" side="bottom">
             <button
               type="button"
               onClick={closeArtifact}
-              className="min-h-[44px] min-w-[44px] lg:min-h-0 lg:min-w-0 p-1.5 flex items-center justify-center rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-colors shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              className={clsx(
+                'p-1.5 flex items-center justify-center rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-colors shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary',
+                isCompactHeader && 'min-h-[40px] min-w-[40px]'
+              )}
               aria-label="Close preview panel"
             >
               <X size={16} />
@@ -1563,7 +1606,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId, onSaveToLibrary, 
         </div>
       </header>
 
-      {/* Centered Artifact Actions Modal (Mobile) */}
+      {/* Centered Artifact Actions Modal (Compact & Balanced Overflow) */}
       {isMobileActionsOpen && (
         <div
           ref={mobileActionsDialogRef}
@@ -1578,7 +1621,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId, onSaveToLibrary, 
             onClick={() => setIsMobileActionsOpen(false)}
             aria-hidden="true"
           />
-          <div className="relative z-10 w-full max-w-sm max-h-[85vh] flex flex-col rounded-2xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#141418] shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+          <div className="relative z-10 w-full max-w-sm max-h-[88dvh] flex flex-col rounded-2xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#141418] shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
             <div className="shrink-0 flex items-center justify-between gap-3 px-4 py-3 border-b border-zinc-200 dark:border-white/10">
               <div className="min-w-0">
                 <h3 id="mobile-artifact-actions-title" className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate">
@@ -2288,7 +2331,10 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId, onSaveToLibrary, 
                   role="log"
                   aria-live="polite"
                   aria-relevant="additions text"
-                  className="overflow-y-auto p-3 space-y-1.5 max-h-48 custom-scrollbar font-mono text-[11px] bg-white dark:bg-[#0d0d0f]"
+                  className={clsx(
+                    'overflow-y-auto p-3 space-y-1.5 custom-scrollbar font-mono text-[11px] bg-white dark:bg-[#0d0d0f]',
+                    isShortViewport ? 'max-h-32' : 'max-h-48'
+                  )}
                 >
                   {consoleLogs.length === 0 ? (
                     <div className="text-zinc-500 dark:text-zinc-400 font-sans py-3 text-center">

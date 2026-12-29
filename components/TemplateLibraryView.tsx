@@ -68,6 +68,7 @@ import IconTabBar from './IconTabBar';
 import PublishTemplateModal from './PublishTemplateModal';
 import { MarkdownRenderers } from './MarkdownRenderers';
 import { useWorkspaceLayout } from '../contexts/WorkspaceLayoutContext';
+import { useIsShortViewport } from '../hooks/useIsMobile';
 
 export type TemplateScope = 'all' | 'favorites' | 'builtin' | 'mine' | 'community';
 
@@ -128,7 +129,8 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
 }) => {
   const { addToast } = useToast();
   const confirm = useConfirm();
-  const { isCompact, isMedium } = useWorkspaceLayout();
+  const { isCompact, isMedium, isWide } = useWorkspaceLayout();
+  const isShortViewport = useIsShortViewport();
   const { isCopied, copyToClipboard } = useClipboard();
   const codeRef = useRef<HTMLElement>(null);
 
@@ -621,11 +623,11 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
                 aria-label="All templates"
                 className={clsx(
                   'inline-flex items-center justify-center gap-1.5 min-w-[44px] min-h-[44px] rounded-lg text-xs font-medium text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0',
-                  isCompact ? 'px-2.5 py-1.5' : 'sm:min-w-0 lg:min-h-0 px-2.5 sm:px-3 py-1.5'
+                  isCompact ? 'px-2.5 py-1.5' : 'lg:min-w-0 lg:min-h-0 px-2.5 sm:px-3 py-1.5'
                 )}
               >
                 <ArrowLeft size={14} aria-hidden="true" />
-                {!isCompact && <span className="hidden sm:inline">All templates</span>}
+                {!isCompact && <span>{isWide ? 'All templates' : 'Back'}</span>}
               </button>
             </Tooltip>
             <Tooltip content={isFav ? 'Remove favorite' : 'Favorite template'} side="bottom">
@@ -636,7 +638,7 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
                 aria-pressed={isFav}
                 className={clsx(
                   'inline-flex items-center justify-center min-w-[44px] min-h-[44px] px-2.5 py-1.5 rounded-lg border transition-colors shrink-0',
-                  !isCompact && 'sm:min-w-0 lg:min-h-0',
+                  !isCompact && 'lg:min-w-0 lg:min-h-0',
                   isFav
                     ? 'border-amber-400/40 bg-amber-500/10 text-amber-500'
                     : 'border-zinc-200 dark:border-white/10 text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-white/[0.06]'
@@ -654,11 +656,11 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
                     aria-label="Edit template"
                     className={clsx(
                       'inline-flex items-center justify-center gap-1.5 min-w-[44px] min-h-[44px] rounded-lg text-xs font-medium text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0',
-                      isCompact ? 'px-2.5 py-1.5' : 'sm:min-w-0 lg:min-h-0 px-2.5 sm:px-3 py-1.5'
+                      isWide ? 'lg:min-w-0 lg:min-h-0 px-3 py-1.5' : 'lg:min-w-0 lg:min-h-0 px-2.5 py-1.5'
                     )}
                   >
                     <Pencil size={14} aria-hidden="true" />
-                    {!isCompact && <span className="hidden sm:inline">Edit</span>}
+                    {isWide && <span>Edit</span>}
                   </button>
                 </Tooltip>
                 <Tooltip content={isPublic ? 'Make private' : 'Share publicly'} side="bottom">
@@ -669,11 +671,11 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
                     aria-label={isPublic ? 'Make template private' : 'Share template publicly'}
                     className={clsx(
                       'inline-flex items-center justify-center gap-1.5 min-w-[44px] min-h-[44px] rounded-lg text-xs font-medium text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/[0.06] disabled:opacity-50 transition-colors whitespace-nowrap shrink-0',
-                      isCompact ? 'px-2.5 py-1.5' : 'sm:min-w-0 lg:min-h-0 px-2.5 sm:px-3 py-1.5'
+                      isWide ? 'lg:min-w-0 lg:min-h-0 px-3 py-1.5' : 'lg:min-w-0 lg:min-h-0 px-2.5 py-1.5'
                     )}
                   >
                     {isPublic ? <Lock size={14} aria-hidden="true" /> : <Globe size={14} aria-hidden="true" />}
-                    {!isCompact && <span className="hidden sm:inline">{isPublic ? 'Make Private' : 'Make Public'}</span>}
+                    {isWide && <span>{isPublic ? 'Make Private' : 'Make Public'}</span>}
                   </button>
                 </Tooltip>
                 <Tooltip content="Delete template" side="bottom">
@@ -684,7 +686,7 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
                     aria-label="Delete template"
                     className={clsx(
                       'inline-flex items-center justify-center min-w-[44px] min-h-[44px] px-2.5 py-1.5 rounded-lg text-xs font-medium text-red-600 dark:text-red-400 border border-red-200 dark:border-red-500/20 hover:bg-red-50 dark:hover:bg-red-500/10 disabled:opacity-50 transition-colors shrink-0',
-                      !isCompact && 'sm:min-w-0 lg:min-h-0'
+                      !isCompact && 'lg:min-w-0 lg:min-h-0'
                     )}
                   >
                     <Trash2 size={14} aria-hidden="true" />
@@ -699,11 +701,11 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
                   aria-label="Duplicate template to My Templates"
                   className={clsx(
                     'inline-flex items-center justify-center gap-1.5 min-w-[44px] min-h-[44px] rounded-lg text-xs font-medium text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0',
-                    isCompact ? 'px-2.5 py-1.5' : 'sm:min-w-0 lg:min-h-0 px-2.5 sm:px-3 py-1.5'
+                    isWide ? 'lg:min-w-0 lg:min-h-0 px-3 py-1.5' : 'lg:min-w-0 lg:min-h-0 px-2.5 py-1.5'
                   )}
                 >
                   <CopyPlus size={14} aria-hidden="true" />
-                  {!isCompact && <span className="hidden sm:inline">Duplicate</span>}
+                  {isWide && <span>Duplicate</span>}
                 </button>
               </Tooltip>
             )}
@@ -714,17 +716,22 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
                 aria-label="Load into chat"
                 className={clsx(
                   'inline-flex items-center justify-center gap-1.5 min-w-[44px] min-h-[44px] rounded-lg text-xs font-semibold bg-accent-solid hover:opacity-90 transition-opacity whitespace-nowrap shrink-0',
-                  isCompact ? 'px-2.5 py-1.5' : 'sm:min-w-0 lg:min-h-0 px-2.5 sm:px-3.5 py-1.5'
+                  isCompact ? 'px-2.5 py-1.5' : 'lg:min-w-0 lg:min-h-0 px-3 py-1.5'
                 )}
               >
-                {!isCompact && <span className="hidden sm:inline">Load into chat</span>}
+                {!isCompact && <span>{isWide ? 'Load into chat' : 'Use'}</span>}
                 <ArrowUpRight size={14} aria-hidden="true" />
               </button>
             </Tooltip>
           </>
         }
       >
-        <div className="flex-1 min-h-0 my-4 rounded-xl overflow-hidden border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] mx-4 sm:mx-6 lg:mx-8">
+        <div
+          className={clsx(
+            'flex-1 min-h-0 rounded-xl overflow-hidden border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114]',
+            isShortViewport ? 'my-2 mx-3 sm:mx-5 lg:mx-6' : 'my-3 sm:my-4 mx-3.5 sm:mx-6 lg:mx-8'
+          )}
+        >
           {renderPreviewBody(previewTemplate)}
         </div>
       </WorkspaceViewShell>
@@ -775,8 +782,13 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
         </Tooltip>
       }
       headerSubBar={
-        <div className="flex flex-col gap-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className={isShortViewport ? 'flex flex-col gap-2' : 'flex flex-col gap-2.5'}>
+          <div
+            className={clsx(
+              'flex justify-between gap-2',
+              isWide ? 'flex-row items-center' : 'flex-col'
+            )}
+          >
             <div
               role="tablist"
               aria-label="Template sources"
@@ -807,8 +819,8 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
               })}
             </div>
 
-            <div className={clsx('flex items-center gap-2 shrink-0', isCompact ? 'w-full' : 'w-auto')}>
-              <div className={clsx('relative flex-1 shrink-0', !isCompact && 'sm:w-52')}>
+            <div className={clsx('flex items-center gap-2 shrink-0', isWide ? 'w-auto' : 'w-full')}>
+              <div className={clsx('relative flex-1 shrink-0', isWide && 'w-52 flex-initial')}>
                 <Search
                   size={14}
                   className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400 pointer-events-none"

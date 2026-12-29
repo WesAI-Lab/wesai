@@ -3,6 +3,8 @@ import { Image as ImageIcon, Pencil, Globe, Wrench, LayoutTemplate, Scale } from
 import InputArea from './InputArea';
 import { AppMode, Attachment, Skill } from '../types';
 import type { TagSearchEntry } from '../utils/globalSearchUtils';
+import { useIsShortViewport } from '../hooks/useIsMobile';
+import clsx from 'clsx';
 
 interface EmptyStateProps {
   mode: AppMode;
@@ -87,6 +89,7 @@ const EmptyState: React.FC<EmptyStateProps> = ({
   availableTags = [],
 }) => {
   const [activeCategory, setActiveCategory] = useState<CapabilityCategory | null>(null);
+  const isShortViewport = useIsShortViewport();
 
   const focusInput = () => {
     requestAnimationFrame(() => document.getElementById('wesai-message-input')?.focus());
@@ -148,9 +151,23 @@ const EmptyState: React.FC<EmptyStateProps> = ({
   const activeCapabilities = activeCategory ? capabilities[activeCategory] : [];
 
   return (
-    <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar flex flex-col items-center justify-center px-3.5 sm:px-6 pt-[calc(4.25rem+env(safe-area-inset-top))] lg:pt-8 pb-[calc(1.5rem+env(safe-area-inset-bottom))] sm:pb-16 animate-in fade-in duration-300">
+    <div
+      className={clsx(
+        'flex-1 min-h-0 overflow-y-auto custom-scrollbar flex flex-col items-center justify-center px-3.5 sm:px-6 animate-in fade-in duration-300',
+        isShortViewport
+          ? 'pt-[calc(3.5rem+env(safe-area-inset-top))] lg:pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:pb-6'
+          : 'pt-[calc(4.25rem+env(safe-area-inset-top))] lg:pt-8 pb-[calc(1.5rem+env(safe-area-inset-bottom))] sm:pb-16'
+      )}
+    >
       <div className="w-full max-w-[680px] flex flex-col items-center my-auto">
-        <h2 className="text-[26px] sm:text-[32px] font-medium tracking-tight text-zinc-900 dark:text-[#f3f4f7] text-center text-balance mb-6 sm:mb-7">
+        <h2
+          className={clsx(
+            'font-medium tracking-tight text-zinc-900 dark:text-[#f3f4f7] text-center text-balance',
+            isShortViewport
+              ? 'text-[22px] sm:text-[28px] mb-4'
+              : 'text-[26px] sm:text-[32px] mb-6 sm:mb-7'
+          )}
+        >
           What can I do for you?
         </h2>
 
@@ -186,7 +203,7 @@ const EmptyState: React.FC<EmptyStateProps> = ({
           />
         </div>
 
-        <div className="w-full mt-5">
+        <div className={clsx('w-full', isShortViewport ? 'mt-3.5' : 'mt-5')}>
           <div role="group" className="flex flex-wrap items-center justify-center gap-2" aria-label="Capability categories">
             {(Object.keys(CATEGORY_LABELS) as CapabilityCategory[]).map((category) => {
               const isActive = activeCategory === category;
@@ -210,7 +227,7 @@ const EmptyState: React.FC<EmptyStateProps> = ({
           </div>
 
           {activeCategory && (
-          <div id="empty-state-capabilities" role="region" className="mt-5 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3" aria-label={`${CATEGORY_LABELS[activeCategory]} capabilities`}>
+          <div id="empty-state-capabilities" role="region" className={clsx('grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3', isShortViewport ? 'mt-3.5' : 'mt-5')} aria-label={`${CATEGORY_LABELS[activeCategory]} capabilities`}>
           {activeCapabilities.map((item) => {
             const Icon = item.icon;
             return (

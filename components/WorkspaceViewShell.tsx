@@ -1,6 +1,7 @@
 import React from 'react';
 import clsx from 'clsx';
 import { useWorkspaceLayout } from '../contexts/WorkspaceLayoutContext';
+import { useIsShortViewport } from '../hooks/useIsMobile';
 
 interface WorkspaceViewShellProps {
   title: string;
@@ -24,6 +25,7 @@ const WorkspaceViewShell: React.FC<WorkspaceViewShellProps> = ({
   children,
 }) => {
   const { isCompact } = useWorkspaceLayout();
+  const isShortViewport = useIsShortViewport();
 
   return (
     <div
@@ -48,9 +50,17 @@ const WorkspaceViewShell: React.FC<WorkspaceViewShellProps> = ({
             maxWidthClass,
             'mx-auto pt-[calc(0.625rem+env(safe-area-inset-top))]',
             isCompact
-              ? 'pl-[4.25rem] pr-3 lg:px-4 pb-2.5 lg:pt-3.5'
-              : 'pl-[4.25rem] pr-3 sm:pl-[4.25rem] sm:pr-6 lg:px-8 pb-2.5 lg:pt-6',
-            headerSubBar ? (isCompact ? 'lg:pb-2.5' : 'lg:pb-3') : isCompact ? 'lg:pb-2.5' : 'lg:pb-4'
+              ? 'pl-[4.25rem] pr-3 lg:px-4 pb-2 lg:pt-3'
+              : isShortViewport
+                ? 'pl-[4.25rem] pr-3 sm:pl-[4.25rem] sm:pr-6 lg:px-6 pb-2 lg:pt-3.5'
+                : 'pl-[4.25rem] pr-3 sm:pl-[4.25rem] sm:pr-6 lg:px-8 pb-2.5 lg:pt-5',
+            headerSubBar
+              ? isCompact || isShortViewport
+                ? 'lg:pb-2'
+                : 'lg:pb-2.5'
+              : isCompact || isShortViewport
+                ? 'lg:pb-2.5'
+                : 'lg:pb-4'
           )}
         >
           <div
@@ -63,13 +73,24 @@ const WorkspaceViewShell: React.FC<WorkspaceViewShellProps> = ({
               <h1
                 className={clsx(
                   'font-semibold tracking-tight text-zinc-950 dark:text-[#f3f4f7] truncate leading-tight',
-                  isCompact ? 'text-[17px]' : 'text-[17px] sm:text-xl lg:text-2xl'
+                  isCompact
+                    ? 'text-[17px]'
+                    : isShortViewport
+                      ? 'text-[17px] sm:text-lg lg:text-xl'
+                      : 'text-[17px] sm:text-xl lg:text-2xl'
                 )}
               >
                 {title}
               </h1>
               {subtitle && !isCompact && (
-                <p className="hidden sm:block text-xs lg:text-sm text-zinc-600 dark:text-zinc-400 mt-0.5 lg:mt-1 leading-snug lg:leading-relaxed truncate sm:whitespace-normal">
+                <p
+                  className={clsx(
+                    'hidden sm:block text-zinc-600 dark:text-zinc-400 truncate sm:whitespace-normal',
+                    isShortViewport
+                      ? 'text-xs mt-0.5 leading-snug'
+                      : 'text-xs lg:text-sm mt-0.5 lg:mt-1 leading-snug lg:leading-relaxed'
+                  )}
+                >
                   {subtitle}
                 </p>
               )}
@@ -90,7 +111,11 @@ const WorkspaceViewShell: React.FC<WorkspaceViewShellProps> = ({
             className={clsx(
               maxWidthClass,
               'mx-auto',
-              isCompact ? 'px-3.5 py-2' : 'px-3.5 sm:px-6 lg:px-8 py-2 lg:pt-0 lg:pb-3.5'
+              isCompact
+                ? 'px-3.5 py-2'
+                : isShortViewport
+                  ? 'px-3.5 sm:px-6 lg:px-6 py-1.5 lg:pt-0 lg:pb-2.5'
+                  : 'px-3.5 sm:px-6 lg:px-8 py-2 lg:pt-0 lg:pb-3'
             )}
           >
             {headerSubBar}
@@ -109,8 +134,10 @@ const WorkspaceViewShell: React.FC<WorkspaceViewShellProps> = ({
           className={clsx(
             'flex-1 custom-scrollbar',
             isCompact
-              ? 'px-3.5 py-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))]'
-              : 'lg:overflow-y-auto lg:overflow-x-hidden px-3.5 sm:px-6 lg:px-8 py-4 sm:py-5 lg:py-6 pb-[calc(1.25rem+env(safe-area-inset-bottom))] lg:pb-6'
+              ? 'px-3.5 py-3.5 pb-[calc(1.25rem+env(safe-area-inset-bottom))]'
+              : isShortViewport
+                ? 'lg:overflow-y-auto lg:overflow-x-hidden px-3.5 sm:px-6 lg:px-6 py-3 sm:py-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))] lg:pb-4'
+                : 'lg:overflow-y-auto lg:overflow-x-hidden px-3.5 sm:px-6 lg:px-8 py-4 sm:py-5 lg:py-6 pb-[calc(1.25rem+env(safe-area-inset-bottom))] lg:pb-6'
           )}
         >
           <div className={clsx(maxWidthClass, 'mx-auto min-w-0')}>{children}</div>

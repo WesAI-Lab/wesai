@@ -22,6 +22,7 @@ import {
   findActiveHashtagToken,
 } from '../utils/hashtagUtils';
 import type { TagSearchEntry } from '../utils/globalSearchUtils';
+import { useIsShortViewport } from '../hooks/useIsMobile';
 
 interface InputAreaProps {
   onSend: (text: string, attachments: Attachment[]) => void;
@@ -143,6 +144,7 @@ const InputArea: React.FC<InputAreaProps> = ({
   const canSend = (text.trim().length > 0 || attachments.length > 0 || pastedSnippets.length > 0) && !isLoading;
   const isHero = variant === 'hero';
   const isThinking = mode === AppMode.THINKING;
+  const isShortViewport = useIsShortViewport();
 
   const ModeIcon = MODE_ICONS[mode];
   const activeModeColor = MODE_COLORS[mode];
@@ -459,7 +461,9 @@ const InputArea: React.FC<InputAreaProps> = ({
           'w-full',
           isHero
             ? 'px-0'
-            : 'px-3 sm:px-4 pt-1.5 sm:pt-2 pb-[calc(0.875rem+env(safe-area-inset-bottom))] sm:pb-[calc(1.25rem+env(safe-area-inset-bottom))]'
+            : isShortViewport
+              ? 'px-3 sm:px-4 pt-1 pb-[calc(0.625rem+env(safe-area-inset-bottom))]'
+              : 'px-3 sm:px-4 pt-1.5 sm:pt-2 pb-[calc(0.875rem+env(safe-area-inset-bottom))] sm:pb-[calc(1.25rem+env(safe-area-inset-bottom))]'
         )}
       >
         <div className={clsx('mx-auto w-full relative', isHero ? 'max-w-[680px]' : 'max-w-3xl')}>

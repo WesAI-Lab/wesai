@@ -3,6 +3,9 @@ import ChatMessage from './ChatMessage';
 import ThinkingIndicator from './ThinkingIndicator';
 import { Message, Role, AppMode } from '../types';
 import type { AutoPickedSkillMeta } from '../hooks/useChatHandler';
+import { useWorkspaceLayout } from '../contexts/WorkspaceLayoutContext';
+import { useIsCompactNav, useIsShortViewport } from '../hooks/useIsMobile';
+import clsx from 'clsx';
 
 interface ChatStreamProps {
     messages: Message[];
@@ -45,6 +48,10 @@ const ChatStream: React.FC<ChatStreamProps> = ({
     activeSkillId = null,
     onLockAutoSkill,
 }) => {
+    const { isCompact } = useWorkspaceLayout();
+    const isCompactNav = useIsCompactNav();
+    const isShortViewport = useIsShortViewport();
+
     return (
         <div 
             ref={scrollRef}
@@ -52,7 +59,18 @@ const ChatStream: React.FC<ChatStreamProps> = ({
             className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden custom-scrollbar relative flex flex-col items-center"
         >
             <div className="w-full max-w-3xl min-w-0 flex-1 flex flex-col px-1 sm:px-2">
-                <div className="h-[calc(4.25rem+env(safe-area-inset-top))] lg:h-14 shrink-0" />
+                <div
+                    className={clsx(
+                        'shrink-0',
+                        isCompactNav
+                            ? 'h-[calc(4rem+env(safe-area-inset-top))]'
+                            : isCompact
+                              ? 'h-12'
+                              : isShortViewport
+                                ? 'h-11'
+                                : 'h-14'
+                    )}
+                />
 
                 {messages.map((msg, index) => {
                     const isLast = index === messages.length - 1;

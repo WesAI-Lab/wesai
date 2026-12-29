@@ -748,7 +748,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
     <div
       ref={dialogRef}
       tabIndex={-1}
-      className="fixed inset-0 z-[100] flex items-start justify-center pt-6 sm:pt-20 px-3 sm:px-4 outline-none"
+      className="fixed inset-0 z-[100] flex items-start justify-center pt-4 sm:pt-[min(4.5rem,7dvh)] pb-4 px-3 sm:px-4 outline-none"
       role="dialog"
       aria-modal="true"
       aria-label="Search and Commands"
@@ -880,7 +880,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
           id="global-search-listbox"
           role="listbox"
           aria-label="Search and command results"
-          className="max-h-[70vh] sm:max-h-[60vh] overflow-y-auto p-3 space-y-4 custom-scrollbar bg-white dark:bg-[#0b0b0e]"
+          className="max-h-[min(68dvh,500px)] sm:max-h-[min(58dvh,520px)] overflow-y-auto p-3 space-y-4 custom-scrollbar bg-white dark:bg-[#0b0b0e]"
         >
           {/* Quick Actions */}
           {results.actions.length > 0 && (

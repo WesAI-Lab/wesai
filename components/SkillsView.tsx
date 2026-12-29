@@ -49,6 +49,7 @@ import { downloadTextFile } from '../utils/conversationExport';
 import { useToast } from '../contexts/ToastContext';
 import { useConfirm } from '../contexts/ConfirmationContext';
 import { useWorkspaceLayout } from '../contexts/WorkspaceLayoutContext';
+import { useIsShortViewport } from '../hooks/useIsMobile';
 
 interface SkillsViewProps {
   userId?: string;
@@ -92,7 +93,8 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
     setPinnedSkillIds(loadPinnedSkillIds(userId));
   }, [userId]);
 
-  const { isCompact } = useWorkspaceLayout();
+  const { isCompact, isMedium, isWide } = useWorkspaceLayout();
+  const isShortViewport = useIsShortViewport();
   // Editor Modal State
   const [isEditorOpen, setIsEditorOpen] = useState(false);
   const [editingSkillId, setEditingSkillId] = useState<string | null>(null);
@@ -343,11 +345,11 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
               aria-label="Import skills JSON"
               className={clsx(
                 'inline-flex items-center justify-center gap-1.5 min-w-[44px] min-h-[44px] px-2.5 py-2 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-white/[0.06] disabled:opacity-50 transition-colors whitespace-nowrap shrink-0',
-                !isCompact && 'sm:min-w-0 lg:min-h-0 sm:px-3'
+                isWide ? 'lg:min-w-0 lg:min-h-0 sm:px-3 lg:py-1.5' : 'lg:min-h-0 lg:min-w-[36px] lg:py-1.5'
               )}
             >
               {isImporting ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Upload size={14} aria-hidden="true" />}
-              {!isCompact && <span className="hidden md:inline">Import</span>}
+              {isWide && <span>Import</span>}
             </button>
           </Tooltip>
           <Tooltip content="Export visible skills to JSON" side="bottom">
@@ -357,11 +359,11 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
               aria-label="Export skills JSON"
               className={clsx(
                 'inline-flex items-center justify-center gap-1.5 min-w-[44px] min-h-[44px] px-2.5 py-2 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0',
-                !isCompact && 'sm:min-w-0 lg:min-h-0 sm:px-3'
+                isWide ? 'lg:min-w-0 lg:min-h-0 sm:px-3 lg:py-1.5' : 'lg:min-h-0 lg:min-w-[36px] lg:py-1.5'
               )}
             >
               <Download size={14} aria-hidden="true" />
-              {!isCompact && <span className="hidden md:inline">Export</span>}
+              {isWide && <span>Export</span>}
             </button>
           </Tooltip>
           <Tooltip content="New custom skill" side="bottom">
@@ -371,22 +373,22 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
               aria-label="New custom skill"
               className={clsx(
                 'inline-flex items-center justify-center gap-2 min-w-[44px] min-h-[44px] px-2.5 py-2 rounded-xl text-sm font-semibold bg-zinc-900 dark:bg-white text-white dark:text-[#020202] hover:opacity-90 transition-opacity shadow-sm whitespace-nowrap shrink-0',
-                !isCompact && 'sm:min-w-0 lg:min-h-0 sm:px-4'
+                !isCompact && 'lg:min-w-0 lg:min-h-0 sm:px-3.5 lg:py-1.5'
               )}
             >
               <Plus size={16} aria-hidden="true" />
-              {!isCompact && <span className="hidden sm:inline">New custom skill</span>}
+              {!isCompact && <span>{isWide ? 'New custom skill' : 'New skill'}</span>}
             </button>
           </Tooltip>
         </div>
       }
       headerSubBar={
-        <div className="space-y-3">
+        <div className={isShortViewport ? 'space-y-2' : 'space-y-2.5'}>
           {/* Tabs & Search */}
           <div
             className={clsx(
-              'flex flex-col justify-between gap-3',
-              !isCompact && 'sm:flex-row sm:items-center'
+              'flex justify-between gap-2.5',
+              isCompact ? 'flex-col' : 'flex-row items-center'
             )}
           >
             <IconTabBar
@@ -400,7 +402,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
               ]}
             />
 
-            <div className={clsx('relative w-full', !isCompact && 'sm:w-64')}>
+            <div className={clsx('relative', isCompact ? 'w-full' : isMedium ? 'w-52 shrink-0' : 'w-64 shrink-0')}>
               <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
               <input
                 type="text"
@@ -424,7 +426,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
           </div>
 
           {/* Category Filter Chips + Pinned Filter */}
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
             <button
               type="button"
               onClick={() => setPinnedOnly((prev) => !prev)}
@@ -466,7 +468,9 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
         <section
           aria-label="Auto skill picking configuration"
           className={clsx(
-            'mb-6 rounded-2xl border p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 transition-colors',
+            'rounded-2xl border flex justify-between transition-colors',
+            isShortViewport ? 'mb-4 p-3.5 sm:p-4 gap-3' : 'mb-5 p-4 sm:p-5 gap-4',
+            isWide ? 'flex-row items-center' : 'flex-col',
             isAutoDefault
               ? 'bg-primary/[0.06] border-primary/40'
               : 'bg-white dark:bg-[#111114] border-zinc-200 dark:border-white/10'
@@ -538,7 +542,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                 <p className="text-xs text-zinc-400 mt-1">Try adjusting your search query or category filter.</p>
               </div>
             ) : (
-              <div className={clsx('grid gap-4', isCompact ? 'grid-cols-1' : 'grid-cols-1 md:grid-cols-2')}>
+              <div className={clsx('grid gap-4', isWide ? 'grid-cols-2' : 'grid-cols-1')}>
                 {filteredTemplates.map((skill) => {
                   const isDefault = defaultSkillId === skill.id;
                   const isExpanded = Boolean(expandedSkillIds[skill.id]);
@@ -679,7 +683,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                 </button>
               </div>
             ) : (
-              <div className={clsx('grid gap-4', isCompact ? 'grid-cols-1' : 'grid-cols-1 md:grid-cols-2')}>
+              <div className={clsx('grid gap-4', isWide ? 'grid-cols-2' : 'grid-cols-1')}>
                 {filteredCustom.map((skill) => {
                   const isDefault = defaultSkillId === skill.id;
                   const isExpanded = Boolean(expandedSkillIds[skill.id]);

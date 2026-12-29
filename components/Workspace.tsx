@@ -57,6 +57,12 @@ import {
     formatSessionAsMarkdown,
 } from '../utils/conversationExport';
 import type { LibraryArtifactItem } from '../utils/artifactExtractor';
+import { useIsCompactNav } from '../hooks/useIsMobile';
+import {
+    DESKTOP_SIDEBAR_BREAKPOINT_PX,
+    SIDEBAR_COLLAPSED_WIDTH_PX,
+    shouldAutoCollapseSidebarForArtifact,
+} from '../utils/responsiveLayout';
 
 const ArtifactSessionSync: React.FC<{ sessionId: string | null }> = ({ sessionId }) => {
     const { closeArtifact } = useArtifact();
@@ -86,6 +92,7 @@ const ImagePreview = React.lazy(() => import('./ImagePreview'));
 
 const LazyArtifactPanel: React.FC<{
     userId: string;
+    reservedSidebarWidth: number;
     onSaveToLibrary?: (
         artifact: ArtifactItem,
         newContent: string,
@@ -97,7 +104,7 @@ const LazyArtifactPanel: React.FC<{
         }
     ) => Promise<void>;
     onTemplatePublished?: () => void;
-}> = ({ userId, onSaveToLibrary, onTemplatePublished }) => {
+}> = ({ userId, reservedSidebarWidth, onSaveToLibrary, onTemplatePublished }) => {
     const { activeArtifact } = useArtifact();
     const [hasEverOpened, setHasEverOpened] = useState(() => Boolean(activeArtifact));
 
@@ -115,6 +122,7 @@ const LazyArtifactPanel: React.FC<{
         <Suspense fallback={null}>
             <ArtifactPanel
                 userId={userId}
+                reservedSidebarWidth={reservedSidebarWidth}
                 onSaveToLibrary={onSaveToLibrary}
                 onTemplatePublished={onTemplatePublished}
             />
@@ -412,6 +420,47 @@ const WorkspaceInner: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAcc
 
     // --- UI State Layer ---
     const ui = useWorkspaceUI({ user, isInitializing });
+    const isCompactNav = useIsCompactNav();
+    const [desktopSidebarWidth, setDesktopSidebarWidth] = useState(260);
+    const reservedSidebarWidth = isCompactNav
+        ? 0
+        : ui.desktopSidebarOpen
+          ? desktopSidebarWidth
+          : SIDEBAR_COLLAPSED_WIDTH_PX;
+    const isArtifactVisible = Boolean(activeArtifact && isPanelOpen);
+    const autoCollapsedForArtifactRef = useRef(false);
+    const prevArtifactVisibleRef = useRef(false);
+
+    useEffect(() => {
+        if (ui.desktopSidebarOpen) {
+            autoCollapsedForArtifactRef.current = false;
+        }
+    }, [ui.desktopSidebarOpen]);
+
+    useEffect(() => {
+        const wasVisible = prevArtifactVisibleRef.current;
+        prevArtifactVisibleRef.current = isArtifactVisible;
+        if (typeof window === 'undefined') return;
+
+        if (!wasVisible && isArtifactVisible) {
+            if (shouldAutoCollapseSidebarForArtifact(window.innerWidth, ui.desktopSidebarOpen)) {
+                autoCollapsedForArtifactRef.current = true;
+                ui.setDesktopSidebarOpen(false);
+            }
+        } else if (wasVisible && !isArtifactVisible) {
+            if (
+                autoCollapsedForArtifactRef.current &&
+                !ui.desktopSidebarOpen &&
+                window.innerWidth >= DESKTOP_SIDEBAR_BREAKPOINT_PX
+            ) {
+                autoCollapsedForArtifactRef.current = false;
+                ui.setDesktopSidebarOpen(true);
+            } else {
+                autoCollapsedForArtifactRef.current = false;
+            }
+        }
+    }, [isArtifactVisible, ui.desktopSidebarOpen, ui.setDesktopSidebarOpen]);
+
     const { theme, toggleTheme } = useTheme();
     const { addToast } = useToast();
     const confirm = useConfirm();
@@ -1495,6 +1544,7 @@ const WorkspaceInner: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAcc
                             : undefined
                     }
                     isAdminOpen={activeView === 'admin'}
+                    onWidthChange={setDesktopSidebarWidth}
                 />
                 
                 <main id="main" ref={mainRef} tabIndex={-1} className="flex-1 flex flex-col h-full relative min-w-0 transition-all duration-300 outline-none overflow-hidden">
@@ -1694,6 +1744,7 @@ const WorkspaceInner: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAcc
                 {(activeView === 'library' || activeView === 'projects' || activeView === 'tasks' || (activeView === 'chat' && currentMode !== AppMode.LIVE)) && (
                     <LazyArtifactPanel
                         userId={user.id}
+                        reservedSidebarWidth={reservedSidebarWidth}
                         onSaveToLibrary={handleSaveArtifactToLibrary}
                         onTemplatePublished={() => {
                             addToast('Template published!', 'success', {

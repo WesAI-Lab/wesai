@@ -115,7 +115,7 @@ const ProjectsView: React.FC<ProjectsViewProps> = ({
 }) => {
   const { addToast } = useToast();
   const confirm = useConfirm();
-  const { isCompact, isWide } = useWorkspaceLayout();
+  const { isCompact, isMedium, isWide } = useWorkspaceLayout();
   const [activeTab, setActiveTab] = useState<'folders' | 'templates'>('folders');
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(
     () => initialProjectId || projects[0]?.id || null
@@ -424,7 +424,7 @@ const ProjectsView: React.FC<ProjectsViewProps> = ({
   };
 
   const headerActions = (
-    <div className={clsx('flex items-center', isCompact ? 'gap-1' : 'gap-1 sm:gap-2')}>
+    <div className={clsx('flex items-center', isCompact ? 'gap-1' : 'gap-1.5 sm:gap-2')}>
       <Tooltip content={`Cross-chat recall: ${workspaceRecallEnabled ? 'On' : 'Off'}`} side="bottom">
         <button
           type="button"
@@ -434,14 +434,19 @@ const ProjectsView: React.FC<ProjectsViewProps> = ({
           aria-label={`Cross-chat recall: ${workspaceRecallEnabled ? 'On' : 'Off'}`}
           className={clsx(
             'inline-flex items-center justify-center gap-2 min-w-[44px] min-h-[44px] px-2.5 py-2 rounded-xl text-xs font-medium border transition-colors whitespace-nowrap shrink-0',
-            !isCompact && 'sm:min-w-0 lg:min-h-0 sm:px-3',
+            !isCompact && 'lg:min-w-0 lg:min-h-0 sm:px-3 lg:py-1.5',
             workspaceRecallEnabled
               ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
               : 'border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] text-zinc-600 dark:text-zinc-300'
           )}
         >
           <History size={15} className="shrink-0" aria-hidden="true" />
-          {!isCompact && <span className="hidden sm:inline">Cross-chat recall: {workspaceRecallEnabled ? 'On' : 'Off'}</span>}
+          {!isCompact && (
+            <span>
+              {isWide ? 'Cross-chat recall: ' : isMedium ? 'Recall: ' : ''}
+              {workspaceRecallEnabled ? 'On' : 'Off'}
+            </span>
+          )}
         </button>
       </Tooltip>
 
@@ -452,11 +457,11 @@ const ProjectsView: React.FC<ProjectsViewProps> = ({
           aria-label="New project"
           className={clsx(
             'inline-flex items-center justify-center gap-2 min-w-[44px] min-h-[44px] px-2.5 py-2 rounded-xl bg-accent-solid text-xs font-semibold shadow-sm hover:opacity-90 transition-opacity whitespace-nowrap shrink-0',
-            !isCompact && 'sm:min-w-0 lg:min-h-0 sm:px-3.5'
+            !isCompact && 'lg:min-w-0 lg:min-h-0 sm:px-3.5 lg:py-1.5'
           )}
         >
           <FolderPlus size={15} aria-hidden="true" />
-          {!isCompact && <span className="hidden sm:inline">New project</span>}
+          {!isCompact && <span>{isWide ? 'New project' : 'New'}</span>}
         </button>
       </Tooltip>
     </div>
@@ -497,7 +502,7 @@ const ProjectsView: React.FC<ProjectsViewProps> = ({
     >
       {activeTab === 'templates' ? (
         <div role="tabpanel" aria-label="Starter Templates" className="max-w-6xl pb-10 space-y-4">
-          <div className={clsx('grid gap-4', isCompact ? 'grid-cols-1' : 'grid-cols-1 md:grid-cols-2')}>
+          <div className={clsx('grid gap-4', isWide ? 'grid-cols-2' : 'grid-cols-1')}>
             {PROJECT_TEMPLATES.map((template) => {
               const colorMeta = PROJECT_COLOR_META[template.color] || PROJECT_COLOR_META.indigo;
               const isExpanded = Boolean(expandedTemplateIds[template.id]);
@@ -674,7 +679,7 @@ const ProjectsView: React.FC<ProjectsViewProps> = ({
                     No folders match "{projectSearch.trim()}"
                   </div>
                 ) : (
-                  <div className="space-y-1 max-h-72 lg:max-h-none overflow-y-auto custom-scrollbar">
+                  <div className={clsx('space-y-1 overflow-y-auto custom-scrollbar', isWide ? 'max-h-none' : 'max-h-56')}>
                     {visibleProjects.map((project) => {
                       const isSelected = !isCreating && selectedProject?.id === project.id;
                       const colorMeta = PROJECT_COLOR_META[project.color] || PROJECT_COLOR_META.indigo;
@@ -730,7 +735,10 @@ const ProjectsView: React.FC<ProjectsViewProps> = ({
           >
             <form
               onSubmit={handleSave}
-              className="rounded-2xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] p-4 sm:p-6 space-y-4"
+              className={clsx(
+                'rounded-2xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] space-y-4',
+                isWide ? 'p-5 sm:p-6' : 'p-4'
+              )}
             >
               <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-zinc-100 dark:border-white/10">
                 <div className="min-w-0">
@@ -996,8 +1004,8 @@ const ProjectsView: React.FC<ProjectsViewProps> = ({
             </form>
 
             {!isCreating && selectedProject && (
-              <div className="rounded-2xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] p-4 sm:p-5 space-y-4">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className={clsx('rounded-2xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] space-y-4', isWide ? 'p-5' : 'p-4')}>
+                <div className={clsx('flex justify-between gap-3', isWide ? 'flex-row items-center' : 'flex-col')}>
                   <div>
                     <h3 className="text-sm font-semibold text-zinc-900 dark:text-white">
                       Chats in this project ({projectSessions.length})
@@ -1008,8 +1016,8 @@ const ProjectsView: React.FC<ProjectsViewProps> = ({
                   </div>
 
                   {unassignedSessions.length > 0 && (
-                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto min-w-0">
-                      <div className="relative w-full sm:w-60">
+                    <div className={clsx('flex items-stretch gap-2 min-w-0', isCompact ? 'flex-col w-full' : 'flex-row items-center w-auto')}>
+                      <div className={clsx('relative', isCompact ? 'w-full' : 'w-60')}>
                         <button
                           type="button"
                           onClick={() => setIsAttachDropdownOpen((prev) => !prev)}

@@ -11,6 +11,8 @@ import { Message, AppMode, Attachment, Skill, Project } from '../types';
 import { PROJECT_COLOR_META } from '../utils/projectUtils';
 import type { TagSearchEntry } from '../utils/globalSearchUtils';
 import type { AutoPickedSkillMeta } from '../hooks/useChatHandler';
+import { useWorkspaceLayout } from '../contexts/WorkspaceLayoutContext';
+import { useIsCompactNav, useIsShortViewport } from '../hooks/useIsMobile';
 
 interface ChatInterfaceProps {
   // Stream Props
@@ -187,6 +189,11 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
     };
   }, [isProjectMenuOpen, isExportMenuOpen]);
 
+  const { isCompact } = useWorkspaceLayout();
+  const isCompactNav = useIsCompactNav();
+  const isShortViewport = useIsShortViewport();
+  const useInlineHeader = isCompact || isCompactNav;
+
   const activeProject = activeProjectId
     ? projects.find((p) => p.id === activeProjectId) ?? null
     : null;
@@ -198,7 +205,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
   return (
     <>
       <h1 className="sr-only">WesAI Chat</h1>
-      {/* Header / Thread Actions: slim overlay bar on mobile/tablet, compact floating actions on desktop; hides on scroll-up for distraction-free reading */}
+      {/* Header / Thread Actions: inline bar on compact nav or narrow split panes, floating compact actions on wide desktop */}
       <header
         aria-label="Chat thread toolbar"
         onFocusCapture={() => setHeaderHasFocus(true)}
@@ -208,31 +215,42 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
           }
         }}
         className={clsx(
-          'absolute top-0 inset-x-0 z-20 flex items-center justify-between gap-2 px-3 pb-2 pt-[calc(0.5rem+env(safe-area-inset-top))] lg:inset-x-auto lg:top-4 lg:right-4 lg:p-0 lg:justify-end transition-[transform,opacity] duration-200 ease-out motion-reduce:transition-none',
+          'absolute z-20 flex items-center justify-between gap-2 transition-[transform,opacity] duration-200 ease-out motion-reduce:transition-none',
+          useInlineHeader
+            ? isCompactNav
+              ? 'top-0 inset-x-0 px-3 pb-2 pt-[calc(0.5rem+env(safe-area-inset-top))]'
+              : 'top-0 inset-x-0 px-3 py-1.5'
+            : 'inset-x-auto top-3 right-4 p-0 justify-end',
           shouldHideHeader
-            ? '-translate-y-full lg:-translate-y-4 opacity-0 pointer-events-none'
+            ? useInlineHeader
+              ? '-translate-y-full opacity-0 pointer-events-none'
+              : '-translate-y-4 opacity-0 pointer-events-none'
             : 'opacity-100'
         )}
       >
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 -z-10 border-b border-zinc-200/80 dark:border-white/10 bg-white/85 dark:bg-[#0a0a0c]/85 backdrop-blur-md lg:hidden"
-        />
-        <div className="flex items-center gap-2 min-w-0 lg:hidden">
-          {onOpenMobileMenu && (
-            <button
-              type="button"
-              onClick={onOpenMobileMenu}
-              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-zinc-100/80 dark:bg-white/5 border border-zinc-200/80 dark:border-white/10 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-colors shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-              aria-label="Open Sidebar"
-            >
-              <Menu size={20} />
-            </button>
-          )}
-          <span className="hidden sm:inline text-sm font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 truncate">
-            WesAI
-          </span>
-        </div>
+        {useInlineHeader && (
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 -z-10 border-b border-zinc-200/80 dark:border-white/10 bg-white/85 dark:bg-[#0a0a0c]/85 backdrop-blur-md"
+          />
+        )}
+        {isCompactNav && (
+          <div className="flex items-center gap-2 min-w-0">
+            {onOpenMobileMenu && (
+              <button
+                type="button"
+                onClick={onOpenMobileMenu}
+                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-zinc-100/80 dark:bg-white/5 border border-zinc-200/80 dark:border-white/10 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-colors shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                aria-label="Open Sidebar"
+              >
+                <Menu size={20} />
+              </button>
+            )}
+            <span className="hidden sm:inline text-sm font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 truncate">
+              WesAI
+            </span>
+          </div>
+        )}
 
         <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 ml-auto">
         {onSelectSessionProject && (
@@ -252,10 +270,13 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
                 aria-expanded={isProjectMenuOpen}
                 aria-label={activeProject ? `Project: ${activeProject.name}` : 'Assign chat to a Project'}
                 className={clsx(
-                  'min-h-[44px] lg:min-h-[38px] px-2.5 lg:px-3 flex items-center gap-1.5 rounded-xl lg:rounded-lg backdrop-blur-md border text-xs font-medium transition-all shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-primary',
+                  'px-2.5 lg:px-3 flex items-center gap-1.5 backdrop-blur-md border text-xs font-medium transition-all shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-primary',
+                  isCompactNav ? 'min-h-[44px] rounded-xl' : 'min-h-[34px] rounded-lg',
                   activeProject
                     ? 'bg-primary/15 border-primary/35 text-accent-ink dark:text-primary'
-                    : 'bg-zinc-50 dark:bg-zinc-900/80 lg:bg-white/50 lg:dark:bg-zinc-800/50 border-zinc-200/80 dark:border-white/10 text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white'
+                    : useInlineHeader
+                      ? 'bg-zinc-50 dark:bg-zinc-900/80 border-zinc-200/80 dark:border-white/10 text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white'
+                      : 'bg-white/60 dark:bg-zinc-800/60 border-zinc-200/80 dark:border-white/10 text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white'
                 )}
               >
                 {activeProject ? (
@@ -269,7 +290,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
                 ) : (
                   <FolderKanban size={14} className="shrink-0" aria-hidden="true" />
                 )}
-                <span className="truncate max-w-[104px] sm:max-w-[160px] lg:max-w-[140px]">
+                <span className="truncate max-w-[92px] sm:max-w-[140px]">
                   {activeProject ? activeProject.name : 'Project'}
                 </span>
                 <ChevronDown size={13} className="shrink-0 opacity-70" aria-hidden="true" />
@@ -384,9 +405,12 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
                   : 'Enable cross-chat workspace recall'
               }
               className={clsx(
-                'min-h-[44px] min-w-[44px] lg:min-h-[38px] lg:min-w-0 px-2.5 flex items-center justify-center gap-1.5 rounded-xl lg:rounded-lg backdrop-blur-md border text-xs font-medium transition-all shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-primary',
+                'px-2.5 flex items-center justify-center gap-1.5 backdrop-blur-md border text-xs font-medium transition-all shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-primary',
+                isCompactNav ? 'min-h-[44px] min-w-[44px] rounded-xl' : 'min-h-[34px] rounded-lg',
                 workspaceRecallEnabled
-                  ? 'bg-zinc-50 dark:bg-zinc-900/85 lg:bg-white/60 lg:dark:bg-zinc-800/60 border-zinc-200/90 dark:border-white/15 text-zinc-800 dark:text-zinc-100'
+                  ? useInlineHeader
+                    ? 'bg-zinc-50 dark:bg-zinc-900/85 border-zinc-200/90 dark:border-white/15 text-zinc-800 dark:text-zinc-100'
+                    : 'bg-white/60 dark:bg-zinc-800/60 border-zinc-200/90 dark:border-white/15 text-zinc-800 dark:text-zinc-100'
                   : 'bg-zinc-50/70 dark:bg-zinc-900/60 border-zinc-200/70 dark:border-white/10 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200'
               )}
             >
@@ -395,9 +419,11 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
                 className={clsx('shrink-0', workspaceRecallEnabled && 'text-accent-ink dark:text-primary')}
                 aria-hidden="true"
               />
-              <span className="hidden md:inline">
-                {workspaceRecallEnabled ? 'Recall On' : 'Recall Off'}
-              </span>
+              {!isCompact && (
+                <span className="hidden md:inline">
+                  {workspaceRecallEnabled ? 'Recall On' : 'Recall Off'}
+                </span>
+              )}
             </button>
           </Tooltip>
         )}
@@ -411,7 +437,10 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
                 aria-haspopup="menu"
                 aria-expanded={isExportMenuOpen}
                 aria-label="Export conversation"
-                className="min-h-[44px] min-w-[44px] lg:min-h-[38px] lg:min-w-[38px] flex items-center justify-center rounded-xl lg:rounded-lg bg-zinc-50 dark:bg-zinc-900/80 lg:bg-white/50 lg:dark:bg-zinc-800/50 backdrop-blur-md border border-zinc-200/80 dark:border-white/10 text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 transition-all shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                className={clsx(
+                  'flex items-center justify-center backdrop-blur-md border border-zinc-200/80 dark:border-white/10 text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 transition-all shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-primary',
+                  isCompactNav ? 'min-h-[44px] min-w-[44px] rounded-xl bg-zinc-50 dark:bg-zinc-900/80' : 'min-h-[34px] min-w-[34px] rounded-lg bg-white/60 dark:bg-zinc-800/60'
+                )}
               >
                 <Download size={15} aria-hidden="true" />
               </button>
@@ -458,7 +487,10 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
               type="button"
               onClick={onClearThread}
               aria-label="Reset thread context"
-              className="min-h-[44px] min-w-[44px] lg:min-h-[38px] lg:min-w-[38px] flex items-center justify-center rounded-xl lg:rounded-lg bg-zinc-50 dark:bg-zinc-900/80 lg:bg-white/50 lg:dark:bg-zinc-800/50 backdrop-blur-md border border-zinc-200/80 dark:border-white/10 text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 transition-all shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              className={clsx(
+                'flex items-center justify-center backdrop-blur-md border border-zinc-200/80 dark:border-white/10 text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 transition-all shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-primary',
+                isCompactNav ? 'min-h-[44px] min-w-[44px] rounded-xl bg-zinc-50 dark:bg-zinc-900/80' : 'min-h-[34px] min-w-[34px] rounded-lg bg-white/60 dark:bg-zinc-800/60'
+              )}
             >
               <RotateCcw size={16} />
             </button>
@@ -525,7 +557,12 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
           {showScrollButton && <ScrollToBottomButton onClick={onScrollToBottom} />}
 
           {/* Input Area */}
-          <div className="w-full shrink-0 bg-gradient-to-t from-[#f3f4f7] dark:from-[#020202] via-[#f3f4f7]/90 dark:via-[#020202]/90 to-transparent pt-3 sm:pt-5">
+          <div
+            className={clsx(
+              'w-full shrink-0 bg-gradient-to-t from-[#f3f4f7] dark:from-[#020202] via-[#f3f4f7]/90 dark:via-[#020202]/90 to-transparent',
+              isShortViewport ? 'pt-2' : 'pt-3 sm:pt-5'
+            )}
+          >
             {memorySuggestions.length > 0 &&
               onSaveMemorySuggestion &&
               onSaveAllMemorySuggestions &&

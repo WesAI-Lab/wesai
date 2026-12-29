@@ -150,7 +150,7 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
   isSidebarCollapsed = false,
 }) => {
   const { activeArtifact, openArtifact } = useArtifact();
-  const { isCompact, isMedium } = useWorkspaceLayout();
+  const { isCompact, isMedium, isWide } = useWorkspaceLayout();
   const confirm = useConfirm();
   const { addToast } = useToast();
   const [filter, setFilter] = useState<FilterKey>('all');
@@ -503,7 +503,7 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
               )}
             >
               <FolderOpen size={13} aria-hidden="true" />
-              {!isCompact && <span className="hidden sm:inline">Artifacts</span>}
+              {!isCompact && <span>Artifacts</span>}
             </button>
             <button
               type="button"
@@ -517,7 +517,7 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
               )}
             >
               <Link2 size={13} aria-hidden="true" />
-              {!isCompact && <span className="hidden sm:inline">Shared Links</span>}
+              {!isCompact && <span>{isWide ? 'Shared Links' : 'Links'}</span>}
               {sharedLinksLoaded && sharedLinks.length > 0 && (
                 <span className="tabular-nums text-[10px] opacity-75">{sharedLinks.length}</span>
               )}
@@ -531,11 +531,11 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
                 aria-label="Library Insights"
                 className={clsx(
                   'inline-flex items-center justify-center gap-1.5 min-w-[44px] min-h-[44px] rounded-xl text-xs font-semibold bg-primary/10 text-accent-ink border border-primary/20 hover:bg-primary/20 transition-colors whitespace-nowrap shrink-0',
-                  isCompact ? 'px-2.5 py-2' : 'sm:min-w-0 lg:min-h-0 px-2.5 sm:px-3 py-2 sm:py-1.5'
+                  isWide ? 'sm:min-w-0 lg:min-h-0 px-3 py-1.5' : 'lg:min-h-0 lg:min-w-[36px] px-2.5 py-1.5'
                 )}
               >
                 <Sparkles size={14} aria-hidden="true" />
-                {!isCompact && <span className="hidden md:inline">Insights</span>}
+                {isWide && <span>Insights</span>}
               </button>
             </Tooltip>
           )}
@@ -545,8 +545,8 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
         activeTab === 'links' ? (
           <div
             className={clsx(
-              'flex flex-col justify-between gap-2',
-              !isCompact && 'sm:flex-row sm:items-center sm:gap-3'
+              'flex justify-between gap-2',
+              isWide ? 'flex-row items-center gap-3' : 'flex-col'
             )}
           >
             <p className="text-xs text-zinc-500 dark:text-zinc-400">
@@ -554,7 +554,7 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
                 ? 'Loading published links…'
                 : `${sharedLinks.length} active shared ${sharedLinks.length === 1 ? 'link' : 'links'}`}
             </p>
-            <div className="flex items-center gap-2 w-full sm:w-auto">
+            <div className={clsx('flex items-center gap-2', isWide ? 'w-auto' : 'w-full')}>
               <button
                 type="button"
                 onClick={() => void loadSharedLinks()}
@@ -564,7 +564,7 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
                 <RefreshCw size={13} className={sharedLinksLoading ? 'animate-spin' : undefined} aria-hidden="true" />
                 <span>Refresh</span>
               </button>
-              <div className={clsx('relative flex-1 min-w-[140px]', !isCompact && 'sm:flex-initial sm:w-60')}>
+              <div className={clsx('relative flex-1 min-w-[140px]', isWide && 'flex-initial w-60')}>
                 <Search
                   size={14}
                   className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400 pointer-events-none"
@@ -593,8 +593,8 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
         ) : (
         <div
           className={clsx(
-            'flex flex-col justify-between gap-2',
-            !isCompact && 'sm:flex-row sm:items-center sm:gap-3'
+            'flex justify-between gap-2',
+            isWide ? 'flex-row items-center gap-3' : 'flex-col'
           )}
         >
           <IconTabBar
@@ -624,8 +624,8 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
           />
           <div
             className={clsx(
-              'flex flex-wrap items-center gap-2 w-full shrink-0',
-              !isCompact && 'sm:w-auto sm:flex-nowrap'
+              'flex items-center gap-2 shrink-0',
+              isWide ? 'w-auto flex-nowrap' : 'w-full flex-wrap'
             )}
           >
             <Tooltip content={favoritesOnly ? 'Show all artifacts' : 'Show favorites only'} side="bottom">
@@ -642,7 +642,7 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
                 )}
               >
                 <Star size={13} className={favoritesOnly ? 'fill-current' : undefined} aria-hidden="true" />
-                {!isCompact && <span className="hidden md:inline">Favorites</span>}
+                {isWide && <span>Favorites</span>}
                 {favoritesCount > 0 && (
                   <span className="tabular-nums text-[11px] opacity-80">{favoritesCount}</span>
                 )}
@@ -660,7 +660,7 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
                 </option>
               ))}
             </select>
-            <div className={clsx('relative flex-1 min-w-[140px] shrink-0', !isCompact && 'sm:flex-initial sm:w-48 lg:w-56')}>
+            <div className={clsx('relative flex-1 min-w-[140px] shrink-0', isWide && 'flex-initial w-52')}>
               <Search
                 size={14}
                 className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400 pointer-events-none"

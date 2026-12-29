@@ -291,7 +291,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
       <div
         ref={dialogRef}
         tabIndex={-1}
-        className="fixed inset-0 z-[90] flex items-center justify-center overflow-hidden p-2 sm:p-6 outline-none"
+        className="fixed inset-0 z-[90] flex items-center justify-center overflow-hidden p-2 sm:p-4 outline-none"
         role="dialog"
         aria-modal="true"
         aria-label="Settings"

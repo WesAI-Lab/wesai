@@ -61,6 +61,7 @@ interface SidebarProps {
   isSkillsOpen?: boolean;
   onOpenAdmin?: () => void;
   isAdminOpen?: boolean;
+  onWidthChange?: (width: number) => void;
 }
 
 const Sidebar: React.FC<SidebarProps> = ({ 
@@ -102,7 +103,8 @@ const Sidebar: React.FC<SidebarProps> = ({
   onOpenSkills,
   isSkillsOpen,
   onOpenAdmin,
-  isAdminOpen
+  isAdminOpen,
+  onWidthChange,
 }) => {
   const [isCustomizeOpen, setIsCustomizeOpen] = React.useState(false);
   const [isMoreOpen, setIsMoreOpen] = React.useState(false);
@@ -141,6 +143,10 @@ const Sidebar: React.FC<SidebarProps> = ({
       maxWidth: 450,
       storageKey: 'wesai_sidebar_width'
   });
+
+  React.useEffect(() => {
+      onWidthChange?.(width);
+  }, [width, onWidthChange]);
 
   return (
     <>
