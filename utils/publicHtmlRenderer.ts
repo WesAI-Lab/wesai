@@ -49,6 +49,15 @@ export function getRouteMeta(pathname: string): RouteMeta {
       ogType: 'article',
     };
   }
+  if (normalized === '/vscode-extention' || normalized === '/vscode-extension') {
+    return {
+      title: 'VS Code Extension — WesAI',
+      description:
+        'Download the WesAI VS Code extension starter connected to your WesAI streaming workspace with sidebar chat, editor selection prompts, and diagnostics repair.',
+      canonicalPath: '/vscode-extention',
+      ogType: 'website',
+    };
+  }
   return {
     title: 'WesAI — AI Research, Document & Artifact Workspace',
     description: DEFAULT_DESCRIPTION,
@@ -99,6 +108,7 @@ function renderPublicSsrHeaderHtml(): string {
     <nav aria-label="Primary navigation" style="display:flex;flex-wrap:wrap;gap:20px;font-size:14px;">
       <a href="/#workflows">Workflows</a>
       <a href="/#capabilities">Capabilities</a>
+      <a href="/vscode-extention">VS Code</a>
       <a href="/privacy">Privacy Policy</a>
       <a href="/terms">Terms of Service</a>
     </nav>
@@ -215,6 +225,16 @@ export function renderPublicShellHtml(templateHtml: string, options: PublicHtmlO
     ssrRootContent = renderLegalDocumentHtml(LEGAL_COPY.privacy);
   } else if (normalizedPath === '/terms') {
     ssrRootContent = renderLegalDocumentHtml(LEGAL_COPY.terms);
+  } else if (normalizedPath === '/vscode-extention' || normalizedPath === '/vscode-extension') {
+    ssrRootContent = `<div data-ssr="wesai-vscode" style="max-width:1120px;margin:0 auto;padding:32px 20px;font-family:'Plus Jakarta Sans',system-ui,sans-serif;line-height:1.6;">
+  ${renderPublicSsrHeaderHtml()}
+  <main id="main" style="margin-top:40px;">
+    <h1 style="font-size:36px;line-height:1.15;margin:0 0 12px;">WesAI for VS Code</h1>
+    <p style="max-width:680px;">Download the native VS Code starter extension wired directly to your WesAI streaming backend, with sidebar chat, editor selection actions, and diagnostics repair.</p>
+    <p style="margin-top:20px;"><a href="/api/vscode-extension/download">Download Extension Starter (.zip)</a></p>
+  </main>
+  ${renderPublicSsrFooterHtml()}
+</div>`;
   }
 
   if (ssrRootContent) {
@@ -248,6 +268,7 @@ export function renderSitemapXml(
 
   const routes: Array<{ path: string; changefreq: string; priority: string }> = [
     { path: '/', changefreq: 'weekly', priority: '1.0' },
+    { path: '/vscode-extention', changefreq: 'weekly', priority: '0.8' },
     { path: '/privacy', changefreq: 'monthly', priority: '0.7' },
     { path: '/terms', changefreq: 'monthly', priority: '0.5' },
   ];

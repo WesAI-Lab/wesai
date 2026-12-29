@@ -72,7 +72,13 @@ export function isStaticAssetRequestPath(pathname: string): boolean {
  */
 export function isKnownAppRoute(pathname: string): boolean {
   const clean = sanitizeLocalRedirectPath(pathname).split('?')[0]?.split('#')[0] || '/';
-  if (clean === '/' || clean === '/privacy' || clean === '/terms') {
+  if (
+    clean === '/' ||
+    clean === '/privacy' ||
+    clean === '/terms' ||
+    clean === '/vscode-extention' ||
+    clean === '/vscode-extension'
+  ) {
     return true;
   }
   return Boolean(parseShareIdFromPathname(clean));

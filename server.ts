@@ -107,6 +107,10 @@ import {
   type BackgroundJobStatus,
   type SanitizedBackgroundJobInput,
 } from './utils/backgroundJobUtils';
+import {
+  buildExtensionBundleZip,
+  collectExtensionBundleFiles,
+} from './utils/vscodeExtensionBundle';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -2741,6 +2745,50 @@ async function startServer() {
       .trim();
     return forwardedHost ? `${forwardedProto}://${forwardedHost}` : '';
   };
+
+  app.get('/api/vscode-extension/bundle', (req, res) => {
+    try {
+      const requestedServerUrl =
+        typeof req.query.serverUrl === 'string' && req.query.serverUrl.trim()
+          ? req.query.serverUrl
+          : resolvePublicAppUrl(req);
+      const bundle = collectExtensionBundleFiles(__dirname, requestedServerUrl);
+      res.status(200).json({
+        name: 'wesai-vscode',
+        version: '0.1.0',
+        archiveName: 'wesai-vscode-extension.zip',
+        serverUrl: bundle.serverUrl,
+        files: bundle.files,
+      });
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Unable to read extension starter bundle.',
+      });
+    }
+  });
+
+  app.get('/api/vscode-extension/download', (req, res) => {
+    try {
+      const requestedServerUrl =
+        typeof req.query.serverUrl === 'string' && req.query.serverUrl.trim()
+          ? req.query.serverUrl
+          : resolvePublicAppUrl(req);
+      const { archive } = buildExtensionBundleZip(__dirname, requestedServerUrl);
+      res
+        .status(200)
+        .set({
+          'Content-Type': 'application/zip',
+          'Content-Disposition': 'attachment; filename="wesai-vscode-extension.zip"',
+          'Content-Length': String(archive.length),
+          'Cache-Control': 'no-store',
+        })
+        .send(archive);
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Unable to build VS Code extension archive.',
+      });
+    }
+  });
 
   app.get('/sitemap.xml', (req, res) => {
     const xml = renderSitemapXml(resolvePublicAppUrl(req));

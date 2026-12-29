@@ -1,0 +1,139 @@
+{
+  "name": "wesai-vscode",
+  "displayName": "WesAI for VS Code",
+  "description": "Stream WesAI AI coding, reasoning, search, and diagnostics fixes directly inside your VS Code sidebar and editor.",
+  "version": "0.1.0",
+  "publisher": "wesai",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Chat",
+    "Programming Languages",
+    "Other"
+  ],
+  "icon": "media/wesai-icon.svg",
+  "main": "./out/extension.js",
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "wesai",
+          "title": "WesAI",
+          "icon": "media/wesai-icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "wesai": [
+        {
+          "type": "webview",
+          "id": "wesai.chatView",
+          "name": "WesAI Chat"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "wesai.openChat",
+        "title": "WesAI: Open Chat Sidebar"
+      },
+      {
+        "command": "wesai.askSelection",
+        "title": "WesAI: Ask About Selection or File"
+      },
+      {
+        "command": "wesai.explainSelection",
+        "title": "WesAI: Explain Selection"
+      },
+      {
+        "command": "wesai.refactorSelection",
+        "title": "WesAI: Refactor Selection"
+      },
+      {
+        "command": "wesai.fixDiagnostics",
+        "title": "WesAI: Fix Errors in Active File"
+      },
+      {
+        "command": "wesai.configureServer",
+        "title": "WesAI: Set Server URL"
+      },
+      {
+        "command": "wesai.setAuthToken",
+        "title": "WesAI: Set or Clear Auth Token"
+      }
+    ],
+    "menus": {
+      "editor/context": [
+        {
+          "command": "wesai.askSelection",
+          "when": "editorTextFocus",
+          "group": "wesai@1"
+        },
+        {
+          "command": "wesai.explainSelection",
+          "when": "editorHasSelection",
+          "group": "wesai@2"
+        },
+        {
+          "command": "wesai.refactorSelection",
+          "when": "editorHasSelection",
+          "group": "wesai@3"
+        },
+        {
+          "command": "wesai.fixDiagnostics",
+          "when": "editorTextFocus",
+          "group": "wesai@4"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "wesai.openChat",
+        "key": "ctrl+shift+w",
+        "mac": "cmd+shift+w"
+      },
+      {
+        "command": "wesai.askSelection",
+        "key": "ctrl+shift+l",
+        "mac": "cmd+shift+l",
+        "when": "editorTextFocus"
+      }
+    ],
+    "configuration": {
+      "title": "WesAI",
+      "properties": {
+        "wesai.serverUrl": {
+          "type": "string",
+          "default": "https://wesai.onrender.com",
+          "description": "Base URL of your WesAI workspace server (e.g. https://your-wesai-host)."
+        },
+        "wesai.defaultMode": {
+          "type": "string",
+          "enum": [
+            "chat",
+            "thinking",
+            "search",
+            "fast"
+          ],
+          "default": "chat",
+          "description": "Default WesAI reasoning mode used for new extension prompts."
+        },
+        "wesai.includeActiveFileByDefault": {
+          "type": "boolean",
+          "default": true,
+          "description": "Automatically include the active editor selection or file excerpt with chat messages."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "package": "npx @vscode/vsce package"
+  },
+  "devDependencies": {
+    "@types/vscode": "^1.90.0",
+    "typescript": "^5.7.2"
+  }
+}

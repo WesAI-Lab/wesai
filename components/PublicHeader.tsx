@@ -5,7 +5,7 @@ import WesAILogo from './WesAILogo';
 import { signInWithGoogle } from '../services/authService';
 import { navigateToLocalPath } from '../utils/redirectUtils';
 
-export type PublicRouteKey = 'home' | 'privacy' | 'terms' | 'share';
+export type PublicRouteKey = 'home' | 'privacy' | 'terms' | 'share' | 'vscode';
 
 interface PublicHeaderProps {
   activeRoute: PublicRouteKey;
@@ -96,6 +96,19 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({
             Capabilities
           </a>
           <a
+            href="/vscode-extention"
+            aria-current={activeRoute === 'vscode' ? 'page' : undefined}
+            onClick={(e) => {
+              if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+              e.preventDefault();
+              setMobileMenuOpen(false);
+              navigateToLocalPath('/vscode-extention');
+            }}
+            className={navLinkClass(activeRoute === 'vscode')}
+          >
+            VS Code
+          </a>
+          <a
             href="/privacy"
             aria-current={activeRoute === 'privacy' ? 'page' : undefined}
             onClick={(e) => handleLegalClick(e, 'privacy')}
@@ -164,6 +177,24 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({
             className="min-h-[44px] flex items-center rounded-lg px-3 py-2 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.06]"
           >
             Capabilities
+          </a>
+          <a
+            href="/vscode-extention"
+            aria-current={activeRoute === 'vscode' ? 'page' : undefined}
+            onClick={(e) => {
+              if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+              e.preventDefault();
+              setMobileMenuOpen(false);
+              navigateToLocalPath('/vscode-extention');
+            }}
+            className={clsx(
+              'min-h-[44px] flex items-center rounded-lg px-3 py-2 hover:bg-zinc-100 dark:hover:bg-white/[0.06]',
+              activeRoute === 'vscode'
+                ? 'font-semibold text-zinc-950 dark:text-white bg-zinc-100 dark:bg-white/[0.06]'
+                : 'text-zinc-700 dark:text-zinc-300'
+            )}
+          >
+            VS Code
           </a>
           <a
             href="/privacy"

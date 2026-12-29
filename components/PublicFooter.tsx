@@ -1,6 +1,7 @@
 import React from 'react';
 import { Moon, Sun } from 'lucide-react';
 import { useTheme } from '../hooks/useTheme';
+import { navigateToLocalPath } from '../utils/redirectUtils';
 
 interface PublicFooterProps {
   compact?: boolean;
@@ -80,6 +81,17 @@ export const PublicFooter: React.FC<PublicFooterProps> = ({
               className="hover:text-zinc-950 dark:hover:text-white hover:underline underline-offset-4 whitespace-nowrap"
             >
               GitHub Issues
+            </a>
+            <a
+              href="/vscode-extention"
+              onClick={(e) => {
+                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                e.preventDefault();
+                navigateToLocalPath('/vscode-extention');
+              }}
+              className="hover:text-zinc-950 dark:hover:text-white hover:underline underline-offset-4 whitespace-nowrap"
+            >
+              VS Code
             </a>
             <a
               href="/privacy"
@@ -186,6 +198,17 @@ export const PublicFooter: React.FC<PublicFooterProps> = ({
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <span>Wesley / WesAI</span>
             <span aria-hidden="true">·</span>
+            <a
+              href="/vscode-extention"
+              onClick={(e) => {
+                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                e.preventDefault();
+                navigateToLocalPath('/vscode-extention');
+              }}
+              className="hover:text-zinc-950 dark:hover:text-white hover:underline underline-offset-4"
+            >
+              VS Code Extension
+            </a>
             <a
               href="/privacy"
               onClick={(e) => handleLegalClick(e, 'privacy')}

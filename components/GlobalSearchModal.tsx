@@ -26,7 +26,9 @@ import {
   Wand2,
   FileText,
   FileJson,
+  Code2,
 } from 'lucide-react';
+import { navigateToLocalPath } from '../utils/redirectUtils';
 import { Project, Session, Skill } from '../types';
 import { SKILL_CATEGORY_LABELS, SKILL_TEMPLATES } from '../data/skills';
 import { getCachedMemories, MEMORIES_CHANGE_EVENT } from '../services/memoryService';
@@ -426,6 +428,14 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
         run: onOpenSettings,
       });
     }
+    actions.push({
+      id: 'open-vscode-extension',
+      label: 'Download VS Code Extension',
+      description: 'Open /vscode-extention to download and connect WesAI for VS Code',
+      keywords: ['vscode', 'extension', 'ide', 'download', 'editor', 'zip', 'vsix'],
+      icon: Code2,
+      run: () => navigateToLocalPath('/vscode-extention'),
+    });
     return actions;
   }, [
     hasActiveMessages,

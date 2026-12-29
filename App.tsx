@@ -11,6 +11,7 @@ import { ArrowLeft, Compass } from 'lucide-react';
 const Workspace = React.lazy(() => import('./components/Workspace'));
 const LegalPage = React.lazy(() => import('./components/LegalPage'));
 const SharedArtifactView = React.lazy(() => import('./components/SharedArtifactView'));
+const VSCodeExtensionPage = React.lazy(() => import('./components/VSCodeExtensionPage'));
 
 function readNormalizedPathname(): string {
   if (typeof window === 'undefined') return '/';
@@ -110,6 +111,17 @@ const App: React.FC = () => {
         {skipLink}
         <Suspense fallback={<LoadingScreen status="Loading document..." />}>
           <LegalPage docKey={docKey} />
+        </Suspense>
+      </>
+    );
+  }
+
+  if (pathname === '/vscode-extention' || pathname === '/vscode-extension') {
+    return (
+      <>
+        {skipLink}
+        <Suspense fallback={<LoadingScreen status="Loading VS Code extension..." />}>
+          <VSCodeExtensionPage isSignedIn={Boolean(user)} />
         </Suspense>
       </>
     );
