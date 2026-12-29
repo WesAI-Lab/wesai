@@ -1,0 +1,491 @@
+import { transform } from 'sucrase';
+
+const JSX_LANGS = new Set(['jsx', 'tsx']);
+const JS_TS_LANGS = new Set(['js', 'javascript', 'mjs', 'cjs', 'ts', 'typescript', 'mts', 'cts', 'jsx', 'tsx']);
+
+const REACT_PINNED_VERSION = '19.1.0';
+const PINNED_PACKAGE_VERSIONS: Record<string, string> = {
+  'lucide-react': '0.555.0',
+  clsx: '2.1.1',
+  uuid: '13.0.0',
+};
+
+const NODE_BUILTIN_MODULES = new Set([
+  'fs',
+  'path',
+  'os',
+  'crypto',
+  'http',
+  'https',
+  'net',
+  'tls',
+  'child_process',
+  'stream',
+  'zlib',
+  'util',
+  'events',
+  'buffer',
+  'worker_threads',
+  'readline',
+]);
+
+function normalizeExt(fileName?: string | null): string {
+  if (!fileName) return '';
+  const trimmed = fileName.trim().toLowerCase();
+  const dot = trimmed.lastIndexOf('.');
+  return dot >= 0 ? trimmed.slice(dot + 1) : '';
+}
+
+function normalizeLang(language?: string | null): string {
+  return (language || '').trim().toLowerCase();
+}
+
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function escapeInlineScriptContent(code: string): string {
+  return code.replace(/<\/(script)/gi, '<\\/$1');
+}
+
+export function isJsxOrTsxLanguage(language?: string | null, fileName?: string | null): boolean {
+  const lang = normalizeLang(language);
+  const ext = normalizeExt(fileName);
+  return JSX_LANGS.has(lang) || JSX_LANGS.has(ext);
+}
+
+/**
+ * Detects whether a code artifact should run in the single-file React/JSX/TSX sandbox
+ * instead of the plain JS/TS console runner.
+ */
+export function isReactRunnableCode(
+  code: string,
+  language?: string | null,
+  fileName?: string | null
+): boolean {
+  const lang = normalizeLang(language);
+  const ext = normalizeExt(fileName);
+
+  if (JSX_LANGS.has(lang) || JSX_LANGS.has(ext)) {
+    return true;
+  }
+
+  if (!JS_TS_LANGS.has(lang) && !JS_TS_LANGS.has(ext)) {
+    return false;
+  }
+
+  const importsReact =
+    /\bfrom\s+['"]react(?:\/[^'"]*)?['"]/.test(code) ||
+    /\bfrom\s+['"]react-dom(?:\/[^'"]*)?['"]/.test(code);
+  const hasJsxTag =
+    /return\s*\(\s*</.test(code) ||
+    /=>\s*\(\s*</.test(code) ||
+    /<\/[A-Za-z][A-Za-z0-9.]*>/.test(code) ||
+    /<>|<\/>/.test(code);
+
+  return importsReact && hasJsxTag;
+}
+
+export interface UnsupportedImportsResult {
+  relativeImports: string[];
+  nodeBuiltins: string[];
+  cssImports: string[];
+}
+
+function stripStringsAndCommentsMask(source: string): { masked: string; tokens: string[] } {
+  const tokens: string[] = [];
+  const masked = source.replace(
+    /\/\*[\s\S]*?\*\/|\/\/[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`/g,
+    (raw) => {
+      const idx = tokens.length;
+      tokens.push(raw);
+      return `__WESAI_TOK_${idx}__`;
+    }
+  );
+  return { masked, tokens };
+}
+
+function restoreStringsAndComments(masked: string, tokens: string[]): string {
+  return masked.replace(/__WESAI_TOK_(\d+)__/g, (_, idx) => tokens[Number(idx)] ?? '');
+}
+
+/**
+ * Extracts static module specifiers imported by the user's code while ignoring
+ * comments and string literals inside component bodies.
+ */
+export function extractImportSpecifiers(code: string): string[] {
+  const noComments = code.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '');
+  const specs = new Set<string>();
+  const importFromRegex =
+    /(?:^|\n)[ \t]*import[ \t]+(?:['"]([^'"]+)['"]|(?:type[ \t]+)?(?:[^;'"]|\n)*?\bfrom[ \t]+['"]([^'"]+)['"])/g;
+  let match: RegExpExecArray | null;
+  while ((match = importFromRegex.exec(noComments)) !== null) {
+    const spec = (match[1] || match[2] || '').trim();
+    if (spec) specs.add(spec);
+  }
+  return Array.from(specs);
+}
+
+export function findUnsupportedImports(code: string): UnsupportedImportsResult {
+  const specs = extractImportSpecifiers(code);
+  const relativeImports: string[] = [];
+  const nodeBuiltins: string[] = [];
+  const cssImports: string[] = [];
+
+  for (const spec of specs) {
+    if (spec.endsWith('.css') || spec.endsWith('.scss') || spec.endsWith('.sass') || spec.endsWith('.less')) {
+      cssImports.push(spec);
+    } else if (spec.startsWith('./') || spec.startsWith('../') || spec.startsWith('/')) {
+      relativeImports.push(spec);
+    } else {
+      const cleaned = spec.replace(/^node:/, '');
+      const base = cleaned.split('/')[0];
+      if (spec.startsWith('node:') || NODE_BUILTIN_MODULES.has(base)) {
+        nodeBuiltins.push(spec);
+      }
+    }
+  }
+
+  return { relativeImports, nodeBuiltins, cssImports };
+}
+
+function toEsmShUrl(specifier: string): string {
+  if (specifier === 'react') return `https://esm.sh/react@${REACT_PINNED_VERSION}`;
+  if (specifier === 'react-dom') return `https://esm.sh/react-dom@${REACT_PINNED_VERSION}`;
+  if (specifier === 'react-dom/client') return `https://esm.sh/react-dom@${REACT_PINNED_VERSION}/client`;
+  if (specifier.startsWith('react/')) return `https://esm.sh/react@${REACT_PINNED_VERSION}/${specifier.slice(6)}`;
+  if (specifier.startsWith('react-dom/')) return `https://esm.sh/react-dom@${REACT_PINNED_VERSION}/${specifier.slice(10)}`;
+
+  const scopedMatch = specifier.match(/^(@[^/]+\/[^/]+)(\/.*)?$/);
+  const pkgMatch = scopedMatch || specifier.match(/^([^/@]+)(\/.*)?$/);
+  if (!pkgMatch) {
+    return `https://esm.sh/${specifier}?external=react,react-dom`;
+  }
+
+  const pkgName = pkgMatch[1];
+  const subpath = pkgMatch[2] || '';
+  const pinned = PINNED_PACKAGE_VERSIONS[pkgName];
+  const versionedPkg = pinned ? `${pkgName}@${pinned}` : pkgName;
+  return `https://esm.sh/${versionedPkg}${subpath}?external=react,react-dom`;
+}
+
+export function buildReactImportMap(specifiers: string[]): Record<string, string> {
+  const imports: Record<string, string> = {
+    react: `https://esm.sh/react@${REACT_PINNED_VERSION}`,
+    'react/': `https://esm.sh/react@${REACT_PINNED_VERSION}/`,
+    'react/jsx-runtime': `https://esm.sh/react@${REACT_PINNED_VERSION}/jsx-runtime`,
+    'react/jsx-dev-runtime': `https://esm.sh/react@${REACT_PINNED_VERSION}/jsx-dev-runtime`,
+    'react-dom': `https://esm.sh/react-dom@${REACT_PINNED_VERSION}?deps=react@${REACT_PINNED_VERSION}`,
+    'react-dom/': `https://esm.sh/react-dom@${REACT_PINNED_VERSION}/`,
+    'react-dom/client': `https://esm.sh/react-dom@${REACT_PINNED_VERSION}/client?deps=react@${REACT_PINNED_VERSION}`,
+  };
+
+  for (const spec of specifiers) {
+    if (
+      !spec ||
+      spec.startsWith('./') ||
+      spec.startsWith('../') ||
+      spec.startsWith('/') ||
+      /^https?:\/\//.test(spec) ||
+      spec.startsWith('node:') ||
+      NODE_BUILTIN_MODULES.has(spec.split('/')[0]) ||
+      spec.endsWith('.css') ||
+      spec in imports
+    ) {
+      continue;
+    }
+    imports[spec] = toEsmShUrl(spec);
+  }
+
+  return imports;
+}
+
+export interface PreparedReactModule {
+  code: string;
+  mountTarget: string | null;
+  selfMounts: boolean;
+}
+
+/**
+ * Rewrites ESM exports in single-file transformed JS so it executes safely
+ * inside a single <script type="module"> block and identifies the root component to mount.
+ */
+export function prepareReactModuleCode(transformedCode: string): PreparedReactModule {
+  const hasReactIdentifierImport =
+    /(?:^|\n)\s*import\s+(?:React\b|\*\s+as\s+React\b)/.test(transformedCode);
+  const selfMounts =
+    /\bcreateRoot\s*\([\s\S]{0,120}\)\.render\s*\(/.test(transformedCode) ||
+    /\bReactDOM\.render\s*\(/.test(transformedCode);
+
+  const { masked, tokens } = stripStringsAndCommentsMask(transformedCode);
+  let working = masked;
+  let mountTarget: string | null = null;
+
+  // 1. Rewrite `export default async function Foo` / `export default function Foo` / `export default class Foo`
+  working = working.replace(
+    /(^|\n)([ \t]*)export[ \t]+default[ \t]+(async[ \t]+)?function[ \t]+([A-Za-z_$][\w$]*)/,
+    (_, lead: string, indent: string, asyncKw: string | undefined, name: string) => {
+      mountTarget = name;
+      return `${lead}${indent}${asyncKw || ''}function ${name}`;
+    }
+  );
+
+  if (!mountTarget) {
+    working = working.replace(
+      /(^|\n)([ \t]*)export[ \t]+default[ \t]+class[ \t]+([A-Za-z_$][\w$]*)/,
+      (_, lead: string, indent: string, name: string) => {
+        mountTarget = name;
+        return `${lead}${indent}class ${name}`;
+      }
+    );
+  }
+
+  if (!mountTarget) {
+    working = working.replace(
+      /(^|\n)([ \t]*)export[ \t]+default[ \t]+/,
+      (_, lead: string, indent: string) => {
+        mountTarget = '__WesAIDefaultExport';
+        return `${lead}${indent}const __WesAIDefaultExport = `;
+      }
+    );
+  }
+
+  // 2. Drop `export ` prefix on remaining declarations so they remain valid inside one script block
+  working = working.replace(
+    /(^|\n)([ \t]*)export[ \t]+(?=(?:const|let|var|function|async[ \t]+function|class)\b)/g,
+    '$1$2'
+  );
+
+  // 3. Drop bare re-export lists `export { A, B };`
+  working = working.replace(/(^|\n)[ \t]*export[ \t]*\{[^}]*\}[ \t]*;?[ \t]*(?=\n|$)/g, '$1');
+
+  // 4. Fallback mount target: first PascalCase declared component
+  if (!mountTarget && !selfMounts) {
+    const fnMatch = working.match(/(?:^|\n)[ \t]*(?:function|class)[ \t]+([A-Z][\w$]*)/);
+    const constMatch = working.match(/(?:^|\n)[ \t]*const[ \t]+([A-Z][\w$]*)[ \t]*=/);
+    mountTarget = fnMatch?.[1] || constMatch?.[1] || null;
+  }
+
+  const restored = restoreStringsAndComments(working, tokens);
+  const reactPrelude = hasReactIdentifierImport ? '' : "import * as React from 'react';\n";
+
+  return {
+    code: `${reactPrelude}${restored}`,
+    mountTarget,
+    selfMounts,
+  };
+}
+
+export function transpileReactCode(
+  code: string,
+  isTypeScript: boolean
+): { ok: true; code: string } | { ok: false; error: string } {
+  try {
+    const result = transform(code, {
+      transforms: isTypeScript ? ['typescript', 'jsx'] : ['jsx'],
+      jsxRuntime: 'classic',
+      production: true,
+    });
+    return { ok: true, code: result.code };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : String(err),
+    };
+  }
+}
+
+function buildErrorCardHtml(
+  title: string,
+  headline: string,
+  detail: string,
+  items: string[],
+  consoleInterceptorScript: string,
+  theme?: 'light' | 'dark'
+): string {
+  const isDark = theme === 'dark';
+  const bg = isDark ? '#0b0b0f' : '#f4f4f7';
+  const card = isDark ? '#141419' : '#ffffff';
+  const border = isDark ? 'rgba(255,255,255,0.1)' : '#e4e4e7';
+  const text = isDark ? '#f4f4f5' : '#18181b';
+  const muted = isDark ? '#a1a1aa' : '#52525b';
+  const errColor = isDark ? '#fda4af' : '#be123c';
+  const errBg = isDark ? 'rgba(244,63,94,0.12)' : 'rgba(225,29,72,0.08)';
+  const safeMsgForConsole = JSON.stringify(`${headline}: ${detail}${items.length ? ` (${items.join(', ')})` : ''}`);
+
+  const listHtml =
+    items.length > 0
+      ? `<ul style="margin:10px 0 0;padding-left:18px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;color:${errColor};">${items
+          .map((item) => `<li>${escapeHtml(item)}</li>`)
+          .join('')}</ul>`
+      : '';
+
+  return `<!DOCTYPE html>
+<html lang="en"${isDark ? ' class="dark"' : ''}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>${escapeHtml(title)}</title>
+    ${consoleInterceptorScript}
+  </head>
+  <body style="margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;box-sizing:border-box;background:${bg};color:${text};font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
+    <div style="width:100%;max-width:520px;background:${card};border:1px solid ${border};border-radius:14px;padding:18px 20px;box-shadow:0 8px 30px rgba(0,0,0,0.12);">
+      <div style="display:inline-block;padding:3px 8px;border-radius:6px;background:${errBg};color:${errColor};font-size:11px;font-weight:600;margin-bottom:10px;">
+        React Sandbox Notice
+      </div>
+      <h1 style="margin:0 0 6px;font-size:15px;font-weight:600;">${escapeHtml(headline)}</h1>
+      <p style="margin:0;font-size:12.5px;line-height:1.5;color:${muted};white-space:pre-wrap;word-break:break-word;">${escapeHtml(detail)}</p>
+      ${listHtml}
+      <p style="margin:12px 0 0;font-size:11.5px;color:${muted};">
+        WesAI previews single-file React/TSX components with Tailwind CSS and CDN npm imports (esm.sh). For multi-file apps, Node packages, or local CSS imports, run the project in VS Code.
+      </p>
+    </div>
+    <script>
+      try { console.error(${safeMsgForConsole}); } catch (_) {}
+    </script>
+  </body>
+</html>`;
+}
+
+export function buildReactSandboxSrcDoc(
+  code: string,
+  isTypeScript: boolean,
+  title: string,
+  consoleInterceptorScript: string,
+  theme?: 'light' | 'dark'
+): string {
+  const unsupported = findUnsupportedImports(code);
+  const blocked = [
+    ...unsupported.relativeImports.map((s) => `Local import: ${s}`),
+    ...unsupported.cssImports.map((s) => `CSS import: ${s}`),
+    ...unsupported.nodeBuiltins.map((s) => `Node module: ${s}`),
+  ];
+
+  if (blocked.length > 0) {
+    return buildErrorCardHtml(
+      title,
+      'This React component uses imports not supported in the single-file sandbox',
+      'Inline local modules/styles into one file (or use Tailwind classes instead of CSS imports) so it can preview directly here.',
+      blocked,
+      consoleInterceptorScript,
+      theme
+    );
+  }
+
+  const transpiled = transpileReactCode(code, isTypeScript);
+  if (!transpiled.ok) {
+    return buildErrorCardHtml(
+      title,
+      'Could not compile React/JSX snippet',
+      transpiled.error,
+      [],
+      consoleInterceptorScript,
+      theme
+    );
+  }
+
+  const importSpecs = extractImportSpecifiers(code);
+  const importMap = buildReactImportMap(importSpecs);
+  const safeImportMapJson = JSON.stringify({ imports: importMap }).replace(/</g, '\\u003c');
+
+  const prepared = prepareReactModuleCode(transpiled.code);
+  const hasRootClientImport = /\bfrom\s+['"]react-dom\/client['"]/.test(prepared.code);
+  const mountPrelude =
+    prepared.selfMounts || hasRootClientImport
+      ? ''
+      : `import { createRoot as __wesaiCreateRoot } from 'react-dom/client';\n`;
+  const createRootIdent = hasRootClientImport ? null : '__wesaiCreateRoot';
+
+  const mountScript = prepared.selfMounts
+    ? ''
+    : prepared.mountTarget
+      ? `
+class __WesAIErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { error: null };
+  }
+  static getDerivedStateFromError(error) {
+    return { error };
+  }
+  componentDidCatch(error) {
+    try { console.error(error && error.message ? error.message : String(error)); } catch (_) {}
+  }
+  render() {
+    if (this.state.error) {
+      return React.createElement(
+        'div',
+        { style: { padding: '20px', margin: '16px', borderRadius: '12px', border: '1px solid rgba(244,63,94,0.35)', background: 'rgba(244,63,94,0.08)', color: '#f43f5e', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: '12px', whiteSpace: 'pre-wrap' } },
+        'Render Error: ' + (this.state.error && this.state.error.message ? this.state.error.message : String(this.state.error))
+      );
+    }
+    return this.props.children;
+  }
+}
+const __wesaiMountEl = document.getElementById('root');
+if (__wesaiMountEl && typeof ${prepared.mountTarget} !== 'undefined') {
+  const __wesaiRoot = ${createRootIdent ? `${createRootIdent}(__wesaiMountEl)` : `createRoot(__wesaiMountEl)`};
+  __wesaiRoot.render(React.createElement(__WesAIErrorBoundary, null, React.createElement(${prepared.mountTarget})));
+}
+`
+      : `
+try {
+  console.warn('No default-exported React component found to mount. Add "export default function App() { ... }".');
+} catch (_) {}
+`;
+
+  const safeModuleBody = escapeInlineScriptContent(`${mountPrelude}${prepared.code}\n${mountScript}`);
+  const isDark = theme === 'dark';
+  const htmlClass = isDark ? ' class="dark"' : '';
+  const bodyColors = isDark
+    ? 'background:#09090d;color:#f4f4f5;'
+    : 'background:#f8f9fc;color:#18181b;';
+
+  return `<!DOCTYPE html>
+<html lang="en"${htmlClass}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>${escapeHtml(title)}</title>
+    <script type="importmap">${safeImportMapJson}</script>
+    ${consoleInterceptorScript}
+    <script>
+      window.tailwind = { config: { darkMode: 'class' } };
+    </script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+      html, body, #root { margin: 0; min-height: 100%; }
+      body { ${bodyColors} font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+      #__wesai_fatal { display: none; margin: 16px; padding: 14px 16px; border-radius: 10px; border: 1px solid rgba(244,63,94,0.35); background: rgba(244,63,94,0.08); color: #f43f5e; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; white-space: pre-wrap; word-break: break-word; }
+    </style>
+    <script>
+      window.addEventListener('error', function(e) {
+        var box = document.getElementById('__wesai_fatal');
+        if (box && e && e.message) {
+          box.style.display = 'block';
+          box.textContent = 'Runtime Error: ' + e.message;
+        }
+      });
+      window.addEventListener('unhandledrejection', function(e) {
+        var box = document.getElementById('__wesai_fatal');
+        var msg = e && e.reason ? (e.reason.message || String(e.reason)) : 'Unhandled promise rejection';
+        if (box) {
+          box.style.display = 'block';
+          box.textContent = 'Runtime Error: ' + msg;
+        }
+      });
+    </script>
+  </head>
+  <body>
+    <div id="__wesai_fatal" role="alert"></div>
+    <div id="root"></div>
+    <script type="module">
+${safeModuleBody}
+    </script>
+  </body>
+</html>`;
+}

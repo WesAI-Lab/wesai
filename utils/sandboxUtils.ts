@@ -1,7 +1,10 @@
 /**
- * Shared helpers for runnable code blocks (HTML, SVG, JavaScript, TypeScript)
+ * Shared helpers for runnable code blocks (HTML, SVG, React/JSX/TSX, JavaScript, TypeScript)
  * and safe client-side sandboxed execution inside ArtifactPanel.
  */
+import { buildReactSandboxSrcDoc, isReactRunnableCode } from './reactSandboxUtils';
+
+export { isReactRunnableCode, isJsxOrTsxLanguage } from './reactSandboxUtils';
 
 const HTML_LANGS = new Set(['html', 'htm', 'xhtml']);
 const SVG_LANGS = new Set(['svg']);
@@ -507,7 +510,14 @@ export function buildArtifactSrcDoc(
   const scriptsEnabled = options.scriptsEnabled !== false;
   const theme = options.theme;
 
-  // 1. JS / TS Sandbox Runner (only executes when scripts are enabled)
+  // 1a. Single-file React / JSX / TSX Sandbox Runner
+  if (scriptsEnabled && isReactRunnableCode(code, language, fileName)) {
+    const isTs = isTypeScriptLanguage(language, fileName);
+    const label = fileName || (isTs ? 'React TSX Preview' : 'React JSX Preview');
+    return buildReactSandboxSrcDoc(code, isTs, label, CONSOLE_INTERCEPTOR_SCRIPT, theme);
+  }
+
+  // 1b. JS / TS Sandbox Runner (only executes when scripts are enabled)
   if (scriptsEnabled && isScriptRunnableLanguage(language, fileName)) {
     const isTs = isTypeScriptLanguage(language, fileName);
     const label = fileName || (isTs ? 'TypeScript Sandbox Output' : 'JavaScript Sandbox Output');

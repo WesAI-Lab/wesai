@@ -83,6 +83,13 @@ export function extractSandboxArtifactFromText(
   if (lastFence) {
     const kind = resolveKindFromFence(lastFence.lang, lastFence.fileName);
     const language = lastFence.lang || (kind === 'code' ? 'text' : kind);
+    const lowerLang = language.toLowerCase();
+    const lowerName = (lastFence.fileName || '').toLowerCase();
+    const isReactFile =
+      lowerLang === 'jsx' ||
+      lowerLang === 'tsx' ||
+      lowerName.endsWith('.jsx') ||
+      lowerName.endsWith('.tsx');
     return {
       id: `sandbox:${kind}:${lastFence.body.length}:${Date.now()}`,
       title: lastFence.fileName || defaultTitle(kind, language),
@@ -90,7 +97,7 @@ export function extractSandboxArtifactFromText(
       kind,
       content: lastFence.body,
       fileName: lastFence.fileName,
-      initialView: kind === 'code' ? 'code' : 'preview',
+      initialView: kind === 'code' && !isReactFile ? 'code' : 'preview',
       sessionId: meta?.sessionId,
       sessionTitle: meta?.sessionTitle,
       messageId: meta?.messageId,

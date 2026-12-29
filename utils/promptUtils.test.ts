@@ -15,4 +15,11 @@ describe('promptUtils (verified admin Founder Mode gate)', () => {
     assert.match(adminInstruction, /Status: Founder Mode \[Active\]/);
     assert.match(adminInstruction, /Fraternal, strategic, and high-context\./);
   });
+
+  it('documents single-file HTML and React sandbox rules and limitations', () => {
+    const instruction = getSystemInstruction('Partner', false);
+    assert.match(instruction, /Single-file React/);
+    assert.match(instruction, /NO relative local imports/);
+    assert.match(instruction, /esm\.sh/);
+  });
 });

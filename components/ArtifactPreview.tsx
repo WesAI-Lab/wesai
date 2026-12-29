@@ -1,4 +1,4 @@
-import React, { useMemo, useEffect, useRef } from 'react';
+import React, { useMemo, useEffect, useRef, useState } from 'react';
 import { buildArtifactSrcDoc } from '../utils/sandboxUtils';
 
 export interface ConsoleLogEntry {
@@ -15,6 +15,25 @@ interface ArtifactPreviewProps {
   onLogEntry?: (entry: ConsoleLogEntry) => void;
 }
 
+function useDocumentTheme(): 'light' | 'dark' {
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    if (typeof document === 'undefined') return 'light';
+    return document.documentElement.classList.contains('dark') ? 'dark' : 'light';
+  });
+
+  useEffect(() => {
+    if (typeof document === 'undefined' || typeof MutationObserver === 'undefined') return;
+    const root = document.documentElement;
+    const sync = () => setTheme(root.classList.contains('dark') ? 'dark' : 'light');
+    sync();
+    const observer = new MutationObserver(sync);
+    observer.observe(root, { attributes: true, attributeFilter: ['class'] });
+    return () => observer.disconnect();
+  }, []);
+
+  return theme;
+}
+
 const ArtifactPreview: React.FC<ArtifactPreviewProps> = ({
   code,
   language,
@@ -23,6 +42,7 @@ const ArtifactPreview: React.FC<ArtifactPreviewProps> = ({
   onLogEntry,
 }) => {
   const iframeRef = useRef<HTMLIFrameElement>(null);
+  const theme = useDocumentTheme();
 
   useEffect(() => {
     if (!onLogEntry) return;
@@ -47,8 +67,8 @@ const ArtifactPreview: React.FC<ArtifactPreviewProps> = ({
   }, [onLogEntry]);
 
   const srcDoc = useMemo(
-    () => buildArtifactSrcDoc(code, language, fileName, { scriptsEnabled: true }),
-    [code, language, fileName]
+    () => buildArtifactSrcDoc(code, language, fileName, { scriptsEnabled: true, theme }),
+    [code, language, fileName, theme]
   );
 
   return (
