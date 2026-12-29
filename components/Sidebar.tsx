@@ -44,13 +44,11 @@ interface SidebarProps {
   isSearchOpen?: boolean;
   onOpenLibrary?: () => void;
   isLibraryOpen?: boolean;
-  artifactCount?: number;
   projects?: Project[];
   onOpenProjects?: () => void;
   isProjectsOpen?: boolean;
   onOpenTasks?: () => void;
   isTasksOpen?: boolean;
-  activeTasksCount?: number;
   onOpenTemplates?: () => void;
   isTemplatesOpen?: boolean;
   onOpenDecisions?: () => void;
@@ -87,13 +85,11 @@ const Sidebar: React.FC<SidebarProps> = ({
   isSearchOpen = false,
   onOpenLibrary,
   isLibraryOpen,
-  artifactCount,
   projects = [],
   onOpenProjects,
   isProjectsOpen,
   onOpenTasks,
   isTasksOpen,
-  activeTasksCount = 0,
   onOpenTemplates,
   isTemplatesOpen,
   onOpenDecisions,
@@ -181,13 +177,10 @@ const Sidebar: React.FC<SidebarProps> = ({
                 isSearchOpen={isSearchOpen}
                 onOpenLibrary={onOpenLibrary}
                 isLibraryOpen={isLibraryOpen}
-                artifactCount={artifactCount}
                 onOpenProjects={onOpenProjects}
                 isProjectsOpen={isProjectsOpen}
-                projectsCount={projects.length}
                 onOpenTasks={onOpenTasks}
                 isTasksOpen={isTasksOpen}
-                activeTasksCount={activeTasksCount}
                 onOpenTemplates={onOpenTemplates}
                 isTemplatesOpen={isTemplatesOpen}
                 onOpenDecisions={onOpenDecisions}
@@ -299,7 +292,6 @@ function areSidebarPropsEqual(prev: SidebarProps, next: SidebarProps) {
       prev.isLibraryOpen !== next.isLibraryOpen ||
       prev.isProjectsOpen !== next.isProjectsOpen ||
       prev.isTasksOpen !== next.isTasksOpen ||
-      prev.activeTasksCount !== next.activeTasksCount ||
       prev.projects !== next.projects ||
       prev.isTemplatesOpen !== next.isTemplatesOpen ||
       prev.isDecisionsOpen !== next.isDecisionsOpen ||
@@ -308,7 +300,6 @@ function areSidebarPropsEqual(prev: SidebarProps, next: SidebarProps) {
       prev.isAdminOpen !== next.isAdminOpen ||
       Boolean(prev.onOpenSkills) !== Boolean(next.onOpenSkills) ||
       Boolean(prev.onOpenAdmin) !== Boolean(next.onOpenAdmin) ||
-      prev.artifactCount !== next.artifactCount ||
       prev.renamingSessionIds !== next.renamingSessionIds
   ) {
       return false;

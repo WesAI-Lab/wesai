@@ -26,17 +26,12 @@ import { useDialogFocus } from '../hooks/useDialogFocus';
 import { useIsMobile } from '../hooks/useIsMobile';
 import type { SidebarPreferences } from '../hooks/useSidebarPreferences';
 
-function formatBadgeCount(count: number): string {
-    return count > 99 ? '99+' : String(count);
-}
-
 interface NavTileProps {
     label: string;
     shortLabel?: string;
     icon: React.ElementType;
     onClick: () => void;
     active?: boolean;
-    count?: number;
     iconClassName?: string;
     isDesktopCollapsed: boolean;
     ariaLabel?: string;
@@ -51,7 +46,6 @@ const NavTile: React.FC<NavTileProps> = ({
     icon: Icon,
     onClick,
     active = false,
-    count = 0,
     iconClassName,
     isDesktopCollapsed,
     ariaLabel,
@@ -59,9 +53,7 @@ const NavTile: React.FC<NavTileProps> = ({
     ariaExpanded,
     buttonRef,
 }) => {
-    const computedAriaLabel =
-        ariaLabel ?? (count > 0 ? `${label} (${count})` : label);
-    const badgeText = count > 0 ? formatBadgeCount(count) : null;
+    const computedAriaLabel = ariaLabel ?? label;
 
     const btn = (
         <button
@@ -76,35 +68,19 @@ const NavTile: React.FC<NavTileProps> = ({
                 COMPACT_ICON_TILE_TOKENS.tileBase,
                 isDesktopCollapsed
                     ? 'lg:w-10 lg:h-10 lg:min-h-0 lg:min-w-0 lg:mx-auto lg:rounded-lg lg:px-0 lg:py-0 lg:gap-0 lg:justify-center'
-                    : 'lg:w-full lg:flex-row lg:justify-between lg:gap-1.5 lg:min-h-[34px] lg:px-3 lg:py-1.5 lg:rounded-lg lg:text-xs',
+                    : 'lg:w-full lg:flex-row lg:justify-between lg:gap-2 lg:min-h-[34px] lg:px-3 lg:py-1.5 lg:rounded-lg lg:text-xs',
                 active ? COMPACT_ICON_TILE_TOKENS.tileActive : COMPACT_ICON_TILE_TOKENS.tileIdle
             )}
         >
-            <span className={clsx('relative inline-flex items-center justify-center shrink-0', !isDesktopCollapsed && 'lg:gap-2.5')}>
-                <span className="relative shrink-0 flex items-center justify-center">
-                    <Icon
-                        size={COMPACT_ICON_TILE_TOKENS.iconSize}
-                        aria-hidden="true"
-                        className={clsx(
-                            'shrink-0',
-                            iconClassName ?? (active ? COMPACT_ICON_TILE_TOKENS.iconActive : COMPACT_ICON_TILE_TOKENS.iconIdle)
-                        )}
-                    />
-                    {badgeText && (
-                        <span
-                            aria-hidden="true"
-                            className={clsx(
-                                COMPACT_ICON_TILE_TOKENS.badgeBase,
-                                isDesktopCollapsed ? 'inline-flex' : 'inline-flex lg:hidden',
-                                active
-                                    ? COMPACT_ICON_TILE_TOKENS.badgeActive
-                                    : COMPACT_ICON_TILE_TOKENS.badgeIdle
-                            )}
-                        >
-                            {badgeText}
-                        </span>
+            <span className="relative inline-flex items-center justify-center shrink-0">
+                <Icon
+                    size={COMPACT_ICON_TILE_TOKENS.iconSize}
+                    aria-hidden="true"
+                    className={clsx(
+                        'shrink-0',
+                        iconClassName ?? (active ? COMPACT_ICON_TILE_TOKENS.iconActive : COMPACT_ICON_TILE_TOKENS.iconIdle)
                     )}
-                </span>
+                />
             </span>
 
             <span className={clsx(COMPACT_ICON_TILE_TOKENS.label, 'lg:hidden')}>
@@ -113,18 +89,6 @@ const NavTile: React.FC<NavTileProps> = ({
             <span className={clsx('hidden leading-none truncate', !isDesktopCollapsed && 'lg:inline')}>
                 {label}
             </span>
-
-            {badgeText && !isDesktopCollapsed && (
-                <span
-                    aria-hidden="true"
-                    className={clsx(
-                        'hidden lg:inline text-[10px] font-semibold tabular-nums leading-none',
-                        active ? 'text-accent-ink/80' : 'text-zinc-400 dark:text-zinc-500'
-                    )}
-                >
-                    {badgeText}
-                </span>
-            )}
         </button>
     );
 
@@ -147,13 +111,10 @@ interface SidebarHeaderProps {
     isSearchOpen?: boolean;
     onOpenLibrary?: () => void;
     isLibraryOpen?: boolean;
-    artifactCount?: number;
     onOpenProjects?: () => void;
     isProjectsOpen?: boolean;
-    projectsCount?: number;
     onOpenTasks?: () => void;
     isTasksOpen?: boolean;
-    activeTasksCount?: number;
     onOpenTemplates?: () => void;
     isTemplatesOpen?: boolean;
     onOpenDecisions?: () => void;
@@ -333,13 +294,10 @@ const SidebarHeader: React.FC<SidebarHeaderProps> = ({
     isSearchOpen = false,
     onOpenLibrary,
     isLibraryOpen = false,
-    artifactCount = 0,
     onOpenProjects,
     isProjectsOpen = false,
-    projectsCount = 0,
     onOpenTasks,
     isTasksOpen = false,
-    activeTasksCount = 0,
     onOpenTemplates,
     isTemplatesOpen = false,
     onOpenDecisions,
@@ -453,7 +411,6 @@ const SidebarHeader: React.FC<SidebarHeaderProps> = ({
                               icon: LayoutGrid,
                               onClick: onOpenLibrary,
                               active: isLibraryOpen,
-                              count: artifactCount,
                           }
                         : null,
                     onOpenProjects
@@ -465,7 +422,6 @@ const SidebarHeader: React.FC<SidebarHeaderProps> = ({
                               icon: FolderKanban,
                               onClick: onOpenProjects,
                               active: isProjectsOpen,
-                              count: projectsCount,
                           }
                         : null,
                     onOpenTasks
@@ -477,11 +433,6 @@ const SidebarHeader: React.FC<SidebarHeaderProps> = ({
                               icon: Clock,
                               onClick: onOpenTasks,
                               active: isTasksOpen,
-                              count: activeTasksCount,
-                              ariaLabel:
-                                  activeTasksCount > 0
-                                      ? `Background Tasks (${activeTasksCount} active)`
-                                      : 'Background Tasks',
                           }
                         : null,
                     onOpenTemplates
@@ -591,8 +542,6 @@ const SidebarHeader: React.FC<SidebarHeaderProps> = ({
                                         icon={item.icon}
                                         onClick={item.onClick}
                                         active={item.active}
-                                        count={item.count}
-                                        ariaLabel={item.ariaLabel}
                                         iconClassName={item.iconClassName}
                                         isDesktopCollapsed={isDesktopCollapsed}
                                     />
@@ -635,20 +584,13 @@ const SidebarHeader: React.FC<SidebarHeaderProps> = ({
                                                 className={clsx(
                                                     'lg:hidden',
                                                     HOVER_TOKENS.sidebarNavItem,
-                                                    'min-h-[44px] justify-between',
+                                                    'min-h-[44px]',
                                                     HOVER_TOKENS.focusRing,
                                                     item.active ? HOVER_TOKENS.sidebarNavActive : HOVER_TOKENS.sidebarNavIdle
                                                 )}
                                             >
-                                                <span className="flex items-center gap-2.5 min-w-0">
-                                                    <OverflowIcon size={16} className={item.iconClassName} aria-hidden="true" />
-                                                    <span className="truncate">{item.label}</span>
-                                                </span>
-                                                {typeof item.count === 'number' && item.count > 0 && (
-                                                    <span className="text-[11px] font-semibold tabular-nums text-zinc-400 dark:text-zinc-500">
-                                                        {formatBadgeCount(item.count)}
-                                                    </span>
-                                                )}
+                                                <OverflowIcon size={16} className={item.iconClassName} aria-hidden="true" />
+                                                <span className="truncate">{item.label}</span>
                                             </button>
                                         );
                                     })}

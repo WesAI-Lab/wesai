@@ -18,7 +18,7 @@ import { WorkspaceLayoutProvider } from '../contexts/WorkspaceLayoutContext';
 import ChatInterface from './ChatInterface';
 import { getInitialGreeting } from '../utils/promptUtils';
 import { createMessage } from '../utils/appUtils';
-import { extractArtifactsFromSessions, updateArtifactInMessage } from '../utils/artifactExtractor';
+import { updateArtifactInMessage } from '../utils/artifactExtractor';
 import { getCachedMemories, loadMemoryState, MEMORIES_CHANGE_EVENT } from '../services/memoryService';
 import { checkCurrentUserAdminAccess } from '../services/adminService';
 import { AUTO_SKILL_ID, isAutoSkillMode, resolveSkillById } from '../utils/skillUtils';
@@ -523,7 +523,6 @@ const WorkspaceInner: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAcc
 
     const {
         jobs: backgroundJobs,
-        activeCount: activeTasksCount,
         isSubmitting: isSubmittingBackgroundTask,
         scheduleJob,
         cancelJob,
@@ -585,11 +584,6 @@ const WorkspaceInner: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAcc
     const currentSession = useMemo(() => 
         sessions.find(s => s.id === currentSessionId), 
     [sessions, currentSessionId]);
-
-    const artifactCount = useMemo(
-        () => extractArtifactsFromSessions(sessions).length,
-        [sessions]
-    );
 
     const userName = useMemo(() => 
         user.user_metadata?.full_name || user.email?.split('@')[0] || 'Partner',
@@ -1607,7 +1601,6 @@ const WorkspaceInner: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAcc
                         ui.closeMobileSidebar();
                     }}
                     isLibraryOpen={activeView === 'library'}
-                    artifactCount={artifactCount}
                     projects={projects}
                     onOpenProjects={() => {
                         setActiveView('projects');
@@ -1620,7 +1613,6 @@ const WorkspaceInner: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAcc
                         ui.closeMobileSidebar();
                     }}
                     isTasksOpen={activeView === 'tasks'}
-                    activeTasksCount={activeTasksCount}
                     onOpenTemplates={() => {
                         setActiveView('templates');
                         ui.closeMobileSidebar();
