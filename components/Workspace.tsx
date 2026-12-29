@@ -2,7 +2,7 @@
 import React, { useMemo, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import LoadingScreen from './LoadingScreen';
 import ErrorBoundary from './ErrorBoundary';
-import { Role, AppMode, UserProfile, Session } from '../types';
+import { Role, AppMode, UserProfile, Session, Attachment } from '../types';
 import { useMobileSwipe } from '../hooks/useMobileSwipe';
 import { useAutoScroll } from '../hooks/useAutoScroll';
 import { useSessionManager } from '../hooks/useSessionManager';
@@ -62,6 +62,14 @@ import {
     SIDEBAR_COLLAPSED_WIDTH_PX,
     shouldAutoCollapseSidebarForArtifact,
 } from '../utils/responsiveLayout';
+import {
+    getAiEnabledPreference,
+    setAiEnabledPreference,
+    extractSandboxArtifactFromText,
+    createBlankSandboxArtifact,
+    type BlankSandboxPreset,
+} from '../utils/sandboxModeUtils';
+import { convertAttachmentToArtifact } from '../utils/attachmentArtifactUtils';
 
 const ArtifactSessionSync: React.FC<{ sessionId: string | null }> = ({ sessionId }) => {
     const { closeArtifact } = useArtifact();
@@ -475,6 +483,9 @@ const WorkspaceInner: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAcc
     const [workspaceRecallEnabled, setWorkspaceRecallEnabledState] = useState<boolean>(() =>
         getWorkspaceRecallEnabled(user?.id)
     );
+    const [aiEnabled, setAiEnabledState] = useState<boolean>(() =>
+        getAiEnabledPreference(user?.id)
+    );
 
     useEffect(() => {
         const handleMemoriesChange = () => setMemoryRefreshTick((t) => t + 1);
@@ -522,6 +533,7 @@ const WorkspaceInner: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAcc
 
     useEffect(() => {
         setWorkspaceRecallEnabledState(getWorkspaceRecallEnabled(user?.id));
+        setAiEnabledState(getAiEnabledPreference(user?.id));
     }, [user?.id]);
 
     useEffect(() => {
@@ -710,6 +722,77 @@ const WorkspaceInner: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAcc
         [user?.id, setDiffBaseline, updateActiveArtifactContent, clearConsoleLogs, bumpRefreshKey, addToast]
     );
 
+    const handleToggleAiEnabled = useCallback(() => {
+        const next = !aiEnabled;
+        setAiEnabledState(next);
+        setAiEnabledPreference(next, user?.id);
+        addToast(
+            next
+                ? 'AI is ON — messages will now chat with WesAI'
+                : 'Sandbox mode (AI Off) — edit files offline without loading AI',
+            next ? 'success' : 'info'
+        );
+    }, [aiEnabled, user?.id, addToast]);
+
+    const handleOpenBlankSandbox = useCallback(
+        (preset: BlankSandboxPreset = 'markdown') => {
+            setActiveView('chat');
+            ui.closeMobileSidebar();
+            const artifact = createBlankSandboxArtifact(preset);
+            openArtifact(artifact);
+        },
+        [openArtifact, ui]
+    );
+
+    const handleSandboxSubmit = useCallback(
+        async ({
+            text,
+            attachments,
+            sessionId,
+            messageId,
+            sessionTitle,
+        }: {
+            text: string;
+            attachments: Attachment[];
+            sessionId: string;
+            messageId: string;
+            sessionTitle?: string;
+        }) => {
+            for (let idx = 0; idx < attachments.length; idx++) {
+                const att = attachments[idx];
+                try {
+                    const converted = await convertAttachmentToArtifact(att, {
+                        idPrefix: `msg:${messageId}:${idx}:${att.fileName || 'doc'}:${att.data.length}`,
+                        sessionId,
+                        sessionTitle,
+                        messageId,
+                    });
+                    if (converted) {
+                        openArtifact(converted);
+                        addToast(`Opened ${converted.fileName || converted.title} in Sandbox editor (AI off)`, 'info');
+                        return;
+                    }
+                } catch (err) {
+                    console.warn('Sandbox attachment conversion failed:', err);
+                }
+            }
+
+            const extracted = extractSandboxArtifactFromText(text, {
+                sessionId,
+                sessionTitle,
+                messageId,
+            });
+            if (extracted) {
+                openArtifact(extracted);
+                addToast(`Opened ${extracted.fileName || extracted.title} in Sandbox editor (AI off)`, 'info');
+                return;
+            }
+
+            addToast('Saved to sandbox thread (AI off)', 'info');
+        },
+        [openArtifact, addToast]
+    );
+
     const {
         isLoading,
         isRoutingSkill,
@@ -730,6 +813,8 @@ const WorkspaceInner: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAcc
         sessionActions,
         userName,
         currentMode,
+        aiEnabled,
+        onSandboxSubmit: handleSandboxSubmit,
         sessions,
         projects,
         customSkills,
@@ -777,9 +862,14 @@ const WorkspaceInner: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAcc
                 addToast('Wait for the current response to finish before sending a fix.', 'info');
                 return;
             }
-            sendMessage(pendingChatAction.text, []);
+            if (!aiEnabled) {
+                setAiEnabledState(true);
+                setAiEnabledPreference(true, user?.id);
+                addToast('Turned AI on to chat about this artifact', 'info');
+            }
+            sendMessage(pendingChatAction.text, [], { forceAi: true });
         }
-    }, [pendingChatAction, clearPendingChatAction, isLoading, sendMessage, addToast]);
+    }, [pendingChatAction, clearPendingChatAction, isLoading, aiEnabled, user?.id, sendMessage, addToast]);
 
     useEffect(() => {
         clearMemorySuggestions();
@@ -903,71 +993,84 @@ const WorkspaceInner: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAcc
             versionNote?: string;
         }
     ) => {
-        const targetSessionId = artifact.sessionId || currentSessionId;
-        if (!targetSessionId) {
-            throw new Error('No active chat session found for this artifact.');
+        let targetSessionId = artifact.sessionId || currentSessionId;
+        let session = targetSessionId ? sessionActions.getSession(targetSessionId) : undefined;
+
+        if (!session) {
+            const { session: ensured } = await sessionActions.openOrReuseEmptySession(userName, AppMode.CHAT);
+            session = ensured;
+            targetSessionId = ensured.id;
         }
 
-        const session = sessionActions.getSession(targetSessionId);
-        if (!session) {
+        if (!targetSessionId || !session) {
             throw new Error('Target chat session could not be found.');
         }
 
-        const messages = session.messages || [];
-        let targetMessageIndex = -1;
-
-        if (artifact.messageId) {
-            targetMessageIndex = messages.findIndex((m) => m.id === artifact.messageId);
-        }
-
-        if (targetMessageIndex === -1 && artifact.content) {
-            const cleanArtContent = artifact.content.trim();
-            targetMessageIndex = messages.findIndex(
-                (m) => m.content && (m.content.includes(artifact.content) || m.content.includes(cleanArtContent))
-            );
-        }
-
-        if (targetMessageIndex === -1) {
-            for (let i = messages.length - 1; i >= 0; i--) {
-                if (messages[i].content) {
-                    targetMessageIndex = i;
-                    break;
-                }
-            }
-        }
-
-        if (targetMessageIndex === -1) {
-            throw new Error('Could not find the original message to update.');
-        }
-
-        const targetMessage = messages[targetMessageIndex];
         const nextFileName = options?.newFileName ?? artifact.fileName;
         const nextLanguage = options?.newLanguage ?? artifact.language ?? 'text';
         const nextKind = options?.newKind ?? (artifact.kind === 'pdf' ? 'code' : artifact.kind);
         const versionLabel = options?.versionNote?.trim() || 'Saved to Library';
 
-        const updatedContent = updateArtifactInMessage(
-            targetMessage.content,
-            artifact.content,
-            newContent,
-            artifact.language,
-            artifact.fileName,
-            options?.newFileName,
-            options?.newLanguage
-        );
+        const messages = session.messages || [];
+        let targetModelIndex = -1;
 
-        const updatedMessages = [...messages];
-        updatedMessages[targetMessageIndex] = {
-            ...targetMessage,
-            content: updatedContent,
-        };
+        if (artifact.messageId) {
+            const idx = messages.findIndex((m) => m.id === artifact.messageId);
+            if (idx !== -1 && messages[idx].role === Role.MODEL) {
+                targetModelIndex = idx;
+            }
+        }
 
-        await sessionActions.setSessionMessages(targetSessionId, updatedMessages);
+        if (targetModelIndex === -1 && artifact.content) {
+            const cleanArtContent = artifact.content.trim();
+            targetModelIndex = messages.findIndex(
+                (m) =>
+                    m.role === Role.MODEL &&
+                    m.content &&
+                    (m.content.includes(artifact.content) || m.content.includes(cleanArtContent))
+            );
+        }
+
+        let savedMessageId: string;
+
+        if (targetModelIndex !== -1) {
+            const targetMessage = messages[targetModelIndex];
+            const updatedContent = updateArtifactInMessage(
+                targetMessage.content,
+                artifact.content,
+                newContent,
+                artifact.language,
+                artifact.fileName,
+                options?.newFileName,
+                options?.newLanguage
+            );
+            const updatedMessages = [...messages];
+            updatedMessages[targetModelIndex] = {
+                ...targetMessage,
+                content: updatedContent,
+            };
+            await sessionActions.setSessionMessages(targetSessionId, updatedMessages);
+            savedMessageId = targetMessage.id;
+        } else {
+            // Attachment-sourced or standalone Sandbox artifacts create a clean Role.MODEL artifact message so ArtifactsLibrary indexes them immediately
+            const cleanNew = (newContent || '').replace(/\r\n/g, '\n');
+            const savedFileName = nextFileName || artifact.fileName || artifact.title || 'artifact.txt';
+            const fenceLang = nextLanguage || (nextKind === 'code' ? 'text' : nextKind);
+            const modelMsg = createMessage(
+                Role.MODEL,
+                `Saved **${savedFileName}** to Artifacts Library.\n\n\`\`\`${fenceLang}:${savedFileName}\n${cleanNew}\n\`\`\``
+            );
+            const updatedSession = await sessionActions.addMessage(targetSessionId, modelMsg, true);
+            if (updatedSession) {
+                session = updatedSession;
+            }
+            savedMessageId = modelMsg.id;
+        }
 
         try {
             const artifactKey = artifact.artifactKey || computeArtifactKey({
                 id: artifact.id,
-                sessionId: artifact.sessionId,
+                sessionId: artifact.sessionId || targetSessionId,
                 fileName: artifact.fileName,
                 title: artifact.title,
             });
@@ -1005,6 +1108,9 @@ const WorkspaceInner: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAcc
             language: nextLanguage,
             kind: nextKind,
             content: newContent,
+            sessionId: targetSessionId,
+            sessionTitle: session.title,
+            messageId: savedMessageId,
         });
         setDiffBaseline({
             content: newContent,
@@ -1015,6 +1121,7 @@ const WorkspaceInner: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAcc
     }, [
         currentSessionId,
         sessionActions,
+        userName,
         user?.id,
         updateActiveArtifactContent,
         updateActiveArtifactMeta,
@@ -1683,6 +1790,7 @@ const WorkspaceInner: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAcc
                         </Suspense>
                     ) : (
                         <ChatInterface 
+                            sessionId={currentSessionId ?? undefined}
                             messages={currentSession?.messages || []}
                             isLoading={isLoading}
                             error={error}
@@ -1739,6 +1847,9 @@ const WorkspaceInner: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAcc
                             focusSignal={focusSignal}
                             externalPrefill={externalPrefill}
                             availableTags={availableTags}
+                            aiEnabled={aiEnabled}
+                            onToggleAiEnabled={handleToggleAiEnabled}
+                            onOpenSandboxBlank={handleOpenBlankSandbox}
                         />
                     )}
                     </WorkspaceLayoutProvider>

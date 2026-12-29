@@ -13,6 +13,7 @@ export interface ArtifactItem {
   fileName?: string | null;
   artifactKey?: string;
   initialView?: 'preview' | 'code';
+  initialEdit?: boolean;
   sessionId?: string;
   sessionTitle?: string;
   messageId?: string;
@@ -44,7 +45,7 @@ interface ArtifactContextValue {
   minimizeArtifact: () => void;
   reopenArtifact: () => void;
   updateActiveArtifactContent: (content: string) => void;
-  updateActiveArtifactMeta: (meta: Partial<Pick<ArtifactItem, 'title' | 'fileName' | 'language' | 'kind' | 'content'>>) => void;
+  updateActiveArtifactMeta: (meta: Partial<Pick<ArtifactItem, 'title' | 'fileName' | 'language' | 'kind' | 'content' | 'sessionId' | 'sessionTitle' | 'messageId'>>) => void;
   closeArtifact: () => void;
   autoOpenArtifacts: boolean;
   setAutoOpenArtifacts: (enabled: boolean) => void;
@@ -115,7 +116,7 @@ export const ArtifactProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   }, []);
 
   const updateActiveArtifactMeta = useCallback(
-    (meta: Partial<Pick<ArtifactItem, 'title' | 'fileName' | 'language' | 'kind' | 'content'>>) => {
+    (meta: Partial<Pick<ArtifactItem, 'title' | 'fileName' | 'language' | 'kind' | 'content' | 'sessionId' | 'sessionTitle' | 'messageId'>>) => {
       setActiveArtifact((prev) => (prev ? { ...prev, ...meta } : prev));
     },
     []

@@ -8,6 +8,7 @@ import { useIsCompactNav, useIsMobile, useIsShortViewport } from '../hooks/useIs
 import clsx from 'clsx';
 
 interface ChatStreamProps {
+    sessionId?: string;
     messages: Message[];
     isLoading: boolean;
     isRoutingSkill?: boolean;
@@ -29,6 +30,7 @@ interface ChatStreamProps {
 }
 
 const ChatStream: React.FC<ChatStreamProps> = ({
+    sessionId,
     messages,
     isLoading,
     isRoutingSkill = false,
@@ -81,6 +83,7 @@ const ChatStream: React.FC<ChatStreamProps> = ({
                         <ChatMessage 
                             key={msg.id} 
                             message={msg} 
+                            sessionId={sessionId}
                             userName={userName} 
                             userAvatar={userAvatar}
                             onRetry={onRetry}

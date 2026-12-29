@@ -407,8 +407,9 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({
   // Reset view mode & load saved versions when opening a new artifact
   useEffect(() => {
     if (!activeArtifact) return;
+    const startEditing = Boolean(activeArtifact.initialEdit && activeArtifact.kind !== 'pdf');
     setIsMaximized(false);
-    setIsEditing(false);
+    setIsEditing(startEditing);
     setIsRenaming(false);
     setRenameError(null);
     setIsSaveModalOpen(false);
@@ -419,7 +420,9 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({
     setVersionNote('');
     setDraftContent(activeArtifact.content);
     originalContentRef.current = activeArtifact.content;
-    if (activeArtifact.kind === 'code' && !isScriptRunnableLanguage(activeArtifact.language, activeArtifact.fileName)) {
+    if (startEditing) {
+      setViewMode('code');
+    } else if (activeArtifact.kind === 'code' && !isScriptRunnableLanguage(activeArtifact.language, activeArtifact.fileName)) {
       setViewMode('code');
     } else if (activeArtifact.kind === 'pdf') {
       setViewMode('preview');
@@ -429,7 +432,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({
       setViewMode(activeArtifact.initialView || 'preview');
     }
     bumpRefreshKey();
-  }, [activeArtifact?.id, activeArtifact?.initialView, activeArtifact?.kind, bumpRefreshKey]);
+  }, [activeArtifact?.id, activeArtifact?.initialView, activeArtifact?.initialEdit, activeArtifact?.kind, bumpRefreshKey]);
 
   const canShareArtifact = Boolean(activeArtifact && isShareableArtifactKind(activeArtifact.kind));
 
@@ -1565,6 +1568,26 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({
                 </Tooltip>
               )}
             </div>
+          )}
+
+          {/* Compact Header 1-Tap Edit Button */}
+          {isCompactHeader && isEditableArtifact && !isRenaming && (
+            <Tooltip content={isEditing ? 'Exit Editor' : 'Edit Source'} side="bottom">
+              <button
+                type="button"
+                onClick={handleToggleEdit}
+                aria-label={isEditing ? 'Exit source editor' : 'Edit artifact source'}
+                aria-pressed={isEditing}
+                className={clsx(
+                  'min-h-[38px] min-w-[38px] p-1.5 flex items-center justify-center rounded-lg border transition-colors shrink-0',
+                  isEditing
+                    ? 'bg-primary/15 border-primary/30 text-accent-ink'
+                    : 'border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200/70 dark:hover:bg-white/10'
+                )}
+              >
+                <Pencil size={14} aria-hidden="true" />
+              </button>
+            </Tooltip>
           )}
 
           {/* Overflow Actions Trigger Button (compact overlay/narrow split OR balanced 500-779px split) */}

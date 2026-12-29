@@ -26,7 +26,7 @@ This roadmap tracks outcomes across product, reliability, and deployment milesto
 - Thread pinning, tagging (up to 5 tags), and archiving synced to Firestore with local caching (`utils/sessionUtils.ts`).
 - In-panel HTML artifact editor with version history, restore, and delete controls (`services/artifactVersionService.ts`).
 - Replaced browser `confirm`/`alert` dialogs with styled in-app confirmation modals and inline status feedback.
-- Responsive tablet/mobile layout overhaul with collapsible portrait-tablet drawer, slim chat header bar, 44px touch targets, and collapsible long pasted text snippets.
+- **Phone-First UX & Decluttered Popover Navigation**: Prioritized mobile (`<768px`) usability with a 2-button mobile top bar (`[☰ Sidebar]` + `[••• Actions]` popover), Sidebar `More` overflow popover, compact stacked icon-tile tabs/filters (`2–5` row / `6+` 4-column wrapping grid), scrollable filter sub-bars, collapsible long pasted text snippets, and `>=44px` touch targets.
 
 ### Security, Modularity & Performance (Audit Phases 1–4)
 - Removed hardcoded Founder Mode phrase and display-name matching; Founder Mode now requires a server-verified Firebase Admin ID token claim.
@@ -41,6 +41,7 @@ This roadmap tracks outcomes across product, reliability, and deployment milesto
 
 Status: in progress
 
+- Keep **Mobile-First UX** as the top design priority: avoid inline clutter by hiding secondary destinations and controls inside clean anchored popovers (`MobileActionMenu`, Sidebar `More` menu).
 - Keep the `main` branch protected by CI for lint, typecheck, unit/smoke tests, and production build.
 - Deploy the full-stack service to Render with a server-only `GEMINI_API_KEY` (and optional `ADMIN_EMAILS`).
 - Verify `/healthz`, chat streaming, Sort & Decide, HTML artifacts, Firebase sign-in, Admin & Quotas, and Live audio in production.
@@ -49,17 +50,19 @@ Definition of done:
 
 - CI is green on the merge commit.
 - Render reports a healthy service.
-- Core Gemini and Firebase flows work in the deployed environment.
+- Core Gemini and Firebase flows work smoothly on mobile and desktop in the deployed environment.
 
-## Later: collaboration & scale
+## Later: Mobile-First AI Logic, collaboration & scale
 
+- Evaluate **Firebase AI Logic** (and **Genkit** orchestration) with App Check if mobile-first or client-direct AI execution is needed alongside our Express proxy.
+- Surface faster tag and project-folder onboarding cues so mobile users can organize threads effortlessly.
 - Add shareable, permission-aware interactive HTML artifacts.
-- Add background generation jobs for long-running media tasks.
 - Add per-user quota budgets and usage alerts.
 - Evaluate independent frontend/backend scaling if WebSocket concurrency outgrows single-instance Render limits.
 
 ## Roadmap rules
 
+- **Mobile UX comes first**: Keep navigation, headers, and filter strips clean on smartphones using progressive disclosure (popovers and drawers) rather than squeezing dense desktop toolbars.
 - Every item should name a user or operational outcome.
 - Every item should include a definition of done before implementation begins.
 - Security, privacy, accessibility, and rollback impact should be considered for cross-cutting changes.

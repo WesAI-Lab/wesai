@@ -1,9 +1,10 @@
 import React, { memo, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { MessageSquare, Brain, Mic, Upload, Sparkles, Globe, Image as ImageIcon, LayoutTemplate, Scale, FolderKanban, Clock, X } from 'lucide-react';
+import { MessageSquare, Brain, Mic, Upload, Sparkles, Globe, Image as ImageIcon, LayoutTemplate, Scale, FolderKanban, Clock, X, Power, FileSpreadsheet, FileCode2, FileText } from 'lucide-react';
 import { AppMode } from '../types';
 import clsx from 'clsx';
 import { useDialogFocus } from '../hooks/useDialogFocus';
+import type { BlankSandboxPreset } from '../utils/sandboxModeUtils';
 
 // Consolidated Options
 export const MODE_OPTIONS = [
@@ -17,6 +18,9 @@ export const MODE_OPTIONS = [
 interface ModeSelectorProps {
     isOpen: boolean;
     currentMode: AppMode;
+    aiEnabled?: boolean;
+    onToggleAiEnabled?: () => void;
+    onOpenSandboxBlank?: (preset?: BlankSandboxPreset) => void;
     onClose: () => void;
     onSetMode: (m: AppMode) => void;
     onUploadClick: () => void;
@@ -30,6 +34,9 @@ interface ModeSelectorProps {
 const ModeSelector = memo(({ 
     isOpen, 
     currentMode, 
+    aiEnabled = true,
+    onToggleAiEnabled,
+    onOpenSandboxBlank,
     onClose, 
     onSetMode, 
     onUploadClick,
@@ -90,9 +97,87 @@ const ModeSelector = memo(({
                         </div>
                         <div>
                             <div className="font-medium">Upload Media &amp; Docs</div>
-                            <div className="text-[10px] text-zinc-400">PDF, Word, Excel, PPT, Images</div>
+                            <div className="text-[10px] text-zinc-400">CSV, Excel, Word, PPT, PDF, Code</div>
                         </div>
                     </button>
+
+                    {onToggleAiEnabled && (
+                        <button
+                            type="button"
+                            role="switch"
+                            aria-checked={aiEnabled}
+                            onClick={() => {
+                                onToggleAiEnabled();
+                                onClose();
+                            }}
+                            className="w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-lg hover:bg-zinc-100 dark:hover:bg-white/10 text-left transition-colors text-sm text-zinc-800 dark:text-zinc-200 group border border-transparent hover:border-zinc-200 dark:hover:border-white/5"
+                        >
+                            <div className="flex items-center gap-3 min-w-0">
+                                <div className={clsx(
+                                    'p-2 rounded-lg transition-colors shrink-0',
+                                    aiEnabled
+                                        ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                                        : 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
+                                )}>
+                                    <Power size={16} />
+                                </div>
+                                <div className="min-w-0">
+                                    <div className="font-medium truncate">
+                                        {aiEnabled ? 'AI Active (Switch to Sandbox)' : 'Sandbox Mode (AI Off)'}
+                                    </div>
+                                    <div className="text-[10px] text-zinc-400 truncate">
+                                        {aiEnabled ? 'Turn off AI to edit files offline' : 'No AI calls until you switch AI back on'}
+                                    </div>
+                                </div>
+                            </div>
+                            <span className={clsx(
+                                'px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wide shrink-0',
+                                aiEnabled
+                                    ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                                    : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                            )}>
+                                {aiEnabled ? 'On' : 'Off'}
+                            </span>
+                        </button>
+                    )}
+
+                    {onOpenSandboxBlank && (
+                        <div className="px-1.5 py-1.5 grid grid-cols-3 gap-1">
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    onClose();
+                                    onOpenSandboxBlank('csv');
+                                }}
+                                className="flex flex-col items-center justify-center gap-1 min-h-[48px] px-2 py-1.5 rounded-lg border border-zinc-200/80 dark:border-white/10 bg-zinc-50/70 dark:bg-white/[0.03] hover:bg-zinc-100 dark:hover:bg-white/10 text-[11px] font-medium text-zinc-700 dark:text-zinc-200 transition-colors"
+                            >
+                                <FileSpreadsheet size={14} className="text-emerald-500" aria-hidden="true" />
+                                <span className="truncate w-full text-center">New CSV</span>
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    onClose();
+                                    onOpenSandboxBlank('markdown');
+                                }}
+                                className="flex flex-col items-center justify-center gap-1 min-h-[48px] px-2 py-1.5 rounded-lg border border-zinc-200/80 dark:border-white/10 bg-zinc-50/70 dark:bg-white/[0.03] hover:bg-zinc-100 dark:hover:bg-white/10 text-[11px] font-medium text-zinc-700 dark:text-zinc-200 transition-colors"
+                            >
+                                <FileText size={14} className="text-sky-500" aria-hidden="true" />
+                                <span className="truncate w-full text-center">New Note</span>
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    onClose();
+                                    onOpenSandboxBlank('html');
+                                }}
+                                className="flex flex-col items-center justify-center gap-1 min-h-[48px] px-2 py-1.5 rounded-lg border border-zinc-200/80 dark:border-white/10 bg-zinc-50/70 dark:bg-white/[0.03] hover:bg-zinc-100 dark:hover:bg-white/10 text-[11px] font-medium text-zinc-700 dark:text-zinc-200 transition-colors"
+                            >
+                                <FileCode2 size={14} className="text-indigo-500" aria-hidden="true" />
+                                <span className="truncate w-full text-center">New HTML</span>
+                            </button>
+                        </div>
+                    )}
 
                     {onOpenTemplates && (
                         <button

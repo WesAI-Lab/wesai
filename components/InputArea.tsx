@@ -1,5 +1,5 @@
 import React, { memo, useEffect, useRef, useState } from 'react';
-import { ArrowUp, X, Square, Plus, Brain, Mic, Sparkles, FileCode2, AlertCircle, Paperclip, Wand2 } from 'lucide-react';
+import { ArrowUp, X, Square, Plus, Brain, Mic, Sparkles, FileCode2, AlertCircle, Paperclip, Wand2, Power } from 'lucide-react';
 import { Attachment, AppMode, Skill } from '../types';
 import Tooltip from './Tooltip';
 import clsx from 'clsx';
@@ -22,6 +22,7 @@ import {
   findActiveHashtagToken,
 } from '../utils/hashtagUtils';
 import type { TagSearchEntry } from '../utils/globalSearchUtils';
+import type { BlankSandboxPreset } from '../utils/sandboxModeUtils';
 import { useIsShortViewport } from '../hooks/useIsMobile';
 
 interface InputAreaProps {
@@ -59,6 +60,9 @@ interface InputAreaProps {
   onReopenArtifact?: () => void;
   focusSignal?: number;
   availableTags?: readonly TagSearchEntry[];
+  aiEnabled?: boolean;
+  onToggleAiEnabled?: () => void;
+  onOpenSandboxBlank?: (preset?: BlankSandboxPreset) => void;
 }
 
 const InputArea: React.FC<InputAreaProps> = ({
@@ -88,6 +92,9 @@ const InputArea: React.FC<InputAreaProps> = ({
   onReopenArtifact,
   focusSignal = 0,
   availableTags = [],
+  aiEnabled = true,
+  onToggleAiEnabled,
+  onOpenSandboxBlank,
 }) => {
   const {
     text,
@@ -139,8 +146,10 @@ const InputArea: React.FC<InputAreaProps> = ({
     });
   }, [focusSignal, textareaRef]);
 
-  const acceptTypes = getAcceptTypesForMode(mode);
-  const placeholder = getPlaceholderForMode(mode);
+  const acceptTypes = aiEnabled ? getAcceptTypesForMode(mode) : getAcceptTypesForMode(AppMode.CHAT);
+  const placeholder = aiEnabled
+    ? getPlaceholderForMode(mode)
+    : 'Sandbox mode — attach CSV, Excel, Word or paste code (AI off)';
   const canSend = (text.trim().length > 0 || attachments.length > 0 || pastedSnippets.length > 0) && !isLoading;
   const isHero = variant === 'hero';
   const isThinking = mode === AppMode.THINKING;
@@ -168,11 +177,11 @@ const InputArea: React.FC<InputAreaProps> = ({
   }, [text]);
 
   const suggestedSkill = React.useMemo(() => {
-    if (isLoading || activeSkillId || !onSelectSkill || text.startsWith('/')) return null;
+    if (!aiEnabled || isLoading || activeSkillId || !onSelectSkill || text.startsWith('/')) return null;
     const match = suggestSkillForPrompt(text, allAvailableSkills, activeSkillId);
     if (!match || match.id === dismissedSkillSuggestionId) return null;
     return match;
-  }, [isLoading, activeSkillId, onSelectSkill, text, allAvailableSkills, dismissedSkillSuggestionId]);
+  }, [aiEnabled, isLoading, activeSkillId, onSelectSkill, text, allAvailableSkills, dismissedSkillSuggestionId]);
 
   const handleApplySuggestedSkill = React.useCallback(() => {
     if (!suggestedSkill || !onSelectSkill) return;
@@ -221,6 +230,19 @@ const InputArea: React.FC<InputAreaProps> = ({
         },
         onSelectSkill: handleSelectSlashSkill,
         onSelectAutoSkill: onSelectSkill ? handleSelectAutoSlashSkill : undefined,
+        aiEnabled,
+        onToggleAiEnabled: onToggleAiEnabled
+          ? () => {
+              setText('');
+              onToggleAiEnabled();
+            }
+          : undefined,
+        onOpenSandboxBlank: onOpenSandboxBlank
+          ? (preset) => {
+              setText('');
+              onOpenSandboxBlank(preset);
+            }
+          : undefined,
         onOpenTemplates: onOpenTemplates
           ? () => {
               setText('');
@@ -272,6 +294,9 @@ const InputArea: React.FC<InputAreaProps> = ({
       setText,
       handleSelectSlashSkill,
       handleSelectAutoSlashSkill,
+      aiEnabled,
+      onToggleAiEnabled,
+      onOpenSandboxBlank,
       onSelectSkill,
       onOpenTemplates,
       onOpenDecisions,
@@ -613,6 +638,23 @@ const InputArea: React.FC<InputAreaProps> = ({
               }}
               onSelectSkill={handleSelectSlashSkill}
               onSelectAutoSkill={onSelectSkill ? handleSelectAutoSlashSkill : undefined}
+              aiEnabled={aiEnabled}
+              onToggleAiEnabled={
+                onToggleAiEnabled
+                  ? () => {
+                      setText('');
+                      onToggleAiEnabled();
+                    }
+                  : undefined
+              }
+              onOpenSandboxBlank={
+                onOpenSandboxBlank
+                  ? (preset) => {
+                      setText('');
+                      onOpenSandboxBlank(preset);
+                    }
+                  : undefined
+              }
               onOpenTemplates={
                 onOpenTemplates
                   ? () => {
@@ -709,6 +751,9 @@ const InputArea: React.FC<InputAreaProps> = ({
               <ModeSelector
                 isOpen={isMenuOpen}
                 currentMode={mode}
+                aiEnabled={aiEnabled}
+                onToggleAiEnabled={onToggleAiEnabled}
+                onOpenSandboxBlank={onOpenSandboxBlank}
                 onClose={handleCloseMenu}
                 onSetMode={onSetMode}
                 onUploadClick={handleUploadClick}
@@ -720,8 +765,43 @@ const InputArea: React.FC<InputAreaProps> = ({
               />
             </div>
 
+            {onToggleAiEnabled && (
+              <div className="shrink-0 order-2 sm:order-none">
+                <Tooltip
+                  content={
+                    aiEnabled
+                      ? 'AI is ON — tap to pause AI and work offline in Sandbox mode'
+                      : 'Sandbox Mode (AI Off) — tap to turn AI back on and chat'
+                  }
+                  side="top"
+                >
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={aiEnabled}
+                    onClick={onToggleAiEnabled}
+                    aria-label={
+                      aiEnabled
+                        ? 'AI enabled. Switch to Sandbox mode without loading AI'
+                        : 'Sandbox mode active, AI is off. Switch AI back on'
+                    }
+                    className={clsx(
+                      'flex items-center gap-1.5 h-10 lg:h-7 px-2.5 rounded-full text-xs font-medium border transition-colors whitespace-nowrap shrink-0 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary',
+                      aiEnabled
+                        ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/15'
+                        : 'bg-amber-500/15 border-amber-500/35 text-amber-700 dark:text-amber-300 hover:bg-amber-500/20'
+                    )}
+                  >
+                    <Power size={12} className="shrink-0" aria-hidden="true" />
+                    <span className="sm:hidden">{aiEnabled ? 'AI' : 'AI Off'}</span>
+                    <span className="hidden sm:inline">{aiEnabled ? 'AI On' : 'Sandbox · AI Off'}</span>
+                  </button>
+                </Tooltip>
+              </div>
+            )}
+
             {/* Active Non-Chat Mode Badge (except THINKING which is toggled inline on the right) */}
-            {mode !== AppMode.CHAT && mode !== AppMode.THINKING && (
+            {aiEnabled && mode !== AppMode.CHAT && mode !== AppMode.THINKING && (
               <div className="shrink-0 order-2 sm:order-none animate-in fade-in slide-in-from-left-2 duration-200">
                 <Tooltip
                   content={`Reset ${
@@ -820,121 +900,125 @@ const InputArea: React.FC<InputAreaProps> = ({
 
             {/* Right Controls: Skill picker, Think toggle, Mic (Live), Send / Stop */}
             <div className="shrink-0 order-3 ml-auto sm:order-none sm:ml-0 flex items-center gap-0.5 sm:gap-1">
-              <div className="relative shrink-0">
-                <div
-                  className={clsx(
-                    'flex items-center h-11 lg:h-8 rounded-full transition-colors',
-                    isSkillTriggerHighlighted
-                      ? 'bg-primary/15 text-accent-ink border border-primary/30'
-                      : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-white/10 hover:text-zinc-800 dark:hover:text-zinc-200'
-                  )}
-                >
-                  <Tooltip
-                    content={
-                      isAutoSkill
-                        ? lastAutoPickedSkill
-                          ? `Auto skill picking active (last turn: ${lastAutoPickedSkill.name})`
-                          : 'Auto skill picking active — WesAI selects the best skill per turn'
-                        : activeSkill
-                          ? `Skill loaded: ${activeSkill.name}`
-                          : 'Select WesAI Skill'
-                    }
-                    side="top"
-                  >
-                    <button
-                      ref={skillButtonRef}
-                      type="button"
-                      onClick={() => setIsSkillPickerOpen((prev) => !prev)}
+              {aiEnabled && (
+                <>
+                  <div className="relative shrink-0">
+                    <div
                       className={clsx(
-                        'flex items-center justify-center gap-1.5 h-full text-[13px] font-medium whitespace-nowrap rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-ink dark:focus-visible:ring-primary',
-                        isSkillTriggerHighlighted && onSelectSkill
-                          ? 'pl-2.5 pr-1 md:pl-2.5 md:pr-1'
-                          : 'min-w-[44px] md:min-w-0 px-2.5'
+                        'flex items-center h-11 lg:h-8 rounded-full transition-colors',
+                        isSkillTriggerHighlighted
+                          ? 'bg-primary/15 text-accent-ink border border-primary/30'
+                          : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-white/10 hover:text-zinc-800 dark:hover:text-zinc-200'
                       )}
-                      aria-label={
-                        isAutoSkill
-                          ? 'Auto skill picking active. Change skill mode'
-                          : activeSkill
-                            ? `Active skill: ${activeSkill.name}. Change skill`
-                            : 'Select WesAI skill'
-                      }
-                      aria-haspopup="dialog"
-                      aria-expanded={isSkillPickerOpen}
                     >
-                      {isAutoSkill ? (
-                        <Wand2 size={15} className="shrink-0 text-accent-ink" aria-hidden="true" />
-                      ) : (
-                        <Sparkles size={15} className={clsx('shrink-0', activeSkill && 'text-accent-ink')} aria-hidden="true" />
+                      <Tooltip
+                        content={
+                          isAutoSkill
+                            ? lastAutoPickedSkill
+                              ? `Auto skill picking active (last turn: ${lastAutoPickedSkill.name})`
+                              : 'Auto skill picking active — WesAI selects the best skill per turn'
+                            : activeSkill
+                              ? `Skill loaded: ${activeSkill.name}`
+                              : 'Select WesAI Skill'
+                        }
+                        side="top"
+                      >
+                        <button
+                          ref={skillButtonRef}
+                          type="button"
+                          onClick={() => setIsSkillPickerOpen((prev) => !prev)}
+                          className={clsx(
+                            'flex items-center justify-center gap-1.5 h-full text-[13px] font-medium whitespace-nowrap rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-ink dark:focus-visible:ring-primary',
+                            isSkillTriggerHighlighted && onSelectSkill
+                              ? 'pl-2.5 pr-1 md:pl-2.5 md:pr-1'
+                              : 'min-w-[44px] md:min-w-0 px-2.5'
+                          )}
+                          aria-label={
+                            isAutoSkill
+                              ? 'Auto skill picking active. Change skill mode'
+                              : activeSkill
+                                ? `Active skill: ${activeSkill.name}. Change skill`
+                                : 'Select WesAI skill'
+                          }
+                          aria-haspopup="dialog"
+                          aria-expanded={isSkillPickerOpen}
+                        >
+                          {isAutoSkill ? (
+                            <Wand2 size={15} className="shrink-0 text-accent-ink" aria-hidden="true" />
+                          ) : (
+                            <Sparkles size={15} className={clsx('shrink-0', activeSkill && 'text-accent-ink')} aria-hidden="true" />
+                          )}
+                          <span className="hidden md:inline truncate max-w-[130px]">
+                            {isAutoSkill
+                              ? lastAutoPickedSkill
+                                ? `Auto · ${lastAutoPickedSkill.name}`
+                                : 'Auto'
+                              : activeSkill
+                                ? activeSkill.name
+                                : 'Skills'}
+                          </span>
+                        </button>
+                      </Tooltip>
+                      {isSkillTriggerHighlighted && onSelectSkill && (
+                        <button
+                          type="button"
+                          onClick={() => onSelectSkill(null)}
+                          className="mr-0.5 lg:mr-1 flex items-center justify-center w-8 h-11 lg:w-auto lg:h-auto hover:bg-black/10 dark:hover:bg-white/20 rounded-full lg:p-0.5 transition-colors cursor-pointer shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-ink dark:focus-visible:ring-primary"
+                          aria-label={isAutoSkill ? 'Turn off Auto skill picking' : `Clear active skill ${activeSkill?.name ?? ''}`}
+                        >
+                          <X size={11} aria-hidden="true" />
+                        </button>
                       )}
-                      <span className="hidden md:inline truncate max-w-[130px]">
-                        {isAutoSkill
-                          ? lastAutoPickedSkill
-                            ? `Auto · ${lastAutoPickedSkill.name}`
-                            : 'Auto'
-                          : activeSkill
-                            ? activeSkill.name
-                            : 'Skills'}
-                      </span>
+                    </div>
+
+                    <SkillPickerPopover
+                      isOpen={isSkillPickerOpen}
+                      anchorRef={skillButtonRef}
+                      onClose={() => setIsSkillPickerOpen(false)}
+                      customSkills={customSkills}
+                      activeSkillId={activeSkillId}
+                      lastAutoPickedSkill={lastAutoPickedSkill}
+                      isLoadingSkills={isLoadingSkills}
+                      onSelectSkill={(skillId) => {
+                        if (onSelectSkill) onSelectSkill(skillId);
+                      }}
+                      onOpenSkillsManager={() => {
+                        setIsSkillPickerOpen(false);
+                        if (onOpenSkills) onOpenSkills();
+                      }}
+                    />
+                  </div>
+
+                  <Tooltip content={isThinking ? 'Disable thinking mode' : 'Enable thinking mode'} side="top">
+                    <button
+                      type="button"
+                      onClick={handleToggleThink}
+                      className={clsx(
+                        'flex items-center justify-center gap-1.5 w-11 sm:w-auto sm:px-2.5 lg:min-w-[36px] h-11 lg:h-8 rounded-full text-[13px] font-medium transition-colors whitespace-nowrap',
+                        isThinking
+                          ? 'bg-primary/15 text-accent-ink'
+                          : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-white/10 hover:text-zinc-800 dark:hover:text-zinc-200'
+                      )}
+                      aria-pressed={isThinking}
+                      aria-label="Toggle thinking mode"
+                    >
+                      <Brain size={15} strokeWidth={1.75} aria-hidden="true" />
+                      <span className="hidden sm:inline">Think</span>
                     </button>
                   </Tooltip>
-                  {isSkillTriggerHighlighted && onSelectSkill && (
+
+                  <Tooltip content="Voice Mode" side="top">
                     <button
                       type="button"
-                      onClick={() => onSelectSkill(null)}
-                      className="mr-0.5 lg:mr-1 flex items-center justify-center w-8 h-11 lg:w-auto lg:h-auto hover:bg-black/10 dark:hover:bg-white/20 rounded-full lg:p-0.5 transition-colors cursor-pointer shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-ink dark:focus-visible:ring-primary"
-                      aria-label={isAutoSkill ? 'Turn off Auto skill picking' : `Clear active skill ${activeSkill?.name ?? ''}`}
+                      onClick={() => onSetMode(AppMode.LIVE)}
+                      className="w-11 h-11 lg:w-8 lg:h-8 flex items-center justify-center rounded-full text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-white/10 hover:text-zinc-900 dark:hover:text-white transition-colors"
+                      aria-label="Start voice mode"
                     >
-                      <X size={11} aria-hidden="true" />
+                      <Mic size={17} strokeWidth={1.75} />
                     </button>
-                  )}
-                </div>
-
-                <SkillPickerPopover
-                  isOpen={isSkillPickerOpen}
-                  anchorRef={skillButtonRef}
-                  onClose={() => setIsSkillPickerOpen(false)}
-                  customSkills={customSkills}
-                  activeSkillId={activeSkillId}
-                  lastAutoPickedSkill={lastAutoPickedSkill}
-                  isLoadingSkills={isLoadingSkills}
-                  onSelectSkill={(skillId) => {
-                    if (onSelectSkill) onSelectSkill(skillId);
-                  }}
-                  onOpenSkillsManager={() => {
-                    setIsSkillPickerOpen(false);
-                    if (onOpenSkills) onOpenSkills();
-                  }}
-                />
-              </div>
-
-              <Tooltip content={isThinking ? 'Disable thinking mode' : 'Enable thinking mode'} side="top">
-                <button
-                  type="button"
-                  onClick={handleToggleThink}
-                  className={clsx(
-                    'flex items-center justify-center gap-1.5 w-11 sm:w-auto sm:px-2.5 lg:min-w-[36px] h-11 lg:h-8 rounded-full text-[13px] font-medium transition-colors whitespace-nowrap',
-                    isThinking
-                      ? 'bg-primary/15 text-accent-ink'
-                      : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-white/10 hover:text-zinc-800 dark:hover:text-zinc-200'
-                  )}
-                  aria-pressed={isThinking}
-                  aria-label="Toggle thinking mode"
-                >
-                  <Brain size={15} strokeWidth={1.75} aria-hidden="true" />
-                  <span className="hidden sm:inline">Think</span>
-                </button>
-              </Tooltip>
-
-              <Tooltip content="Voice Mode" side="top">
-                <button
-                  type="button"
-                  onClick={() => onSetMode(AppMode.LIVE)}
-                  className="w-11 h-11 lg:w-8 lg:h-8 flex items-center justify-center rounded-full text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-white/10 hover:text-zinc-900 dark:hover:text-white transition-colors"
-                  aria-label="Start voice mode"
-                >
-                  <Mic size={17} strokeWidth={1.75} />
-                </button>
-              </Tooltip>
+                  </Tooltip>
+                </>
+              )}
 
               {isLoading ? (
                 <Tooltip content="Stop Generation" side="top">
@@ -948,12 +1032,23 @@ const InputArea: React.FC<InputAreaProps> = ({
                   </button>
                 </Tooltip>
               ) : (
-                <Tooltip content={canSend ? 'Send Message' : 'Type to Send'} side="top">
+                <Tooltip
+                  content={
+                    !aiEnabled
+                      ? canSend
+                        ? 'Open in Sandbox (AI off)'
+                        : 'Attach file or type to open in Sandbox'
+                      : canSend
+                        ? 'Send Message'
+                        : 'Type to Send'
+                  }
+                  side="top"
+                >
                   <button
                     type="button"
                     onClick={handleSend}
                     disabled={!canSend}
-                    aria-label="Send message"
+                    aria-label={aiEnabled ? 'Send message' : 'Open in Sandbox without AI'}
                     className={clsx(
                       'w-11 h-11 lg:w-9 lg:h-9 flex items-center justify-center rounded-full transition-all duration-200',
                       canSend

@@ -77,17 +77,27 @@ All official SVG and raster brand files live in [`public/`](../public/) and the 
 
 ---
 
-## 5. Layout, Spacing & Component Rules
+## 5. Mobile-First Layout, Popover Navigation & Component Rules
 
+- **Phone-First Ergonomics (`<768px` Priority)**:
+  - Design and verify every view on compact mobile screens (`360px–430px`) first, then scale smoothly upward to medium split panes (`640px–899px`) and full desktop layouts (`>=900px`).
+  - Enforce `>=44px` minimum touch hitboxes on all mobile buttons, icon tiles, and triggers, and keep sticky chrome minimal so content owns the viewport.
+- **2-Button Mobile Header & Popover Disclosure**:
+  - Mobile top bars across Chat, Live, and all workspace views use a single clean row: `[☰ Sidebar]` on the left, truncated page title centered, and `[••• Actions]` popover (`components/MobileActionMenu.tsx`) on the right.
+  - Move secondary actions, view switches, and overflow navigation destinations into anchored popovers (`MobileActionMenu` and the Sidebar `More` popover) instead of multi-button or multi-row headers.
+- **Unified Stacked Icon Tiles (`components/IconTabBar.tsx`)**:
+  - Render compact tabs and category filter strips using `COMPACT_ICON_TILE_TOKENS` (`16px` Lucide icon stacked above an `11px` caption inside a `min-h-[52px]` rounded-xl tile with `tabular-nums` top-right badge).
+  - `2–5` items use even single-row grids (`grid-cols-2` through `grid-cols-5`); `6+` items wrap into a **4-column icon-tile grid** (`grid-cols-4 gap-1`) with no horizontal clipping or pill chips.
+  - Place Search, Sort, and Favorites in a full-width bounded row (`min-w-0 w-full`) directly below the icon tiles on compact screens.
 - **Shared View Container**: Wrap every full-page sidebar view in [`components/WorkspaceViewShell.tsx`](../components/WorkspaceViewShell.tsx):
   - Container width: `max-w-6xl mx-auto`
-  - Header spacing: `px-5 sm:px-8 pt-14 md:pt-6 pb-4`
-  - Collapsed sidebar clearance: pass `isSidebarCollapsed={!ui.desktopSidebarOpen}` so `md:pl-14` keeps page titles clear of the floating sidebar toggle (`top-3 left-3`).
+  - Scrollable mobile sub-bars: filter/tab sub-bars scroll naturally with page content on `<768px` so sticky headers stay lightweight.
+  - Collapsed sidebar clearance: pass `isSidebarCollapsed={!ui.desktopSidebarOpen}` so desktop titles stay clear of the floating sidebar toggle (`top-3 left-3`).
 - **Button & Tab Discipline**:
-  - Use `rounded-lg` (`8px`) on action buttons and filter tabs; keep `whitespace-nowrap` on every tab, badge, and button label so labels never wrap into two lines.
+  - Use `rounded-lg` / `rounded-xl` on action buttons and tiles; keep `whitespace-nowrap` on button labels and `truncate` on icon-tile labels so text never collides.
   - Use `rounded-xl` (`12px`) on cards, panels, and search inputs.
 - **Motion & Polish**:
-  - Keep transitions subtle (`transition-colors`, `transition-opacity`, `duration-200`) and preserve dark code scrollbars via `.dark-code-surface`.
+  - Keep transitions subtle (`transition-colors`, `transition-opacity`, `duration-150`) and preserve dark code scrollbars via `.dark-code-surface`.
 
 ---
 

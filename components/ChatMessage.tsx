@@ -16,6 +16,7 @@ import type { AutoPickedSkillMeta } from '../hooks/useChatHandler';
 
 interface ChatMessageProps {
   message: Message;
+  sessionId?: string;
   userName?: string;
   userAvatar?: string | null;
   onRetry?: (id: string) => void;
@@ -30,6 +31,7 @@ interface ChatMessageProps {
 
 const ChatMessage: React.FC<ChatMessageProps> = ({ 
     message, 
+    sessionId,
     userName = 'User', 
     userAvatar, 
     onRetry, 
@@ -135,7 +137,9 @@ const ChatMessage: React.FC<ChatMessageProps> = ({
                             {/* Attachments */}
                             <AttachmentGrid 
                                 attachments={message.attachments || []} 
-                                onPreview={onPreviewImage} 
+                                onPreview={onPreviewImage}
+                                sessionId={sessionId}
+                                messageId={message.id}
                             />
 
                             {isCollapsibleUserMessage && (
@@ -213,6 +217,7 @@ const ChatMessage: React.FC<ChatMessageProps> = ({
 function arePropsEqual(prev: ChatMessageProps, next: ChatMessageProps) {
     return (
         prev.message.id === next.message.id &&
+        prev.sessionId === next.sessionId &&
         prev.message.content === next.message.content &&
         prev.message.type === next.message.type &&
         prev.isStreaming === next.isStreaming &&

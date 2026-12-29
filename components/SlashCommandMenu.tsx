@@ -16,8 +16,11 @@ import {
   Clock,
   History,
   Wand2,
+  Power,
+  FileSpreadsheet,
 } from 'lucide-react';
 import { AppMode, Skill } from '../types';
+import type { BlankSandboxPreset } from '../utils/sandboxModeUtils';
 
 export interface SlashCommand {
   id: string;
@@ -33,6 +36,9 @@ export interface BuildSlashCommandsParams {
   onSetMode: (mode: AppMode) => void;
   onSelectSkill: (skill: Skill) => void;
   onSelectAutoSkill?: () => void;
+  aiEnabled?: boolean;
+  onToggleAiEnabled?: () => void;
+  onOpenSandboxBlank?: (preset?: BlankSandboxPreset) => void;
   onOpenTemplates?: () => void;
   onOpenDecisions?: () => void;
   onOpenSkills?: () => void;
@@ -49,6 +55,9 @@ export function buildSlashCommands({
   onSetMode,
   onSelectSkill,
   onSelectAutoSkill,
+  aiEnabled = true,
+  onToggleAiEnabled,
+  onOpenSandboxBlank,
   onOpenTemplates,
   onOpenDecisions,
   onOpenSkills,
@@ -124,6 +133,30 @@ export function buildSlashCommands({
       execute: () => onSetMode(AppMode.LIVE),
     },
   ];
+
+  if (onToggleAiEnabled) {
+    list.push({
+      id: 'tool-sandbox-toggle',
+      name: aiEnabled ? '/sandbox' : '/ai',
+      description: aiEnabled
+        ? 'Pause AI loading and edit files/artifacts offline in Sandbox mode'
+        : 'Turn AI back on so messages chat with WesAI',
+      category: 'tool',
+      icon: Power,
+      execute: onToggleAiEnabled,
+    });
+  }
+
+  if (onOpenSandboxBlank) {
+    list.push({
+      id: 'tool-sandbox-sheet',
+      name: '/sheet',
+      description: 'Open a blank editable CSV spreadsheet in the Sandbox editor',
+      category: 'tool',
+      icon: FileSpreadsheet,
+      execute: () => onOpenSandboxBlank('csv'),
+    });
+  }
 
   if (onOpenProjects) {
     list.push({
@@ -257,6 +290,9 @@ interface SlashCommandMenuProps {
   onSetMode: (mode: AppMode) => void;
   onSelectSkill: (skill: Skill) => void;
   onSelectAutoSkill?: () => void;
+  aiEnabled?: boolean;
+  onToggleAiEnabled?: () => void;
+  onOpenSandboxBlank?: (preset?: BlankSandboxPreset) => void;
   onOpenTemplates?: () => void;
   onOpenDecisions?: () => void;
   onOpenSkills?: () => void;
@@ -279,6 +315,9 @@ export const SlashCommandMenu: React.FC<SlashCommandMenuProps> = ({
   onSetMode,
   onSelectSkill,
   onSelectAutoSkill,
+  aiEnabled = true,
+  onToggleAiEnabled,
+  onOpenSandboxBlank,
   onOpenTemplates,
   onOpenDecisions,
   onOpenSkills,
@@ -300,6 +339,9 @@ export const SlashCommandMenu: React.FC<SlashCommandMenuProps> = ({
         onSetMode,
         onSelectSkill,
         onSelectAutoSkill,
+        aiEnabled,
+        onToggleAiEnabled,
+        onOpenSandboxBlank,
         onOpenTemplates,
         onOpenDecisions,
         onOpenSkills,
@@ -315,6 +357,9 @@ export const SlashCommandMenu: React.FC<SlashCommandMenuProps> = ({
       onSetMode,
       onSelectSkill,
       onSelectAutoSkill,
+      aiEnabled,
+      onToggleAiEnabled,
+      onOpenSandboxBlank,
       onOpenTemplates,
       onOpenDecisions,
       onOpenSkills,

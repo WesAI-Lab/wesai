@@ -51,17 +51,17 @@ function isSubstantialCodeArtifact(
   const trimmed = body.trim();
   if (!trimmed) return false;
 
-  // Always keep previewable outputs (HTML, SVG, CSV, and meaningful Markdown docs)
+  // Always keep previewable outputs (HTML, SVG, CSV, named Docs, and meaningful Markdown docs)
   if (kind === 'html' || kind === 'svg' || kind === 'csv') return true;
-  if (kind === 'markdown') return trimmed.length >= 40;
+  if (kind === 'markdown') return Boolean(fileName) || trimmed.length >= 40;
 
   const lowerLang = language.toLowerCase();
   if (EXCLUDED_LIBRARY_LANGS.has(lowerLang)) return false;
 
   const nonEmptyLines = trimmed.split(/\r?\n/).filter((line) => line.trim().length > 0).length;
 
-  // Named code files need at least 4 lines; unnamed snippets need 8 lines or 300 chars
-  if (fileName && nonEmptyLines >= 4) return true;
+  // Named code files are always kept; unnamed snippets need 8 lines or 300 chars
+  if (fileName && nonEmptyLines >= 1) return true;
   return nonEmptyLines >= 8 || trimmed.length >= 300;
 }
 

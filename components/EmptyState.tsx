@@ -1,8 +1,9 @@
 import React, { memo, useState } from 'react';
-import { Image as ImageIcon, Pencil, Globe, Wrench, LayoutTemplate, Scale } from 'lucide-react';
+import { Image as ImageIcon, Pencil, Globe, Wrench, LayoutTemplate, Scale, FileSpreadsheet, FileText, FileCode2, Upload } from 'lucide-react';
 import InputArea from './InputArea';
 import { AppMode, Attachment, Skill } from '../types';
 import type { TagSearchEntry } from '../utils/globalSearchUtils';
+import type { BlankSandboxPreset } from '../utils/sandboxModeUtils';
 import { useIsShortViewport } from '../hooks/useIsMobile';
 import clsx from 'clsx';
 
@@ -41,6 +42,9 @@ interface EmptyStateProps {
   onReopenArtifact?: () => void;
   focusSignal?: number;
   availableTags?: readonly TagSearchEntry[];
+  aiEnabled?: boolean;
+  onToggleAiEnabled?: () => void;
+  onOpenSandboxBlank?: (preset?: BlankSandboxPreset) => void;
 }
 
 type CapabilityCategory = 'discover' | 'ask' | 'task' | 'create';
@@ -87,6 +91,9 @@ const EmptyState: React.FC<EmptyStateProps> = ({
   onReopenArtifact,
   focusSignal = 0,
   availableTags = [],
+  aiEnabled = true,
+  onToggleAiEnabled,
+  onOpenSandboxBlank,
 }) => {
   const [activeCategory, setActiveCategory] = useState<CapabilityCategory | null>(null);
   const isShortViewport = useIsShortViewport();
@@ -164,12 +171,17 @@ const EmptyState: React.FC<EmptyStateProps> = ({
           className={clsx(
             'font-medium tracking-tight text-zinc-900 dark:text-[#f3f4f7] text-center text-balance',
             isShortViewport
-              ? 'text-[22px] sm:text-[28px] mb-4'
-              : 'text-[26px] sm:text-[32px] mb-6 sm:mb-7'
+              ? aiEnabled ? 'text-[22px] sm:text-[28px] mb-4' : 'text-[22px] sm:text-[28px] mb-1.5'
+              : aiEnabled ? 'text-[26px] sm:text-[32px] mb-6 sm:mb-7' : 'text-[26px] sm:text-[32px] mb-2'
           )}
         >
-          What can I do for you?
+          {aiEnabled ? 'What can I do for you?' : 'Sandbox Workspace'}
         </h2>
+        {!aiEnabled && (
+          <p className={clsx('text-xs sm:text-sm text-zinc-500 dark:text-zinc-400 text-center', isShortViewport ? 'mb-4' : 'mb-6')}>
+            AI is off — open CSV, Excel, Word, or code artifacts offline. Switch AI On anytime to chat.
+          </p>
+        )}
 
         <div className="w-full">
           <InputArea
@@ -200,10 +212,57 @@ const EmptyState: React.FC<EmptyStateProps> = ({
             onReopenArtifact={onReopenArtifact}
             focusSignal={focusSignal}
             availableTags={availableTags}
+            aiEnabled={aiEnabled}
+            onToggleAiEnabled={onToggleAiEnabled}
+            onOpenSandboxBlank={onOpenSandboxBlank}
           />
         </div>
 
         <div className={clsx('w-full', isShortViewport ? 'mt-3.5' : 'mt-5')}>
+          {!aiEnabled ? (
+            <div className="flex flex-wrap items-center justify-center gap-2" role="group" aria-label="Sandbox starters">
+              <button
+                type="button"
+                onClick={() => {
+                  const fileInput = document.querySelector<HTMLInputElement>('input[type="file"][aria-label="Attach files to message"]');
+                  fileInput?.click();
+                }}
+                className="inline-flex items-center gap-1.5 min-h-[44px] lg:min-h-0 rounded-full border border-zinc-200 bg-white/70 px-3.5 py-2 lg:py-1.5 text-xs sm:text-sm font-medium text-zinc-700 hover:border-zinc-300 hover:bg-white hover:text-zinc-950 dark:border-white/10 dark:bg-white/[0.03] dark:text-zinc-300 dark:hover:bg-white/10 dark:hover:text-white transition-colors whitespace-nowrap"
+              >
+                <Upload size={14} aria-hidden="true" />
+                <span>Open CSV / Excel / Doc</span>
+              </button>
+              {onOpenSandboxBlank && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => onOpenSandboxBlank('csv')}
+                    className="inline-flex items-center gap-1.5 min-h-[44px] lg:min-h-0 rounded-full border border-zinc-200 bg-white/70 px-3.5 py-2 lg:py-1.5 text-xs sm:text-sm font-medium text-zinc-700 hover:border-zinc-300 hover:bg-white hover:text-zinc-950 dark:border-white/10 dark:bg-white/[0.03] dark:text-zinc-300 dark:hover:bg-white/10 dark:hover:text-white transition-colors whitespace-nowrap"
+                  >
+                    <FileSpreadsheet size={14} className="text-emerald-500" aria-hidden="true" />
+                    <span>New CSV Sheet</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onOpenSandboxBlank('markdown')}
+                    className="inline-flex items-center gap-1.5 min-h-[44px] lg:min-h-0 rounded-full border border-zinc-200 bg-white/70 px-3.5 py-2 lg:py-1.5 text-xs sm:text-sm font-medium text-zinc-700 hover:border-zinc-300 hover:bg-white hover:text-zinc-950 dark:border-white/10 dark:bg-white/[0.03] dark:text-zinc-300 dark:hover:bg-white/10 dark:hover:text-white transition-colors whitespace-nowrap"
+                  >
+                    <FileText size={14} className="text-sky-500" aria-hidden="true" />
+                    <span>New Markdown Doc</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onOpenSandboxBlank('html')}
+                    className="inline-flex items-center gap-1.5 min-h-[44px] lg:min-h-0 rounded-full border border-zinc-200 bg-white/70 px-3.5 py-2 lg:py-1.5 text-xs sm:text-sm font-medium text-zinc-700 hover:border-zinc-300 hover:bg-white hover:text-zinc-950 dark:border-white/10 dark:bg-white/[0.03] dark:text-zinc-300 dark:hover:bg-white/10 dark:hover:text-white transition-colors whitespace-nowrap"
+                  >
+                    <FileCode2 size={14} className="text-indigo-500" aria-hidden="true" />
+                    <span>New HTML Sandbox</span>
+                  </button>
+                </>
+              )}
+            </div>
+          ) : (
+            <>
           <div role="group" className="flex flex-wrap items-center justify-center gap-2" aria-label="Capability categories">
             {(Object.keys(CATEGORY_LABELS) as CapabilityCategory[]).map((category) => {
               const isActive = activeCategory === category;
@@ -245,6 +304,8 @@ const EmptyState: React.FC<EmptyStateProps> = ({
             );
           })}
           </div>
+          )}
+            </>
           )}
         </div>
       </div>

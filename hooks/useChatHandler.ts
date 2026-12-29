@@ -43,6 +43,14 @@ interface UseChatHandlerProps {
     sessionActions: SessionActions;
     userName: string;
     currentMode: AppMode;
+    aiEnabled?: boolean;
+    onSandboxSubmit?: (params: {
+        text: string;
+        attachments: Attachment[];
+        sessionId: string;
+        messageId: string;
+        sessionTitle?: string;
+    }) => void | Promise<void>;
     sessions?: Session[];
     projects?: Project[];
     customSkills?: Skill[];
@@ -63,6 +71,8 @@ export const useChatHandler = ({
     sessionActions,
     userName,
     currentMode,
+    aiEnabled = true,
+    onSandboxSubmit,
     sessions = [],
     projects = [],
     customSkills = [],
@@ -86,6 +96,10 @@ export const useChatHandler = ({
     const { executeToolCalls } = useToolHandler(sessionActions);
     
     // Refs to keep latest state inside async callbacks
+    const aiEnabledRef = useRef(aiEnabled);
+    aiEnabledRef.current = aiEnabled;
+    const onSandboxSubmitRef = useRef(onSandboxSubmit);
+    onSandboxSubmitRef.current = onSandboxSubmit;
     const currentModeRef = useRef(currentMode);
     useEffect(() => { currentModeRef.current = currentMode; }, [currentMode]);
     const sessionsRef = useRef(sessions);
@@ -234,7 +248,7 @@ export const useChatHandler = ({
 
     // --- Main Actions ---
 
-    const sendMessage = useCallback(async (text: string, attachments: Attachment[]) => {
+    const sendMessage = useCallback(async (text: string, attachments: Attachment[], options?: { forceAi?: boolean }) => {
         const session = sessionActions.getCurrentSession();
         if (!session) return;
 
@@ -255,7 +269,30 @@ export const useChatHandler = ({
 
         // We optimistically add the message to the UI
         const updatedSession = await sessionActions.addMessage(session.id, userMsg, true);
-        if (!updatedSession) return;
+        if (!updatedSession) {
+            setIsLoading(false);
+            return;
+        }
+
+        // Sandbox Mode (AI Off): save the user message/attachments cleanly without loading or calling any AI models
+        if (!aiEnabledRef.current && !options?.forceAi) {
+            try {
+                await onSandboxSubmitRef.current?.({
+                    text,
+                    attachments,
+                    sessionId: updatedSession.id,
+                    messageId: userMsg.id,
+                    sessionTitle: updatedSession.title,
+                });
+            } catch (sandboxErr) {
+                console.warn('Sandbox submission failed:', sandboxErr);
+            } finally {
+                setIsRoutingSkill(false);
+                setIsLoading(false);
+                abortControllerRef.current = null;
+            }
+            return;
+        }
 
         try {
             const sessionSkillId = updatedSession.skillId || session.skillId;

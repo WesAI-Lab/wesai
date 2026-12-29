@@ -40,21 +40,33 @@ Keep frontend service callers synchronized with `constants.ts` and `server.ts`:
 
 ---
 
-## 4. UI, Brand Kit & Workspace Conventions
+## 4. UI, Brand Kit & Mobile-First UX Conventions
 
+- **Phone-First Priority (MANDATORY)**:
+  - Always prioritize **mobile UX (`<768px`)** and narrow split-pane ergonomics first before expanding into multi-column desktop layouts.
+  - Keep `useWorkspaceLayout()` (`contexts/WorkspaceLayoutContext.tsx`) locked to `compact` whenever `useIsMobile()` (`<768px`) is true or the workspace `<main>` width is `<640px` (`resolveWorkspaceLayoutTier` in `utils/responsiveLayout.ts`). Never let `0px` or unmeasured frames fall back to desktop `wide` rows on mobile.
+- **Decluttered Popover & Progressive Disclosure Navigation**:
+  - Never crowd mobile top headers or sidebar rails with extra icon buttons, inline action rows, or pill strips.
+  - Keep mobile view headers strictly to **two buttons**: `[☰ Sidebar]` on the left, centered truncated title, and `[••• Actions]` popover (`components/MobileActionMenu.tsx`) on the right.
+  - Hide secondary navigation destinations, filters, and overflow tools inside clean, anchored popovers (`MobileActionMenu`, Sidebar `More` popover in `components/SidebarHeader.tsx`, and the composer `+` menu) rather than cluttering persistent bars.
+- **Unified Compact Icon-Tile Standard (`components/IconTabBar.tsx`)**:
+  - Use `IconTabBar` and `COMPACT_ICON_TILE_TOKENS` consistently across all tabs and category filter strips (avoid pill chips).
+  - Compact/mobile layout rules: `2–5` items render in an even single-row grid (`grid-cols-2` to `grid-cols-5`), `6+` items wrap cleanly into a **4-column icon-tile grid** (`grid-cols-4`), and Search / Sort / Favorites controls sit in a full-width bounded row (`min-w-0 w-full`) directly below the icon tiles.
 - **Follow the Brand Kit (`docs/BRAND-KIT.md`)**:
   - Read and adhere to [`docs/BRAND-KIT.md`](./docs/BRAND-KIT.md) for all UI changes, new workspace components, generated HTML artifact templates, copy, and visual assets (`public/logo.svg`, `components/WesAILogo.tsx`).
 - **Full In-Workspace Views**:
-  - All five primary sidebar views—**Library** (`components/ArtifactsLibrary.tsx`), **Templates** (`components/TemplateLibraryView.tsx`), **Sort & Decide** (`components/DecisionEvaluatorView.tsx`), **Memory** (`components/MemoryView.tsx`), and **Admin & Quotas** (`components/AdminDashboardView.tsx`)—render as full workspace pages wrapped in `components/WorkspaceViewShell.tsx`.
-  - Pass `isSidebarCollapsed={!ui.desktopSidebarOpen}` into every view so headers stay clear of the floating desktop sidebar toggle (`top-3 left-3`).
+  - All primary sidebar views—**Library** (`components/ArtifactsLibrary.tsx`), **Projects** (`components/ProjectsView.tsx`), **Tasks** (`components/BackgroundTasksView.tsx`), **Templates** (`components/TemplateLibraryView.tsx`), **Sort & Decide** (`components/DecisionEvaluatorView.tsx`), **Skills** (`components/SkillsView.tsx`), **Memory** (`components/MemoryView.tsx`), and **Admin & Quotas** (`components/AdminDashboardView.tsx`)—render inside `components/WorkspaceViewShell.tsx`.
+  - Pass `isSidebarCollapsed={!ui.desktopSidebarOpen}` into every view so desktop headers stay clear of the floating sidebar toggle (`top-3 left-3`).
   - Keep modals limited to focused overlays such as `SettingsModal` and `ConfirmationModal`.
 - **Styling Tokens**:
   - Backdrop: `#f3f4f7` (light) / `#020202` (dark).
   - Card Surfaces: flat single-elevation `rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-white/10`.
-  - Accents: `#34d399` (emerald/turquoise) and `#22d3ee` (vivid azure), with uniform active nav state (`bg-emerald-500/10 text-emerald-700 dark:text-[#34d399]`).
+  - Dynamic Brand Accents: `turquoise` default (`#34d399` / `#22d3ee`) plus user-selectable accent palettes, with `text-accent-ink` and `bg-primary/12` for accessible contrast.
   - Use `tabular-nums` on numerical metrics/counters and `whitespace-nowrap` on filter tabs and action buttons.
 - **Sidebar Memoization**:
   - `components/Sidebar.tsx` exports `React.memo(Sidebar, areSidebarPropsEqual)`. Whenever adding a view state or header prop to `Sidebar`, update `areSidebarPropsEqual` as well.
+- **Future AI Architecture Note (Firebase AI Logic / Genkit)**:
+  - Keep clean separation between UI shells and AI transport callers (`services/*`) so WesAI can optionally adopt **Firebase AI Logic** (or **Genkit** flows) for mobile-first direct client/App Check-protected or hybrid AI routing in future phases.
 
 ---
 

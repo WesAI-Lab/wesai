@@ -68,7 +68,7 @@ export const getAcceptTypesForMode = (mode: AppMode): string => {
 
   // For Chat, Thinking, Fast, and Search: Allow Docs + Media
   // PDF, Word, Excel, PowerPoint, Text, CSV, JSON, Common Code formats
-  return 'image/*,video/*,application/pdf,.docx,.xlsx,.pptx,.doc,.xls,.ppt,text/*,application/json,.csv,.md,.py,.js,.ts,.tsx,.jsx,.html,.css';
+  return 'image/*,video/*,application/pdf,.docx,.xlsx,.pptx,.doc,.xls,.ppt,text/*,application/json,.csv,.tsv,.md,.svg,.py,.js,.ts,.tsx,.jsx,.html,.css,.yaml,.yml,.sql,.xml';
 };
 
 /**
@@ -103,7 +103,7 @@ export const getFileTypeStyling = (mimeType: string, fileName?: string) => {
             border: 'border-orange-500/20' 
         };
     }
-    if (lowerMime.includes('csv') || lowerMime.includes('sheet') || lowerMime.includes('ms-excel') || /\.(xlsx|xls|csv)$/i.test(lowerName)) {
+    if (lowerMime.includes('csv') || lowerMime.includes('tab-separated') || lowerMime.includes('sheet') || lowerMime.includes('ms-excel') || /\.(xlsx|xls|csv|tsv)$/i.test(lowerName)) {
         return { 
             icon: FileSpreadsheet, 
             color: 'text-green-500', 
@@ -119,7 +119,7 @@ export const getFileTypeStyling = (mimeType: string, fileName?: string) => {
             border: 'border-amber-500/20' 
         };
     }
-    if (fileName && /\.(js|ts|tsx|jsx|py|html|css|java|c|cpp|rs|go)$/i.test(fileName)) {
+    if (fileName && /\.(js|ts|tsx|jsx|py|html|htm|css|svg|xml|yaml|yml|sql|java|c|cpp|rs|go)$/i.test(fileName)) {
         return { 
             icon: FileCode, 
             color: 'text-blue-500', 

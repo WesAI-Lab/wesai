@@ -25,6 +25,7 @@ import clsx from 'clsx';
 import { Message, AppMode, Attachment, Skill, Project } from '../types';
 import { PROJECT_COLOR_META } from '../utils/projectUtils';
 import type { TagSearchEntry } from '../utils/globalSearchUtils';
+import type { BlankSandboxPreset } from '../utils/sandboxModeUtils';
 import type { AutoPickedSkillMeta } from '../hooks/useChatHandler';
 import { useWorkspaceLayout } from '../contexts/WorkspaceLayoutContext';
 import { useIsCompactNav, useIsMobile, useIsShortViewport } from '../hooks/useIsMobile';
@@ -32,6 +33,7 @@ import MobileActionMenu from './MobileActionMenu';
 
 interface ChatInterfaceProps {
   // Stream Props
+  sessionId?: string;
   messages: Message[];
   isLoading: boolean;
   error: string | null;
@@ -108,9 +110,13 @@ interface ChatInterfaceProps {
   focusSignal?: number;
   externalPrefill?: { text: string; seq: number } | null;
   availableTags?: readonly TagSearchEntry[];
+  aiEnabled?: boolean;
+  onToggleAiEnabled?: () => void;
+  onOpenSandboxBlank?: (preset?: BlankSandboxPreset) => void;
 }
 
 const ChatInterface: React.FC<ChatInterfaceProps> = ({
+  sessionId,
   messages,
   isLoading,
   error,
@@ -164,6 +170,9 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
   focusSignal = 0,
   externalPrefill = null,
   availableTags = [],
+  aiEnabled = true,
+  onToggleAiEnabled,
+  onOpenSandboxBlank,
 }) => {
   const [prefill, setPrefill] = useState<{ text: string; seq: number } | null>(null);
   const [isProjectMenuOpen, setIsProjectMenuOpen] = useState(false);
@@ -819,11 +828,15 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
           onReopenArtifact={onReopenArtifact}
           focusSignal={focusSignal}
           availableTags={availableTags}
+          aiEnabled={aiEnabled}
+          onToggleAiEnabled={onToggleAiEnabled}
+          onOpenSandboxBlank={onOpenSandboxBlank}
         />
       ) : (
         <>
           {/* Main Chat Stream */}
           <ChatStream
+            sessionId={sessionId}
             messages={messages}
             isLoading={isLoading}
             isRoutingSkill={isRoutingSkill}
@@ -894,6 +907,9 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
               onReopenArtifact={onReopenArtifact}
               focusSignal={focusSignal}
               availableTags={availableTags}
+              aiEnabled={aiEnabled}
+              onToggleAiEnabled={onToggleAiEnabled}
+              onOpenSandboxBlank={onOpenSandboxBlank}
             />
           </div>
         </>
