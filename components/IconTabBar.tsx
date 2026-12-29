@@ -1,5 +1,6 @@
 import React from 'react';
 import clsx from 'clsx';
+import { useWorkspaceLayout } from '../contexts/WorkspaceLayoutContext';
 
 export interface IconTabItem<T extends string> {
   id: T;
@@ -53,9 +54,10 @@ export function IconTabBar<T extends string>({
   inlineFrom = 'sm',
   className,
 }: IconTabBarProps<T>) {
+  const { isCompact, isWide } = useWorkspaceLayout();
   const mobileGridClass = getMobileGridClass(items.length);
   const isScrollableOnMobile = mobileGridClass === null;
-  const isLg = inlineFrom === 'lg';
+  const forceCompact = isCompact || (inlineFrom === 'lg' && !isWide);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
     if (asFilterGroup) return;
@@ -76,11 +78,13 @@ export function IconTabBar<T extends string>({
       role={asFilterGroup ? 'group' : 'tablist'}
       aria-label={ariaLabel}
       className={clsx(
-        'gap-1 min-w-0',
-        isScrollableOnMobile
-          ? 'flex overflow-x-auto no-scrollbar pb-0.5'
-          : mobileGridClass,
-        isLg ? 'lg:flex lg:flex-wrap lg:items-center lg:gap-1.5' : 'sm:flex sm:flex-wrap sm:items-center sm:gap-1.5',
+        'min-w-0',
+        forceCompact
+          ? clsx(
+              'gap-1 w-full',
+              isScrollableOnMobile ? 'flex overflow-x-auto no-scrollbar pb-0.5' : mobileGridClass
+            )
+          : 'flex flex-wrap items-center gap-1.5',
         className
       )}
     >
@@ -105,31 +109,31 @@ export function IconTabBar<T extends string>({
             onClick={() => onChange(item.id)}
             onKeyDown={(e) => handleKeyDown(e, index)}
             className={clsx(
-              'relative flex flex-col items-center justify-center gap-1 min-h-[50px] px-1.5 py-1.5 rounded-lg text-[10px] font-medium whitespace-nowrap transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary',
-              isScrollableOnMobile && 'min-w-[58px] shrink-0',
-              isLg
-                ? 'lg:flex-row lg:gap-1.5 lg:min-h-[34px] lg:min-w-0 lg:px-3 lg:py-1.5 lg:text-xs lg:shrink-0'
-                : 'sm:flex-row sm:gap-1.5 sm:min-h-[34px] sm:min-w-0 sm:px-3 sm:py-1.5 sm:text-xs sm:shrink-0',
+              'relative flex items-center justify-center rounded-lg font-medium whitespace-nowrap transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary',
+              forceCompact
+                ? clsx(
+                    'flex-col gap-1 min-h-[50px] px-1.5 py-1.5 text-[10px]',
+                    isScrollableOnMobile && 'min-w-[58px] shrink-0'
+                  )
+                : 'flex-row gap-1.5 min-h-[34px] min-w-0 px-3 py-1.5 text-xs shrink-0',
               isActive
-                ? 'bg-primary/10 text-zinc-950 dark:text-white shadow-sm sm:shadow-none'
+                ? clsx('bg-primary/10 text-zinc-950 dark:text-white', forceCompact && 'shadow-sm')
                 : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-100 hover:bg-black/[0.04] dark:hover:bg-white/[0.05]'
             )}
           >
             <span className="relative inline-flex items-center justify-center shrink-0">
               <Icon
-                size={16}
+                size={forceCompact ? 16 : 14}
                 aria-hidden="true"
                 className={clsx(
-                  isLg ? 'lg:w-[14px] lg:h-[14px]' : 'sm:w-[14px] sm:h-[14px]',
                   isActive ? 'text-accent-ink' : 'text-zinc-400 dark:text-zinc-500'
                 )}
               />
-              {hasCount && (
+              {hasCount && forceCompact && (
                 <span
                   aria-hidden="true"
                   className={clsx(
                     'absolute -top-1.5 -right-2.5 min-w-[15px] h-[15px] px-1 rounded-full text-[9px] font-semibold leading-none inline-flex items-center justify-center tabular-nums',
-                    isLg ? 'lg:hidden' : 'sm:hidden',
                     isActive
                       ? 'bg-primary/20 text-accent-ink'
                       : 'bg-zinc-200 dark:bg-white/15 text-zinc-700 dark:text-zinc-200'
@@ -140,33 +144,25 @@ export function IconTabBar<T extends string>({
               )}
             </span>
 
-            <span
-              className={clsx(
-                'truncate max-w-full leading-none',
-                isLg ? 'lg:hidden' : 'sm:hidden'
-              )}
-            >
-              {item.shortLabel || item.label}
-            </span>
-            <span
-              className={clsx(
-                'hidden leading-none',
-                isLg ? 'lg:inline' : 'sm:inline'
-              )}
-            >
-              {item.label}
-            </span>
-            {hasCount && (
-              <span
-                aria-hidden="true"
-                className={clsx(
-                  'hidden text-[10px] font-semibold tabular-nums leading-none',
-                  isLg ? 'lg:inline' : 'sm:inline',
-                  isActive ? 'text-accent-ink/80' : 'text-zinc-400 dark:text-zinc-500'
-                )}
-              >
-                {item.count}
+            {forceCompact ? (
+              <span className="truncate max-w-full leading-none">
+                {item.shortLabel || item.label}
               </span>
+            ) : (
+              <>
+                <span className="leading-none">{item.label}</span>
+                {hasCount && (
+                  <span
+                    aria-hidden="true"
+                    className={clsx(
+                      'text-[10px] font-semibold tabular-nums leading-none',
+                      isActive ? 'text-accent-ink/80' : 'text-zinc-400 dark:text-zinc-500'
+                    )}
+                  >
+                    {item.count}
+                  </span>
+                )}
+              </>
             )}
           </button>
         );

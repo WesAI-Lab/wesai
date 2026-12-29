@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useCallback, useMemo, useRef } from 'react';
 import type { ArtifactConsoleEntry } from '../utils/artifactContextUtils';
+import { computeArtifactKey } from '../utils/artifactVersionUtils';
 
 export type ArtifactKind = 'html' | 'svg' | 'csv' | 'markdown' | 'pdf' | 'code';
 
@@ -10,6 +11,7 @@ export interface ArtifactItem {
   kind: ArtifactKind;
   content: string;
   fileName?: string | null;
+  artifactKey?: string;
   initialView?: 'preview' | 'code';
   sessionId?: string;
   sessionTitle?: string;
@@ -42,6 +44,7 @@ interface ArtifactContextValue {
   minimizeArtifact: () => void;
   reopenArtifact: () => void;
   updateActiveArtifactContent: (content: string) => void;
+  updateActiveArtifactMeta: (meta: Partial<Pick<ArtifactItem, 'title' | 'fileName' | 'language' | 'kind' | 'content'>>) => void;
   closeArtifact: () => void;
   autoOpenArtifacts: boolean;
   setAutoOpenArtifacts: (enabled: boolean) => void;
@@ -78,7 +81,16 @@ export const ArtifactProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const openArtifact = useCallback((item: ArtifactItem) => {
     const isDifferent = activeArtifactIdRef.current !== item.id;
     activeArtifactIdRef.current = item.id;
-    setActiveArtifact(item);
+    const stableKey =
+      item.artifactKey ||
+      computeArtifactKey({
+        id: item.id,
+        sessionId: item.sessionId,
+        fileName: item.fileName,
+        title: item.title,
+        messageId: item.messageId,
+      });
+    setActiveArtifact({ ...item, artifactKey: stableKey });
     setIsPanelOpen(true);
     setArtifactContextEnabled(true);
     if (isDifferent) {
@@ -101,6 +113,13 @@ export const ArtifactProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const updateActiveArtifactContent = useCallback((content: string) => {
     setActiveArtifact((prev) => (prev ? { ...prev, content } : prev));
   }, []);
+
+  const updateActiveArtifactMeta = useCallback(
+    (meta: Partial<Pick<ArtifactItem, 'title' | 'fileName' | 'language' | 'kind' | 'content'>>) => {
+      setActiveArtifact((prev) => (prev ? { ...prev, ...meta } : prev));
+    },
+    []
+  );
 
   const closeArtifact = useCallback(() => {
     activeArtifactIdRef.current = null;
@@ -152,6 +171,7 @@ export const ArtifactProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       minimizeArtifact,
       reopenArtifact,
       updateActiveArtifactContent,
+      updateActiveArtifactMeta,
       closeArtifact,
       autoOpenArtifacts,
       setAutoOpenArtifacts,
@@ -176,6 +196,7 @@ export const ArtifactProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       minimizeArtifact,
       reopenArtifact,
       updateActiveArtifactContent,
+      updateActiveArtifactMeta,
       closeArtifact,
       autoOpenArtifacts,
       setAutoOpenArtifacts,

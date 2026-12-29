@@ -146,6 +146,16 @@ export function stripCodeFenceFromArtifactEdit(
     .replace(/\s*<<<WESAI_ARTIFACT_END>>>$/i, '')
     .trim();
 
+  // Case 0: For Markdown artifacts explicitly wrapped in an outer ```md / ```markdown fence
+  // (including 4+ backtick wrappers), strip only the outermost wrapper so inner fenced
+  // code blocks (bash, csv, json, etc.) remain completely intact.
+  if (kind === 'markdown') {
+    const outerMdMatch = text.match(/^(?:[\s\S]{0,200}?\n)?(`{3,})(?:markdown|md)(?:[ \t]+[^\r\n]*)?\r?\n([\s\S]+)\r?\n\1(?:\s*[\s\S]{0,160})?$/i);
+    if (outerMdMatch) {
+      return outerMdMatch[2].trim();
+    }
+  }
+
   // Case 1: The entire output is a single fenced block (possibly preceded/followed by brief chatter)
   const fencedMatch = text.match(/^(?:[\s\S]{0,200}?\n)?```([a-zA-Z0-9_+\-.:/]*)\r?\n([\s\S]*?)\r?\n?```(?:\s*[\s\S]{0,160})?$/);
   if (fencedMatch) {

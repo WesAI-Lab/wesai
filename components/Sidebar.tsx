@@ -132,7 +132,7 @@ const Sidebar: React.FC<SidebarProps> = ({
       toggleGroupCollapsed,
       setAllGroupsCollapsed,
       resetToDefault,
-  } = useSidebarPreferences(user?.id);
+  } = useSidebarPreferences(user?.id, Boolean(onOpenAdmin));
   
   // Resizable Logic (View concern)
   const { width, isResizing, startResizing } = useResizable({

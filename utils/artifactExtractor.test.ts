@@ -62,4 +62,19 @@ describe('artifactExtractor', () => {
     const updated = updateArtifactInMessage(originalDoc, originalDoc, newDoc);
     assert.equal(updated, newDoc);
   });
+
+  it('renames fenced code header metadata when newFileName and newLanguage are provided', () => {
+    const originalMsg = 'Draft:\n\n```js:script.js\nconsole.log(1);\n```\nDone.';
+    const updated = updateArtifactInMessage(
+      originalMsg,
+      'console.log(1);',
+      'console.log(2);',
+      'javascript',
+      'script.js',
+      'app.ts',
+      'typescript'
+    );
+
+    assert.equal(updated, 'Draft:\n\n```typescript:app.ts\nconsole.log(2);\n```\nDone.');
+  });
 });

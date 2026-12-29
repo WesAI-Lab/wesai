@@ -360,7 +360,7 @@
     },
     "ArtifactVersion": {
       "title": "ArtifactVersion",
-      "description": "Saved edit snapshot for an HTML artifact belonging to a user.",
+      "description": "Saved edit snapshot for an editable artifact (HTML, SVG, CSV, Markdown, or code) belonging to a user.",
       "type": "object",
       "properties": {
         "id": {
@@ -394,7 +394,7 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 32,
-          "description": "Artifact source language (e.g. html)."
+          "description": "Artifact source language (e.g. html, markdown, python, typescript)."
         },
         "versionNumber": {
           "type": "number",
@@ -408,7 +408,7 @@
         "content": {
           "type": "string",
           "maxLength": 100000,
-          "description": "HTML source content of the saved version."
+          "description": "Source content of the saved artifact version."
         },
         "createdAt": {
           "type": "string",
@@ -619,6 +619,169 @@
         }
       },
       "required": ["id", "userId", "name", "description", "instructions", "notes", "color", "createdAt", "updatedAt"]
+    },
+    "UserTemplate": {
+      "title": "UserTemplate",
+      "description": "A reusable artifact template published by a user (private by default, optionally mirrored to publicTemplates).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique user template identifier."
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase Auth UID."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Display title of the template."
+        },
+        "summary": {
+          "type": "string",
+          "maxLength": 320,
+          "description": "Short summary describing what the template does."
+        },
+        "followUpHint": {
+          "type": "string",
+          "maxLength": 400,
+          "description": "Optional follow-up prompt hint displayed when loaded into chat."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["dashboards", "data-tools", "productivity", "finance", "documents", "code", "other"],
+          "description": "Template library category."
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["html", "svg", "csv", "markdown", "code"],
+          "description": "Artifact rendering kind."
+        },
+        "language": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "description": "Source syntax language identifier."
+        },
+        "fileName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "description": "Suggested filename including extension."
+        },
+        "content": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100000,
+          "description": "Template source content."
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["private", "public"],
+          "description": "Whether the template is private to the owner or shared in the public community gallery."
+        },
+        "publicTemplateId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]*$",
+          "description": "Optional mirrored document ID inside publicTemplates when visibility is public."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when template was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when template was last updated."
+        }
+      },
+      "required": ["id", "userId", "title", "summary", "followUpHint", "category", "kind", "language", "fileName", "content", "visibility", "createdAt", "updatedAt"]
+    },
+    "PublicTemplate": {
+      "title": "PublicTemplate",
+      "description": "Read-only public community artifact template containing no user PII.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique public template identifier."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Creator Firebase Auth UID (immutable, used strictly for owner update/delete checks)."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Display title of the template."
+        },
+        "summary": {
+          "type": "string",
+          "maxLength": 320,
+          "description": "Short summary describing what the template does."
+        },
+        "followUpHint": {
+          "type": "string",
+          "maxLength": 400,
+          "description": "Optional follow-up prompt hint displayed when loaded into chat."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["dashboards", "data-tools", "productivity", "finance", "documents", "code", "other"],
+          "description": "Template library category."
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["html", "svg", "csv", "markdown", "code"],
+          "description": "Artifact rendering kind."
+        },
+        "language": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "description": "Source syntax language identifier."
+        },
+        "fileName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "description": "Suggested filename including extension."
+        },
+        "content": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100000,
+          "description": "Template source content."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when public template was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when public template was last updated."
+        }
+      },
+      "required": ["id", "ownerId", "title", "summary", "followUpHint", "category", "kind", "language", "fileName", "content", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -650,7 +813,19 @@
       "schema": {
         "$ref": "#/entities/ArtifactVersion"
       },
-      "description": "Owner-only saved edit versions for interactive HTML artifacts."
+      "description": "Owner-only saved edit versions for editable artifacts (HTML, SVG, CSV, Markdown, and code)."
+    },
+    "/users/{userId}/templates/{templateId}": {
+      "schema": {
+        "$ref": "#/entities/UserTemplate"
+      },
+      "description": "Owner-only reusable artifact templates saved by the user, with optional public publishing flag."
+    },
+    "/publicTemplates/{templateId}": {
+      "schema": {
+        "$ref": "#/entities/PublicTemplate"
+      },
+      "description": "Publicly readable community artifact templates containing no user PII, writable only by the verified owner."
     },
     "/users/{userId}/skills/{skillId}": {
       "schema": {

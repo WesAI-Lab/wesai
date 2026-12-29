@@ -278,14 +278,21 @@ export function updateArtifactInMessage(
   originalArtifactContent: string,
   newArtifactContent: string,
   language?: string,
-  fileName?: string | null
+  fileName?: string | null,
+  newFileName?: string | null,
+  newLanguage?: string
 ): string {
   if (!messageContent) return newArtifactContent;
   const cleanOriginal = (originalArtifactContent || '').trim();
   const cleanNew = (newArtifactContent || '').replace(/\r\n/g, '\n');
+  const nextFileName = (newFileName ?? fileName ?? '').trim();
+  const nextLanguage = (newLanguage || language || 'text').trim();
 
   // Case 1: The message is predominantly the artifact itself (e.g. Markdown Doc or standalone snippet)
   if (messageContent.trim() === cleanOriginal) {
+    if (newFileName && newFileName.trim() && newFileName.trim() !== (fileName || '').trim() && nextLanguage !== 'markdown') {
+      return `\`\`\`${nextLanguage}:${newFileName.trim()}\n${cleanNew}\n\`\`\``;
+    }
     return cleanNew;
   }
 
@@ -303,7 +310,14 @@ export function updateArtifactInMessage(
     if (matchesBody || (matchesFile && Math.abs(trimmedBody.length - cleanOriginal.length) < 50)) {
       const fenceStart = match.index;
       const fenceEnd = match.index + match[0].length;
-      const replacementFence = `\`\`\`${rawMeta}\n${cleanNew}\n\`\`\``;
+      const shouldRenameFence = Boolean(
+        (newFileName && newFileName.trim() !== (fileName || '').trim()) ||
+          (newLanguage && newLanguage.trim() !== (language || '').trim())
+      );
+      const nextMeta = shouldRenameFence
+        ? (nextFileName ? `${nextLanguage}:${nextFileName}` : nextLanguage)
+        : rawMeta;
+      const replacementFence = `\`\`\`${nextMeta}\n${cleanNew}\n\`\`\``;
       return messageContent.slice(0, fenceStart) + replacementFence + messageContent.slice(fenceEnd);
     }
   }
@@ -318,7 +332,7 @@ export function updateArtifactInMessage(
   }
 
   // Case 4: Fallback to enclosing with language/filename fence if couldn't find exact location
-  const tag = fileName ? `${language || 'text'}:${fileName}` : (language || 'text');
+  const tag = nextFileName ? `${nextLanguage}:${nextFileName}` : nextLanguage;
   return `${messageContent}\n\n\`\`\`${tag}\n${cleanNew}\n\`\`\``;
 }
 

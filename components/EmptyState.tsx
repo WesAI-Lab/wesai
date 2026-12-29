@@ -123,12 +123,12 @@ const EmptyState: React.FC<EmptyStateProps> = ({
         ? [{ id: 'decisions', label: 'Sort, score & decide on text or docs', icon: Scale, onClick: onOpenDecisions }]
         : []),
       {
-        id: 'html-tool',
-        label: 'Build an interactive HTML tool',
+        id: 'build-artifact',
+        label: 'Build an artifact',
         icon: Wrench,
         onClick: () => {
           if (mode !== AppMode.CHAT) onSetMode(AppMode.CHAT);
-          onPrefill('Build a self-contained single-file HTML tool for: ');
+          onPrefill('Build an artifact for: ');
         },
       },
     ],

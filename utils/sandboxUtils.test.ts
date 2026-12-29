@@ -6,6 +6,8 @@ import {
   isTypeScriptLanguage,
   escapeInlineScriptContent,
   stripBasicTypeScriptTypes,
+  stripScriptTagsForStaticPreview,
+  buildArtifactSrcDoc,
 } from './sandboxUtils.ts';
 
 describe('sandboxUtils', () => {
@@ -105,5 +107,52 @@ describe('sandboxUtils', () => {
     const logs: unknown[] = [];
     fn({ log: (...args: unknown[]) => logs.push(args.join(' | ')) });
     assert.deepEqual(logs, ['save as const | Hello! World | 3']);
+  });
+
+  it('strips script tags and inline event handlers for static card previews', () => {
+    const dirty = '<div><h1 onclick="alert(1)">Hello</h1><script>evil()</script><script src="x.js"></script><p>Safe</p></div>';
+    const clean = stripScriptTagsForStaticPreview(dirty);
+    assert.equal(clean.toLowerCase().includes('<script'), false);
+    assert.equal(clean.toLowerCase().includes('onclick='), false);
+    assert.ok(clean.includes('<h1>Hello</h1>'));
+    assert.ok(clean.includes('<p>Safe</p>'));
+
+    const unclosed = '<div>OK<script>alert(1)';
+    assert.equal(stripScriptTagsForStaticPreview(unclosed), '<div>OK');
+  });
+
+  it('builds static scripts-off srcDoc with theme sync and no console interceptor', () => {
+    const fullDoc = '<!DOCTYPE html><html lang="en"><head><title>KPI</title></head><body><h1>Dash</h1><script>console.log(1)</script></body></html>';
+    const staticDoc = buildArtifactSrcDoc(fullDoc, 'html', 'kpi.html', {
+      scriptsEnabled: false,
+      theme: 'dark',
+    });
+
+    assert.equal(staticDoc.toLowerCase().includes('<script'), false);
+    assert.equal(staticDoc.includes('WESAI_CONSOLE'), false);
+    assert.ok(staticDoc.includes('class="dark"'));
+    assert.ok(staticDoc.includes('<h1>Dash</h1>'));
+    assert.ok(staticDoc.includes('pointer-events: none'));
+
+    const interactiveDoc = buildArtifactSrcDoc(fullDoc, 'html', 'kpi.html', {
+      scriptsEnabled: true,
+    });
+    assert.ok(interactiveDoc.includes('WESAI_CONSOLE'));
+    assert.ok(interactiveDoc.includes('<script>'));
+  });
+
+  it('wraps HTML fragments and SVGs cleanly in static and interactive modes', () => {
+    const svgDoc = buildArtifactSrcDoc('<svg><circle r="10"/><script>x()</script></svg>', 'svg', 'dot.svg', {
+      scriptsEnabled: false,
+      theme: 'light',
+    });
+    assert.equal(svgDoc.toLowerCase().includes('<script'), false);
+    assert.ok(svgDoc.includes('<circle r="10"/>'));
+
+    const jsInteractive = buildArtifactSrcDoc('console.log(42)', 'js', 'run.js', {
+      scriptsEnabled: true,
+    });
+    assert.ok(jsInteractive.includes('WESAI_CONSOLE'));
+    assert.ok(jsInteractive.includes('console.log(42)'));
   });
 });

@@ -1,17 +1,22 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  ARTIFACT_COMPACT_HEADER_WIDTH_PX,
   ARTIFACT_DEFAULT_WIDTH_RATIO,
   ARTIFACT_MIN_CHAT_WIDTH_PX,
   ARTIFACT_MIN_WIDTH_PX,
   ARTIFACT_SPLIT_BREAKPOINT_PX,
   DESKTOP_SIDEBAR_BREAKPOINT_PX,
   MOBILE_BREAKPOINT_PX,
+  WORKSPACE_COMPACT_WIDTH_PX,
+  WORKSPACE_MEDIUM_WIDTH_PX,
   clampArtifactSplitWidth,
   getArtifactWidthBounds,
+  getWorkspaceLayoutTier,
   isArtifactSplitViewportWidth,
   isCompactNavigationWidth,
   isMobileViewportWidth,
+  shouldUseCompactArtifactHeader,
 } from './responsiveLayout';
 
 describe('responsiveLayout', () => {
@@ -81,5 +86,41 @@ describe('responsiveLayout', () => {
       minWidth: ARTIFACT_MIN_WIDTH_PX,
       maxWidth: 960,
     });
+  });
+
+  it('switches the artifact header to compact mode based on panel width or overlay mode', () => {
+    assert.equal(ARTIFACT_COMPACT_HEADER_WIDTH_PX, 760);
+    assert.equal(shouldUseCompactArtifactHeader(340, false), true);
+    assert.equal(shouldUseCompactArtifactHeader(759, false), true);
+    assert.equal(shouldUseCompactArtifactHeader(760, false), false);
+    assert.equal(shouldUseCompactArtifactHeader(1200, false), false);
+
+    // Overlay viewports (mobile/tablet) always use compact header even when wide
+    assert.equal(shouldUseCompactArtifactHeader(900, true), true);
+
+    // Non-positive or invalid widths fall back safely to compact mode
+    assert.equal(shouldUseCompactArtifactHeader(0, false), true);
+    assert.equal(shouldUseCompactArtifactHeader(Number.NaN, false), true);
+  });
+
+  it('maps workspace container widths to compact, medium, and wide tiers', () => {
+    assert.equal(WORKSPACE_COMPACT_WIDTH_PX, 640);
+    assert.equal(WORKSPACE_MEDIUM_WIDTH_PX, 900);
+
+    // Narrow split pane (dragged left) or phone
+    assert.equal(getWorkspaceLayoutTier(340), 'compact');
+    assert.equal(getWorkspaceLayoutTier(639), 'compact');
+
+    // Medium split pane / tablet
+    assert.equal(getWorkspaceLayoutTier(640), 'medium');
+    assert.equal(getWorkspaceLayoutTier(899), 'medium');
+
+    // Wide desktop workspace
+    assert.equal(getWorkspaceLayoutTier(900), 'wide');
+    assert.equal(getWorkspaceLayoutTier(1440), 'wide');
+
+    // Safe SSR / unmeasured fallback
+    assert.equal(getWorkspaceLayoutTier(0), 'wide');
+    assert.equal(getWorkspaceLayoutTier(Number.NaN), 'wide');
   });
 });

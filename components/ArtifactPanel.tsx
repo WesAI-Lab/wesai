@@ -34,15 +34,25 @@ import {
   ChevronUp,
   ChevronDown,
   AlertCircle,
+  LayoutTemplate,
 } from 'lucide-react';
 import { useArtifact, type ArtifactItem } from '../contexts/ArtifactContext';
 import { useToast } from '../contexts/ToastContext';
 import { useConfirm, useIsConfirmOpen } from '../contexts/ConfirmationContext';
 import ArtifactPreview from './ArtifactPreview';
 import ArtifactDiffView from './ArtifactDiffView';
+import ArtifactSaveModal from './ArtifactSaveModal';
+import PublishTemplateModal from './PublishTemplateModal';
 import Tooltip from './Tooltip';
 import { useClipboard } from '../hooks/useClipboard';
-import { getFileExtensionForLanguage } from '../utils/fileUtils';
+import {
+  COMMON_ARTIFACT_EXTENSIONS,
+  buildArtifactFileInfo,
+  defaultExtensionForArtifact,
+  getExtensionMeta,
+  splitArtifactFileName,
+  type ResolvedArtifactFileInfo,
+} from '../utils/artifactFileUtils';
 import { parseCSV } from '../utils/textUtils';
 import { printHtmlAsPdf } from '../utils/artifactExtractor';
 import { useDialogFocus } from '../hooks/useDialogFocus';
@@ -68,6 +78,7 @@ import {
   ARTIFACT_MIN_WIDTH_PX,
   clampArtifactSplitWidth,
   getArtifactWidthBounds,
+  shouldUseCompactArtifactHeader,
 } from '../utils/responsiveLayout';
 import { isAiEditableArtifactKind } from '../utils/artifactEditUtils';
 import { buildFixErrorChatPrompt } from '../utils/artifactContextUtils';
@@ -85,16 +96,27 @@ function escapeHtml(text: string): string {
 
 interface ArtifactPanelProps {
   userId?: string;
-  onSaveToLibrary?: (artifact: ArtifactItem, newContent: string) => Promise<void>;
+  onSaveToLibrary?: (
+    artifact: ArtifactItem,
+    newContent: string,
+    options?: {
+      newFileName?: string;
+      newLanguage?: string;
+      newKind?: Exclude<ArtifactItem['kind'], 'pdf'>;
+      versionNote?: string;
+    }
+  ) => Promise<void>;
+  onTemplatePublished?: () => void;
 }
 
-const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId, onSaveToLibrary }) => {
+const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId, onSaveToLibrary, onTemplatePublished }) => {
   const {
     activeArtifact,
     isPanelOpen,
     closeArtifact,
     minimizeArtifact,
     updateActiveArtifactContent,
+    updateActiveArtifactMeta,
     consoleLogs,
     pushConsoleLog,
     clearConsoleLogs,
@@ -115,6 +137,12 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId, onSaveToLibrary }
   const [isEditing, setIsEditing] = useState(false);
   const [draftContent, setDraftContent] = useState('');
   const [isSavingToLibrary, setIsSavingToLibrary] = useState(false);
+  const [isSaveModalOpen, setIsSaveModalOpen] = useState(false);
+  const [isPublishModalOpen, setIsPublishModalOpen] = useState(false);
+  const [isRenaming, setIsRenaming] = useState(false);
+  const [renameBaseName, setRenameBaseName] = useState('');
+  const [renameExt, setRenameExt] = useState('');
+  const [renameError, setRenameError] = useState<string | null>(null);
   const [versionNote, setVersionNote] = useState('');
   const [versions, setVersions] = useState<ArtifactVersion[]>([]);
   const [activeVersionId, setActiveVersionId] = useState<string | null>(null);
@@ -133,6 +161,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId, onSaveToLibrary }
   const [isResizing, setIsResizing] = useState(false);
   const [pdfBlobUrl, setPdfBlobUrl] = useState<string | null>(null);
   const [isConsoleOpen, setIsConsoleOpen] = useState(false);
+  const renameInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     setIsConsoleOpen(false);
@@ -171,6 +200,37 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId, onSaveToLibrary }
   const isOverlayViewport = useIsCompactNav();
   const isVisible = Boolean(activeArtifact && isPanelOpen);
   const isModalOverlay = isVisible && (isOverlayViewport || isMaximized);
+  const [measuredPanelWidth, setMeasuredPanelWidth] = useState<number>(() => panelWidth);
+
+  useEffect(() => {
+    if (!isVisible) return;
+    const el = panelRef.current;
+    if (!el) return;
+
+    const syncWidth = () => {
+      const w = el.getBoundingClientRect().width;
+      if (w > 0) setMeasuredPanelWidth(w);
+    };
+    syncWidth();
+
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(syncWidth);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [isVisible, isMaximized]);
+
+  const effectivePanelWidth = isMaximized
+    ? measuredPanelWidth
+    : measuredPanelWidth > 0 && !isResizing
+      ? measuredPanelWidth
+      : panelWidth;
+  const useCompactHeader = shouldUseCompactArtifactHeader(effectivePanelWidth, isOverlayViewport);
+
+  useEffect(() => {
+    if (!useCompactHeader && isMobileActionsOpen) {
+      setIsMobileActionsOpen(false);
+    }
+  }, [useCompactHeader, isMobileActionsOpen]);
 
   // Remember the triggering element when opening on desktop and restore focus on close (KB-019)
   useEffect(() => {
@@ -186,10 +246,10 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId, onSaveToLibrary }
     wasOpenRef.current = isVisible;
   }, [isVisible]);
 
-  const isHtmlArtifact = activeArtifact?.kind === 'html';
   const isEditableArtifact = Boolean(activeArtifact && activeArtifact.kind !== 'pdf');
   const artifactKey = useMemo(() => {
     if (!activeArtifact) return '';
+    if (activeArtifact.artifactKey) return activeArtifact.artifactKey;
     return computeArtifactKey({
       id: activeArtifact.id,
       sessionId: activeArtifact.sessionId,
@@ -197,7 +257,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId, onSaveToLibrary }
       title: activeArtifact.title,
       messageId: activeArtifact.messageId,
     });
-  }, [activeArtifact?.id, activeArtifact?.sessionId, activeArtifact?.fileName, activeArtifact?.title, activeArtifact?.messageId]);
+  }, [activeArtifact?.artifactKey, activeArtifact?.id, activeArtifact?.sessionId, activeArtifact?.fileName, activeArtifact?.title, activeArtifact?.messageId]);
 
   const latestSavedContent = useMemo(() => {
     if (versions.length > 0) return versions[0].content;
@@ -210,7 +270,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId, onSaveToLibrary }
     originalContentRef.current || activeArtifact?.content || ''
   );
   const hasUnsavedVersionChanges =
-    isHtmlArtifact && hasVersionContentChanged(currentEditableContent, latestSavedContent);
+    isEditableArtifact && hasVersionContentChanged(currentEditableContent, latestSavedContent);
   const isDirty = isEditing && (hasUnsavedVersionChanges || hasUnsavedChanges);
 
   const activeVersion = useMemo(
@@ -273,7 +333,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId, onSaveToLibrary }
       }
     }
 
-    if (isHtmlArtifact && versions.length > 0) {
+    if (isEditableArtifact && versions.length > 0) {
       for (const ver of versions) {
         // When not editing, skip the currently active version if identical to displayed content
         if (!isEditing && activeVersionId === ver.id && !hasVersionContentChanged(current, ver.content)) {
@@ -294,7 +354,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId, onSaveToLibrary }
     draftContent,
     latestSavedContent,
     diffBaseline,
-    isHtmlArtifact,
+    isEditableArtifact,
     versions,
     activeVersionId,
   ]);
@@ -319,13 +379,13 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId, onSaveToLibrary }
 
   // Refresh local version badge list whenever a chat update sets a new diff baseline
   useEffect(() => {
-    if (!activeArtifact || !isHtmlArtifact || !artifactKey || !diffBaseline) return;
+    if (!activeArtifact || !isEditableArtifact || !artifactKey || !diffBaseline) return;
     const cached = getCachedArtifactVersions(userId, artifactKey);
     if (cached.length > 0) {
       setVersions(cached);
       setActiveVersionId(cached[0].id);
     }
-  }, [activeArtifact, isHtmlArtifact, artifactKey, diffBaseline, userId]);
+  }, [activeArtifact, isEditableArtifact, artifactKey, diffBaseline, userId]);
 
   // Leave diff view if no comparison baseline remains
   useEffect(() => {
@@ -339,6 +399,10 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId, onSaveToLibrary }
     if (!activeArtifact) return;
     setIsMaximized(false);
     setIsEditing(false);
+    setIsRenaming(false);
+    setRenameError(null);
+    setIsSaveModalOpen(false);
+    setIsPublishModalOpen(false);
     setIsVersionsOpen(false);
     setIsShareOpen(false);
     setShareCopied(false);
@@ -454,9 +518,9 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId, onSaveToLibrary }
     });
   }, [sharePointer, artifactKey, confirm, userId, addToast]);
 
-  // Hydrate saved HTML artifact versions from local cache + Firestore
+  // Hydrate saved artifact versions for all editable kinds from local cache + Firestore
   useEffect(() => {
-    if (!activeArtifact || !isHtmlArtifact || !artifactKey) {
+    if (!activeArtifact || !isEditableArtifact || !artifactKey) {
       setVersions([]);
       setActiveVersionId(null);
       hydratedArtifactKeyRef.current = null;
@@ -494,7 +558,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId, onSaveToLibrary }
     return () => {
       cancelled = true;
     };
-  }, [activeArtifact?.id, artifactKey, isHtmlArtifact, userId, updateActiveArtifactContent, bumpRefreshKey]);
+  }, [activeArtifact?.id, artifactKey, isEditableArtifact, userId, updateActiveArtifactContent, bumpRefreshKey]);
 
   // Convert base64 PDF data URLs to Blob URLs for reliable embedded browser viewing
   useEffect(() => {
@@ -548,7 +612,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId, onSaveToLibrary }
   }, [activeArtifact, viewMode]);
 
   const handleSaveVersion = useCallback(async () => {
-    if (!activeArtifact || !isHtmlArtifact || !artifactKey || isSavingVersion) return;
+    if (!activeArtifact || !isEditableArtifact || !artifactKey || isSavingVersion) return;
     const nextContent = isEditing ? draftContent : activeArtifact.content;
     const baseline = versions.length > 0 ? versions[0].content : (originalContentRef.current || activeArtifact.content);
     if (!hasVersionContentChanged(nextContent, baseline)) {
@@ -559,13 +623,13 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId, onSaveToLibrary }
     setIsSavingVersion(true);
     try {
       let currentVersions = [...versions];
-      // Snapshot the original HTML as v1 before saving the first edit
+      // Snapshot the original content as v1 before saving the first edit
       if (currentVersions.length === 0) {
         const original = await saveArtifactVersion({
           userId,
           artifactKey,
-          title: activeArtifact.title,
-          language: activeArtifact.language || 'html',
+          title: activeArtifact.fileName || activeArtifact.title,
+          language: activeArtifact.language || activeArtifact.kind,
           content: originalContentRef.current || activeArtifact.content,
           label: 'Original',
           versionNumber: 1,
@@ -577,8 +641,8 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId, onSaveToLibrary }
       const saved = await saveArtifactVersion({
         userId,
         artifactKey,
-        title: activeArtifact.title,
-        language: activeArtifact.language || 'html',
+        title: activeArtifact.fileName || activeArtifact.title,
+        language: activeArtifact.language || activeArtifact.kind,
         content: nextContent,
         label: versionNote.trim() || `Saved edit v${nextNum}`,
         versionNumber: nextNum,
@@ -597,7 +661,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId, onSaveToLibrary }
     } finally {
       setIsSavingVersion(false);
     }
-  }, [activeArtifact, isHtmlArtifact, artifactKey, isSavingVersion, isEditing, draftContent, versions, userId, versionNote, updateActiveArtifactContent, bumpRefreshKey, addToast]);
+  }, [activeArtifact, isEditableArtifact, artifactKey, isSavingVersion, isEditing, draftContent, versions, userId, versionNote, updateActiveArtifactContent, bumpRefreshKey, addToast]);
 
   const handleRestoreVersion = useCallback((ver: ArtifactVersion) => {
     setActiveVersionId(ver.id);
@@ -647,21 +711,93 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId, onSaveToLibrary }
     }
   }, [activeArtifact, isEditableArtifact, isEditing]);
 
-  const handleSaveToLibrary = useCallback(async () => {
+  const handleStartRename = useCallback(() => {
+    if (!activeArtifact || !isEditableArtifact) return;
+    const parsed = splitArtifactFileName(
+      activeArtifact.fileName,
+      activeArtifact.title,
+      activeArtifact.kind,
+      activeArtifact.language
+    );
+    setRenameBaseName(parsed.baseName);
+    setRenameExt(parsed.ext);
+    setRenameError(null);
+    setIsRenaming(true);
+    requestAnimationFrame(() => {
+      renameInputRef.current?.focus();
+      renameInputRef.current?.select();
+    });
+  }, [activeArtifact, isEditableArtifact]);
+
+  const handleConfirmInlineRename = useCallback((e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (!activeArtifact || activeArtifact.kind === 'pdf') return;
+    const result = buildArtifactFileInfo({
+      baseName: renameBaseName,
+      ext: renameExt,
+      fallbackLanguage: activeArtifact.language,
+      fallbackKind: activeArtifact.kind,
+    });
+    if (!result.ok) {
+      setRenameError(result.error);
+      return;
+    }
+    updateActiveArtifactMeta({
+      title: result.title,
+      fileName: result.fileName,
+      language: result.language,
+      kind: result.kind,
+    });
+    setIsRenaming(false);
+    setRenameError(null);
+    addToast(`Renamed to ${result.fileName}`, 'success');
+  }, [activeArtifact, renameBaseName, renameExt, updateActiveArtifactMeta, addToast]);
+
+  const handleOpenSaveModal = useCallback(() => {
+    if (!activeArtifact || !isEditableArtifact || isSavingToLibrary) return;
+    setIsVersionsOpen(false);
+    setIsShareOpen(false);
+    setIsMobileActionsOpen(false);
+    setIsSaveModalOpen(true);
+  }, [activeArtifact, isEditableArtifact, isSavingToLibrary]);
+
+  const handleConfirmSaveToLibrary = useCallback(async (info: ResolvedArtifactFileInfo, note: string) => {
     if (!activeArtifact || !isEditableArtifact || isSavingToLibrary) return;
     const contentToSave = isEditing ? draftContent : activeArtifact.content;
 
     setIsSavingToLibrary(true);
     try {
       if (onSaveToLibrary) {
-        await onSaveToLibrary(activeArtifact, contentToSave);
+        await onSaveToLibrary(activeArtifact, contentToSave, {
+          newFileName: info.fileName,
+          newLanguage: info.language,
+          newKind: info.kind,
+          versionNote: note || undefined,
+        });
       }
       originalContentRef.current = contentToSave;
-      updateActiveArtifactContent(contentToSave);
+      updateActiveArtifactMeta({
+        title: info.title,
+        fileName: info.fileName,
+        language: info.language,
+        kind: info.kind,
+        content: contentToSave,
+      });
       setDraftContent(contentToSave);
+      setVersionNote('');
       setIsEditing(false);
+      setIsSaveModalOpen(false);
+
+      if (artifactKey) {
+        const refreshed = getCachedArtifactVersions(userId, artifactKey);
+        if (refreshed.length > 0) {
+          setVersions(refreshed);
+          setActiveVersionId(refreshed[0].id);
+        }
+      }
+
       bumpRefreshKey();
-      addToast(`Saved "${activeArtifact.title}" to Library`, 'success');
+      addToast(`Saved "${info.fileName}" to Library`, 'success');
     } catch (err: any) {
       addToast(err?.message || 'Failed to save artifact to library', 'error');
     } finally {
@@ -674,7 +810,9 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId, onSaveToLibrary }
     isEditing,
     draftContent,
     onSaveToLibrary,
-    updateActiveArtifactContent,
+    updateActiveArtifactMeta,
+    artifactKey,
+    userId,
     bumpRefreshKey,
     addToast,
   ]);
@@ -761,7 +899,14 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId, onSaveToLibrary }
   ]);
 
   const handleDialogEscape = useCallback(() => {
-    if (isMobileActionsOpen) {
+    if (isRenaming) {
+      setIsRenaming(false);
+      setRenameError(null);
+    } else if (isPublishModalOpen) {
+      setIsPublishModalOpen(false);
+    } else if (isSaveModalOpen) {
+      setIsSaveModalOpen(false);
+    } else if (isMobileActionsOpen) {
       setIsMobileActionsOpen(false);
     } else if (isShareOpen) {
       setIsShareOpen(false);
@@ -772,27 +917,27 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId, onSaveToLibrary }
     } else {
       closeArtifact();
     }
-  }, [closeArtifact, isMaximized, isMobileActionsOpen, isShareOpen, isVersionsOpen]);
+  }, [closeArtifact, isMaximized, isMobileActionsOpen, isPublishModalOpen, isRenaming, isSaveModalOpen, isShareOpen, isVersionsOpen]);
 
-  useDialogFocus(isModalOverlay && !isConfirmOpen && !isMobileActionsOpen, panelRef, handleDialogEscape);
+  useDialogFocus(isModalOverlay && !isConfirmOpen && !isMobileActionsOpen && !isSaveModalOpen && !isPublishModalOpen, panelRef, handleDialogEscape);
   useDialogFocus(isMobileActionsOpen, mobileActionsDialogRef, () => setIsMobileActionsOpen(false), mobileActionsButtonRef);
 
-  // Close on Escape key & Save version on Cmd/Ctrl+S while editing
+  // Close on Escape key & Open Save modal on Cmd/Ctrl+S while editing
   useEffect(() => {
     if (!activeArtifact) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's' && isEditing && isEditableArtifact) {
         e.preventDefault();
-        void handleSaveToLibrary();
+        handleOpenSaveModal();
         return;
       }
-      if (e.key === 'Escape' && !isModalOverlay && !isConfirmOpen) {
+      if (e.key === 'Escape' && !isModalOverlay && !isConfirmOpen && !isSaveModalOpen && !isPublishModalOpen) {
         handleDialogEscape();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [activeArtifact, handleDialogEscape, isEditing, isEditableArtifact, isModalOverlay, isConfirmOpen, handleSaveToLibrary]);
+  }, [activeArtifact, handleDialogEscape, isEditing, isEditableArtifact, isModalOverlay, isConfirmOpen, isSaveModalOpen, isPublishModalOpen, handleOpenSaveModal]);
 
   // Keep split width balanced when rotating or resizing between desktop and tablet
   useEffect(() => {
@@ -897,8 +1042,17 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId, onSaveToLibrary }
         return;
       }
 
+      const fallbackExt = defaultExtensionForArtifact(activeArtifact.kind, activeArtifact.language);
+      const parsed = splitArtifactFileName(
+        activeArtifact.fileName,
+        activeArtifact.title,
+        activeArtifact.kind,
+        activeArtifact.language
+      );
+      const meta = getExtensionMeta(parsed.ext || fallbackExt);
       const mimeType =
-        activeArtifact.kind === 'csv'
+        meta?.mimeType ||
+        (activeArtifact.kind === 'csv'
           ? 'text/csv;charset=utf-8;'
           : activeArtifact.kind === 'html'
             ? 'text/html;charset=utf-8;'
@@ -906,18 +1060,12 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId, onSaveToLibrary }
               ? 'image/svg+xml;charset=utf-8;'
               : activeArtifact.kind === 'markdown'
                 ? 'text/markdown;charset=utf-8;'
-                : 'text/plain;charset=utf-8;';
+                : 'text/plain;charset=utf-8;');
       const blob = new Blob([activeArtifact.content], { type: mimeType });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
-      const ext =
-        activeArtifact.kind === 'csv'
-          ? 'csv'
-          : activeArtifact.kind === 'markdown'
-            ? 'md'
-            : getFileExtensionForLanguage(activeArtifact.language);
       a.href = url;
-      a.download = activeArtifact.fileName || `wesai_artifact_${Date.now()}.${ext}`;
+      a.download = activeArtifact.fileName || `${parsed.baseName}.${parsed.ext || fallbackExt}`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -1020,84 +1168,183 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId, onSaveToLibrary }
           <div className={clsx('p-1.5 rounded-lg shrink-0', kindColor)}>
             <KindIcon size={16} />
           </div>
-          <div className="min-w-0">
-            <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate leading-tight">
-              {activeArtifact.title}
-            </h2>
-            <p className="text-[11px] text-zinc-600 dark:text-zinc-400 uppercase tracking-wider font-medium leading-tight truncate">
-              {subtitleLabel}
-            </p>
-          </div>
+          {isRenaming && isEditableArtifact ? (
+            <form onSubmit={handleConfirmInlineRename} className="flex flex-col min-w-0 flex-1 max-w-sm">
+              <div className="flex items-center gap-1 min-w-0">
+                <input
+                  ref={renameInputRef}
+                  type="text"
+                  value={renameBaseName}
+                  onChange={(e) => {
+                    setRenameBaseName(e.target.value);
+                    if (renameError) setRenameError(null);
+                  }}
+                  aria-label="Artifact base filename"
+                  placeholder="filename"
+                  maxLength={140}
+                  className="min-w-0 flex-1 px-2 py-1 rounded-md border border-primary/50 bg-white dark:bg-[#0d0d0f] text-xs font-mono text-zinc-900 dark:text-zinc-100 focus:outline-none"
+                />
+                <span className="text-xs font-mono text-zinc-400 shrink-0">.</span>
+                <input
+                  type="text"
+                  list="header-rename-ext-options"
+                  value={renameExt}
+                  onChange={(e) => {
+                    setRenameExt(e.target.value.replace(/^\.+/, ''));
+                    if (renameError) setRenameError(null);
+                  }}
+                  aria-label="Artifact file extension"
+                  placeholder="ext"
+                  maxLength={16}
+                  className="w-16 shrink-0 px-1.5 py-1 rounded-md border border-primary/50 bg-white dark:bg-[#0d0d0f] text-xs font-mono text-zinc-900 dark:text-zinc-100 focus:outline-none"
+                />
+                <datalist id="header-rename-ext-options">
+                  {COMMON_ARTIFACT_EXTENSIONS.map((item) => (
+                    <option key={item.ext} value={item.ext} />
+                  ))}
+                </datalist>
+                <button
+                  type="submit"
+                  aria-label="Apply rename"
+                  className="p-1 rounded-md bg-accent-solid hover:opacity-90 shrink-0"
+                >
+                  <Check size={12} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsRenaming(false);
+                    setRenameError(null);
+                  }}
+                  aria-label="Cancel rename"
+                  className="p-1 rounded-md text-zinc-500 hover:bg-zinc-200/70 dark:hover:bg-white/10 shrink-0"
+                >
+                  <X size={12} />
+                </button>
+              </div>
+              {renameError && (
+                <span className="text-[10px] text-red-500 mt-0.5 truncate" role="alert">
+                  {renameError}
+                </span>
+              )}
+            </form>
+          ) : (
+            <div className="min-w-0 group/rename">
+              <div className="flex items-center gap-1 min-w-0">
+                {isEditableArtifact ? (
+                  <button
+                    type="button"
+                    onClick={handleStartRename}
+                    title="Click to rename file & extension"
+                    className="flex items-center gap-1 min-w-0 text-left rounded px-0.5 -mx-0.5 hover:bg-zinc-200/60 dark:hover:bg-white/10 transition-colors"
+                  >
+                    <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate leading-tight">
+                      {activeArtifact.fileName || activeArtifact.title}
+                    </h2>
+                    <Pencil
+                      size={11}
+                      aria-hidden="true"
+                      className="text-zinc-400 opacity-0 group-hover/rename:opacity-100 transition-opacity shrink-0"
+                    />
+                  </button>
+                ) : (
+                  <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate leading-tight">
+                    {activeArtifact.title}
+                  </h2>
+                )}
+              </div>
+              <p className="text-[11px] text-zinc-600 dark:text-zinc-400 uppercase tracking-wider font-medium leading-tight truncate">
+                {subtitleLabel}
+              </p>
+            </div>
+          )}
         </div>
 
         <div className="flex items-center gap-1 shrink-0 min-w-0">
-          {/* View Mode Toggle (Preview | Code | Diff) */}
-          {(isPreviewable || canShowDiff) && (
+          {/* View Mode Toggle (Preview | Code | Diff) — hidden during inline rename in compact mode */}
+          {(isPreviewable || canShowDiff) && !(useCompactHeader && isRenaming) && (
             <div className="flex items-center bg-zinc-200/70 dark:bg-white/5 p-0.5 rounded-lg border border-zinc-200 dark:border-white/10 mr-0.5 shrink-0">
               {isPreviewable && (
-                <button
-                  type="button"
-                  onClick={() => setViewMode('preview')}
-                  className={clsx(
-                    'flex items-center gap-1 px-2.5 min-h-[36px] lg:min-h-0 lg:py-1 rounded-md text-[11px] font-semibold transition-all whitespace-nowrap',
-                    viewMode === 'preview'
-                      ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-sm'
-                      : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
-                  )}
-                >
-                  <Eye size={12} />
-                  <span className="hidden sm:inline">Preview</span>
-                </button>
+                <Tooltip content={useCompactHeader ? 'Preview' : ''} side="bottom">
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('preview')}
+                    aria-label="Preview mode"
+                    aria-pressed={viewMode === 'preview'}
+                    className={clsx(
+                      'flex items-center justify-center gap-1 rounded-md text-[11px] font-semibold transition-all whitespace-nowrap',
+                      useCompactHeader ? 'px-2 min-h-[36px] min-w-[36px]' : 'px-2.5 py-1',
+                      viewMode === 'preview'
+                        ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-sm'
+                        : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+                    )}
+                  >
+                    <Eye size={useCompactHeader ? 14 : 12} aria-hidden="true" />
+                    {!useCompactHeader && <span>Preview</span>}
+                  </button>
+                </Tooltip>
               )}
-              <button
-                type="button"
-                onClick={() => setViewMode('code')}
-                className={clsx(
-                  'flex items-center gap-1 px-2.5 min-h-[36px] lg:min-h-0 lg:py-1 rounded-md text-[11px] font-semibold transition-all whitespace-nowrap',
-                  viewMode === 'code'
-                    ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-sm'
-                    : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
-                )}
-              >
-                <Code2 size={12} />
-                <span className="hidden sm:inline">Code</span>
-              </button>
-              {canShowDiff && (
+              <Tooltip content={useCompactHeader ? 'Code' : ''} side="bottom">
                 <button
                   type="button"
-                  onClick={() => setViewMode('diff')}
+                  onClick={() => setViewMode('code')}
+                  aria-label="Code mode"
+                  aria-pressed={viewMode === 'code'}
                   className={clsx(
-                    'flex items-center gap-1 px-2.5 min-h-[36px] lg:min-h-0 lg:py-1 rounded-md text-[11px] font-semibold transition-all whitespace-nowrap',
-                    viewMode === 'diff'
+                    'flex items-center justify-center gap-1 rounded-md text-[11px] font-semibold transition-all whitespace-nowrap',
+                    useCompactHeader ? 'px-2 min-h-[36px] min-w-[36px]' : 'px-2.5 py-1',
+                    viewMode === 'code'
                       ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-sm'
                       : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
                   )}
-                  aria-label="Compare changes diff"
                 >
-                  <GitCompareArrows size={12} />
-                  <span className="hidden sm:inline">Diff</span>
+                  <Code2 size={useCompactHeader ? 14 : 12} aria-hidden="true" />
+                  {!useCompactHeader && <span>Code</span>}
                 </button>
+              </Tooltip>
+              {canShowDiff && (
+                <Tooltip content={useCompactHeader ? 'Diff' : ''} side="bottom">
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('diff')}
+                    aria-label="Compare changes diff"
+                    aria-pressed={viewMode === 'diff'}
+                    className={clsx(
+                      'flex items-center justify-center gap-1 rounded-md text-[11px] font-semibold transition-all whitespace-nowrap',
+                      useCompactHeader ? 'px-2 min-h-[36px] min-w-[36px]' : 'px-2.5 py-1',
+                      viewMode === 'diff'
+                        ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-sm'
+                        : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+                    )}
+                  >
+                    <GitCompareArrows size={useCompactHeader ? 14 : 12} aria-hidden="true" />
+                    {!useCompactHeader && <span>Diff</span>}
+                  </button>
+                </Tooltip>
               )}
             </div>
           )}
 
-          {/* Mobile More Actions Trigger Button */}
-          <Tooltip content="More actions" side="bottom">
-            <button
-              ref={mobileActionsButtonRef}
-              type="button"
-              onClick={() => setIsMobileActionsOpen((prev) => !prev)}
-              aria-label="More artifact actions"
-              aria-haspopup="dialog"
-              aria-expanded={isMobileActionsOpen}
-              className="lg:hidden min-h-[40px] min-w-[40px] p-2 flex items-center justify-center rounded-lg border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-colors shrink-0"
-            >
-              <MoreHorizontal size={16} />
-            </button>
-          </Tooltip>
+          {/* Compact More Actions Trigger Button (mobile or narrow desktop split) */}
+          {useCompactHeader && (
+            <Tooltip content="Artifact actions" side="bottom">
+              <button
+                ref={mobileActionsButtonRef}
+                type="button"
+                onClick={() => setIsMobileActionsOpen((prev) => !prev)}
+                aria-label="More artifact actions"
+                aria-haspopup="dialog"
+                aria-expanded={isMobileActionsOpen}
+                className="min-h-[40px] min-w-[40px] p-2 flex items-center justify-center rounded-lg border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-colors shrink-0"
+              >
+                <MoreHorizontal size={16} aria-hidden="true" />
+              </button>
+            </Tooltip>
+          )}
 
-          {/* Desktop Toolbar: Hidden on mobile, full strip on desktop (>=1024px) */}
-          <div className="hidden lg:flex items-center gap-1 shrink-0 py-1">
+          {/* Full Desktop Toolbar: Shown only when the panel itself is wide enough */}
+          {!useCompactHeader && (
+          <div className="flex items-center gap-1 shrink-0 py-1">
           {canAskAiEdit && (
             <Tooltip content="Ask WesAI in main chat (artifact attached)" side="bottom">
               <button
@@ -1132,7 +1379,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId, onSaveToLibrary }
             </Tooltip>
           )}
 
-          {isHtmlArtifact && (
+          {isEditableArtifact && (
             <Tooltip content="Version History" side="bottom">
               <button
                 type="button"
@@ -1151,6 +1398,24 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId, onSaveToLibrary }
               >
                 <History size={12} />
                 <span>{activeVersion ? `v${activeVersion.versionNumber}` : versions.length > 0 ? `v${versions[0].versionNumber}` : 'History'}</span>
+              </button>
+            </Tooltip>
+          )}
+
+          {isEditableArtifact && (
+            <Tooltip content="Publish as Template" side="bottom">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsVersionsOpen(false);
+                  setIsShareOpen(false);
+                  setIsPublishModalOpen(true);
+                }}
+                className="flex items-center justify-center gap-1 px-2.5 lg:px-2 min-h-[40px] min-w-[40px] lg:min-h-0 lg:min-w-0 lg:py-1 rounded-lg text-[11px] font-semibold transition-colors border border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-white/10 whitespace-nowrap shrink-0"
+                aria-label="Publish artifact as template"
+              >
+                <LayoutTemplate size={12} />
+                <span className="hidden xl:inline">Template</span>
               </button>
             </Tooltip>
           )}
@@ -1180,12 +1445,12 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId, onSaveToLibrary }
             </Tooltip>
           )}
 
-          {/* Save to Library in Place Button */}
+          {/* Save to Library in Place Button (opens rename/extension modal) */}
           {isEditableArtifact && (
-            <Tooltip content="Save to Library (updates thread in place)" side="bottom">
+            <Tooltip content="Save to Library (rename, extension & version)" side="bottom">
               <button
                 type="button"
-                onClick={handleSaveToLibrary}
+                onClick={handleOpenSaveModal}
                 disabled={isSavingToLibrary}
                 className={clsx(
                   'flex items-center justify-center gap-1 px-2.5 lg:px-2 min-h-[40px] min-w-[40px] lg:min-h-0 lg:min-w-0 lg:py-1 rounded-lg text-[11px] font-semibold transition-colors border shrink-0',
@@ -1196,7 +1461,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId, onSaveToLibrary }
                 aria-label="Save artifact to library"
               >
                 <Save size={12} />
-                <span className="hidden sm:inline">{isSavingToLibrary ? 'Saving…' : 'Save to Library'}</span>
+                <span className="hidden sm:inline">{isSavingToLibrary ? 'Saving…' : 'Save'}</span>
               </button>
             </Tooltip>
           )}
@@ -1280,6 +1545,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId, onSaveToLibrary }
             </button>
           </Tooltip>
           </div>
+          )}
 
           <div className="w-px h-4 bg-zinc-200 dark:bg-white/10 mx-0.5 shrink-0" />
 
@@ -1354,8 +1620,8 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId, onSaveToLibrary }
                 </button>
               )}
 
-              {/* Edit HTML Artifact */}
-              {isHtmlArtifact && (
+              {/* Edit Source (All Editable Artifacts) */}
+              {isEditableArtifact && (
                 <button
                   type="button"
                   onClick={() => {
@@ -1374,17 +1640,41 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId, onSaveToLibrary }
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="font-semibold text-zinc-900 dark:text-white truncate">
-                      {isEditing ? 'Exit HTML Editor' : 'Edit HTML Source'}
+                      {isEditing ? 'Exit Source Editor' : 'Edit Source'}
                     </div>
                     <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
-                      Directly edit and save HTML markup
+                      Manually edit code or document content
                     </div>
                   </div>
                 </button>
               )}
 
-              {/* Version History */}
-              {isHtmlArtifact && (
+              {/* Rename File & Extension */}
+              {isEditableArtifact && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsMobileActionsOpen(false);
+                    handleStartRename();
+                  }}
+                  className="w-full min-h-[44px] flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium text-left text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/5 active:bg-zinc-200 dark:active:bg-white/10 transition-colors"
+                >
+                  <div className="p-2 rounded-lg bg-zinc-100 dark:bg-white/5 text-zinc-600 dark:text-zinc-300 shrink-0">
+                    <FileCode size={16} />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="font-semibold text-zinc-900 dark:text-white truncate">
+                      Rename File & Extension
+                    </div>
+                    <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                      Change name or file type (.md, .py, .html, etc.)
+                    </div>
+                  </div>
+                </button>
+              )}
+
+              {/* Version History (All Editable Artifacts) */}
+              {isEditableArtifact && (
                 <button
                   type="button"
                   onClick={() => {
@@ -1402,7 +1692,33 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId, onSaveToLibrary }
                       Version History ({activeVersion ? `v${activeVersion.versionNumber}` : versions.length > 0 ? `v${versions[0].versionNumber}` : 'History'})
                     </div>
                     <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
-                      Browse or restore previous saves
+                      Browse, diff, or restore saved snapshots
+                    </div>
+                  </div>
+                </button>
+              )}
+
+              {/* Publish as Template */}
+              {isEditableArtifact && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsMobileActionsOpen(false);
+                    setIsVersionsOpen(false);
+                    setIsShareOpen(false);
+                    setIsPublishModalOpen(true);
+                  }}
+                  className="w-full min-h-[44px] flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium text-left text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/5 active:bg-zinc-200 dark:active:bg-white/10 transition-colors"
+                >
+                  <div className="p-2 rounded-lg bg-zinc-100 dark:bg-white/5 text-zinc-600 dark:text-zinc-300 shrink-0">
+                    <LayoutTemplate size={16} />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="font-semibold text-zinc-900 dark:text-white truncate">
+                      Publish as Template
+                    </div>
+                    <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                      Save privately or share to Community gallery
                     </div>
                   </div>
                 </button>
@@ -1437,10 +1753,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId, onSaveToLibrary }
               {isEditableArtifact && (
                 <button
                   type="button"
-                  onClick={() => {
-                    setIsMobileActionsOpen(false);
-                    void handleSaveToLibrary();
-                  }}
+                  onClick={handleOpenSaveModal}
                   disabled={isSavingToLibrary}
                   className="w-full min-h-[44px] flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium text-left text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/5 active:bg-zinc-200 dark:active:bg-white/10 transition-colors"
                 >
@@ -1452,7 +1765,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId, onSaveToLibrary }
                       {isSavingToLibrary ? 'Saving to Library…' : 'Save to Library'}
                     </div>
                     <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
-                      Update existing library entry in place
+                      Edit name, extension, and save version
                     </div>
                   </div>
                 </button>
@@ -1576,13 +1889,37 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId, onSaveToLibrary }
                   </div>
                 </div>
               </button>
+
+              {/* Expand / Restore Panel (desktop splits only) */}
+              {!isOverlayViewport && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsMobileActionsOpen(false);
+                    setIsMaximized((prev) => !prev);
+                  }}
+                  className="w-full min-h-[44px] flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium text-left text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/5 active:bg-zinc-200 dark:active:bg-white/10 transition-colors"
+                >
+                  <div className="p-2 rounded-lg bg-zinc-100 dark:bg-white/5 text-zinc-600 dark:text-zinc-300 shrink-0">
+                    {isMaximized ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="font-semibold text-zinc-900 dark:text-white truncate">
+                      {isMaximized ? 'Restore Split View' : 'Expand Panel'}
+                    </div>
+                    <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                      {isMaximized ? 'Return to side-by-side split view' : 'Open full-screen preview with full toolbar'}
+                    </div>
+                  </div>
+                </button>
+              )}
             </div>
           </div>
         </div>
       )}
 
-      {/* Save Version Bar (visible while editing HTML) */}
-      {isHtmlArtifact && isEditing && (
+      {/* Save Version Bar (visible while editing any editable artifact) */}
+      {isEditableArtifact && isEditing && (
         <div className="px-3 sm:px-4 py-2 border-b border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-[#141416] flex flex-wrap items-center gap-2 shrink-0">
           <input
             type="text"
@@ -1598,17 +1935,19 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId, onSaveToLibrary }
               Unsaved changes
             </span>
           )}
-          <button
-            type="button"
-            onClick={() => {
-              updateActiveArtifactContent(draftContent);
-              setViewMode('preview');
-              bumpRefreshKey();
-            }}
-            className="px-2.5 py-1 rounded-md text-xs font-medium border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/60 dark:hover:bg-white/10 transition-colors whitespace-nowrap"
-          >
-            Run Preview
-          </button>
+          {isPreviewable && (
+            <button
+              type="button"
+              onClick={() => {
+                updateActiveArtifactContent(draftContent);
+                setViewMode('preview');
+                bumpRefreshKey();
+              }}
+              className="px-2.5 py-1 rounded-md text-xs font-medium border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/60 dark:hover:bg-white/10 transition-colors whitespace-nowrap"
+            >
+              Preview
+            </button>
+          )}
           <button
             type="button"
             onClick={handleSaveVersion}
@@ -1616,8 +1955,16 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId, onSaveToLibrary }
             title={!hasUnsavedVersionChanges ? 'No changes to save' : undefined}
             className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-semibold bg-accent-solid hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed transition-opacity whitespace-nowrap"
           >
-            <Save size={12} />
+            <History size={12} />
             <span>{isSavingVersion ? 'Saving…' : 'Save Version'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleOpenSaveModal}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium border border-primary/35 bg-primary/15 text-accent-ink hover:bg-primary/25 transition-colors whitespace-nowrap"
+          >
+            <Save size={12} />
+            <span>Save As…</span>
           </button>
         </div>
       )}
@@ -1725,7 +2072,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId, onSaveToLibrary }
       )}
 
         {/* Version History Overlay Drawer */}
-        {isHtmlArtifact && isVersionsOpen && (
+        {isEditableArtifact && isVersionsOpen && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 lg:absolute lg:inset-auto lg:right-3 lg:top-3 lg:z-30 lg:p-0">
             <div
               className="fixed inset-0 bg-black/50 backdrop-blur-xs lg:hidden"
@@ -2145,7 +2492,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId, onSaveToLibrary }
               }
             }}
             spellCheck={false}
-            aria-label="HTML artifact source editor"
+            aria-label="Artifact source editor"
             className="dark-code-surface w-full h-full resize-none bg-[#141416] text-zinc-100 p-4 sm:p-5 font-mono text-[13px] leading-relaxed focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary custom-scrollbar"
           />
         ) : (
@@ -2170,6 +2517,41 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({ userId, onSaveToLibrary }
           </div>
         )}
       </div>
+
+      {isEditableArtifact && activeArtifact.kind !== 'pdf' && (
+        <>
+          <ArtifactSaveModal
+            isOpen={isSaveModalOpen}
+            onClose={() => setIsSaveModalOpen(false)}
+            initialFileName={activeArtifact.fileName}
+            initialTitle={activeArtifact.title}
+            kind={activeArtifact.kind}
+            language={activeArtifact.language || 'text'}
+            initialVersionNote={versionNote}
+            isSaving={isSavingToLibrary}
+            onConfirmSave={handleConfirmSaveToLibrary}
+          />
+          <PublishTemplateModal
+            isOpen={isPublishModalOpen}
+            onClose={() => setIsPublishModalOpen(false)}
+            userId={userId}
+            initialTitle={activeArtifact.title}
+            initialFileName={activeArtifact.fileName}
+            kind={activeArtifact.kind}
+            language={activeArtifact.language || 'text'}
+            content={isEditing ? draftContent : activeArtifact.content}
+            onPublished={(tpl) => {
+              addToast(
+                tpl.visibility === 'public'
+                  ? `Published "${tpl.title}" to Community & My Templates`
+                  : `Saved "${tpl.title}" to My Templates`,
+                'success'
+              );
+              onTemplatePublished?.();
+            }}
+          />
+        </>
+      )}
     </aside>
   );
 };

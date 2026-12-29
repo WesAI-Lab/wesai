@@ -248,6 +248,50 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidTemplateCategory(category) {
+      return category is string && category in ['dashboards', 'data-tools', 'productivity', 'finance', 'documents', 'code', 'other'];
+    }
+
+    function isValidTemplateVisibility(visibility) {
+      return visibility is string && visibility in ['private', 'public'];
+    }
+
+    function isValidUserTemplate(data, userId, templateId) {
+      return data.keys().hasAll(['id', 'userId', 'title', 'summary', 'followUpHint', 'category', 'kind', 'language', 'fileName', 'content', 'visibility', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'title', 'summary', 'followUpHint', 'category', 'kind', 'language', 'fileName', 'content', 'visibility', 'publicTemplateId', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id == templateId && isValidId(data.id)
+        && data.userId is string && data.userId == userId && data.userId == request.auth.uid && isValidId(data.userId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.summary is string && data.summary.size() <= 320
+        && data.followUpHint is string && data.followUpHint.size() <= 400
+        && isValidTemplateCategory(data.category)
+        && isValidSharedArtifactKind(data.kind)
+        && data.language is string && data.language.size() >= 1 && data.language.size() <= 32
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 160
+        && data.content is string && data.content.size() >= 1 && data.content.size() <= 100000
+        && isValidTemplateVisibility(data.visibility)
+        && (!('publicTemplateId' in data) || (data.publicTemplateId is string && data.publicTemplateId.size() <= 128 && (data.publicTemplateId == '' || isValidId(data.publicTemplateId))))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPublicTemplate(data, templateId) {
+      return data.keys().hasAll(['id', 'ownerId', 'title', 'summary', 'followUpHint', 'category', 'kind', 'language', 'fileName', 'content', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'title', 'summary', 'followUpHint', 'category', 'kind', 'language', 'fileName', 'content', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id == templateId && isValidId(data.id)
+        && data.ownerId is string && data.ownerId == request.auth.uid && isValidId(data.ownerId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.summary is string && data.summary.size() <= 320
+        && data.followUpHint is string && data.followUpHint.size() <= 400
+        && isValidTemplateCategory(data.category)
+        && isValidSharedArtifactKind(data.kind)
+        && data.language is string && data.language.size() >= 1 && data.language.size() <= 32
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 160
+        && data.content is string && data.content.size() >= 1 && data.content.size() <= 100000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     function isValidAdminAllowlist(data, configId) {
       return data.keys().hasAll(['id', 'emails', 'updatedByUid', 'updatedByEmail', 'createdAt', 'updatedAt'])
         && data.keys().hasOnly(['id', 'emails', 'updatedByUid', 'updatedByEmail', 'createdAt', 'updatedAt'])
@@ -398,6 +442,32 @@ service cloud.firestore {
         && existing().ownerId == request.auth.uid;
     }
 
+    // Public community artifact templates (zero PII stored; publicly readable; verified owner write/delete)
+    match /publicTemplates/{templateId} {
+      allow get: if isValidId(templateId);
+      allow list: if true;
+
+      allow create: if isValidId(templateId)
+        && isVerified()
+        && isValidPublicTemplate(incoming(), templateId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(templateId)
+        && isVerified()
+        && isValidPublicTemplate(incoming(), templateId)
+        && existing().ownerId == request.auth.uid
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'summary', 'followUpHint', 'category', 'kind', 'language', 'fileName', 'content', 'updatedAt']);
+
+      allow delete: if isValidId(templateId)
+        && isVerified()
+        && existing().ownerId == request.auth.uid;
+    }
+
     // Private user profile & Neural Imprinting settings (PII strictly owner-only)
     match /users/{userId} {
       allow get: if isValidId(userId) && isOwner(userId);
@@ -469,7 +539,7 @@ service cloud.firestore {
           && existing().userId == request.auth.uid;
       }
 
-      // User-owned HTML artifact edit versions
+      // User-owned artifact edit versions (HTML, SVG, CSV, Markdown, and code)
       match /artifactVersions/{versionId} {
         allow get: if isValidId(userId) && isValidId(versionId) && isOwner(userId) && existing().userId == request.auth.uid;
         allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
@@ -491,6 +561,31 @@ service cloud.firestore {
           && incoming().diff(existing()).affectedKeys().hasOnly(['label', 'content', 'updatedAt']);
 
         allow delete: if isValidId(userId) && isValidId(versionId)
+          && isVerifiedOwner(userId)
+          && existing().userId == request.auth.uid;
+      }
+
+      // User-owned reusable artifact templates (private by default, optionally mirrored to publicTemplates)
+      match /templates/{templateId} {
+        allow get: if isValidId(userId) && isValidId(templateId) && isOwner(userId) && existing().userId == request.auth.uid;
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+
+        allow create: if isValidId(userId) && isValidId(templateId)
+          && isVerifiedOwner(userId)
+          && isValidUserTemplate(incoming(), userId, templateId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isValidId(userId) && isValidId(templateId)
+          && isVerifiedOwner(userId)
+          && isValidUserTemplate(incoming(), userId, templateId)
+          && incoming().id == existing().id
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'summary', 'followUpHint', 'category', 'kind', 'language', 'fileName', 'content', 'visibility', 'publicTemplateId', 'updatedAt']);
+
+        allow delete: if isValidId(userId) && isValidId(templateId)
           && isVerifiedOwner(userId)
           && existing().userId == request.auth.uid;
       }

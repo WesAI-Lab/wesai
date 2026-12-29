@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { removeUserMessageWithReply, hasPairedModelReply } from './messageUtils.ts';
+import { removeSingleModelMessage, removeUserMessageWithReply, hasPairedModelReply } from './messageUtils.ts';
 import { Message, MessageType, Role } from '../types.ts';
 
 function msg(id: string, role: Role, content: string): Message {
@@ -83,5 +83,40 @@ describe('messageUtils', () => {
       removeUserMessageWithReply(withSystem, 'u1').nextMessages.map((m) => m.id),
       ['s1', 'a1']
     );
+  });
+
+  it('removes only a single model message while keeping the prompt and later messages intact', () => {
+    const messages = [
+      msg('u1', Role.USER, 'First question'),
+      msg('a1', Role.MODEL, 'First answer'),
+      msg('u2', Role.USER, 'Second question'),
+      msg('a2', Role.MODEL, 'Second answer'),
+    ];
+
+    const result = removeSingleModelMessage(messages, 'a1');
+    assert.equal(result.removedReply, false);
+    assert.equal(result.removedCount, 1);
+    assert.deepEqual(
+      result.nextMessages.map((m) => m.id),
+      ['u1', 'u2', 'a2']
+    );
+  });
+
+  it('leaves messages untouched when removeSingleModelMessage targets a missing or non-model message', () => {
+    const messages = [
+      msg('u1', Role.USER, 'Hello'),
+      msg('a1', Role.MODEL, 'World'),
+    ];
+
+    assert.deepEqual(removeSingleModelMessage(messages, 'u1'), {
+      nextMessages: messages,
+      removedReply: false,
+      removedCount: 0,
+    });
+    assert.deepEqual(removeSingleModelMessage(messages, 'missing'), {
+      nextMessages: messages,
+      removedReply: false,
+      removedCount: 0,
+    });
   });
 });

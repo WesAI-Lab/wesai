@@ -21,6 +21,8 @@ import LoadingScreen from './LoadingScreen';
 import WesAILogo from './WesAILogo';
 import PublicHeader from './PublicHeader';
 import PublicFooter from './PublicFooter';
+import { MarkdownRenderers } from './MarkdownRenderers';
+import { ArtifactProvider } from '../contexts/ArtifactContext';
 import { getSharedArtifact, type SharedArtifact } from '../services/sharedArtifactService';
 import { getFileExtensionForLanguage } from '../utils/fileUtils';
 import { parseCSV } from '../utils/textUtils';
@@ -283,13 +285,17 @@ const SharedArtifactView: React.FC<SharedArtifactViewProps> = ({ shareId }) => {
             </table>
           </div>
         ) : viewMode === 'preview' && artifact.kind === 'markdown' ? (
-          <div className="w-full h-full overflow-auto px-4 py-5 sm:px-6 sm:py-8 pb-[calc(1.25rem+env(safe-area-inset-bottom))] custom-scrollbar">
-            <article className="max-w-3xl mx-auto prose prose-zinc dark:prose-invert prose-sm sm:prose-base">
-              <ReactMarkdown remarkPlugins={[remarkGfm]}>{artifact.content}</ReactMarkdown>
-            </article>
-          </div>
+          <ArtifactProvider>
+            <div className="w-full h-full overflow-auto px-4 py-5 sm:px-6 sm:py-8 pb-[calc(1.25rem+env(safe-area-inset-bottom))] custom-scrollbar">
+              <article className="max-w-3xl mx-auto text-[15px] leading-7 text-zinc-800 dark:text-zinc-200 [&>*:first-child]:mt-0">
+                <ReactMarkdown remarkPlugins={[remarkGfm]} components={MarkdownRenderers}>
+                  {artifact.content}
+                </ReactMarkdown>
+              </article>
+            </div>
+          </ArtifactProvider>
         ) : (
-          <div className="w-full h-full overflow-auto p-4 sm:p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] bg-[#0f1117] text-zinc-100 custom-scrollbar">
+          <div className="w-full h-full overflow-auto p-4 sm:p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] bg-[#0f1117] text-zinc-100 custom-scrollbar dark-code-surface">
             <pre className="text-xs sm:text-sm font-mono whitespace-pre-wrap break-words">
               <code ref={codeRef} className={`language-${artifact.language || 'markup'}`}>
                 {artifact.content}

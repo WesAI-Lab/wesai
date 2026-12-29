@@ -1,4 +1,5 @@
 import React, { memo } from 'react';
+import clsx from 'clsx';
 import {
   AlertCircle,
   ArrowUpDown,
@@ -9,6 +10,7 @@ import {
   Scale,
   Search,
 } from 'lucide-react';
+import { useWorkspaceLayout } from '../../contexts/WorkspaceLayoutContext';
 import type {
   BatchDecisionItemResult,
   DecisionOutcome,
@@ -63,8 +65,9 @@ const DecisionResultsPanel: React.FC<DecisionResultsPanelProps> = ({
   onToggleBatchExpand,
   onExportBatchCsv,
 }) => {
+  const { isWide } = useWorkspaceLayout();
   return (
-    <div className="min-w-0 lg:col-span-6 lg:overflow-y-auto lg:pl-2 pb-4 custom-scrollbar">
+    <div className={clsx('min-w-0 pb-4', isWide && 'lg:col-span-6 lg:overflow-y-auto lg:pl-2 custom-scrollbar')}>
       <div className="flex items-center justify-between mb-3 gap-2">
         <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
           {evaluationMode === 'batch' ? 'Sorted Leaderboard' : 'Calibrated Results'}

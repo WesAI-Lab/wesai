@@ -15,6 +15,7 @@ import { useTheme } from '../hooks/useTheme';
 import { useToast } from '../contexts/ToastContext';
 import { useConfirm } from '../contexts/ConfirmationContext';
 import { ArtifactProvider, useArtifact } from '../contexts/ArtifactContext';
+import { WorkspaceLayoutProvider } from '../contexts/WorkspaceLayoutContext';
 import ChatInterface from './ChatInterface';
 import { getInitialGreeting } from '../utils/promptUtils';
 import { createMessage } from '../utils/appUtils';
@@ -26,7 +27,7 @@ import { useSkills } from '../hooks/useSkills';
 import { useProjects } from '../hooks/useProjects';
 import { useBackgroundTasks } from '../hooks/useBackgroundTasks';
 import { getWorkspaceRecallEnabled, setWorkspaceRecallEnabled } from '../utils/workspaceRecallUtils';
-import type { ArtifactTemplate } from '../data/artifactTemplates';
+import type { LoadableTemplate } from './TemplateLibraryView';
 import type { ArtifactItem } from '../contexts/ArtifactContext';
 import type { BackgroundJobRecord } from '../services/backgroundJobService';
 import type { BackgroundJobPreset } from '../utils/backgroundJobUtils';
@@ -76,8 +77,18 @@ const ImagePreview = React.lazy(() => import('./ImagePreview'));
 
 const LazyArtifactPanel: React.FC<{
     userId: string;
-    onSaveToLibrary?: (artifact: ArtifactItem, newContent: string) => Promise<void>;
-}> = ({ userId, onSaveToLibrary }) => {
+    onSaveToLibrary?: (
+        artifact: ArtifactItem,
+        newContent: string,
+        options?: {
+            newFileName?: string;
+            newLanguage?: string;
+            newKind?: Exclude<ArtifactItem['kind'], 'pdf'>;
+            versionNote?: string;
+        }
+    ) => Promise<void>;
+    onTemplatePublished?: () => void;
+}> = ({ userId, onSaveToLibrary, onTemplatePublished }) => {
     const { activeArtifact } = useArtifact();
     const [hasEverOpened, setHasEverOpened] = useState(() => Boolean(activeArtifact));
 
@@ -93,19 +104,25 @@ const LazyArtifactPanel: React.FC<{
 
     return (
         <Suspense fallback={null}>
-            <ArtifactPanel userId={userId} onSaveToLibrary={onSaveToLibrary} />
+            <ArtifactPanel
+                userId={userId}
+                onSaveToLibrary={onSaveToLibrary}
+                onTemplatePublished={onTemplatePublished}
+            />
         </Suspense>
     );
 };
 
 const TemplateLibraryBridge: React.FC<{
+    userId: string;
     isSidebarCollapsed: boolean;
-    onLoadTemplate: (template: ArtifactTemplate, openArtifact: (item: ArtifactItem) => void) => void;
-}> = ({ isSidebarCollapsed, onLoadTemplate }) => {
+    onLoadTemplate: (template: LoadableTemplate, openArtifact: (item: ArtifactItem) => void) => void;
+}> = ({ userId, isSidebarCollapsed, onLoadTemplate }) => {
     const { openArtifact } = useArtifact();
     return (
         <Suspense fallback={<LoadingScreen status="Loading Templates..." />}>
             <TemplateLibraryView
+                userId={userId}
                 isSidebarCollapsed={isSidebarCollapsed}
                 onLoadTemplate={(template) => onLoadTemplate(template, openArtifact)}
             />
@@ -177,6 +194,7 @@ const WorkspaceInner: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAcc
         isPanelOpen,
         reopenArtifact,
         updateActiveArtifactContent,
+        updateActiveArtifactMeta,
         consoleLogs,
         clearConsoleLogs,
         artifactContextEnabled,
@@ -263,7 +281,7 @@ const WorkspaceInner: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAcc
     useEffect(() => {
         const titles: Record<typeof activeView, string> = {
             chat: 'Chat - WesAI',
-            library: 'Library - WesAI',
+            library: 'Artifacts - WesAI',
             projects: 'Projects - WesAI',
             tasks: 'Background Tasks - WesAI',
             templates: 'Templates - WesAI',
@@ -383,7 +401,7 @@ const WorkspaceInner: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAcc
             }
 
             const prevContent = artifact.content;
-            const artifactKey = computeArtifactKey({
+            const artifactKey = artifact.artifactKey || computeArtifactKey({
                 id: artifact.id,
                 sessionId: artifact.sessionId,
                 fileName: artifact.fileName,
@@ -392,7 +410,7 @@ const WorkspaceInner: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAcc
             let previousLabel = 'Previous';
             let savedVersionNum: number | null = null;
 
-            if (artifact.kind === 'html' && artifactKey) {
+            if (artifact.kind !== 'pdf' && artifactKey) {
                 try {
                     let currentVersions = getCachedArtifactVersions(user?.id, artifactKey);
                     if (currentVersions.length === 0) {
@@ -400,7 +418,7 @@ const WorkspaceInner: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAcc
                             userId: user?.id,
                             artifactKey,
                             title: artifact.title,
-                            language: artifact.language || 'html',
+                            language: artifact.language || artifact.kind || 'text',
                             content: prevContent,
                             label: 'Original',
                             versionNumber: 1,
@@ -419,7 +437,7 @@ const WorkspaceInner: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAcc
                             userId: user?.id,
                             artifactKey,
                             title: artifact.title,
-                            language: artifact.language || 'html',
+                            language: artifact.language || artifact.kind || 'text',
                             content: nextCode,
                             label: 'Updated in chat',
                             versionNumber: nextNum,
@@ -542,22 +560,34 @@ const WorkspaceInner: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAcc
             addToast('Stop generating before deleting messages.', 'info');
             return;
         }
-        const hasReply = currentSession
+        const targetMessage = currentSession?.messages.find((m) => m.id === msgId);
+        const isModelMessage = targetMessage?.role === Role.MODEL;
+        const hasReply = !isModelMessage && currentSession
             ? hasPairedModelReply(currentSession.messages, msgId)
             : false;
 
         void confirm({
-            title: hasReply ? 'Delete message and reply?' : 'Delete message?',
-            message: hasReply
-                ? 'This removes your message and its immediate assistant reply from this chat. Later messages will stay intact.'
-                : 'This permanently removes this message from the current chat. This cannot be undone.',
+            title: isModelMessage
+                ? 'Delete AI response?'
+                : hasReply
+                    ? 'Delete message and reply?'
+                    : 'Delete message?',
+            message: isModelMessage
+                ? 'This removes only this response from the chat. Your prompt and later messages will stay intact.'
+                : hasReply
+                    ? 'This removes your message and its immediate assistant reply from this chat. Later messages will stay intact.'
+                    : 'This permanently removes this message from the current chat. This cannot be undone.',
             confirmLabel: 'Delete',
             variant: 'danger',
             onConfirm: async () => {
                 const result = await deleteMessage(msgId);
                 if (result.removedCount > 0) {
                     addToast(
-                        result.removedReply ? 'Message and reply deleted' : 'Message deleted',
+                        isModelMessage
+                            ? 'AI response deleted'
+                            : result.removedReply
+                                ? 'Message and reply deleted'
+                                : 'Message deleted',
                         'success'
                     );
                 }
@@ -566,7 +596,7 @@ const WorkspaceInner: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAcc
     }, [isLoading, currentSession, confirm, deleteMessage, addToast]);
 
     const handleLoadTemplate = useCallback(async (
-        template: ArtifactTemplate,
+        template: LoadableTemplate,
         openArtifact: (item: ArtifactItem) => void
     ) => {
         setActiveView('chat');
@@ -581,6 +611,7 @@ const WorkspaceInner: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAcc
         if (!targetSessionId) return;
 
         isAtBottomRef.current = true;
+        const fenceLang = template.language || template.kind || 'text';
         const userMsg = createMessage(
             Role.USER,
             `Load template: **${template.title}** (\`${template.fileName}\`)`
@@ -588,9 +619,9 @@ const WorkspaceInner: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAcc
         const modelContent = [
             `Loaded **${template.title}** (\`${template.fileName}\`). ${template.followUpHint}`,
             '',
-            `\`\`\`html:${template.fileName}`,
-            template.html,
-            '\`\`\`',
+            `\`\`\`${fenceLang}:${template.fileName}`,
+            template.content,
+            '```',
         ].join('\n');
         const modelMsg = createMessage(Role.MODEL, modelContent);
 
@@ -600,11 +631,11 @@ const WorkspaceInner: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAcc
         const artifactItem: ArtifactItem = {
             id: `template:${template.id}:${Date.now()}`,
             title: template.fileName,
-            language: 'html',
-            kind: 'html',
-            content: template.html,
+            language: fenceLang,
+            kind: template.kind,
+            content: template.content,
             fileName: template.fileName,
-            initialView: 'preview',
+            initialView: template.kind === 'code' ? 'code' : 'preview',
             sessionId: targetSessionId,
             messageId: modelMsg.id,
         };
@@ -618,7 +649,13 @@ const WorkspaceInner: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAcc
 
     const handleSaveArtifactToLibrary = useCallback(async (
         artifact: ArtifactItem,
-        newContent: string
+        newContent: string,
+        options?: {
+            newFileName?: string;
+            newLanguage?: string;
+            newKind?: Exclude<ArtifactItem['kind'], 'pdf'>;
+            versionNote?: string;
+        }
     ) => {
         const targetSessionId = artifact.sessionId || currentSessionId;
         if (!targetSessionId) {
@@ -658,12 +695,19 @@ const WorkspaceInner: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAcc
         }
 
         const targetMessage = messages[targetMessageIndex];
+        const nextFileName = options?.newFileName ?? artifact.fileName;
+        const nextLanguage = options?.newLanguage ?? artifact.language ?? 'text';
+        const nextKind = options?.newKind ?? (artifact.kind === 'pdf' ? 'code' : artifact.kind);
+        const versionLabel = options?.versionNote?.trim() || 'Saved to Library';
+
         const updatedContent = updateArtifactInMessage(
             targetMessage.content,
             artifact.content,
             newContent,
             artifact.language,
-            artifact.fileName
+            artifact.fileName,
+            options?.newFileName,
+            options?.newLanguage
         );
 
         const updatedMessages = [...messages];
@@ -675,21 +719,33 @@ const WorkspaceInner: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAcc
         await sessionActions.setSessionMessages(targetSessionId, updatedMessages);
 
         try {
-            const artifactKey = computeArtifactKey({
+            const artifactKey = artifact.artifactKey || computeArtifactKey({
                 id: artifact.id,
                 sessionId: artifact.sessionId,
                 fileName: artifact.fileName,
                 title: artifact.title,
             });
-            const existingVersions = getCachedArtifactVersions(user?.id, artifactKey);
+            let existingVersions = getCachedArtifactVersions(user?.id, artifactKey);
+            if (existingVersions.length === 0 && artifact.content !== newContent) {
+                const original = await saveArtifactVersion({
+                    userId: user?.id,
+                    artifactKey,
+                    title: artifact.fileName || artifact.title || 'artifact',
+                    language: artifact.language || 'text',
+                    content: artifact.content,
+                    label: 'Original',
+                    versionNumber: 1,
+                });
+                existingVersions = [original];
+            }
             const nextVersionNum = getNextVersionNumber(existingVersions);
             await saveArtifactVersion({
                 userId: user?.id,
                 artifactKey,
-                title: artifact.fileName || artifact.title || 'artifact',
-                language: artifact.language || 'html',
+                title: nextFileName || artifact.title || 'artifact',
+                language: nextLanguage,
                 content: newContent,
-                label: 'Saved to Library',
+                label: versionLabel,
                 versionNumber: nextVersionNum,
             });
         } catch (verErr) {
@@ -697,9 +753,16 @@ const WorkspaceInner: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAcc
         }
 
         updateActiveArtifactContent(newContent);
+        updateActiveArtifactMeta({
+            title: nextFileName || artifact.title,
+            fileName: nextFileName,
+            language: nextLanguage,
+            kind: nextKind,
+            content: newContent,
+        });
         setDiffBaseline({
             content: newContent,
-            label: 'Saved to Library',
+            label: versionLabel,
         });
         clearConsoleLogs();
         bumpRefreshKey();
@@ -708,6 +771,7 @@ const WorkspaceInner: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAcc
         sessionActions,
         user?.id,
         updateActiveArtifactContent,
+        updateActiveArtifactMeta,
         setDiffBaseline,
         clearConsoleLogs,
         bumpRefreshKey,
@@ -1115,6 +1179,7 @@ const WorkspaceInner: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAcc
                 />
                 
                 <main id="main" ref={mainRef} tabIndex={-1} className="flex-1 flex flex-col h-full relative min-w-0 transition-all duration-300 outline-none overflow-hidden">
+                    <WorkspaceLayoutProvider targetRef={mainRef}>
                     {(activeView !== 'chat' || currentMode === AppMode.LIVE) && (
                         <div className="absolute top-[calc(0.625rem+env(safe-area-inset-top))] left-3 z-30 lg:hidden">
                             <button 
@@ -1206,6 +1271,7 @@ const WorkspaceInner: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAcc
                         />
                     ) : activeView === 'templates' ? (
                         <TemplateLibraryBridge
+                            userId={user.id}
                             isSidebarCollapsed={!ui.desktopSidebarOpen}
                             onLoadTemplate={handleLoadTemplate}
                         />
@@ -1219,6 +1285,7 @@ const WorkspaceInner: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAcc
                     ) : activeView === 'library' ? (
                         <Suspense fallback={<LoadingScreen status="Opening Artifacts Library..." />}>
                             <ArtifactsLibrary
+                                userId={user.id}
                                 sessions={sessions}
                                 sessionActions={sessionActions}
                                 onJumpToSession={(sessionId) => {
@@ -1230,6 +1297,7 @@ const WorkspaceInner: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAcc
                                     setActiveView('chat');
                                     controller.handleNewSession();
                                 }}
+                                onOpenTemplates={handleOpenTemplates}
                                 isSidebarCollapsed={!ui.desktopSidebarOpen}
                             />
                         </Suspense>
@@ -1298,10 +1366,23 @@ const WorkspaceInner: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAcc
                             availableTags={availableTags}
                         />
                     )}
+                    </WorkspaceLayoutProvider>
                 </main>
 
                 {(activeView === 'library' || activeView === 'tasks' || (activeView === 'chat' && currentMode !== AppMode.LIVE)) && (
-                    <LazyArtifactPanel userId={user.id} onSaveToLibrary={handleSaveArtifactToLibrary} />
+                    <LazyArtifactPanel
+                        userId={user.id}
+                        onSaveToLibrary={handleSaveArtifactToLibrary}
+                        onTemplatePublished={() => {
+                            addToast('Template published!', 'success', {
+                                duration: 6000,
+                                action: {
+                                    label: 'View Templates',
+                                    onClick: () => setActiveView('templates'),
+                                },
+                            });
+                        }}
+                    />
                 )}
 
                 {ui.previewImage && (

@@ -20,7 +20,7 @@ import { buildProjectPromptContext, resolveProjectById } from '../utils/projectU
 import { buildWorkspaceRecallContext } from '../utils/workspaceRecallUtils';
 import { useToolHandler } from './useToolHandler';
 import { useToast } from '../contexts/ToastContext';
-import { removeUserMessageWithReply } from '../utils/messageUtils';
+import { removeSingleModelMessage, removeUserMessageWithReply } from '../utils/messageUtils';
 import { generateSessionTemplateAutoTags } from '../utils/templateAutoTagUtils';
 
 export interface AutoPickedSkillMeta {
@@ -475,7 +475,10 @@ export const useChatHandler = ({
         const session = sessionActions.getCurrentSession();
         if (!session) return { removedReply: false, removedCount: 0 };
 
-        const result = removeUserMessageWithReply(session.messages, msgId);
+        const target = session.messages.find((m) => m.id === msgId);
+        const result = target?.role === Role.MODEL
+            ? removeSingleModelMessage(session.messages, msgId)
+            : removeUserMessageWithReply(session.messages, msgId);
         if (result.removedCount === 0) return result;
 
         await sessionActions.setSessionMessages(session.id, result.nextMessages);

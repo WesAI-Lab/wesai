@@ -31,6 +31,7 @@ import DecisionInputPanel from './decisions/DecisionInputPanel';
 import DecisionRulesBuilder from './decisions/DecisionRulesBuilder';
 import DecisionResultsPanel from './decisions/DecisionResultsPanel';
 import { useConfirm } from '../contexts/ConfirmationContext';
+import { useWorkspaceLayout } from '../contexts/WorkspaceLayoutContext';
 
 interface DecisionEvaluatorViewProps {
   onSendSummaryToChat?: (summaryMarkdown: string) => void;
@@ -42,6 +43,7 @@ const DecisionEvaluatorView: React.FC<DecisionEvaluatorViewProps> = ({
   isSidebarCollapsed = false,
 }) => {
   const confirm = useConfirm();
+  const { isCompact, isWide } = useWorkspaceLayout();
   const [evaluationMode, setEvaluationMode] = useState<EvaluationMode>(
     DECISION_PRESETS[0].recommendedMode ?? 'batch'
   );
@@ -354,9 +356,12 @@ const DecisionEvaluatorView: React.FC<DecisionEvaluatorViewProps> = ({
                   }
                 }}
                 aria-label="Insert into chat"
-                className="inline-flex items-center justify-center gap-1.5 min-w-[44px] min-h-[44px] sm:min-w-0 lg:min-h-0 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-medium border border-zinc-200 dark:border-white/10 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0"
+                className={clsx(
+                  'inline-flex items-center justify-center gap-1.5 min-w-[44px] min-h-[44px] px-2.5 py-1.5 rounded-lg text-xs font-medium border border-zinc-200 dark:border-white/10 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0',
+                  !isCompact && 'sm:min-w-0 lg:min-h-0 sm:px-3'
+                )}
               >
-                <span className="hidden sm:inline">Insert into chat</span>
+                {!isCompact && <span className="hidden sm:inline">Insert into chat</span>}
                 <ArrowUpRight size={14} aria-hidden="true" />
               </button>
             </Tooltip>
@@ -383,26 +388,31 @@ const DecisionEvaluatorView: React.FC<DecisionEvaluatorViewProps> = ({
                     ? 'Rank and sort items'
                     : 'Run evaluation'
               }
-              className="inline-flex items-center justify-center gap-1.5 min-w-[44px] min-h-[44px] sm:min-w-0 lg:min-h-0 px-2.5 sm:px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-accent-solid hover:opacity-90 disabled:opacity-50 transition-opacity whitespace-nowrap shrink-0"
+              className={clsx(
+                'inline-flex items-center justify-center gap-1.5 min-w-[44px] min-h-[44px] px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-accent-solid hover:opacity-90 disabled:opacity-50 transition-opacity whitespace-nowrap shrink-0',
+                !isCompact && 'sm:min-w-0 lg:min-h-0 sm:px-3.5'
+              )}
             >
               {isEvaluating ? (
                 <Loader2 size={14} className="animate-spin" aria-hidden="true" />
               ) : (
                 <Sparkles size={14} aria-hidden="true" />
               )}
-              <span className="hidden sm:inline">
-                {isEvaluating
-                  ? 'Evaluating…'
-                  : evaluationMode === 'batch'
-                    ? 'Rank & Sort Items'
-                    : 'Run Evaluation'}
-              </span>
+              {!isCompact && (
+                <span className="hidden sm:inline">
+                  {isEvaluating
+                    ? 'Evaluating…'
+                    : evaluationMode === 'batch'
+                      ? 'Rank & Sort Items'
+                      : 'Run Evaluation'}
+                </span>
+              )}
             </button>
           </Tooltip>
         </>
       }
       headerSubBar={
-        <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
+        <div className={clsx('flex flex-col gap-2', !isCompact && 'sm:flex-row sm:items-center sm:gap-3')}>
           <div className="inline-flex items-center p-0.5 rounded-lg bg-zinc-100 dark:bg-white/[0.06] border border-zinc-200 dark:border-white/10 shrink-0 self-start">
             <button
               type="button"
@@ -458,8 +468,15 @@ const DecisionEvaluatorView: React.FC<DecisionEvaluatorViewProps> = ({
         </div>
       }
     >
-      <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-5 px-4 sm:px-6 lg:px-8 py-5 sm:py-6 overflow-y-auto lg:overflow-hidden">
-        <div className="min-w-0 lg:col-span-6 lg:overflow-y-auto lg:pr-2 space-y-5 custom-scrollbar">
+      <div
+        className={clsx(
+          'flex-1 min-h-0 grid gap-5',
+          isWide
+            ? 'grid-cols-1 lg:grid-cols-12 px-4 sm:px-6 lg:px-8 py-5 sm:py-6 overflow-y-auto lg:overflow-hidden'
+            : 'grid-cols-1 px-3.5 py-4 overflow-y-auto custom-scrollbar'
+        )}
+      >
+        <div className={clsx('min-w-0 space-y-5', isWide && 'lg:col-span-6 lg:overflow-y-auto lg:pr-2 custom-scrollbar')}>
           <DecisionInputPanel
             evaluationMode={evaluationMode}
             inputText={inputText}

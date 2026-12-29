@@ -114,7 +114,23 @@ const MessageActions: React.FC<MessageActionsProps> = ({
   }
 
   // MODEL ACTIONS
-  if (isError || !content) return null;
+  if (isError || !content) {
+    if (!onDelete) return null;
+    return (
+      <HoverActionGroup reveal="hover" className="gap-1 mt-1 ml-1">
+        <HoverIconButton
+          size="sm"
+          tone="danger"
+          tooltip="Delete response"
+          tooltipSide="top"
+          onClick={() => onDelete(messageId)}
+          aria-label="Delete AI response"
+        >
+          <Trash2 size={14} aria-hidden="true" />
+        </HoverIconButton>
+      </HoverActionGroup>
+    );
+  }
 
   return (
     <HoverActionGroup reveal="hover" className="gap-1 mt-1 ml-1">
@@ -150,6 +166,19 @@ const MessageActions: React.FC<MessageActionsProps> = ({
           aria-label="Regenerate response"
         >
           <RefreshCw size={14} aria-hidden="true" />
+        </HoverIconButton>
+      )}
+
+      {onDelete && (
+        <HoverIconButton
+          size="sm"
+          tone="danger"
+          tooltip="Delete response"
+          tooltipSide="top"
+          onClick={() => onDelete(messageId)}
+          aria-label="Delete AI response"
+        >
+          <Trash2 size={14} aria-hidden="true" />
         </HoverIconButton>
       )}
     </HoverActionGroup>

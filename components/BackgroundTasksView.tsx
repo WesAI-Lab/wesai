@@ -26,6 +26,7 @@ import {
 import { buildProjectPromptContext } from '../utils/projectUtils';
 import { useToast } from '../contexts/ToastContext';
 import { useConfirm } from '../contexts/ConfirmationContext';
+import { useWorkspaceLayout } from '../contexts/WorkspaceLayoutContext';
 
 interface BackgroundTasksViewProps {
   jobs: BackgroundJobRecord[];
@@ -79,6 +80,7 @@ const BackgroundTasksView: React.FC<BackgroundTasksViewProps> = ({
 }) => {
   const { addToast } = useToast();
   const confirm = useConfirm();
+  const { isCompact, isWide } = useWorkspaceLayout();
   const [title, setTitle] = useState('');
   const [prompt, setPrompt] = useState('');
   const [preset, setPreset] = useState<BackgroundJobPreset>('deep_brief');
@@ -189,10 +191,13 @@ const BackgroundTasksView: React.FC<BackgroundTasksViewProps> = ({
         type="button"
         onClick={handleRequestClearCompleted}
         aria-label="Clear finished tasks"
-        className="inline-flex items-center justify-center gap-1.5 min-w-[44px] min-h-[44px] sm:min-w-0 lg:min-h-0 px-2.5 sm:px-3 py-2 rounded-xl border border-zinc-200 dark:border-white/10 text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0"
+        className={clsx(
+          'inline-flex items-center justify-center gap-1.5 min-w-[44px] min-h-[44px] px-2.5 py-2 rounded-xl border border-zinc-200 dark:border-white/10 text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0',
+          !isCompact && 'sm:min-w-0 lg:min-h-0 sm:px-3'
+        )}
       >
         <Trash2 size={14} aria-hidden="true" />
-        <span className="hidden sm:inline">Clear finished</span>
+        {!isCompact && <span className="hidden sm:inline">Clear finished</span>}
       </button>
     </Tooltip>
   ) : undefined;
@@ -204,11 +209,14 @@ const BackgroundTasksView: React.FC<BackgroundTasksViewProps> = ({
       headerActions={headerActions}
       isSidebarCollapsed={isSidebarCollapsed}
     >
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+      <div className={clsx('grid gap-5 items-start', isWide ? 'grid-cols-1 lg:grid-cols-12' : 'grid-cols-1')}>
         {/* Left: Schedule Form */}
         <form
           onSubmit={handleSubmit}
-          className="lg:col-span-5 rounded-2xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] p-4 sm:p-5 space-y-4"
+          className={clsx(
+            'rounded-2xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] p-4 sm:p-5 space-y-4',
+            isWide && 'lg:col-span-5'
+          )}
         >
           <div className="pb-2 border-b border-zinc-100 dark:border-white/10 flex flex-wrap items-start justify-between gap-2">
             <div>
@@ -355,7 +363,10 @@ const BackgroundTasksView: React.FC<BackgroundTasksViewProps> = ({
         <section
           ref={queueRef}
           aria-label="Task queue and outputs"
-          className="lg:col-span-7 rounded-2xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] p-4 sm:p-5 space-y-3 scroll-mt-4"
+          className={clsx(
+            'rounded-2xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] p-4 sm:p-5 space-y-3 scroll-mt-4',
+            isWide && 'lg:col-span-7'
+          )}
         >
           <div className="flex items-center justify-between pb-2 border-b border-zinc-100 dark:border-white/10">
             <h2 className="text-sm font-semibold text-zinc-950 dark:text-white">

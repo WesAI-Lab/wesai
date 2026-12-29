@@ -57,6 +57,7 @@ import {
   type AdminTab,
 } from '../utils/adminDashboardUtils';
 import { useToast } from '../contexts/ToastContext';
+import { useWorkspaceLayout } from '../contexts/WorkspaceLayoutContext';
 import WorkspaceViewShell from './WorkspaceViewShell';
 import Tooltip from './Tooltip';
 import IconTabBar from './IconTabBar';
@@ -80,6 +81,7 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   isSidebarCollapsed = false,
 }) => {
   const { addToast } = useToast();
+  const { isCompact, isMedium } = useWorkspaceLayout();
   const [activeTab, setActiveTab] = useState<AdminTab>('quotas');
   const [overview, setOverview] = useState<AdminOverviewResponse | null>(null);
   const [probeSnapshot, setProbeSnapshot] = useState<AdminQuotaProbeSnapshot | null>(null);
@@ -476,10 +478,13 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               onClick={loadDashboard}
               disabled={isLoading}
               aria-label={isLoading ? 'Refreshing dashboard' : 'Refresh dashboard'}
-              className="inline-flex items-center justify-center gap-1.5 min-w-[44px] min-h-[44px] sm:min-w-0 lg:min-h-0 px-2.5 sm:px-3 py-2 sm:py-1.5 rounded-lg text-xs font-medium border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0"
+              className={clsx(
+                'inline-flex items-center justify-center gap-1.5 min-w-[44px] min-h-[44px] rounded-lg text-xs font-medium border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0',
+                isCompact ? 'px-2.5 py-2' : 'sm:min-w-0 lg:min-h-0 px-2.5 sm:px-3 py-2 sm:py-1.5'
+              )}
             >
               <RefreshCw size={14} className={clsx(isLoading && 'animate-spin')} aria-hidden="true" />
-              <span className="hidden sm:inline">Refresh</span>
+              {!isCompact && <span className="hidden sm:inline">Refresh</span>}
             </button>
           </Tooltip>
           <Tooltip content="Export JSON report" side="bottom">
@@ -487,10 +492,13 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               type="button"
               onClick={handleExportReport}
               aria-label="Export JSON report"
-              className="inline-flex items-center justify-center gap-1.5 min-w-[44px] min-h-[44px] sm:min-w-0 lg:min-h-0 px-2.5 sm:px-3 py-2 sm:py-1.5 rounded-lg text-xs font-medium border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0"
+              className={clsx(
+                'inline-flex items-center justify-center gap-1.5 min-w-[44px] min-h-[44px] rounded-lg text-xs font-medium border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0',
+                isCompact ? 'px-2.5 py-2' : 'sm:min-w-0 lg:min-h-0 px-2.5 sm:px-3 py-2 sm:py-1.5'
+              )}
             >
               <Download size={14} aria-hidden="true" />
-              <span className="hidden sm:inline">Export JSON</span>
+              {!isCompact && <span className="hidden sm:inline">Export JSON</span>}
             </button>
           </Tooltip>
           <Tooltip content={isProbing ? 'Probing live quotas' : 'Probe live quotas'} side="bottom">
@@ -499,12 +507,17 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               onClick={handleRunLiveProbe}
               disabled={isProbing}
               aria-label={isProbing ? 'Probing live quotas' : 'Probe live quotas'}
-              className="inline-flex items-center justify-center gap-1.5 min-w-[44px] min-h-[44px] sm:min-w-0 lg:min-h-0 px-2.5 sm:px-3.5 py-2 sm:py-1.5 rounded-lg text-xs font-semibold bg-accent-solid hover:opacity-90 disabled:opacity-50 transition-opacity whitespace-nowrap shrink-0"
+              className={clsx(
+                'inline-flex items-center justify-center gap-1.5 min-w-[44px] min-h-[44px] rounded-lg text-xs font-semibold bg-accent-solid hover:opacity-90 disabled:opacity-50 transition-opacity whitespace-nowrap shrink-0',
+                isCompact ? 'px-2.5 py-2' : 'sm:min-w-0 lg:min-h-0 px-2.5 sm:px-3.5 py-2 sm:py-1.5'
+              )}
             >
               <Activity size={14} className={clsx(isProbing && 'animate-spin')} aria-hidden="true" />
-              <span className="hidden sm:inline">
-                {isProbing ? 'Probing Quotas…' : 'Probe Live Quotas'}
-              </span>
+              {!isCompact && (
+                <span className="hidden sm:inline">
+                  {isProbing ? 'Probing Quotas…' : 'Probe Live Quotas'}
+                </span>
+              )}
             </button>
           </Tooltip>
         </>
@@ -516,7 +529,7 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
             ariaLabel="Admin sections"
             activeId={activeTab}
             onChange={setActiveTab}
-            className="w-full sm:w-auto"
+            className={isCompact ? 'w-full' : 'w-full sm:w-auto'}
             items={[
               {
                 id: 'quotas',
@@ -545,7 +558,7 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
             ]}
           />
 
-          {overview && (
+          {overview && !isCompact && (
             <div className="hidden sm:flex items-center gap-2.5 text-xs text-zinc-500 dark:text-zinc-400 tabular-nums">
               <span>Server uptime {formatDuration(overview.environment.uptimeSeconds)}</span>
               <span aria-hidden="true">·</span>
@@ -576,7 +589,12 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
         )}
 
         {isLoading && !overview ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div
+            className={clsx(
+              'grid gap-4',
+              isCompact ? 'grid-cols-1' : isMedium ? 'grid-cols-2' : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4'
+            )}
+          >
             {[1, 2, 3, 4].map((idx) => (
               <div
                 key={idx}

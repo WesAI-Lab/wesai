@@ -35,6 +35,7 @@ import {
 } from '../utils/skillUtils';
 import { useToast } from '../contexts/ToastContext';
 import { useConfirm } from '../contexts/ConfirmationContext';
+import { useWorkspaceLayout } from '../contexts/WorkspaceLayoutContext';
 
 interface SkillsViewProps {
   userId?: string;
@@ -67,6 +68,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
   const [selectedCategory, setSelectedCategory] = useState<'all' | SkillCategory>('all');
   const [searchQuery, setSearchQuery] = useState('');
 
+  const { isCompact } = useWorkspaceLayout();
   // Editor Modal State
   const [isEditorOpen, setIsEditorOpen] = useState(false);
   const [editingSkillId, setEditingSkillId] = useState<string | null>(null);
@@ -229,17 +231,25 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
             type="button"
             onClick={() => handleOpenCreate()}
             aria-label="New custom skill"
-            className="inline-flex items-center justify-center gap-2 min-w-[44px] min-h-[44px] sm:min-w-0 lg:min-h-0 px-2.5 sm:px-4 py-2 rounded-xl text-sm font-semibold bg-zinc-900 dark:bg-white text-white dark:text-[#020202] hover:opacity-90 transition-opacity shadow-sm whitespace-nowrap shrink-0"
+            className={clsx(
+              'inline-flex items-center justify-center gap-2 min-w-[44px] min-h-[44px] px-2.5 py-2 rounded-xl text-sm font-semibold bg-zinc-900 dark:bg-white text-white dark:text-[#020202] hover:opacity-90 transition-opacity shadow-sm whitespace-nowrap shrink-0',
+              !isCompact && 'sm:min-w-0 lg:min-h-0 sm:px-4'
+            )}
           >
             <Plus size={16} aria-hidden="true" />
-            <span className="hidden sm:inline">New custom skill</span>
+            {!isCompact && <span className="hidden sm:inline">New custom skill</span>}
           </button>
         </Tooltip>
       }
       headerSubBar={
         <div className="space-y-3">
           {/* Tabs & Search */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div
+            className={clsx(
+              'flex flex-col justify-between gap-3',
+              !isCompact && 'sm:flex-row sm:items-center'
+            )}
+          >
             <IconTabBar
               tabIdPrefix="skills-tab"
               ariaLabel="Skills sections"
@@ -251,7 +261,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
               ]}
             />
 
-            <div className="relative w-full sm:w-64">
+            <div className={clsx('relative w-full', !isCompact && 'sm:w-64')}>
               <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
               <input
                 type="text"
@@ -375,7 +385,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                 <p className="text-xs text-zinc-400 mt-1">Try adjusting your search query or category filter.</p>
               </div>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className={clsx('grid gap-4', isCompact ? 'grid-cols-1' : 'grid-cols-1 md:grid-cols-2')}>
                 {filteredTemplates.map((skill) => {
                   const isDefault = defaultSkillId === skill.id;
                   const isExpanded = Boolean(expandedSkillIds[skill.id]);
@@ -500,7 +510,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                 </button>
               </div>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className={clsx('grid gap-4', isCompact ? 'grid-cols-1' : 'grid-cols-1 md:grid-cols-2')}>
                 {filteredCustom.map((skill) => {
                   const isDefault = defaultSkillId === skill.id;
                   const isExpanded = Boolean(expandedSkillIds[skill.id]);

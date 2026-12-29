@@ -456,8 +456,8 @@ const SidebarHeader: React.FC<SidebarHeaderProps> = ({
 
                 {onOpenLibrary && prefs.showLibrary && (
                     <NavTile
-                        label="Library"
-                        shortLabel="Library"
+                        label="Artifacts"
+                        shortLabel="Artifacts"
                         icon={<LayoutGrid size={16} className="shrink-0" />}
                         onClick={onOpenLibrary}
                         active={isLibraryOpen}

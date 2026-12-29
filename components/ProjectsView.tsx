@@ -39,6 +39,7 @@ import {
 import { MAX_TAG_LENGTH } from '../utils/sessionUtils';
 import { useToast } from '../contexts/ToastContext';
 import { useConfirm } from '../contexts/ConfirmationContext';
+import { useWorkspaceLayout } from '../contexts/WorkspaceLayoutContext';
 
 interface ProjectsViewProps {
   projects: Project[];
@@ -91,6 +92,7 @@ const ProjectsView: React.FC<ProjectsViewProps> = ({
 }) => {
   const { addToast } = useToast();
   const confirm = useConfirm();
+  const { isCompact, isWide } = useWorkspaceLayout();
   const [activeTab, setActiveTab] = useState<'folders' | 'templates'>('folders');
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(
     projects[0]?.id ?? null
@@ -365,7 +367,7 @@ const ProjectsView: React.FC<ProjectsViewProps> = ({
   };
 
   const headerActions = (
-    <div className="flex items-center gap-1 sm:gap-2">
+    <div className={clsx('flex items-center', isCompact ? 'gap-1' : 'gap-1 sm:gap-2')}>
       <Tooltip content={`Cross-chat recall: ${workspaceRecallEnabled ? 'On' : 'Off'}`} side="bottom">
         <button
           type="button"
@@ -374,14 +376,15 @@ const ProjectsView: React.FC<ProjectsViewProps> = ({
           aria-checked={workspaceRecallEnabled}
           aria-label={`Cross-chat recall: ${workspaceRecallEnabled ? 'On' : 'Off'}`}
           className={clsx(
-            'inline-flex items-center justify-center gap-2 min-w-[44px] min-h-[44px] sm:min-w-0 lg:min-h-0 px-2.5 sm:px-3 py-2 rounded-xl text-xs font-medium border transition-colors whitespace-nowrap shrink-0',
+            'inline-flex items-center justify-center gap-2 min-w-[44px] min-h-[44px] px-2.5 py-2 rounded-xl text-xs font-medium border transition-colors whitespace-nowrap shrink-0',
+            !isCompact && 'sm:min-w-0 lg:min-h-0 sm:px-3',
             workspaceRecallEnabled
               ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
               : 'border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] text-zinc-600 dark:text-zinc-300'
           )}
         >
           <History size={15} className="shrink-0" aria-hidden="true" />
-          <span className="hidden sm:inline">Cross-chat recall: {workspaceRecallEnabled ? 'On' : 'Off'}</span>
+          {!isCompact && <span className="hidden sm:inline">Cross-chat recall: {workspaceRecallEnabled ? 'On' : 'Off'}</span>}
         </button>
       </Tooltip>
 
@@ -390,10 +393,13 @@ const ProjectsView: React.FC<ProjectsViewProps> = ({
           type="button"
           onClick={handleStartCreate}
           aria-label="New project"
-          className="inline-flex items-center justify-center gap-2 min-w-[44px] min-h-[44px] sm:min-w-0 lg:min-h-0 px-2.5 sm:px-3.5 py-2 rounded-xl bg-accent-solid text-xs font-semibold shadow-sm hover:opacity-90 transition-opacity whitespace-nowrap shrink-0"
+          className={clsx(
+            'inline-flex items-center justify-center gap-2 min-w-[44px] min-h-[44px] px-2.5 py-2 rounded-xl bg-accent-solid text-xs font-semibold shadow-sm hover:opacity-90 transition-opacity whitespace-nowrap shrink-0',
+            !isCompact && 'sm:min-w-0 lg:min-h-0 sm:px-3.5'
+          )}
         >
           <FolderPlus size={15} aria-hidden="true" />
-          <span className="hidden sm:inline">New project</span>
+          {!isCompact && <span className="hidden sm:inline">New project</span>}
         </button>
       </Tooltip>
     </div>
@@ -434,7 +440,7 @@ const ProjectsView: React.FC<ProjectsViewProps> = ({
     >
       {activeTab === 'templates' ? (
         <div role="tabpanel" aria-label="Starter Templates" className="max-w-6xl pb-10 space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className={clsx('grid gap-4', isCompact ? 'grid-cols-1' : 'grid-cols-1 md:grid-cols-2')}>
             {PROJECT_TEMPLATES.map((template) => {
               const colorMeta = PROJECT_COLOR_META[template.color] || PROJECT_COLOR_META.indigo;
               const isExpanded = Boolean(expandedTemplateIds[template.id]);
@@ -538,11 +544,21 @@ const ProjectsView: React.FC<ProjectsViewProps> = ({
           </div>
         </div>
       ) : (
-        <div role="tabpanel" aria-label="My Folders" className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start pb-10">
+        <div
+          role="tabpanel"
+          aria-label="My Folders"
+          className={clsx(
+            'grid gap-5 items-start pb-10',
+            isWide ? 'grid-cols-1 lg:grid-cols-12' : 'grid-cols-1'
+          )}
+        >
           {/* Left: Project List */}
           <section
             aria-label="Workspace projects"
-            className="lg:col-span-4 rounded-2xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] p-3 space-y-2"
+            className={clsx(
+              'rounded-2xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] p-3 space-y-2',
+              isWide && 'lg:col-span-4'
+            )}
           >
             <div className="flex items-center justify-between px-2 py-1">
               <span className="text-xs font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">
@@ -621,7 +637,7 @@ const ProjectsView: React.FC<ProjectsViewProps> = ({
           <section
             ref={editorRef}
             aria-label={isCreating ? 'Create project' : 'Project settings and chats'}
-            className="lg:col-span-8 space-y-5 scroll-mt-4"
+            className={clsx('space-y-5 scroll-mt-4', isWide && 'lg:col-span-8')}
           >
             <form
               onSubmit={handleSave}
@@ -686,8 +702,8 @@ const ProjectsView: React.FC<ProjectsViewProps> = ({
                 )}
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div className="sm:col-span-2">
+              <div className={clsx('grid gap-4', isCompact ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-3')}>
+                <div className={clsx(!isCompact && 'sm:col-span-2')}>
                   <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
                     Project name
                   </label>
