@@ -1,7 +1,7 @@
 import { Role, type Session } from '../types';
 import { extractArtifactsFromSessions } from './artifactExtractor';
 
-export type AdminTab = 'quotas' | 'insights' | 'access';
+export type AdminTab = 'quotas' | 'insights' | 'access' | 'apikeys';
 
 export const ADMIN_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 

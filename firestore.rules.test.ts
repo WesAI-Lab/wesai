@@ -33,4 +33,7 @@ export const DIRTY_DOZEN_SCENARIOS = [
   { name: '26. Invalid Color or Oversized Notes on Project', expected: 'PERMISSION_DENIED', path: 'users/alice/projects/p1', op: 'update' },
   { name: '27. Unbounded PresetTags Array on Project Update', expected: 'PERMISSION_DENIED', path: 'users/alice/projects/p1', op: 'update' },
   { name: '28. Invalid Memory Tag or Unbounded ContextTags Array', expected: 'PERMISSION_DENIED', path: 'users/alice/memories/m1', op: 'update' },
+  { name: '29. Non-Admin Read/List on AdminApiKeys', expected: 'PERMISSION_DENIED', path: 'adminApiKeys/ak_000000000000000000', op: 'get' },
+  { name: '30. Plaintext Secret or Bad Hash on AdminApiKey Create', expected: 'PERMISSION_DENIED', path: 'adminApiKeys/ak_000000000000000000', op: 'create' },
+  { name: '31. Immutable Hash or Scope Tampering on AdminApiKey Update', expected: 'PERMISSION_DENIED', path: 'adminApiKeys/ak_000000000000000000', op: 'update' },
 ] as const;

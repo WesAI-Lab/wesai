@@ -8,7 +8,9 @@ import {
   query,
   runTransaction,
   serverTimestamp,
+  setDoc,
   Timestamp,
+  updateDoc,
 } from 'firebase/firestore';
 import { auth, db, OperationType, handleFirestoreError, trackFirestoreOps } from './firebase';
 import {
@@ -18,6 +20,12 @@ import {
 } from '../utils/adminRollup';
 import type { GeminiAvailableModelStatus } from '../utils/geminiModelRouting';
 import type { GeminiKeyPoolSnapshot } from '../utils/geminiKeyPool';
+import type {
+  AdminApiKeyExpiry,
+  AdminApiKeyRecord,
+  AdminApiKeyScope,
+  IssuedAdminApiKeyResponse,
+} from '../utils/adminApiKeyUtils';
 
 const LS_ADMIN_METRICS_KEY = 'wesai_admin_daily_metrics_v1';
 
@@ -564,4 +572,170 @@ export async function syncAdminDailyMetric(
     console.warn('Admin daily metric sync skipped:', metricPath, err);
     return cached;
   }
+}
+
+export interface AdminApiKeyServerStatus {
+  secretConfigured: boolean;
+  staticEnvKeysConfigured: boolean;
+  lastUsedByKeyId: Record<string, number>;
+}
+
+export async function fetchAdminApiKeyStatus(): Promise<AdminApiKeyServerStatus> {
+  const token = await getBearerToken();
+  const res = await fetch('/api/admin/api-keys/status', {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const payload = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(
+      typeof payload?.error === 'string' && payload.error
+        ? payload.error
+        : `Failed to check API key status (${res.status}).`
+    );
+  }
+  return {
+    secretConfigured: Boolean(payload?.secretConfigured),
+    staticEnvKeysConfigured: Boolean(payload?.staticEnvKeysConfigured),
+    lastUsedByKeyId:
+      payload?.lastUsedByKeyId && typeof payload.lastUsedByKeyId === 'object'
+        ? (payload.lastUsedByKeyId as Record<string, number>)
+        : {},
+  };
+}
+
+export async function loadAdminApiKeysFromFirestore(): Promise<AdminApiKeyRecord[]> {
+  await auth.authStateReady();
+  const user = auth.currentUser;
+  if (!user || !user.emailVerified) {
+    throw new Error('Verified admin sign-in required.');
+  }
+  const colPath = 'adminApiKeys';
+  try {
+    const q = query(
+      collection(db, 'adminApiKeys'),
+      orderBy('createdAt', 'desc'),
+      limit(50)
+    );
+    const snap = await getDocs(q);
+    trackFirestoreOps('read', Math.max(1, snap.docs.length));
+    return snap.docs.map((docSnap) => {
+      const d = docSnap.data();
+      return {
+        id: String(d.id || docSnap.id),
+        label: String(d.label || 'Untitled key'),
+        prefix: String(d.prefix || 'wesai_sk_••••'),
+        keyHash: String(d.keyHash || ''),
+        scopes: Array.isArray(d.scopes)
+          ? (d.scopes.filter((s) => s === 'chat' || s === 'openai' || s === 'mcp') as AdminApiKeyScope[])
+          : ['chat'],
+        createdAt: Number(d.createdAt) || 0,
+        expiresAt: typeof d.expiresAt === 'number' ? d.expiresAt : null,
+        revokedAt: typeof d.revokedAt === 'number' ? d.revokedAt : null,
+        lastUsedAt: typeof d.lastUsedAt === 'number' ? d.lastUsedAt : null,
+        createdByEmail: String(d.createdByEmail || ''),
+      };
+    });
+  } catch (err) {
+    trackFirestoreOps('error', 1);
+    handleFirestoreError(err, OperationType.LIST, colPath);
+  }
+}
+
+export async function syncRevokedAdminApiKeys(ids: string[]): Promise<Record<string, number>> {
+  const token = await getBearerToken();
+  const res = await fetch('/api/admin/api-keys/sync-revoked', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ ids }),
+  });
+  const payload = await res.json().catch(() => ({}));
+  if (!res.ok) return {};
+  return payload?.lastUsedByKeyId && typeof payload.lastUsedByKeyId === 'object'
+    ? (payload.lastUsedByKeyId as Record<string, number>)
+    : {};
+}
+
+export async function createAdminApiKey(params: {
+  label: string;
+  scopes: AdminApiKeyScope[];
+  expiry: AdminApiKeyExpiry;
+}): Promise<IssuedAdminApiKeyResponse> {
+  const token = await getBearerToken();
+  const res = await fetch('/api/admin/api-keys', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(params),
+  });
+  const payload = await res.json().catch(() => ({}));
+  if (!res.ok || !payload?.key || !payload?.record) {
+    throw new Error(
+      typeof payload?.error === 'string' && payload.error
+        ? payload.error
+        : `Failed to create API key (${res.status}).`
+    );
+  }
+
+  const record = payload.record as AdminApiKeyRecord;
+  const docPath = `adminApiKeys/${record.id}`;
+  try {
+    trackFirestoreOps('write', 1);
+    await setDoc(doc(db, 'adminApiKeys', record.id), {
+      id: record.id,
+      label: record.label,
+      prefix: record.prefix,
+      keyHash: record.keyHash,
+      scopes: record.scopes,
+      createdAt: record.createdAt,
+      expiresAt: record.expiresAt,
+      revokedAt: null,
+      lastUsedAt: null,
+      createdByEmail: record.createdByEmail,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    trackFirestoreOps('error', 1);
+    handleFirestoreError(err, OperationType.CREATE, docPath);
+  }
+
+  return payload as IssuedAdminApiKeyResponse;
+}
+
+export async function revokeAdminApiKey(keyId: string): Promise<number> {
+  const token = await getBearerToken();
+  const res = await fetch(`/api/admin/api-keys/${encodeURIComponent(keyId)}/revoke`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+  });
+  const payload = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(
+      typeof payload?.error === 'string' && payload.error
+        ? payload.error
+        : `Failed to revoke API key (${res.status}).`
+    );
+  }
+
+  const revokedAt = typeof payload?.revokedAt === 'number' ? payload.revokedAt : Date.now();
+  const docPath = `adminApiKeys/${keyId}`;
+  try {
+    trackFirestoreOps('write', 1);
+    await updateDoc(doc(db, 'adminApiKeys', keyId), {
+      revokedAt,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    trackFirestoreOps('error', 1);
+    handleFirestoreError(err, OperationType.UPDATE, docPath);
+  }
+
+  return revokedAt;
 }

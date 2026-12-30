@@ -116,6 +116,23 @@ import {
   buildExtensionBundleZip,
   collectExtensionBundleFiles,
 } from './utils/vscodeExtensionBundle';
+import {
+  looksLikeAdminApiKey,
+  normalizeApiKeyScopes,
+  validateApiKeyLabel,
+  type AdminApiKeyExpiry,
+} from './utils/adminApiKeyUtils';
+import {
+  getApiKeyLastUsedSnapshot,
+  hasStaticEnvKeysConfigured,
+  isApiKeySecretConfigured,
+  issueSignedAdminApiKey,
+  markApiKeyRevoked,
+  recordApiKeyUsage,
+  syncRevokedApiKeyIds,
+  verifyAdminApiKey,
+} from './utils/adminApiKeyServer';
+import { handleMcpRpcMessage } from './utils/mcpProtocolUtils';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -729,11 +746,26 @@ app.post('/api/gemini/chat/stream', async (req, res) => {
     let isVerifiedAdmin = false;
     const bearerToken = extractBearerToken(req);
     if (bearerToken) {
-      try {
-        const adminStatus = await checkAdminAuthorization(bearerToken);
-        isVerifiedAdmin = adminStatus.isAdmin;
-      } catch {
-        isVerifiedAdmin = false;
+      if (looksLikeAdminApiKey(bearerToken)) {
+        const keyCheck = verifyAdminApiKey(bearerToken, 'chat');
+        if (!keyCheck.valid) {
+          sendEvent({
+            type: 'error',
+            error: keyCheck.reason || 'Invalid API key.',
+            statusCode: keyCheck.statusCode || 401,
+          });
+          res.end();
+          return;
+        }
+        isVerifiedAdmin = true;
+        if (keyCheck.keyId) recordApiKeyUsage(keyCheck.keyId);
+      } else {
+        try {
+          const adminStatus = await checkAdminAuthorization(bearerToken);
+          isVerifiedAdmin = adminStatus.isAdmin;
+        } catch {
+          isVerifiedAdmin = false;
+        }
       }
     }
 
@@ -2681,6 +2713,368 @@ app.post('/api/admin/probe-groq', async (req, res) => {
 
   await probeGroqHealth();
   res.json({ groq: getGroqStatusSnapshot() });
+});
+
+// ---------------------------------------------------------------------------
+// Admin-Only API Keys, OpenAI-Compatible /v1 Endpoint & Remote MCP Server
+// ---------------------------------------------------------------------------
+const VALID_API_KEY_EXPIRIES = new Set<AdminApiKeyExpiry>(['30d', '90d', 'never']);
+
+app.get('/api/admin/api-keys/status', async (req, res) => {
+  const admin = await requireVerifiedAdmin(req, res);
+  if (!admin) return;
+  res.json({
+    secretConfigured: isApiKeySecretConfigured(),
+    staticEnvKeysConfigured: hasStaticEnvKeysConfigured(),
+    lastUsedByKeyId: getApiKeyLastUsedSnapshot(),
+  });
+});
+
+app.post('/api/admin/api-keys', async (req, res) => {
+  const admin = await requireVerifiedAdmin(req, res);
+  if (!admin) return;
+
+  const labelCheck = validateApiKeyLabel(req.body?.label);
+  if (!labelCheck.valid) {
+    res.status(400).json({ error: labelCheck.error });
+    return;
+  }
+
+  const scopes = normalizeApiKeyScopes(req.body?.scopes);
+  if (scopes.length === 0) {
+    res.status(400).json({ error: 'Select at least one scope (Chat, OpenAI Endpoint, or MCP).' });
+    return;
+  }
+
+  const rawExpiry = typeof req.body?.expiry === 'string' ? req.body.expiry : '90d';
+  const expiry: AdminApiKeyExpiry = VALID_API_KEY_EXPIRIES.has(rawExpiry as AdminApiKeyExpiry)
+    ? (rawExpiry as AdminApiKeyExpiry)
+    : '90d';
+
+  const { key, record } = issueSignedAdminApiKey({
+    label: labelCheck.label,
+    scopes,
+    expiry,
+    createdByEmail: admin.email,
+  });
+
+  res.status(201).json({
+    key,
+    record,
+    secretConfigured: isApiKeySecretConfigured(),
+  });
+});
+
+app.post('/api/admin/api-keys/sync-revoked', async (req, res) => {
+  const admin = await requireVerifiedAdmin(req, res);
+  if (!admin) return;
+
+  const rawIds = Array.isArray(req.body?.ids) ? req.body.ids.slice(0, 200) : [];
+  const added = syncRevokedApiKeyIds(rawIds);
+  res.json({ synced: added, lastUsedByKeyId: getApiKeyLastUsedSnapshot() });
+});
+
+app.post('/api/admin/api-keys/:id/revoke', async (req, res) => {
+  const admin = await requireVerifiedAdmin(req, res);
+  if (!admin) return;
+
+  const keyId = typeof req.params.id === 'string' ? req.params.id.trim() : '';
+  if (!/^ak_[a-f0-9]{12,32}$/.test(keyId)) {
+    res.status(400).json({ error: 'Invalid API key ID.' });
+    return;
+  }
+  markApiKeyRevoked(keyId);
+  res.json({ revoked: true, id: keyId, revokedAt: Date.now() });
+});
+
+function requireAdminApiKeyScope(
+  req: express.Request,
+  res: express.Response,
+  scope: 'chat' | 'openai' | 'mcp'
+): { keyId: string } | null {
+  const token = extractBearerToken(req);
+  const check = verifyAdminApiKey(token, scope);
+  if (!check.valid || !check.keyId) {
+    res.status(check.statusCode || 401).json({
+      error: {
+        message: check.reason || 'Valid WesAI API key required.',
+        type: 'authentication_error',
+        code: check.statusCode === 403 ? 'insufficient_scope' : 'invalid_api_key',
+      },
+    });
+    return null;
+  }
+  recordApiKeyUsage(check.keyId);
+  return { keyId: check.keyId };
+}
+
+async function runAdminTextCompletion(params: {
+  prompt: string;
+  systemInstruction?: string;
+  mode?: 'chat' | 'thinking' | 'fast';
+  endpoint: string;
+  temperature?: number;
+  maxOutputTokens?: number;
+}): Promise<{ text: string; model: string; inputTokens: number; outputTokens: number; totalTokens: number }> {
+  const bundles = getConfiguredClientBundles();
+  const bundleBySlot = new Map(bundles.map((b) => [b.slot.slotId, b]));
+  const mode = params.mode || 'chat';
+  const defaultModel =
+    mode === 'thinking' ? THINKING_MODEL : mode === 'fast' ? FALLBACK_MODELS[0] || TEXT_MODEL : TEXT_MODEL;
+
+  const { models: modelsToTry } = resolveGeminiModelChain({
+    defaultModelForMode: defaultModel,
+    pinnedModel: getEffectivePinnedGeminiModel(undefined),
+    fallbackModels: FALLBACK_MODELS,
+    supportsFallback: true,
+  });
+  const attempts = geminiKeyPool.planAttempts(
+    bundles.map((b) => b.slot),
+    modelsToTry
+  );
+
+  let lastError: any = null;
+  for (const plan of attempts) {
+    const attemptStartedAt = Date.now();
+    const bundle = bundleBySlot.get(plan.slot.slotId) ?? bundles[0];
+    try {
+      const response = await bundle.ai.models.generateContent({
+        model: plan.model,
+        contents: params.prompt,
+        config: {
+          ...(params.systemInstruction ? { systemInstruction: params.systemInstruction } : {}),
+          ...(typeof params.temperature === 'number'
+            ? { temperature: Math.max(0, Math.min(2, params.temperature)) }
+            : {}),
+          maxOutputTokens: Math.max(64, Math.min(8192, Number(params.maxOutputTokens) || 4096)),
+        },
+      });
+      geminiKeyPool.recordSuccess(plan.slot.slotId, plan.model);
+      const u = (response as any)?.usageMetadata;
+      const inputTokens = Number(u?.promptTokenCount) || 0;
+      const outputTokens = Number(u?.candidatesTokenCount) || 0;
+      const totalTokens = Number(u?.totalTokenCount) || inputTokens + outputTokens;
+      recordGeminiCall({
+        endpoint: params.endpoint,
+        model: plan.model,
+        ok: true,
+        statusCode: 200,
+        latencyMs: Date.now() - attemptStartedAt,
+        inputTokens,
+        outputTokens,
+        totalTokens,
+      });
+      return {
+        text: response.text ?? '',
+        model: plan.model,
+        inputTokens,
+        outputTokens,
+        totalTokens,
+      };
+    } catch (err: any) {
+      lastError = err;
+      const parsedMsg = parseGeminiError(err);
+      const { isQuota, isAuthOrBilling } = classifyGeminiFailure(err, parsedMsg);
+      geminiKeyPool.recordFailure({
+        slotId: plan.slot.slotId,
+        model: plan.model,
+        isQuotaError: isQuota,
+        isAuthOrBillingError: isAuthOrBilling,
+        errorSummary: parsedMsg.slice(0, 140),
+      });
+      recordGeminiCall({
+        endpoint: params.endpoint,
+        model: plan.model,
+        ok: false,
+        statusCode: isQuota ? 429 : 500,
+        latencyMs: Date.now() - attemptStartedAt,
+        errorSummary: parsedMsg.slice(0, 140),
+      });
+    }
+  }
+
+  throw new Error(lastError ? parseGeminiError(lastError) : 'WesAI generation failed.');
+}
+
+const OPENAI_MODEL_CATALOG = [
+  { id: 'wesai-chat', mode: 'chat' as const },
+  { id: 'wesai-thinking', mode: 'thinking' as const },
+  { id: 'wesai-fast', mode: 'fast' as const },
+];
+
+app.get('/v1/models', (req, res) => {
+  if (!requireAdminApiKeyScope(req, res, 'openai')) return;
+  const created = Math.floor(Date.now() / 1000);
+  res.json({
+    object: 'list',
+    data: OPENAI_MODEL_CATALOG.map((m) => ({
+      id: m.id,
+      object: 'model',
+      created,
+      owned_by: 'wesai',
+    })),
+  });
+});
+
+app.post('/v1/chat/completions', async (req, res) => {
+  if (!requireAdminApiKeyScope(req, res, 'openai')) return;
+
+  const body = req.body ?? {};
+  const rawMessages = Array.isArray(body.messages) ? body.messages : [];
+  if (rawMessages.length === 0) {
+    res.status(400).json({ error: { message: 'messages array is required.', type: 'invalid_request_error' } });
+    return;
+  }
+
+  const requestedModel = typeof body.model === 'string' ? body.model.trim() : 'wesai-chat';
+  const matched = OPENAI_MODEL_CATALOG.find((m) => m.id === requestedModel) || OPENAI_MODEL_CATALOG[0];
+  const stream = Boolean(body.stream);
+
+  const systemParts: string[] = [];
+  const transcriptParts: string[] = [];
+  for (const m of rawMessages.slice(-40)) {
+    const role = typeof m?.role === 'string' ? m.role : 'user';
+    const content =
+      typeof m?.content === 'string'
+        ? m.content
+        : Array.isArray(m?.content)
+          ? m.content
+              .map((part: any) => (typeof part?.text === 'string' ? part.text : ''))
+              .filter(Boolean)
+              .join('\n')
+          : '';
+    if (!content.trim()) continue;
+    if (role === 'system' || role === 'developer') {
+      systemParts.push(content.trim());
+    } else {
+      transcriptParts.push(`${role === 'assistant' ? 'Assistant' : 'User'}: ${content.trim()}`);
+    }
+  }
+
+  const prompt = transcriptParts.join('\n\n');
+  if (!prompt.trim()) {
+    res.status(400).json({ error: { message: 'At least one user or assistant message is required.', type: 'invalid_request_error' } });
+    return;
+  }
+
+  const completionId = `chatcmpl-wesai-${Date.now()}`;
+  const created = Math.floor(Date.now() / 1000);
+
+  try {
+    const result = await runAdminTextCompletion({
+      prompt,
+      systemInstruction: systemParts.join('\n\n') || undefined,
+      mode: matched.mode,
+      endpoint: 'openai-v1',
+      temperature: typeof body.temperature === 'number' ? body.temperature : undefined,
+      maxOutputTokens: typeof body.max_tokens === 'number' ? body.max_tokens : undefined,
+    });
+
+    if (stream) {
+      res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-cache, no-transform');
+      res.setHeader('Connection', 'keep-alive');
+      res.write(
+        `data: ${JSON.stringify({
+          id: completionId,
+          object: 'chat.completion.chunk',
+          created,
+          model: matched.id,
+          choices: [{ index: 0, delta: { role: 'assistant', content: result.text }, finish_reason: null }],
+        })}\n\n`
+      );
+      res.write(
+        `data: ${JSON.stringify({
+          id: completionId,
+          object: 'chat.completion.chunk',
+          created,
+          model: matched.id,
+          choices: [{ index: 0, delta: {}, finish_reason: 'stop' }],
+        })}\n\n`
+      );
+      res.write('data: [DONE]\n\n');
+      res.end();
+      return;
+    }
+
+    res.json({
+      id: completionId,
+      object: 'chat.completion',
+      created,
+      model: matched.id,
+      choices: [
+        {
+          index: 0,
+          message: { role: 'assistant', content: result.text },
+          finish_reason: 'stop',
+        },
+      ],
+      usage: {
+        prompt_tokens: result.inputTokens,
+        completion_tokens: result.outputTokens,
+        total_tokens: result.totalTokens,
+      },
+    });
+  } catch (err: any) {
+    res.status(502).json({
+      error: { message: err?.message || 'Upstream completion error.', type: 'server_error' },
+    });
+  }
+});
+
+app.post('/api/mcp', async (req, res) => {
+  if (!requireAdminApiKeyScope(req, res, 'mcp')) return;
+
+  const outcome = await handleMcpRpcMessage(req.body, async (toolName, args) => {
+    if (toolName === 'wesai_chat') {
+      const prompt = typeof args.prompt === 'string' ? args.prompt.trim() : '';
+      if (!prompt) return { text: 'Missing required argument: prompt', isError: true };
+      const context = typeof args.context === 'string' && args.context.trim() ? `\n\nContext:\n${args.context.trim()}` : '';
+      const mode = args.mode === 'thinking' || args.mode === 'fast' ? args.mode : 'chat';
+      const result = await runAdminTextCompletion({
+        prompt: `${prompt}${context}`.slice(0, 80_000),
+        mode,
+        endpoint: 'mcp-tool',
+      });
+      return { text: result.text };
+    }
+
+    if (toolName === 'wesai_explain_code') {
+      const code = typeof args.code === 'string' ? args.code : '';
+      if (!code.trim()) return { text: 'Missing required argument: code', isError: true };
+      const lang = typeof args.language === 'string' ? args.language : '';
+      const question = typeof args.question === 'string' && args.question.trim() ? args.question.trim() : 'Explain how this code works, key edge cases, and potential risks.';
+      const result = await runAdminTextCompletion({
+        prompt: `${question}\n\n\`\`\`${lang}\n${code.slice(0, 60_000)}\n\`\`\``,
+        mode: 'chat',
+        endpoint: 'mcp-tool',
+      });
+      return { text: result.text };
+    }
+
+    if (toolName === 'wesai_fix_errors') {
+      const code = typeof args.code === 'string' ? args.code : '';
+      const errors = typeof args.errors === 'string' ? args.errors : '';
+      if (!code.trim() || !errors.trim()) {
+        return { text: 'Missing required arguments: code and errors', isError: true };
+      }
+      const lang = typeof args.language === 'string' ? args.language : '';
+      const result = await runAdminTextCompletion({
+        prompt: `Diagnose and provide a minimal, exact fix for the errors below.\n\nErrors:\n${errors.slice(0, 12_000)}\n\nCode:\n\`\`\`${lang}\n${code.slice(0, 60_000)}\n\`\`\``,
+        mode: 'thinking',
+        endpoint: 'mcp-tool',
+      });
+      return { text: result.text };
+    }
+
+    return { text: `Unsupported tool: ${toolName}`, isError: true };
+  });
+
+  if (outcome.body === null) {
+    res.status(outcome.status).end();
+    return;
+  }
+  res.status(outcome.status).json(outcome.body);
 });
 
 // Admin-triggered live quota & availability probe across free-tier and restricted Gemini models

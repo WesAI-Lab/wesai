@@ -32,7 +32,7 @@ code --install-extension wesai-vscode-0.1.0.vsix
 - `WesAI: Refactor Selection` (Editor right-click menu)
 - `WesAI: Fix Errors in Active File` (Sends active VS Code diagnostics + code)
 - `WesAI: Set Server URL` (Updates `wesai.serverUrl` in VS Code settings)
-- `WesAI: Set or Clear Auth Token` (Stores an optional Firebase ID token securely in VS Code `SecretStorage`)
+- `WesAI: Set or Clear API Key / Auth Token` (Stores a `wesai_sk_...` Admin API key or optional Firebase ID token securely in VS Code `SecretStorage`)
 
 ## Configuration
 

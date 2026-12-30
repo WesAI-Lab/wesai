@@ -12,7 +12,7 @@
     "Programming Languages",
     "Other"
   ],
-  "icon": "media/wesai-icon.svg",
+  "icon": "media/wesai-icon.png",
   "main": "./out/extension.js",
   "contributes": {
     "viewsContainers": {
@@ -60,7 +60,7 @@
       },
       {
         "command": "wesai.setAuthToken",
-        "title": "WesAI: Set or Clear Auth Token"
+        "title": "WesAI: Set or Clear API Key / Auth Token"
       }
     ],
     "menus": {

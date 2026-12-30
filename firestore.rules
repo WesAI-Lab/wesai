@@ -360,6 +360,23 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidAdminApiKey(data, keyId) {
+      return data.keys().hasAll(['id', 'label', 'prefix', 'keyHash', 'scopes', 'createdAt', 'expiresAt', 'revokedAt', 'lastUsedAt', 'createdByEmail', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'label', 'prefix', 'keyHash', 'scopes', 'createdAt', 'expiresAt', 'revokedAt', 'lastUsedAt', 'createdByEmail', 'updatedAt'])
+        && data.id is string && data.id == keyId && data.id.matches('^ak_[a-f0-9]{12,32}$')
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 64
+        && data.prefix is string && data.prefix.size() >= 9 && data.prefix.size() <= 32 && data.prefix.matches('^wesai_sk_.+$')
+        && data.keyHash is string && data.keyHash.size() == 64 && data.keyHash.matches('^[a-f0-9]{64}$')
+        && data.scopes is list && data.scopes.size() >= 1 && data.scopes.size() <= 3
+        && data.scopes.hasOnly(['chat', 'openai', 'mcp'])
+        && (data.createdAt is int || data.createdAt is float) && data.createdAt > 0
+        && (data.expiresAt == null || ((data.expiresAt is int || data.expiresAt is float) && data.expiresAt > data.createdAt))
+        && (data.revokedAt == null || ((data.revokedAt is int || data.revokedAt is float) && data.revokedAt >= data.createdAt))
+        && (data.lastUsedAt == null || ((data.lastUsedAt is int || data.lastUsedAt is float) && data.lastUsedAt >= data.createdAt))
+        && data.createdByEmail is string && data.createdByEmail.size() >= 3 && data.createdByEmail.size() <= 320
+        && data.updatedAt is timestamp;
+    }
+
     // --- Collection Rules ---
 
     // Admin-only allowlist configuration (no public reads, no collection listing, primary owner preserved)
@@ -412,6 +429,35 @@ service cloud.firestore {
           'lastServerInputTokens', 'lastServerOutputTokens', 'lastServerTokens',
           'modelSummary', 'updatedByUid', 'updatedAt'
         ]);
+
+      allow delete: if false;
+    }
+
+    // Admin-only API key metadata registry (SHA-256 hash only; plaintext keys are never persisted)
+    match /adminApiKeys/{keyId} {
+      allow get: if isValidId(keyId) && isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isValidId(keyId)
+        && isAdmin()
+        && isValidAdminApiKey(incoming(), keyId)
+        && incoming().revokedAt == null
+        && incoming().createdByEmail == request.auth.token.email.lower()
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(keyId)
+        && isAdmin()
+        && isValidAdminApiKey(incoming(), keyId)
+        && incoming().id == existing().id
+        && incoming().label == existing().label
+        && incoming().prefix == existing().prefix
+        && incoming().keyHash == existing().keyHash
+        && incoming().scopes == existing().scopes
+        && incoming().createdAt == existing().createdAt
+        && incoming().expiresAt == existing().expiresAt
+        && incoming().createdByEmail == existing().createdByEmail
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['revokedAt', 'lastUsedAt', 'updatedAt']);
 
       allow delete: if false;
     }

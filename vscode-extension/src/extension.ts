@@ -159,30 +159,30 @@ export function activate(context: vscode.ExtensionContext): void {
   const setAuthTokenCmd = vscode.commands.registerCommand('wesai.setAuthToken', async () => {
     const choice = await vscode.window.showQuickPick(
       [
-        { label: 'Save Bearer Auth Token', action: 'set' as const },
-        { label: 'Clear Saved Auth Token', action: 'clear' as const },
+        { label: 'Save API Key or Auth Token', action: 'set' as const },
+        { label: 'Clear Saved Key / Token', action: 'clear' as const },
       ],
-      { placeHolder: 'Manage optional WesAI Firebase ID token in VS Code SecretStorage' }
+      { placeHolder: 'Manage your WesAI API key (wesai_sk_...) or Firebase ID token in SecretStorage' }
     );
     if (!choice) return;
 
     if (choice.action === 'clear') {
       await context.secrets.delete(AUTH_TOKEN_SECRET_KEY);
       sidebarProvider.syncSettingsToWebview();
-      vscode.window.showInformationMessage('Cleared saved WesAI auth token.');
+      vscode.window.showInformationMessage('Cleared saved WesAI API key / auth token.');
       return;
     }
 
     const token = await vscode.window.showInputBox({
-      title: 'WesAI Bearer Token',
-      prompt: 'Paste an optional Firebase ID token for authenticated WesAI requests',
+      title: 'WesAI API Key / Auth Token',
+      prompt: 'Paste your wesai_sk_... Admin API key (or a Firebase ID token)',
       password: true,
       ignoreFocusOut: true,
     });
     if (!token || !token.trim()) return;
     await context.secrets.store(AUTH_TOKEN_SECRET_KEY, token.trim());
     sidebarProvider.syncSettingsToWebview();
-    vscode.window.showInformationMessage('Saved WesAI auth token securely.');
+    vscode.window.showInformationMessage('Saved WesAI API key / auth token securely.');
   });
 
   context.subscriptions.push(

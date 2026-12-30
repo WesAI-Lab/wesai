@@ -782,6 +782,30 @@
         }
       },
       "required": ["id", "ownerId", "title", "summary", "followUpHint", "category", "kind", "language", "fileName", "content", "createdAt", "updatedAt"]
+    },
+    "AdminApiKey": {
+      "title": "Admin API Key Metadata",
+      "description": "Metadata and SHA-256 hash for an admin-issued API key (plaintext secrets are never persisted).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^ak_[a-f0-9]{12,32}$", "maxLength": 40 },
+        "label": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "prefix": { "type": "string", "minLength": 9, "maxLength": 32 },
+        "keyHash": { "type": "string", "pattern": "^[a-f0-9]{64}$", "maxLength": 64 },
+        "scopes": {
+          "type": "array",
+          "items": { "type": "string", "enum": ["chat", "openai", "mcp"] },
+          "minItems": 1,
+          "maxItems": 3
+        },
+        "createdAt": { "type": "number" },
+        "expiresAt": { "type": ["number", "null"] },
+        "revokedAt": { "type": ["number", "null"] },
+        "lastUsedAt": { "type": ["number", "null"] },
+        "createdByEmail": { "type": "string", "minLength": 3, "maxLength": 320 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "label", "prefix", "keyHash", "scopes", "createdAt", "expiresAt", "revokedAt", "lastUsedAt", "createdByEmail", "updatedAt"]
     }
   },
   "firestore": {
@@ -850,6 +874,12 @@
         "$ref": "#/entities/AdminDailyMetric"
       },
       "description": "Admin-only persisted daily telemetry rollups that survive server restarts."
+    },
+    "/adminApiKeys/{keyId}": {
+      "schema": {
+        "$ref": "#/entities/AdminApiKey"
+      },
+      "description": "Admin-only API key registry storing hashed metadata and revocation status (plaintext secrets are never stored)."
     },
     "/sharedArtifacts/{shareId}": {
       "schema": {

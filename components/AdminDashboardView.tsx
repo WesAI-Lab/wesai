@@ -8,6 +8,7 @@ import {
   AlertTriangle,
   Cpu,
   BarChart3,
+  KeyRound,
 } from 'lucide-react';
 import type { Session } from '../types';
 import { getFirestoreSessionMetrics } from '../services/firebase';
@@ -64,6 +65,7 @@ import IconTabBar from './IconTabBar';
 import AdminQuotasTab from './admin/AdminQuotasTab';
 import AdminInsightsTab from './admin/AdminInsightsTab';
 import AdminAccessTab from './admin/AdminAccessTab';
+import AdminApiKeysTab from './admin/AdminApiKeysTab';
 
 interface AdminDashboardViewProps {
   userId: string;
@@ -600,6 +602,14 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 dataTab: 'access',
                 controlsId: activeTab === 'access' ? 'admin-panel-access' : undefined,
               },
+              {
+                id: 'apikeys',
+                label: 'API Keys & MCP',
+                shortLabel: 'API Keys',
+                icon: KeyRound,
+                dataTab: 'apikeys',
+                controlsId: activeTab === 'apikeys' ? 'admin-panel-apikeys' : undefined,
+              },
             ]}
           />
 
@@ -684,6 +694,8 @@ const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
             workspaceInsights={workspaceInsights}
             onJumpToSession={onJumpToSession}
           />
+        ) : activeTab === 'apikeys' ? (
+          <AdminApiKeysTab />
         ) : (
           <AdminAccessTab
             userEmail={userEmail}
