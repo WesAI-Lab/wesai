@@ -1,5 +1,5 @@
 import http from 'node:http';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { loadEnvFile } from 'node:process';
@@ -17,6 +17,11 @@ import {
   type FunctionDeclaration,
   type LiveServerMessage,
 } from '@google/genai';
+import {
+  createRateLimiter,
+  createTokenIdentityCache,
+  type RateLimitIdentity,
+} from './utils/rateLimit';
 import { extractAttachmentAsText } from './utils/officeParser';
 import { getSystemInstruction } from './utils/promptUtils';
 import {
@@ -655,6 +660,83 @@ const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
 app.use(createRequestLoggerMiddleware());
+
+const tokenIdentityCache = createTokenIdentityCache(60_000, 1_000);
+const MAX_ACTIVE_JOBS_PER_OWNER = 5;
+const MAX_ADMIN_STORED_JOBS = MAX_STORED_JOBS * 2;
+
+async function resolveRequestRateIdentity(req: express.Request): Promise<RateLimitIdentity> {
+  const ipKey = `ip:${req.ip || 'unknown'}`;
+  const bearerToken = extractBearerToken(req);
+  if (!bearerToken) {
+    return { key: ipKey, isAdmin: false };
+  }
+
+  // Verified, non-revoked admin API keys (VS Code extension, MCP, /v1 clients)
+  if (looksLikeAdminApiKey(bearerToken)) {
+    const keyCheck = verifyAdminApiKey(bearerToken, 'chat');
+    if (keyCheck.valid) {
+      return { key: `admin-key:${keyCheck.keyId || 'verified'}`, isAdmin: true };
+    }
+    return { key: ipKey, isAdmin: false };
+  }
+
+  // Cache by SHA-256 digest so raw bearer tokens are never retained in memory
+  const tokenHash = createHash('sha256').update(bearerToken).digest('hex');
+  const cached = tokenIdentityCache.get(tokenHash);
+  if (cached) {
+    return {
+      key: cached.uid ? `uid:${cached.uid}` : ipKey,
+      isAdmin: cached.isAdmin,
+    };
+  }
+
+  try {
+    const adminStatus = await checkAdminAuthorization(bearerToken);
+    tokenIdentityCache.set(tokenHash, {
+      uid: adminStatus.uid,
+      isAdmin: adminStatus.isAdmin,
+    });
+    return {
+      key: adminStatus.uid ? `uid:${adminStatus.uid}` : ipKey,
+      isAdmin: adminStatus.isAdmin,
+    };
+  } catch {
+    tokenIdentityCache.set(tokenHash, { isAdmin: false });
+    return { key: ipKey, isAdmin: false };
+  }
+}
+
+// Tiered pre-body-parser rate limits: signed-in users are keyed by verified uid,
+// anonymous users by IP, and verified admins/API keys bypass throttling entirely.
+const imageRateLimit = createRateLimiter({
+  limit: 15,
+  windowMs: 60_000,
+  resolveIdentity: resolveRequestRateIdentity,
+  message: 'Too many image generation requests. Please wait a moment and try again.',
+});
+const chatStreamRateLimit = createRateLimiter({
+  limit: 40,
+  windowMs: 60_000,
+  resolveIdentity: resolveRequestRateIdentity,
+  message: 'Too many chat requests. Please wait a moment and try again.',
+});
+const geminiHelperRateLimit = createRateLimiter({
+  limit: 120,
+  windowMs: 60_000,
+  resolveIdentity: resolveRequestRateIdentity,
+});
+const jobRateLimit = createRateLimiter({
+  limit: 15,
+  windowMs: 60_000,
+  resolveIdentity: resolveRequestRateIdentity,
+  message: 'Too many background task requests. Please wait a moment and try again.',
+});
+
+app.post('/api/gemini/image', imageRateLimit);
+app.post('/api/gemini/chat/stream', chatStreamRateLimit);
+app.use('/api/gemini', geminiHelperRateLimit);
+app.post('/api/jobs', jobRateLimit);
 app.use(express.json({ limit: '50mb' }));
 
 // Platform health check. This intentionally reports configuration state only;
@@ -2247,6 +2329,7 @@ interface ServerBackgroundJob {
   projectName?: string;
   projectContext?: string;
   preferredModel?: string;
+  ownerKey?: string;
   result?: string;
   model?: string;
   error?: string;
@@ -2279,7 +2362,7 @@ function serializeBackgroundJob(job: ServerBackgroundJob) {
   };
 }
 
-function pruneBackgroundJobs() {
+function pruneBackgroundJobs(reserveSlot = false) {
   const now = Date.now();
   for (const [id, job] of backgroundJobs.entries()) {
     const isTerminal = job.status === 'completed' || job.status === 'failed' || job.status === 'cancelled';
@@ -2287,17 +2370,13 @@ function pruneBackgroundJobs() {
       backgroundJobs.delete(id);
     }
   }
-  while (backgroundJobs.size > MAX_STORED_JOBS) {
-    const oldestKey = backgroundJobs.keys().next().value;
-    if (!oldestKey) break;
-    const timer = backgroundJobTimers.get(oldestKey);
-    if (timer) {
-      clearTimeout(timer);
-      backgroundJobTimers.delete(oldestKey);
+  const targetSize = reserveSlot ? MAX_STORED_JOBS - 1 : MAX_STORED_JOBS;
+  // Only finished jobs are evicted, so new requests can never abort pending or running work.
+  for (const [id, job] of backgroundJobs.entries()) {
+    if (backgroundJobs.size <= targetSize) break;
+    if (job.status === 'completed' || job.status === 'failed' || job.status === 'cancelled') {
+      backgroundJobs.delete(id);
     }
-    backgroundJobAbortControllers.get(oldestKey)?.abort();
-    backgroundJobAbortControllers.delete(oldestKey);
-    backgroundJobs.delete(oldestKey);
   }
 }
 
@@ -2440,14 +2519,46 @@ function enqueueBackgroundJob(jobId: string) {
   void processBackgroundQueue();
 }
 
-app.post('/api/jobs', (req, res) => {
+app.post('/api/jobs', async (req, res) => {
   const validated = validateBackgroundJobRequest(req.body);
   if (validated.ok === false) {
     res.status(400).json({ error: validated.error });
     return;
   }
 
-  pruneBackgroundJobs();
+  const identity = await resolveRequestRateIdentity(req);
+  pruneBackgroundJobs(true);
+
+  if (!identity.isAdmin) {
+    let activeForOwner = 0;
+    for (const existing of backgroundJobs.values()) {
+      const isActive =
+        existing.status === 'scheduled' ||
+        existing.status === 'queued' ||
+        existing.status === 'running';
+      if (isActive && existing.ownerKey === identity.key) {
+        activeForOwner += 1;
+      }
+    }
+    if (activeForOwner >= MAX_ACTIVE_JOBS_PER_OWNER) {
+      res.status(429).json({
+        error: 'You already have several background tasks queued or running. Please wait for one to finish.',
+      });
+      return;
+    }
+    if (backgroundJobs.size >= MAX_STORED_JOBS) {
+      res.status(429).json({
+        error: 'The background task queue is full. Please try again later.',
+      });
+      return;
+    }
+  } else if (backgroundJobs.size >= MAX_ADMIN_STORED_JOBS) {
+    res.status(429).json({
+      error: 'The background task queue has reached its safety limit. Please wait for active tasks to finish.',
+    });
+    return;
+  }
+
   const data = validated.data;
   const { artifactKind, suggestedFileName } = buildBackgroundJobPrompts(data);
   const id = `job_${randomUUID()}`;
@@ -2468,6 +2579,7 @@ app.post('/api/jobs', (req, res) => {
     projectName: data.projectName,
     projectContext: data.projectContext,
     preferredModel: data.preferredModel,
+    ownerKey: identity.key,
   };
 
   backgroundJobs.set(id, job);

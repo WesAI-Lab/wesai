@@ -101,9 +101,13 @@ export async function resolveAutoSkillForPrompt(params: {
       allowLocalFallback: canLocal,
       signal: timeoutController.signal,
       runRemote: async () => {
+        const idToken = await getCurrentUserIdToken();
         const response = await fetch('/api/gemini/skills/route', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
+          },
           body: JSON.stringify({
             prompt: prompt.slice(0, 2500),
             candidates: catalog,
@@ -360,9 +364,13 @@ export const streamChatResponse = async (
 export const generateImage = async (
   prompt: string
 ): Promise<{ url: string; mimeType: string }> => {
+  const idToken = await getCurrentUserIdToken();
   const response = await fetch('/api/gemini/image', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
+    },
     body: JSON.stringify({ prompt }),
   });
 
@@ -392,9 +400,13 @@ export const generateChatTitle = async (
     allowLocalPrimary: canLocal,
     allowLocalFallback: canLocal,
     runRemote: async () => {
+      const idToken = await getCurrentUserIdToken();
       const response = await fetch('/api/gemini/title', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
+        },
         body: JSON.stringify({
           userMessage: userMessage.slice(0, 1000),
           assistantMessage: assistantMessage?.slice(0, 1000),
@@ -455,9 +467,13 @@ export const repairArtifactWithAI = async (
   params: RepairArtifactParams
 ): Promise<RepairArtifactResponse> => {
   const preferredModel = getStoredGeminiModelSelection() ?? undefined;
+  const idToken = await getCurrentUserIdToken();
   const response = await fetch('/api/gemini/artifact/repair', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
+    },
     signal: params.signal,
     body: JSON.stringify({
       code: params.code,

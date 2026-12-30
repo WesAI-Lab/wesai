@@ -4,6 +4,7 @@ import type {
 } from '../utils/backgroundJobUtils';
 import { MAX_STORED_JOBS } from '../utils/backgroundJobUtils';
 import { getStoredGeminiModelSelection } from '../utils/geminiModelRouting';
+import { getCurrentUserIdToken } from './authService';
 
 export interface BackgroundJobRecord {
   id: string;
@@ -67,9 +68,13 @@ export async function createBackgroundJob(params: {
   projectContext?: string;
 }): Promise<BackgroundJobRecord> {
   const preferredModel = getStoredGeminiModelSelection() ?? undefined;
+  const idToken = await getCurrentUserIdToken();
   const response = await fetch('/api/jobs', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
+    },
     body: JSON.stringify({
       ...params,
       preferredModel,

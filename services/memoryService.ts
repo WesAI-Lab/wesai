@@ -18,7 +18,7 @@ import {
 } from 'firebase/firestore';
 import { v4 as uuidv4 } from 'uuid';
 import { auth, db, OperationType, handleFirestoreError, trackFirestoreOps } from './firebase';
-import { ensureUserProfileDoc } from './authService';
+import { ensureUserProfileDoc, getCurrentUserIdToken } from './authService';
 import { getStoredGeminiModelSelection } from '../utils/geminiModelRouting';
 import {
   completeLocalLlamaPrompt,
@@ -757,9 +757,13 @@ export async function generateMemorySummary(
     allowLocalPrimary: canLocal,
     allowLocalFallback: canLocal,
     runRemote: async () => {
+      const idToken = await getCurrentUserIdToken();
       const response = await fetch('/api/gemini/memory/summary', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
+        },
         body: JSON.stringify({
           memories: normalizedMemories,
           userName,
@@ -822,9 +826,13 @@ export async function extractChatMemorySuggestions(
       allowLocalPrimary: canLocal,
       allowLocalFallback: canLocal,
       runRemote: async () => {
+        const idToken = await getCurrentUserIdToken();
         const response = await fetch('/api/gemini/memory/extract', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
+          },
           body: JSON.stringify({
             userMessage: userMessage.slice(0, 2000),
             assistantMessage: assistantMessage.slice(0, 2000),
@@ -902,9 +910,13 @@ export async function proposeMemoryCleanup(
     allowLocalPrimary: canLocal,
     allowLocalFallback: canLocal,
     runRemote: async () => {
+      const idToken = await getCurrentUserIdToken();
       const response = await fetch('/api/gemini/memory/cleanup', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
+        },
         body: JSON.stringify({
           memories: candidates,
           preferredModel,

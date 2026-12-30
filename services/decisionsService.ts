@@ -1,4 +1,5 @@
 import type { Attachment } from '../types';
+import { getCurrentUserIdToken } from './authService';
 
 export type DecisionQuestionType = 'noul' | 'choice' | 'score';
 
@@ -86,9 +87,13 @@ export async function evaluateDecision(params: {
   attachments?: Attachment[];
   questions: Record<string, DecisionQuestionSpec>;
 }): Promise<EvaluateDecisionResponse> {
+  const idToken = await getCurrentUserIdToken();
   const response = await fetch('/api/gemini/decide', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
+    },
     body: JSON.stringify({
       input: params.input,
       attachments: params.attachments ?? [],
@@ -112,9 +117,13 @@ export async function evaluateDecisionBatch(params: {
   items: BatchDecisionItemInput[];
   questions: Record<string, DecisionQuestionSpec>;
 }): Promise<EvaluateDecisionBatchResponse> {
+  const idToken = await getCurrentUserIdToken();
   const response = await fetch('/api/gemini/decide/batch', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
+    },
     body: JSON.stringify({
       items: params.items,
       questions: params.questions,
