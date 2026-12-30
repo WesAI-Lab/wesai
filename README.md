@@ -50,12 +50,16 @@
 - **Memory Management View**: Full workspace page (`components/MemoryView.tsx`) for toggling memory, editing/searching saved facts, generating personal summaries, importing `.json` chat histories, and setting custom instructions.
 - **Skills Studio**: Create and manage reusable custom prompt skills alongside built-in templates (`components/SkillsView.tsx`).
 
+### VS Code Extension & MCP Integrations
+- **WesAI for VS Code (`vscode-extension/`)**: Download a pre-configured starter bundle directly from `/vscode-extension`, sign in with Google via loopback OAuth (`SecretStorage` auto-refresh), scope chats to your saved Firestore **Projects** & **Memories**, block sensitive `.env` / key files from auto-attaching, and manage custom instructions from the sidebar drawer.
+- **Admin API Keys & MCP**: Generate SHA-256 hashed `wesai_sk_...` service tokens in **Admin & Quotas** for headless/scripted chat, OpenAI-compatible endpoints, or the Model Context Protocol (`POST /api/mcp`).
+
 ### Responsive UX, Security & Admin Controls
 - **Desktop, Tablet & Mobile Polish**: Collapsible portrait-tablet drawer, slim mobile/tablet chat toolbar, 44px touch targets, and collapsible long pasted text snippets in both composer and chat bubbles.
-- **Faster Load & Smooth Streaming**: Route- and overlay-level lazy loading (`Workspace`, `SharedArtifactView`, `LegalPage`, `ArtifactPanel`, `GlobalSearchModal`, `ImagePreview`) plus memoized streaming callbacks so inactive chat bubbles and the composer skip token-by-token re-renders.
-- **Hardened Routing & Fallbacks**: Server-verified Firebase admin claims gate Founder Mode (no hardcoded secrets), local llama.cpp controls disable automatically on non-localhost production origins, and rate-limited requests surface at most one subtle fallback notice per chat turn.
+- **Faster Load & Smooth Streaming**: Route- and overlay-level lazy loading (`Workspace`, `SharedArtifactView`, `VSCodeExtensionPage`, `LegalPage`, `ArtifactPanel`, `GlobalSearchModal`, `ImagePreview`) plus memoized streaming callbacks so inactive chat bubbles and the composer skip token-by-token re-renders.
+- **Unified Workspace Routing & Resilient Fallbacks**: Consistent system prompts for all authenticated users, optional server-side Groq text fallback when Gemini quotas exhaust, localhost-only local llama.cpp controls, and at most one subtle fallback notice per chat turn.
 - **Customizable Sidebar**: Toggle visible sections (`Library`, `Projects`, `Tasks`, `Templates`, `Sort & Decide`, `Skills`, `Memory`, `Admin & Quotas`, `Search bar`, `Chat history`), group threads by `Date`, `Mode`, or `A–Z`, auto-collapse long lists, or reset to defaults.
-- **Admin & Quotas Panel**: Modular allowlist-protected workspace dashboard (`components/AdminDashboardView.tsx` + `components/admin/*`) displaying runtime telemetry, persisted 14-day rollups, live model quota probes, workspace insights, and admin email allowlist management.
+- **Admin & Quotas Panel**: Modular allowlist-protected workspace dashboard (`components/AdminDashboardView.tsx` + `components/admin/*`) displaying runtime telemetry, persisted 14-day rollups, live model quota probes (Gemini & Groq), API key management, workspace insights, and admin allowlist management.
 
 ### Gemini Live Voice
 - **Real-Time Audio & Video**: Low-latency bidirectional streaming over a server-side WebSocket bridge (`WS /api/live`) with live frequency visualizer and barge-in interruption handling.
@@ -76,13 +80,14 @@
 
 ## Architecture
 
-Detailed engineering documentation lives in [`AGENT.md`](./AGENT.md) and [`docs/`](./docs/):
+Detailed engineering documentation lives in [`AGENT.md`](./AGENT.md), [`docs/`](./docs/), and [`vscode-extension/README.md`](./vscode-extension/README.md):
 
 - [Agent Guide](./AGENT.md) — Environment conventions (including preserving `bun.lock`), workspace shell rules, and verification commands
 - [Brand Kit](./docs/BRAND-KIT.md) — Official logo assets, color tokens, typography, and component consistency rules
 - [Architecture](./docs/ARCHITECTURE.md) — System boundaries, server endpoints, workspace views, and trust boundaries
 - [Operations Guide](./docs/OPERATIONS.md) — Local setup, CI, Render deployment, admin setup, and quota probes
 - [Firebase Auth Template](./docs/FIREBASE-AUTH-TEMPLATE.md) — Google sign-in branding checklist, custom `authDomain` migration steps, and email templates
+- [VS Code Extension Guide](./vscode-extension/README.md) — Setup, Google sign-in sync, secret-file exclusions, and keyboard shortcuts
 - [Roadmap](./docs/ROADMAP.md) — Completed milestones and upcoming outcomes
 
 ---
@@ -126,8 +131,12 @@ npm start
 
 | Variable | Scope | Description |
 | :--- | :--- | :--- |
-| `GEMINI_API_KEY` | Server only | Required for chat, decisions, memory extraction, images, and Live audio |
-| `ADMIN_EMAILS` | Server only | Optional comma-separated list of additional verified admin emails |
+| `GEMINI_API_KEY` | Server only | Primary Gemini API key for chat, decisions, memory extraction, images, and Live audio |
+| `GEMINI_API_KEY_2`, `GEMINI_API_KEY_3`, `GEMINI_API_KEYS` | Server only | *(Optional)* Additional Gemini keys for automatic quota-cooldown key rotation |
+| `GROQ_API_KEY`, `GROQ_MODEL` | Server only | *(Optional)* Server-side Groq text fallback (`openai/gpt-oss-20b` default) when Gemini quotas exhaust |
+| `ADMIN_EMAILS` | Server only | *(Optional)* Comma-separated list of additional verified admin emails |
+| `WESAI_API_KEY_SECRET`, `WESAI_ADMIN_API_KEYS` | Server only | *(Optional)* Key hashing pepper & static fallback Admin API keys (`wesai_sk_...`) |
+| `APP_URL`, `GOOGLE_SITE_VERIFICATION` | Server only | *(Optional)* Canonical public deployment URL and search verification meta token |
 
 ---
 
@@ -142,11 +151,11 @@ WesAI runs a persistent Express backend (`server.ts`) with SSE streaming and a G
    - **Build Command**: `npm install --include=dev && npm run build`
    - **Start Command**: `npx tsx server.ts`
 3. **Add Environment Variables**:
-   - `GEMINI_API_KEY` — Your Gemini API key (keep secret on the server)
+   - `GEMINI_API_KEY` — Your primary Gemini API key (keep secret on the server; optionally add `GEMINI_API_KEY_2/3` or `GROQ_API_KEY`)
    - `ADMIN_EMAILS` — *(Optional)* Extra verified emails allowed to access `/api/admin/*`
    - `NODE_ENV` — `production`
 4. **Authorize the Domain for Google Sign-In**:
-   - Live production URL: `https://wesai.onrender.com` (`/privacy`, `/terms`, `/healthz`).
+   - Live production URL: `https://wesai.onrender.com` (`/privacy`, `/terms`, `/healthz`, `/vscode-extension`).
    - Add `wesai.onrender.com` under **Firebase Console -> Authentication -> Settings -> Authorized domains**.
    - Support / legal contact: `nocapjustcarry@gmail.com`.
 
@@ -157,9 +166,10 @@ WesAI runs a persistent Express backend (`server.ts`) with SSE streaming and a G
 WesAI uses **Firebase Authentication** (Google Sign-In) and **Cloud Firestore** (configured via `firebase-applet-config.json` and secured by `firestore.rules`):
 
 - **User Profiles & Custom Instructions** — Stored at `users/{userId}` with verified owner-only access rules.
-- **Personal Intelligence Memories** — Stored at `users/{userId}/memories/{memoryId}` (`manual`, `import`, `chat`).
+- **Projects, Memories, Skills, Templates & Artifact Versions** — Stored under `users/{userId}/{collection}/{id}`, and automatically readable under the user's own Firebase token from the VS Code companion.
 - **Sessions & Messages** — Stored at `users/{userId}/sessions/{sessionId}` and `users/{userId}/sessions/{sessionId}/messages/{messageId}`, backed by per-user `localStorage` caching.
-- **Admin Allowlist** — Stored at `adminConfig/allowlist`, enforcing primary owner preservation and verified email checks.
+- **Shared Artifacts & Public Templates** — Stored in `sharedArtifacts/{shareId}` and `publicTemplates/{templateId}` with verified-owner writes and length/schema bounds.
+- **Admin Allowlist, Telemetry & API Keys** — Stored under `adminConfig/allowlist`, `adminMetrics/{dateKey}`, and `adminApiKeys/{keyId}`, restricted to verified admin emails and env-configured allowlists.
 
 ---
 

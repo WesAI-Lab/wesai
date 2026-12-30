@@ -10,7 +10,7 @@ Instructions for AI coding assistants and human contributors working in this rep
   - Google AI Studio's cloud workspace relies on `bun` / `bun.lock` for fast package installation and environment hydration.
   - **Never delete, ignore, or replace `bun.lock`** when refactoring dependencies, migrating to npm, or cleaning up lockfiles.
   - Keep `package.json` cleanly aligned with `bun.lock`. If you add or upgrade packages outside AI Studio, regenerate `bun.lock` rather than removing it.
-- **CI & Render Compatibility**: `.github/workflows/ci.yml` and `render.yaml` install dependencies using `npm install --include=dev` on Node.js 24, so all scripts in `package.json` must remain standard Node/npm compatible.
+- **Node & CI/Render Compatibility**: `package.json` declares `"engines": { "node": ">=22.0.0" }` and `"start": "tsx server.ts"`. `.github/workflows/ci.yml` and `render.yaml` install dependencies using `npm install --include=dev` on Node.js 24, so all scripts in `package.json` must remain standard Node/npm compatible.
 
 ---
 
@@ -20,8 +20,10 @@ Instructions for AI coding assistants and human contributors working in this rep
   - Development (`npm run dev`) runs Express via `tsx server.ts` on port `3000` with Vite middleware mounted inside Express (never inside `vite.config.ts`).
   - Production (`npm run build && npm start`) builds the React SPA into `dist/` and serves both static assets and `/api/*` + `WS /api/live` from `server.ts`.
 - **Secrets Stay Server-Only**:
-  - `GEMINI_API_KEY` and `ADMIN_EMAILS` are read exclusively on the server (`server.ts`, `utils/firebaseTokenVerifier.ts`).
-  - Never expose Gemini API keys to the browser or store secrets in `.env.example` or `firebase-applet-config.json`.
+  - `GEMINI_API_KEY` (plus optional `GEMINI_API_KEY_2`, `GEMINI_API_KEY_3`, `GEMINI_API_KEYS`), `GROQ_API_KEY`, `WESAI_API_KEY_SECRET` / `WESAI_ADMIN_API_KEYS`, and `ADMIN_EMAILS` are read exclusively on the server (`server.ts`, `utils/firebaseTokenVerifier.ts`, `utils/groqClient.ts`).
+  - Never expose API keys or server secrets to the browser, `.env.example`, or `firebase-applet-config.json`.
+- **VS Code Companion (`vscode-extension/`)**:
+  - Lightweight TypeScript sidebar client connecting to `server.ts` streaming chat. Supports browser loopback Google/Firebase sign-in (`/vscode-extension` → `/api/vscode-extension/auth/*`) with `SecretStorage` auto-refresh, user-scoped Firestore context loading (`utils/userFirestoreContext.ts`), sensitive-file context filtering (`vscode-extension/src/contextFilter.ts`), and optional `wesai_sk_...` Admin API key fallback.
 
 ---
 
@@ -29,14 +31,16 @@ Instructions for AI coding assistants and human contributors working in this rep
 
 Keep frontend service callers synchronized with `constants.ts` and `server.ts`:
 
-| Capability | Model ID | Route / Transport |
+| Capability | Model / Auth | Route / Transport |
 | :--- | :--- | :--- |
-| General Chat, Search, Thinking, Video, Memory | `gemini-helium` | `POST /api/gemini/chat/stream`, `/api/gemini/memory/*`, `/api/gemini/title` |
-| Fallback Text Models | `gemini-3.5-flash-lite`, `gemini-4-hydrogen` | Automatic server fallback chain |
+| General Chat, Search, Thinking, Video, Memory, Repair, Skill Routing | `gemini-helium` | `POST /api/gemini/chat/stream`, `/api/gemini/memory/*`, `/api/gemini/title`, `/api/gemini/artifact/repair`, `/api/gemini/skills/route` |
+| Fallback Text & Local Models | `gemini-3.5-flash-lite`, `gemini-4-hydrogen`, optional `GROQ_MODEL`, localhost-only `LOCAL_LLAMA_URL` | Automatic server fallback chain (`groq_fallback`, `model_fallback`, `local_fallback`) |
 | Image Generation | `gemini-2.5-flash-image` | `POST /api/gemini/image` *(free-tier developer keys may have quota 0)* |
 | Sort, Score & Decide (Rubric / Batch Rank) | `gemini-decision-2` | `POST /api/gemini/decide`, `POST /api/gemini/decide/batch` |
+| Background Jobs | Server job runner | `POST /api/jobs`, `GET /api/jobs/:id`, `POST /api/jobs/:id/cancel` |
 | Live Audio/Video Voice | `gemini-2.5-flash-native-audio-preview-09-2025` | `WS /api/live` |
-| Admin Telemetry & Quota Probes | Verified Firebase Token + Allowlist | `GET /api/admin/access`, `GET /api/admin/overview`, `POST /api/admin/probe-quotas` |
+| VS Code Extension Bundle, Google Sign-In & Context | Verified Firebase Token + Loopback Handoff | `GET /api/vscode-extension/bundle`, `/download`, `POST /api/vscode-extension/auth/handoff`, `/exchange`, `/refresh`, `GET /api/vscode-extension/context` |
+| Admin Telemetry, Keys, Quota Probes & MCP | Verified Firebase Token + Allowlist / `wesai_sk_...` | `GET /api/admin/access`, `/overview`, `PUT /api/admin/gemini-model`, `POST /api/admin/probe-quotas`, `/probe-groq`, `/api/admin/api-keys*`, `POST /api/mcp` |
 
 ---
 
@@ -73,9 +77,11 @@ Keep frontend service callers synchronized with `constants.ts` and `server.ts`:
 ## 5. Auth, Memory & Firestore Security
 
 - **Firestore Rules (`firestore.rules`)**:
-  - All user documents (`users/{userId}`, `memories`, `sessions`, `messages`) require verified owner authentication (`isVerifiedOwner(userId)`).
-  - `adminConfig/allowlist` preserves the bootstrapped owner email (`tsumikageno@gmail.com`) and blocks collection listing and deletion.
-  - Admin backend endpoints verify Firebase ID tokens via `utils/firebaseTokenVerifier.ts` and check `PRIMARY_ADMIN_EMAIL`, `ADMIN_EMAILS`, and Firestore `adminConfig/allowlist`.
+  - All private user subcollections under `users/{userId}` (`memories`, `projects`, `skills`, `artifactVersions`, `templates`, `sessions`, and nested `messages`) require verified owner authentication (`isVerifiedOwner(userId)` for writes, `isOwner(userId)` + `userId == request.auth.uid` for reads/lists).
+  - Top-level `sharedArtifacts/{shareId}` and `publicTemplates/{templateId}` allow public `get` reads (plus public template listing) with strict length/schema validation and verified-owner mutations; `adminMetrics/{dateKey}` and `adminApiKeys/{keyId}` are strictly admin-only.
+  - `adminConfig/allowlist` preserves the configured primary owner and blocks collection listing and deletion.
+  - Backend admin endpoints verify Firebase ID tokens via `utils/firebaseTokenVerifier.ts` and check the bootstrapped primary owner configuration, `ADMIN_EMAILS`, and Firestore `adminConfig/allowlist`.
+  - **Zero-IAM VS Code Context Sync**: `utils/userFirestoreContext.ts` reads a signed-in user's Firestore `projects`, `memories`, and profile settings via Firestore REST using only the caller's verified `Bearer` Firebase ID token (no service-account IAM required), always passing `userId == uid` filters to match `firestore.rules`.
 
 ---
 

@@ -10,7 +10,7 @@
 ```bash
 npm install
 cp .env.example .env
-# Set GEMINI_API_KEY in .env. Keep this file uncommitted.
+# Set GEMINI_API_KEY in .env (and optionally GEMINI_API_KEY_2/3, GROQ_API_KEY, WESAI_API_KEY_SECRET). Keep this file uncommitted.
 # Optional: ADMIN_EMAILS=extra-admin@example.com
 npm run dev
 ```
@@ -37,10 +37,11 @@ The test suite runs unit tests, mocked-upstream reliability integration tests (S
 ## Admin & Quota Verification
 
 - **Who can access Admin & Quotas**:
-  1. Primary owner (`tsumikageno@gmail.com`) configured in [utils/firebaseTokenVerifier.ts](../utils/firebaseTokenVerifier.ts) and [firestore.rules](../firestore.rules).
+  1. Bootstrapped primary owner configured in [utils/firebaseTokenVerifier.ts](../utils/firebaseTokenVerifier.ts) and [firestore.rules](../firestore.rules).
   2. Additional verified Google emails listed in the Firestore `adminConfig/allowlist` document (editable inside the Admin & Quotas view) or in the server-side `ADMIN_EMAILS` environment variable.
-- **Live Quota Probes (`POST /api/admin/probe-quotas`)**:
-  - Manually triggered from the Admin & Quotas view to test real API reachability across `gemini-helium`, `gemini-decision-2`, `gemini-3.5-flash-lite`, `gemini-4-hydrogen`, and `gemini-2.5-flash-image`.
+  3. Scoped `wesai_sk_...` API keys created in Admin & Quotas ([utils/adminApiKeyServer.ts](../utils/adminApiKeyServer.ts)) or `WESAI_ADMIN_API_KEYS` for programmatic chat, OpenAI-compatible, or MCP calls.
+- **Live Quota Probes (`POST /api/admin/probe-quotas`, `POST /api/admin/probe-groq`)**:
+  - Manually triggered from the Admin & Quotas view to test real API reachability across `gemini-helium`, `gemini-decision-2`, `gemini-3.5-flash-lite`, `gemini-4-hydrogen`, `gemini-2.5-flash-image`, and optional Groq fallback (`GROQ_MODEL`).
   - On free-tier developer keys, `gemini-helium`, `gemini-decision-2`, `gemini-3.5-flash-lite`, and `gemini-4-hydrogen` operate within free-tier quotas, whereas `gemini-2.5-flash-image` may return quota `0` unless billing is enabled on the API key's Google Cloud project.
 
 ## Structured Logging, Log Shipping & Retention
@@ -84,6 +85,7 @@ When an alert banner appears:
 The supported deployment is defined by [render.yaml](../render.yaml) and is live at:
 
 - **App**: `https://wesai.onrender.com`
+- **VS Code Extension Portal**: `https://wesai.onrender.com/vscode-extension`
 - **Privacy Policy**: `https://wesai.onrender.com/privacy`
 - **Terms of Service**: `https://wesai.onrender.com/terms`
 - **Health Check**: `https://wesai.onrender.com/healthz` (verified `{"status":"ok","geminiConfigured":true}`)
@@ -95,17 +97,18 @@ Service configuration:
 - Build: `npm install --include=dev && npm run build`
 - Start: `npx tsx server.ts`
 - Required secrets: `GEMINI_API_KEY`
-- Optional secrets: `ADMIN_EMAILS`
-- Required environment: `NODE_ENV=production`
+- Optional secrets: `GEMINI_API_KEY_2`, `GEMINI_API_KEY_3`, `GEMINI_API_KEYS`, `GROQ_API_KEY`, `GROQ_MODEL`, `ADMIN_EMAILS`, `WESAI_API_KEY_SECRET`, `WESAI_ADMIN_API_KEYS`
+- Required environment: `NODE_ENV=production` (`APP_URL=https://wesai.onrender.com`)
 
 After deployment:
 
 1. Request `https://wesai.onrender.com/healthz` and confirm `status` is `ok`, `geminiConfigured` is `true`, and `x-request-id` is present.
 2. Sign in with Google and confirm the deployed domain is an authorized Firebase domain.
-3. Test a streamed chat response and an HTML artifact preview.
-4. Test Sort & Decide (`gemini-decision-2`) and, if signed in as an admin, open **Admin & Quotas** to run a quota probe and confirm daily rollup sync.
-5. Test image generation and Live audio separately.
-6. Check browser and Render logs for errors or leaked secrets.
+3. Test a streamed chat response and an HTML/React artifact preview.
+4. Test Sort & Decide (`gemini-decision-2`) and, if signed in as an admin, open **Admin & Quotas** to run Gemini/Groq quota probes and confirm daily rollup sync.
+5. Verify `/vscode-extension` downloads cleanly and Google sign-in loopback handoff loads projects and memories via `/api/vscode-extension/context`.
+6. Test image generation and Live audio separately.
+7. Check browser and Render logs for errors or leaked secrets.
 
 ## Firestore Rules Deployment
 
@@ -117,6 +120,6 @@ If a deployment is unhealthy, stop user testing and roll back to the last known-
 
 ## Secret handling
 
-- Never commit `.env` or paste `GEMINI_API_KEY` into source, logs, issues, or pull requests.
+- Never commit `.env` or paste API keys (`GEMINI_API_KEY`, `GROQ_API_KEY`, `WESAI_API_KEY_SECRET`, or `wesai_sk_...` tokens) into source, logs, issues, or pull requests.
 - Keep secrets in Render's environment configuration for production.
-- Rotate `GEMINI_API_KEY` immediately if it appears in repository history or public logs.
+- Rotate any compromised key immediately if it appears in repository history or public logs.
