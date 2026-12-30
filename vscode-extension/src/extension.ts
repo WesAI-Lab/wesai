@@ -1,14 +1,44 @@
 import * as vscode from 'vscode';
+import {
+  DEFAULT_EXCLUDED_CONTEXT_PATTERNS,
+  matchExcludedContextFile,
+  normalizeExcludedPatterns,
+} from './contextFilter';
 import { WesAISidebarProvider, type EditorContextPayload } from './sidebarProvider';
 
 const AUTH_TOKEN_SECRET_KEY = 'wesai.authToken';
 const MAX_EDITOR_CONTEXT_CHARS = 16000;
+
+function getExcludedPatternsFromConfig(): string[] {
+  const config = vscode.workspace.getConfiguration('wesai');
+  const raw = config.get<unknown>('excludedContextPatterns');
+  if (raw === undefined) {
+    return [...DEFAULT_EXCLUDED_CONTEXT_PATTERNS];
+  }
+  return normalizeExcludedPatterns(raw);
+}
 
 function getActiveEditorContext(): EditorContextPayload | undefined {
   const editor = vscode.window.activeTextEditor;
   if (!editor) return undefined;
 
   const doc = editor.document;
+  const fileName = vscode.workspace.asRelativePath(doc.uri, false);
+  const filterMatch = matchExcludedContextFile(fileName, getExcludedPatternsFromConfig());
+  if (filterMatch.excluded) {
+    return {
+      fileName,
+      languageId: doc.languageId,
+      hasSelection: false,
+      startLine: 1,
+      endLine: 1,
+      truncated: false,
+      code: '',
+      excludedByFilter: true,
+      matchedPattern: filterMatch.matchedPattern,
+    };
+  }
+
   const selection = editor.selection;
   const hasSelection = !selection.isEmpty;
   const rawText = hasSelection ? doc.getText(selection) : doc.getText();
@@ -16,7 +46,7 @@ function getActiveEditorContext(): EditorContextPayload | undefined {
   const text = truncated ? rawText.slice(0, MAX_EDITOR_CONTEXT_CHARS) : rawText;
 
   return {
-    fileName: vscode.workspace.asRelativePath(doc.uri, false),
+    fileName,
     languageId: doc.languageId,
     hasSelection,
     startLine: (hasSelection ? selection.start.line : 0) + 1,
@@ -24,6 +54,15 @@ function getActiveEditorContext(): EditorContextPayload | undefined {
     truncated,
     code: text,
   };
+}
+
+function warnIfExcluded(editorCtx: EditorContextPayload): boolean {
+  if (!editorCtx.excludedByFilter) return false;
+  const rule = editorCtx.matchedPattern || 'sensitive file pattern';
+  vscode.window.showWarningMessage(
+    `WesAI blocked sharing "${editorCtx.fileName}" because it matches excluded pattern (${rule}).`
+  );
+  return true;
 }
 
 function getActiveFileDiagnosticsSummary(): string | undefined {
@@ -70,6 +109,7 @@ export function activate(context: vscode.ExtensionContext): void {
       vscode.window.showInformationMessage('Open a file in the editor first to ask WesAI about it.');
       return;
     }
+    if (warnIfExcluded(editorCtx)) return;
 
     const question = await vscode.window.showInputBox({
       prompt: editorCtx.hasSelection
@@ -89,6 +129,7 @@ export function activate(context: vscode.ExtensionContext): void {
       vscode.window.showInformationMessage('Open a file and select code to explain.');
       return;
     }
+    if (warnIfExcluded(editorCtx)) return;
     await vscode.commands.executeCommand('workbench.view.extension.wesai');
     await sidebarProvider.runPromptWithContext(
       'Explain clearly what this code does, key control flow, assumptions, and any potential pitfalls.',
@@ -102,6 +143,7 @@ export function activate(context: vscode.ExtensionContext): void {
       vscode.window.showInformationMessage('Select code in the editor to refactor.');
       return;
     }
+    if (warnIfExcluded(editorCtx)) return;
     await vscode.commands.executeCommand('workbench.view.extension.wesai');
     await sidebarProvider.runPromptWithContext(
       'Suggest a cleaner, safer refactor of this code while preserving behavior. Return a single updated code block when ready.',
@@ -115,6 +157,7 @@ export function activate(context: vscode.ExtensionContext): void {
       vscode.window.showInformationMessage('Open a file in the editor first.');
       return;
     }
+    if (warnIfExcluded(editorCtx)) return;
     const diagSummary = getActiveFileDiagnosticsSummary();
     if (!diagSummary) {
       vscode.window.showInformationMessage('No errors or warnings found in the active file.');
@@ -185,6 +228,24 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.window.showInformationMessage('Saved WesAI API key / auth token securely.');
   });
 
+  const openSettingsCmd = vscode.commands.registerCommand('wesai.openSettings', async () => {
+    await vscode.commands.executeCommand('workbench.view.extension.wesai');
+    sidebarProvider.openSettings();
+  });
+
+  const signInCmd = vscode.commands.registerCommand('wesai.signIn', async () => {
+    await vscode.commands.executeCommand('workbench.view.extension.wesai');
+    await sidebarProvider.signInWithGoogle();
+  });
+
+  const signOutCmd = vscode.commands.registerCommand('wesai.signOut', async () => {
+    await sidebarProvider.signOutFirebase();
+  });
+
+  const refreshContextCmd = vscode.commands.registerCommand('wesai.refreshContext', async () => {
+    await sidebarProvider.refreshFirebaseContext(true);
+  });
+
   context.subscriptions.push(
     openChatCmd,
     askSelectionCmd,
@@ -192,7 +253,11 @@ export function activate(context: vscode.ExtensionContext): void {
     refactorSelectionCmd,
     fixDiagnosticsCmd,
     configureServerCmd,
-    setAuthTokenCmd
+    setAuthTokenCmd,
+    openSettingsCmd,
+    signInCmd,
+    signOutCmd,
+    refreshContextCmd
   );
 }
 

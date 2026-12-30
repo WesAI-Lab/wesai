@@ -9,12 +9,13 @@ interface FirebaseConfigSubset {
   firestoreDatabaseId: string;
 }
 
-interface VerifiedFirebaseClaims {
+export interface VerifiedFirebaseClaims {
   uid: string;
   email: string;
   emailVerified: boolean;
   name?: string;
   picture?: string;
+  exp?: number;
 }
 
 export interface AdminAccessStatus {
@@ -145,6 +146,7 @@ export async function verifyFirebaseIdToken(idToken: string): Promise<VerifiedFi
     emailVerified: true,
     name: typeof payload.name === 'string' ? payload.name : undefined,
     picture: typeof payload.picture === 'string' ? payload.picture : undefined,
+    exp: typeof payload.exp === 'number' ? payload.exp : undefined,
   };
 }
 

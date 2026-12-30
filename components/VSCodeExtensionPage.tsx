@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import clsx from 'clsx';
+import { onAuthStateChanged, type User as FirebaseUser } from 'firebase/auth';
 import {
   ArrowLeft,
   Check,
@@ -9,12 +10,18 @@ import {
   FolderArchive,
   Keyboard,
   Loader2,
+  LogIn,
+  RefreshCw,
   RotateCcw,
+  ShieldCheck,
   Terminal,
 } from 'lucide-react';
 import PublicHeader from './PublicHeader';
 import PublicFooter from './PublicFooter';
+import { auth } from '../services/firebase';
+import { signInWithGoogle, switchGoogleAccount } from '../services/authService';
 import { navigateToLocalPath } from '../utils/redirectUtils';
+import { isValidAuthState, validateLoopbackCallbackUrl } from '../utils/vscodeAuthUrl';
 import { sanitizeExtensionServerUrl } from '../utils/zipBuilder';
 
 interface ExtensionBundleFile {
@@ -80,10 +87,34 @@ const INCLUDED_COMMANDS: CommandRow[] = [
     purpose: 'Point the extension at your hosted WesAI app or localhost:3000.',
   },
   {
+    command: 'wesai.signIn',
+    title: 'Sign In with Google / Firebase',
+    trigger: 'Account Icon / Palette',
+    purpose: 'Connect your Firebase account with auto-refresh so WesAI reads your Firestore projects & memories.',
+  },
+  {
+    command: 'wesai.refreshContext',
+    title: 'Refresh Firebase Projects & Memories',
+    trigger: 'Settings / Palette',
+    purpose: 'Reload your latest Firestore projects, memories, and profile instructions into VS Code.',
+  },
+  {
+    command: 'wesai.signOut',
+    title: 'Sign Out of Firebase Account',
+    trigger: 'Settings / Palette',
+    purpose: 'Disconnect your saved Firebase refresh session from VS Code SecretStorage.',
+  },
+  {
     command: 'wesai.setAuthToken',
-    title: 'Set or Clear Auth Token',
+    title: 'Set or Clear API Key / Auth Token',
     trigger: 'Command Palette',
-    purpose: 'Store an optional Firebase ID token inside VS Code SecretStorage.',
+    purpose: 'Optional fallback to store a wesai_sk_ API key inside VS Code SecretStorage.',
+  },
+  {
+    command: 'wesai.openSettings',
+    title: 'Open Settings & Instructions',
+    trigger: 'Gear Icon / Palette',
+    purpose: 'Edit additional prompt instructions and sensitive-file exclusion globs (.env, *.pem, *.key).',
   },
 ];
 
@@ -92,19 +123,19 @@ const ROADMAP_PHASES = [
     phase: 'Phase 01 · Included in Starter ZIP',
     title: 'Sidebar Chat, SSE Streaming & Editor Actions',
     description:
-      'Streams responses directly from your WesAI backend (/api/gemini/chat/stream), attaches active file or selection context, pulls VS Code diagnostics, and inserts code blocks straight into the editor.',
+      'Streams responses directly from your WesAI backend (/api/gemini/chat/stream), attaches active file or selection context, blocks sensitive files (.env, *.pem, *.key), and inserts code straight into the editor.',
   },
   {
-    phase: 'Phase 02 · Next Iteration',
-    title: 'URI Auth Handshake & Skill Routing',
+    phase: 'Phase 02 · Included in Starter ZIP',
+    title: 'Google/Firebase Sign-In, Auto-Refresh & Context',
     description:
-      'Add a one-click "Connect VS Code" deep link from WesAI web settings so Firebase auth tokens and saved Skills sync automatically without manual token pasting.',
+      'Connects VS Code straight to your signed-in Firebase account via loopback handoff with auto-refresh so WesAI reads your Firestore projects and memories strictly under your own user rules.',
   },
   {
-    phase: 'Phase 03 · Planned',
-    title: 'Workspace Artifacts, Projects & Memory',
+    phase: 'Phase 03 · Next Iteration',
+    title: 'Artifact Push & Cloud Session Sync',
     description:
-      'Browse your WesAI Projects, reusable Templates, and Artifacts Library directly inside VS Code and push local snippets back to your cloud workspace.',
+      'Push local snippets straight into your cloud Artifacts Library and continue VS Code threads seamlessly inside the WesAI web workspace.',
   },
 ];
 
@@ -129,6 +160,29 @@ export const VSCodeExtensionPage: React.FC<VSCodeExtensionPageProps> = ({
   const [downloading, setDownloading] = useState<boolean>(false);
   const [downloadError, setDownloadError] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [fbUser, setFbUser] = useState<FirebaseUser | null>(() => auth.currentUser);
+  const [authBusy, setAuthBusy] = useState<boolean>(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [authRedirected, setAuthRedirected] = useState<boolean>(false);
+
+  const vsCodeAuthParams = useMemo(() => {
+    if (typeof window === 'undefined') {
+      return { requested: false, validCallback: null as URL | null, validState: null as string | null };
+    }
+    const params = new URLSearchParams(window.location.search);
+    const requested = params.get('vscodeAuth') === '1';
+    const validCallback = validateLoopbackCallbackUrl(params.get('callback'));
+    const rawState = params.get('state');
+    const validState = isValidAuthState(rawState) ? rawState : null;
+    return { requested, validCallback, validState };
+  }, []);
+
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, (nextUser) => {
+      setFbUser(nextUser);
+    });
+    return () => unsub();
+  }, []);
 
   const normalizedServerUrl = useMemo(
     () => sanitizeExtensionServerUrl(serverUrlInput, defaultOrigin),
@@ -136,11 +190,13 @@ export const VSCodeExtensionPage: React.FC<VSCodeExtensionPageProps> = ({
   );
 
   useEffect(() => {
-    document.title = 'VS Code Extension — WesAI';
+    document.title = vsCodeAuthParams.requested
+      ? 'Connect VS Code — WesAI'
+      : 'VS Code Extension — WesAI';
     return () => {
       document.title = 'WesAI — AI Research, Document & Artifact Workspace';
     };
-  }, []);
+  }, [vsCodeAuthParams.requested]);
 
   useEffect(() => {
     let cancelled = false;
@@ -257,12 +313,169 @@ export const VSCodeExtensionPage: React.FC<VSCodeExtensionPageProps> = ({
     }
   };
 
+  const handleWebSignIn = async (switchAccount = false) => {
+    if (authBusy) return;
+    setAuthBusy(true);
+    setAuthError(null);
+    try {
+      if (switchAccount) {
+        await switchGoogleAccount();
+      } else {
+        await signInWithGoogle();
+      }
+      setFbUser(auth.currentUser);
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Google sign-in was cancelled or failed.');
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleAuthorizeVsCode = async () => {
+    if (authBusy) return;
+    if (!vsCodeAuthParams.validCallback || !vsCodeAuthParams.validState) {
+      setAuthError('Invalid VS Code callback link. Please restart Sign In from VS Code.');
+      return;
+    }
+    const currentUser = auth.currentUser;
+    if (!currentUser) {
+      setAuthError('Please sign in with Google first.');
+      return;
+    }
+    setAuthBusy(true);
+    setAuthError(null);
+    try {
+      const idToken = await currentUser.getIdToken(true);
+      const refreshToken = currentUser.refreshToken;
+      if (!refreshToken) {
+        throw new Error('Could not obtain a refresh token for this session. Please sign in again.');
+      }
+      const res = await fetch('/api/vscode-extension/auth/handoff', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify({
+          refreshToken,
+          state: vsCodeAuthParams.validState,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { code?: string; error?: string };
+      if (!res.ok || !data.code) {
+        throw new Error(data.error || `Authorization handoff failed (${res.status}).`);
+      }
+
+      const target = new URL(vsCodeAuthParams.validCallback.toString());
+      target.searchParams.set('code', data.code);
+      target.searchParams.set('state', vsCodeAuthParams.validState);
+      setAuthRedirected(true);
+      window.location.assign(target.toString());
+    } catch (err) {
+      setAuthError(
+        err instanceof Error ? err.message : 'Unable to send authorization back to VS Code.'
+      );
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
   return (
     <div className="min-h-screen flex flex-col bg-[#f4f5f8] dark:bg-[#020202] text-zinc-900 dark:text-[#f3f4f7] font-sans">
       <PublicHeader activeRoute="vscode" />
 
       <main id="main" tabIndex={-1} className="flex-1 outline-none">
         <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 py-10 sm:py-14 space-y-12">
+          {vsCodeAuthParams.requested && (
+            <section
+              aria-label="Connect Google account to VS Code"
+              className="rounded-2xl border border-teal-500/30 bg-white dark:bg-[#111114] p-6 shadow-sm space-y-4"
+            >
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div className="space-y-1.5 max-w-2xl">
+                  <div className="inline-flex items-center gap-2 text-xs font-semibold text-teal-600 dark:text-teal-400">
+                    <ShieldCheck size={16} aria-hidden="true" />
+                    <span>VS Code Account Authorization</span>
+                  </div>
+                  <h2 className="text-xl font-semibold tracking-tight text-zinc-950 dark:text-white">
+                    {authRedirected
+                      ? 'Returning session to VS Code…'
+                      : 'Connect your Firebase account to VS Code'}
+                  </h2>
+                  <p className="text-sm text-zinc-600 dark:text-zinc-400">
+                    {authRedirected
+                      ? 'Your local VS Code extension is receiving a one-time authorization code with auto-refresh enabled. You can close this tab once VS Code confirms.'
+                      : 'Grant WesAI for VS Code access to read your saved Firestore Projects and Memories strictly under your own Google/Firebase account.'}
+                  </p>
+                </div>
+              </div>
+
+              {!vsCodeAuthParams.validCallback || !vsCodeAuthParams.validState ? (
+                <div
+                  role="alert"
+                  className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs font-medium text-rose-700 dark:text-rose-300"
+                >
+                  This authorization link is missing a valid local VS Code callback or state token. Return to VS Code and click <strong>Sign in with Google</strong> again.
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-center gap-3 pt-1">
+                  {fbUser ? (
+                    <>
+                      <div className="inline-flex items-center gap-2 rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-white/[0.04] px-3.5 py-2 text-xs text-zinc-700 dark:text-zinc-200">
+                        <span className="h-2 w-2 rounded-full bg-teal-500" aria-hidden="true" />
+                        <span className="font-medium">{fbUser.email || fbUser.displayName || 'Signed in'}</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleAuthorizeVsCode}
+                        disabled={authBusy}
+                        className="inline-flex min-h-[40px] items-center gap-2 rounded-xl bg-teal-600 hover:bg-teal-500 px-4 py-2 text-xs sm:text-sm font-semibold text-white disabled:opacity-60 transition-colors"
+                      >
+                        {authBusy ? (
+                          <Loader2 size={15} className="animate-spin" aria-hidden="true" />
+                        ) : (
+                          <ShieldCheck size={15} aria-hidden="true" />
+                        )}
+                        <span>
+                          {authBusy ? 'Authorizing…' : 'Authorize & Return to VS Code'}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleWebSignIn(true)}
+                        disabled={authBusy}
+                        className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-zinc-200 dark:border-white/10 px-3.5 py-2 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.06] disabled:opacity-60"
+                      >
+                        <RefreshCw size={14} aria-hidden="true" />
+                        <span>Switch Google Account</span>
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => handleWebSignIn(false)}
+                      disabled={authBusy}
+                      className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-zinc-950 dark:bg-white px-5 py-2 text-sm font-semibold text-white dark:text-[#020202] hover:opacity-90 disabled:opacity-60 transition-opacity"
+                    >
+                      {authBusy ? (
+                        <Loader2 size={15} className="animate-spin" aria-hidden="true" />
+                      ) : (
+                        <LogIn size={15} aria-hidden="true" />
+                      )}
+                      <span>{authBusy ? 'Signing in…' : 'Sign in with Google'}</span>
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {authError && (
+                <p role="alert" className="text-xs font-medium text-rose-600 dark:text-rose-400">
+                  {authError}
+                </p>
+              )}
+            </section>
+          )}
+
           {/* Hero & Download Control Bar */}
           <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
             <div className="lg:col-span-7 space-y-4">

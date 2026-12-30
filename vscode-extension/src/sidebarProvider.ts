@@ -1,5 +1,18 @@
 import * as crypto from 'node:crypto';
 import * as vscode from 'vscode';
+import {
+  DEFAULT_EXCLUDED_CONTEXT_PATTERNS,
+  normalizeExcludedPatterns,
+} from './contextFilter';
+import {
+  AUTH_TOKEN_SECRET_KEY,
+  clearFirebaseSession,
+  fetchWorkspaceContextSummary,
+  getStoredFirebaseSession,
+  getValidFirebaseSession,
+  signInWithGoogleLoopback,
+  type WorkspaceContextSnapshot,
+} from './firebaseAuth';
 
 export type WesAIMode = 'chat' | 'thinking' | 'search' | 'fast';
 
@@ -11,6 +24,8 @@ export interface EditorContextPayload {
   endLine: number;
   truncated: boolean;
   code: string;
+  excludedByFilter?: boolean;
+  matchedPattern?: string;
 }
 
 interface ChatHistoryMessage {
@@ -28,7 +43,7 @@ interface LastRequestState {
   editorCtx?: EditorContextPayload;
 }
 
-const AUTH_TOKEN_SECRET_KEY = 'wesai.authToken';
+const MAX_CUSTOM_INSTRUCTIONS_CHARS = 4000;
 
 export class WesAISidebarProvider implements vscode.WebviewViewProvider {
   public static readonly viewType = 'wesai.chatView';
@@ -37,6 +52,9 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
   private activeAbortController: AbortController | null = null;
   private history: ChatHistoryMessage[] = [];
   private lastRequest: LastRequestState | null = null;
+  private selectedProjectId = '';
+  private workspaceContext: WorkspaceContextSnapshot | null = null;
+  private isSigningIn = false;
 
   constructor(
     private readonly context: vscode.ExtensionContext,
@@ -44,7 +62,13 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
   ) {
     this.context.subscriptions.push(
       vscode.window.onDidChangeActiveTextEditor(() => this.syncEditorContextToWebview()),
-      vscode.window.onDidChangeTextEditorSelection(() => this.syncEditorContextToWebview())
+      vscode.window.onDidChangeTextEditorSelection(() => this.syncEditorContextToWebview()),
+      vscode.workspace.onDidChangeConfiguration((event) => {
+        if (event.affectsConfiguration('wesai')) {
+          void this.syncSettingsToWebview();
+          this.syncEditorContextToWebview();
+        }
+      })
     );
   }
 
@@ -69,6 +93,12 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
         await this.syncSettingsToWebview();
         this.syncEditorContextToWebview();
         this.postMessage({ type: 'historyReset', history: this.toWebviewHistory() });
+        const existingSession = await getStoredFirebaseSession(this.context.secrets);
+        if (existingSession) {
+          void this.refreshFirebaseContext(false).catch(() => {
+            // Silently ignore background refresh failure on initial open
+          });
+        }
         return;
       }
       if (type === 'sendPrompt') {
@@ -76,7 +106,8 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
         const mode = (typeof msg.mode === 'string' ? msg.mode : 'chat') as WesAIMode;
         const includeEditor = Boolean(msg.includeEditor);
         if (!prompt) return;
-        const editorCtx = includeEditor ? this.getEditorContext() : undefined;
+        const rawCtx = includeEditor ? this.getEditorContext() : undefined;
+        const editorCtx = rawCtx && !rawCtx.excludedByFilter ? rawCtx : undefined;
         await this.streamPrompt(prompt, mode, editorCtx);
         return;
       }
@@ -146,6 +177,61 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
       }
       if (type === 'setAuthToken') {
         await vscode.commands.executeCommand('wesai.setAuthToken');
+        return;
+      }
+      if (type === 'saveSettings') {
+        const config = vscode.workspace.getConfiguration('wesai');
+        const nextInstructions =
+          typeof msg.customInstructions === 'string'
+            ? msg.customInstructions.trim().slice(0, MAX_CUSTOM_INSTRUCTIONS_CHARS)
+            : '';
+        const nextPatterns = normalizeExcludedPatterns(msg.excludedPatterns);
+        await config.update(
+          'customInstructions',
+          nextInstructions,
+          vscode.ConfigurationTarget.Global
+        );
+        await config.update(
+          'excludedContextPatterns',
+          nextPatterns,
+          vscode.ConfigurationTarget.Global
+        );
+        await this.syncSettingsToWebview();
+        this.syncEditorContextToWebview();
+        this.postMessage({ type: 'settingsSaved' });
+        return;
+      }
+      if (type === 'resetExcludedPatterns') {
+        const config = vscode.workspace.getConfiguration('wesai');
+        await config.update(
+          'excludedContextPatterns',
+          [...DEFAULT_EXCLUDED_CONTEXT_PATTERNS],
+          vscode.ConfigurationTarget.Global
+        );
+        await this.syncSettingsToWebview();
+        this.syncEditorContextToWebview();
+        this.postMessage({ type: 'settingsSaved' });
+        return;
+      }
+      if (type === 'openVsCodeSettings') {
+        await vscode.commands.executeCommand('workbench.action.openSettings', '@ext:wesai.wesai-vscode');
+        return;
+      }
+      if (type === 'signInGoogle') {
+        await this.signInWithGoogle();
+        return;
+      }
+      if (type === 'signOutFirebase') {
+        await this.signOutFirebase();
+        return;
+      }
+      if (type === 'refreshFirebaseContext') {
+        await this.refreshFirebaseContext(true);
+        return;
+      }
+      if (type === 'selectProject') {
+        this.selectedProjectId = typeof msg.projectId === 'string' ? msg.projectId.trim() : '';
+        await this.syncSettingsToWebview();
       }
     });
   }
@@ -153,6 +239,11 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
   public focusInput(): void {
     this.view?.show?.(true);
     this.postMessage({ type: 'focusInput' });
+  }
+
+  public openSettings(): void {
+    this.view?.show?.(true);
+    this.postMessage({ type: 'openSettings' });
   }
 
   public syncEditorContextToWebview(): void {
@@ -168,24 +259,125 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
         hasSelection: ctx.hasSelection,
         startLine: ctx.startLine,
         endLine: ctx.endLine,
+        excludedByFilter: Boolean(ctx.excludedByFilter),
+        matchedPattern: ctx.matchedPattern,
       },
     });
   }
 
+  private getServerUrl(): string {
+    const config = vscode.workspace.getConfiguration('wesai');
+    return config
+      .get<string>('serverUrl', 'https://wesai.onrender.com')
+      .trim()
+      .replace(/\/+$/, '');
+  }
+
+  public async signInWithGoogle(): Promise<void> {
+    if (this.isSigningIn) return;
+    this.isSigningIn = true;
+    const serverUrl = this.getServerUrl();
+    this.postMessage({
+      type: 'authStatus',
+      signingIn: true,
+      status: 'Complete Google sign-in in your browser…',
+    });
+
+    try {
+      const session = await vscode.window.withProgress(
+        {
+          location: vscode.ProgressLocation.Notification,
+          title: 'Signing in to WesAI with Google…',
+          cancellable: false,
+        },
+        async () => signInWithGoogleLoopback(this.context.secrets, serverUrl)
+      );
+      try {
+        await this.refreshFirebaseContext(true);
+      } catch {
+        // Non-fatal if initial workspace summary fetch fails
+      }
+      await this.syncSettingsToWebview();
+      vscode.window.showInformationMessage(`Signed in to WesAI as ${session.email}.`);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      vscode.window.showErrorMessage(`WesAI Google sign-in failed: ${message}`);
+    } finally {
+      this.isSigningIn = false;
+      this.postMessage({ type: 'authStatus', signingIn: false, status: '' });
+      await this.syncSettingsToWebview();
+    }
+  }
+
+  public async signOutFirebase(): Promise<void> {
+    await clearFirebaseSession(this.context.secrets);
+    this.workspaceContext = null;
+    this.selectedProjectId = '';
+    await this.syncSettingsToWebview();
+    vscode.window.showInformationMessage('Signed out of WesAI Firebase account.');
+  }
+
+  public async refreshFirebaseContext(forceRefresh = false): Promise<void> {
+    const serverUrl = this.getServerUrl();
+    try {
+      const snapshot = await fetchWorkspaceContextSummary(
+        this.context.secrets,
+        serverUrl,
+        forceRefresh
+      );
+      this.workspaceContext = snapshot;
+      if (
+        snapshot &&
+        this.selectedProjectId &&
+        !snapshot.projects.some((p) => p.id === this.selectedProjectId)
+      ) {
+        this.selectedProjectId = '';
+      }
+      await this.syncSettingsToWebview();
+    } catch (err) {
+      if (forceRefresh) {
+        const message = err instanceof Error ? err.message : String(err);
+        vscode.window.showWarningMessage(`Could not refresh WesAI Firebase context: ${message}`);
+      }
+      await this.syncSettingsToWebview();
+    }
+  }
+
   public async syncSettingsToWebview(): Promise<void> {
     const config = vscode.workspace.getConfiguration('wesai');
-    const serverUrl = config
-      .get<string>('serverUrl', 'https://wesai.onrender.com')
-      .replace(/\/+$/, '');
+    const serverUrl = this.getServerUrl();
     const defaultMode = config.get<WesAIMode>('defaultMode', 'chat');
     const includeActiveFile = config.get<boolean>('includeActiveFileByDefault', true);
+    const customInstructions = config.get<string>('customInstructions', '');
+    const rawExcluded = config.get<unknown>('excludedContextPatterns');
+    const excludedContextPatterns =
+      rawExcluded === undefined
+        ? [...DEFAULT_EXCLUDED_CONTEXT_PATTERNS]
+        : normalizeExcludedPatterns(rawExcluded);
     const hasToken = Boolean(await this.context.secrets.get(AUTH_TOKEN_SECRET_KEY));
+    const fbSession = await getStoredFirebaseSession(this.context.secrets);
+    if (!fbSession) {
+      this.workspaceContext = null;
+      this.selectedProjectId = '';
+    }
     this.postMessage({
       type: 'settings',
       serverUrl,
       defaultMode,
       includeActiveFile,
       hasToken,
+      firebaseUser: fbSession
+        ? {
+            uid: fbSession.uid,
+            email: fbSession.email,
+            displayName: fbSession.displayName || fbSession.email,
+          }
+        : null,
+      workspaceContext: this.workspaceContext,
+      selectedProjectId: this.selectedProjectId,
+      isSigningIn: this.isSigningIn,
+      customInstructions,
+      excludedContextPatterns,
     });
   }
 
@@ -229,22 +421,39 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
     mode: WesAIMode,
     editorCtx?: EditorContextPayload
   ): Promise<void> {
+    const safeEditorCtx = editorCtx && !editorCtx.excludedByFilter ? editorCtx : undefined;
     this.activeAbortController?.abort();
     const controller = new AbortController();
     this.activeAbortController = controller;
-    this.lastRequest = { prompt, mode, editorCtx };
+    this.lastRequest = { prompt, mode, editorCtx: safeEditorCtx };
 
     const config = vscode.workspace.getConfiguration('wesai');
-    const serverUrl = config
-      .get<string>('serverUrl', 'https://wesai.onrender.com')
+    const serverUrl = this.getServerUrl();
+    const additionalInstructions = config
+      .get<string>('customInstructions', '')
       .trim()
-      .replace(/\/+$/, '');
-    const token = await this.context.secrets.get(AUTH_TOKEN_SECRET_KEY);
+      .slice(0, MAX_CUSTOM_INSTRUCTIONS_CHARS);
 
-    const contextLabel = this.formatContextLabel(editorCtx);
-    const payloadMessage = editorCtx
-      ? `${prompt}\n\nActive VS Code ${editorCtx.hasSelection ? 'selection' : 'file'} (${editorCtx.fileName}, lines ${editorCtx.startLine}-${editorCtx.endLine}${editorCtx.truncated ? ', truncated' : ''}):\n\`\`\`${editorCtx.languageId}\n${editorCtx.code}\n\`\`\``
+    let fbSession = await getValidFirebaseSession(this.context.secrets, serverUrl);
+    const fallbackApiToken = fbSession
+      ? undefined
+      : await this.context.secrets.get(AUTH_TOKEN_SECRET_KEY);
+    const authType: 'firebase' | 'apiKey' | 'none' = fbSession
+      ? 'firebase'
+      : fallbackApiToken
+        ? 'apiKey'
+        : 'none';
+
+    const contextLabel = this.formatContextLabel(safeEditorCtx);
+    const payloadMessage = safeEditorCtx
+      ? `${prompt}\n\nActive VS Code ${safeEditorCtx.hasSelection ? 'selection' : 'file'} (${safeEditorCtx.fileName}, lines ${safeEditorCtx.startLine}-${safeEditorCtx.endLine}${safeEditorCtx.truncated ? ', truncated' : ''}):\n\`\`\`${safeEditorCtx.languageId}\n${safeEditorCtx.code}\n\`\`\``
       : prompt;
+
+    const baseInstruction =
+      'You are assisting inside VS Code via the WesAI IDE extension. Keep answers concise, cite exact file paths/lines when provided, and wrap replacement code in clean fenced code blocks.';
+    const customInstruction = additionalInstructions
+      ? `${baseInstruction}\n\nAdditional user instructions:\n${additionalInstructions}`
+      : baseInstruction;
 
     this.postMessage({
       type: 'streamStart',
@@ -259,27 +468,60 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
       type: item.type || 'text',
     }));
 
-    try {
+    const sendChatRequest = async (
+      bearerToken: string | undefined,
+      useFirebaseContext: boolean,
+      displayName: string
+    ) => {
       const headers: Record<string, string> = {
         'Content-Type': 'application/json',
       };
-      if (token) {
-        headers.Authorization = `Bearer ${token}`;
+      if (bearerToken) {
+        headers.Authorization = `Bearer ${bearerToken}`;
       }
 
-      const response = await fetch(`${serverUrl}/api/gemini/chat/stream`, {
+      return fetch(`${serverUrl}/api/gemini/chat/stream`, {
         method: 'POST',
         headers,
         body: JSON.stringify({
           newMessage: payloadMessage,
           mode,
           history: requestHistory,
-          userName: 'VS Code Developer',
-          customInstruction:
-            'You are assisting inside VS Code via the WesAI IDE extension. Keep answers concise, cite exact file paths/lines when provided, and wrap replacement code in clean fenced code blocks.',
+          userName: displayName,
+          customInstruction,
+          useFirebaseContext,
+          projectId:
+            useFirebaseContext && this.selectedProjectId ? this.selectedProjectId : undefined,
         }),
         signal: controller.signal,
       });
+    };
+
+    try {
+      let response = await sendChatRequest(
+        fbSession ? fbSession.idToken : fallbackApiToken,
+        authType === 'firebase',
+        fbSession?.displayName || fbSession?.email || 'VS Code Developer'
+      );
+
+      if (response.status === 401 && authType === 'firebase') {
+        fbSession = await getValidFirebaseSession(this.context.secrets, serverUrl, true);
+        if (!fbSession) {
+          this.workspaceContext = null;
+          this.selectedProjectId = '';
+          await this.syncSettingsToWebview();
+          const expiredErr = new Error(
+            'Your Google session expired. Click Sign in with Google to reconnect.'
+          ) as Error & { status?: number };
+          expiredErr.status = 401;
+          throw expiredErr;
+        }
+        response = await sendChatRequest(
+          fbSession.idToken,
+          true,
+          fbSession.displayName || fbSession.email || 'VS Code Developer'
+        );
+      }
 
       if (!response.ok || !response.body) {
         const errorBody = await response.text().catch(() => '');
@@ -362,6 +604,7 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
         type: 'streamError',
         error: message,
         isAuthError: status === 401 || status === 403,
+        hasFirebaseAuth: authType === 'firebase',
       });
     } finally {
       if (this.activeAbortController === controller) {
@@ -526,9 +769,18 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
     .send-btn:focus-visible,
     .starter-btn:focus-visible,
     .code-action-btn:focus-visible,
-    select:focus-visible {
+    .mode-trigger:focus-visible,
+    .mode-option:focus-visible,
+    .settings-btn:focus-visible,
+    .settings-link-btn:focus-visible,
+    .settings-textarea:focus-visible {
       outline: 1px solid var(--vscode-focusBorder, var(--wesai-accent));
       outline-offset: 1px;
+    }
+
+    .icon-btn.active {
+      background: var(--wesai-hover);
+      color: var(--vscode-foreground);
     }
 
     .icon-btn.configured {
@@ -540,6 +792,228 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
       width: 14px;
       height: 14px;
       display: block;
+    }
+
+    /* Settings Drawer */
+    .settings-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 11px 12px 12px;
+      border-bottom: 1px solid var(--wesai-border);
+      background: var(--vscode-sideBarSectionHeader-background, var(--vscode-editorWidget-background, rgba(128, 128, 128, 0.08)));
+      flex-shrink: 0;
+      max-height: 55vh;
+      overflow-y: auto;
+    }
+
+    .settings-panel[hidden] {
+      display: none;
+    }
+
+    .settings-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .settings-title {
+      font-size: 11.5px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      color: var(--vscode-foreground);
+    }
+
+    .settings-field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .settings-label-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .settings-label {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--vscode-foreground);
+    }
+
+    .settings-hint {
+      font-size: 10.5px;
+      line-height: 1.4;
+      color: var(--wesai-subtle);
+    }
+
+    .settings-link-btn {
+      padding: 1px 4px;
+      border: none;
+      border-radius: 3px;
+      background: transparent;
+      color: var(--vscode-textLink-foreground, var(--wesai-accent));
+      font-family: inherit;
+      font-size: 10.5px;
+      cursor: pointer;
+    }
+
+    .settings-link-btn:hover {
+      text-decoration: underline;
+    }
+
+    .settings-textarea {
+      width: 100%;
+      min-height: 54px;
+      max-height: 130px;
+      resize: vertical;
+      border: 1px solid var(--vscode-input-border, var(--wesai-border));
+      border-radius: 6px;
+      background: var(--vscode-input-background);
+      color: var(--vscode-input-foreground, var(--vscode-foreground));
+      font-family: inherit;
+      font-size: 11.5px;
+      line-height: 1.45;
+      padding: 6px 8px;
+    }
+
+    .settings-textarea.mono {
+      min-height: 44px;
+      font-family: var(--vscode-editor-font-family, monospace);
+      font-size: 11px;
+    }
+
+    .settings-textarea::placeholder {
+      color: var(--vscode-input-placeholderForeground, var(--wesai-subtle));
+    }
+
+    .settings-actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-top: 2px;
+    }
+
+    .settings-actions-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .settings-btn {
+      height: 25px;
+      padding: 0 10px;
+      border: none;
+      border-radius: 5px;
+      background: var(--vscode-button-background, var(--wesai-accent));
+      color: var(--vscode-button-foreground, #ffffff);
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .settings-btn:hover {
+      background: var(--vscode-button-hoverBackground, var(--wesai-accent));
+    }
+
+    .settings-btn.secondary {
+      border: 1px solid var(--wesai-border);
+      background: var(--vscode-button-secondaryBackground, transparent);
+      color: var(--vscode-button-secondaryForeground, var(--vscode-foreground));
+      font-weight: 500;
+    }
+
+    .settings-btn.secondary:hover {
+      background: var(--vscode-button-secondaryHoverBackground, var(--wesai-hover));
+    }
+
+    .settings-saved {
+      font-size: 11px;
+      color: var(--wesai-accent);
+      opacity: 0;
+      transition: opacity 160ms ease;
+    }
+
+    .settings-saved.visible {
+      opacity: 1;
+    }
+
+    .settings-account-card {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      padding: 8px 9px;
+      border-radius: 6px;
+      border: 1px solid var(--wesai-border);
+      background: var(--wesai-surface);
+    }
+
+    .settings-account-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .settings-account-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    .settings-account-email {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--vscode-foreground);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .settings-account-stats {
+      font-size: 10.5px;
+      color: var(--wesai-subtle);
+    }
+
+    .settings-account-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .empty-auth-card {
+      width: 100%;
+      max-width: 280px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--wesai-border);
+      background: var(--wesai-surface);
+    }
+
+    .empty-auth-card[hidden],
+    .settings-account-row[hidden],
+    .settings-account-meta[hidden],
+    .project-picker[hidden] {
+      display: none;
+    }
+
+    .empty-auth-text {
+      font-size: 11px;
+      line-height: 1.45;
+      color: var(--wesai-subtle);
     }
 
     /* Message Stream */
@@ -998,7 +1472,19 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
       color: var(--vscode-foreground);
     }
 
-    textarea {
+    .context-toggle.excluded {
+      cursor: not-allowed;
+    }
+
+    .context-toggle.excluded input {
+      cursor: not-allowed;
+    }
+
+    .context-toggle.excluded span {
+      color: var(--vscode-editorWarning-foreground, #f59e0b);
+    }
+
+    .composer textarea {
       width: 100%;
       min-height: 46px;
       max-height: 180px;
@@ -1014,7 +1500,7 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
       overflow-y: auto;
     }
 
-    textarea::placeholder {
+    .composer textarea::placeholder {
       color: var(--vscode-input-placeholderForeground, var(--wesai-subtle));
     }
 
@@ -1024,24 +1510,136 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
       justify-content: space-between;
       gap: 6px;
       padding: 4px 7px 7px;
+      flex-wrap: wrap;
     }
 
-    select {
-      appearance: auto;
-      background: transparent;
-      color: var(--wesai-subtle);
-      border: 1px solid var(--wesai-border);
+    .footer-controls {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      min-width: 0;
+      flex: 1;
+    }
+
+    /* Accessible Theme-Aware Mode & Project Dropdowns */
+    .mode-picker,
+    .project-picker {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      min-width: 0;
+    }
+
+    .mode-trigger {
+      display: inline-flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      min-width: 78px;
+      height: 26px;
+      padding: 0 8px;
+      border: 1px solid var(--vscode-dropdown-border, var(--wesai-border));
       border-radius: 5px;
-      padding: 3px 6px;
+      background: var(--vscode-dropdown-background, var(--wesai-surface));
+      color: var(--vscode-dropdown-foreground, var(--vscode-foreground));
       font-family: inherit;
       font-size: 11px;
+      font-weight: 500;
       cursor: pointer;
-      transition: color 140ms ease, border-color 140ms ease;
+      white-space: nowrap;
+      transition: border-color 140ms ease, background 140ms ease;
     }
 
-    select:hover {
-      color: var(--vscode-foreground);
+    .project-trigger {
+      max-width: 132px;
+      min-width: 0;
+    }
+
+    .project-trigger-label {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .mode-trigger:hover,
+    .mode-trigger[aria-expanded="true"] {
       border-color: var(--vscode-focusBorder, var(--wesai-accent));
+    }
+
+    .mode-chevron {
+      width: 12px;
+      height: 12px;
+      color: var(--wesai-subtle);
+      flex-shrink: 0;
+      transition: transform 140ms ease;
+    }
+
+    .mode-trigger[aria-expanded="true"] .mode-chevron {
+      transform: rotate(180deg);
+    }
+
+    .mode-menu {
+      position: absolute;
+      left: 0;
+      bottom: calc(100% + 6px);
+      min-width: 176px;
+      max-width: 240px;
+      max-height: 220px;
+      overflow-y: auto;
+      padding: 4px;
+      border-radius: 7px;
+      border: 1px solid var(--vscode-dropdown-border, var(--vscode-menu-border, var(--wesai-border)));
+      background: var(--vscode-dropdown-background, var(--vscode-menu-background, var(--vscode-editorWidget-background, #252526)));
+      color: var(--vscode-dropdown-foreground, var(--vscode-menu-foreground, var(--vscode-foreground)));
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.36);
+      z-index: 40;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .mode-menu[hidden] {
+      display: none;
+    }
+
+    .mode-option {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 6px 8px;
+      border: none;
+      border-radius: 5px;
+      background: transparent;
+      color: inherit;
+      font-family: inherit;
+      font-size: 11.5px;
+      text-align: left;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .mode-option:hover,
+    .mode-option:focus-visible {
+      background: var(--vscode-list-hoverBackground, rgba(128, 128, 128, 0.18));
+      outline: none;
+    }
+
+    .mode-option[aria-selected="true"] {
+      background: var(--vscode-list-activeSelectionBackground, var(--vscode-button-background, #094771));
+      color: var(--vscode-list-activeSelectionForeground, var(--vscode-button-foreground, #ffffff));
+      font-weight: 600;
+    }
+
+    .mode-option-hint {
+      font-size: 10.5px;
+      opacity: 0.72;
+      font-weight: 400;
+    }
+
+    .mode-option[aria-selected="true"] .mode-option-hint {
+      opacity: 0.9;
     }
 
     .send-btn {
@@ -1094,6 +1692,12 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
       </div>
     </div>
     <div class="toolbar-actions">
+      <button type="button" class="icon-btn" id="btnAccount" title="Sign in with Google" aria-label="Google Firebase Account">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="8" cy="5.4" r="2.6"/>
+          <path d="M3 13.5c.7-2.2 2.6-3.4 5-3.4s4.3 1.2 5 3.4"/>
+        </svg>
+      </button>
       <button type="button" class="icon-btn" id="btnServer" title="Set Server URL" aria-label="Set Server URL">
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round">
           <circle cx="8" cy="8" r="6"/>
@@ -1106,6 +1710,12 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
           <path d="M8.3 8.5H14M11.5 8.5v2M13.5 8.5v1.6"/>
         </svg>
       </button>
+      <button type="button" class="icon-btn" id="btnSettings" title="Settings & Additional Instructions" aria-label="Settings & Additional Instructions" aria-expanded="false" aria-controls="settingsPanel">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="8" cy="8" r="2.2"/>
+          <path d="M6.7 2.2h2.6l.35 1.45c.4.14.78.34 1.12.6l1.4-.45 1.3 2.25-1.08 1c.05.31.08.63.08.95s-.03.64-.08.95l1.08 1-1.3 2.25-1.4-.45c-.34.26-.72.46-1.12.6l-.35 1.45H6.7l-.35-1.45a4.6 4.6 0 0 1-1.12-.6l-1.4.45-1.3-2.25 1.08-1A5 5 0 0 1 3.53 8c0-.32.03-.64.08-.95l-1.08-1 1.3-2.25 1.4.45c.34-.26.72-.46 1.12-.6L6.7 2.2z"/>
+        </svg>
+      </button>
       <button type="button" class="icon-btn" id="btnClear" title="New Chat" aria-label="New Chat">
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round">
           <path d="M8 3v10M3 8h10"/>
@@ -1114,11 +1724,74 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
     </div>
   </header>
 
+  <section class="settings-panel" id="settingsPanel" aria-label="WesAI Settings" hidden>
+    <div class="settings-head">
+      <span class="settings-title">Extension Settings</span>
+      <button type="button" class="icon-btn" id="btnCloseSettings" title="Close Settings" aria-label="Close Settings">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 4l8 8M12 4l-8 8"/>
+        </svg>
+      </button>
+    </div>
+    <div class="settings-account-card" id="settingsAccountCard">
+      <div class="settings-account-row" id="accountSignedOutRow">
+        <div class="settings-account-meta">
+          <span class="settings-account-email">Google / Firebase Account</span>
+          <span class="settings-account-stats">Sign in to load your saved Firestore Projects & Memories.</span>
+        </div>
+        <button type="button" class="settings-btn" id="btnDrawerSignIn">Sign in</button>
+      </div>
+      <div class="settings-account-meta" id="accountSignedInBox" hidden>
+        <span class="settings-account-email" id="accountEmailLabel"></span>
+        <span class="settings-account-stats" id="accountStatsLabel">Loading workspace context…</span>
+        <div class="settings-account-actions">
+          <button type="button" class="settings-btn secondary" id="btnRefreshContext">Refresh</button>
+          <button type="button" class="settings-btn secondary" id="btnSignOut">Sign Out</button>
+        </div>
+      </div>
+    </div>
+    <div class="settings-field">
+      <label class="settings-label" for="customInstructionsInput">Additional Instructions</label>
+      <textarea
+        id="customInstructionsInput"
+        class="settings-textarea"
+        rows="3"
+        maxlength="4000"
+        placeholder="e.g. Always use TypeScript strict types and concise explanations…"
+      ></textarea>
+      <div class="settings-hint">Appended to every WesAI prompt in this editor.</div>
+    </div>
+    <div class="settings-field">
+      <div class="settings-label-row">
+        <label class="settings-label" for="excludedPatternsInput">Excluded Active Files</label>
+        <button type="button" class="settings-link-btn" id="btnResetPatterns">Reset defaults</button>
+      </div>
+      <textarea
+        id="excludedPatternsInput"
+        class="settings-textarea mono"
+        rows="2"
+        placeholder=".env, .env.*, *.pem, *.key, credentials*, secrets*"
+      ></textarea>
+      <div class="settings-hint">Comma or newline separated globs blocked from auto-attaching.</div>
+    </div>
+    <div class="settings-actions">
+      <div class="settings-actions-left">
+        <button type="button" class="settings-btn" id="btnSaveSettings">Save</button>
+        <span class="settings-saved" id="settingsSavedBadge" aria-live="polite">Saved</span>
+      </div>
+      <button type="button" class="settings-btn secondary" id="btnOpenVsCodeSettings">VS Code Settings</button>
+    </div>
+  </section>
+
   <main class="messages" id="messages">
     <section class="empty-state" id="emptyState">
       <img class="empty-logo" src="${iconUri}" alt="WesAI" />
       <h1 class="empty-title">Ask WesAI</h1>
       <p class="empty-sub">Explain code, refactor selections, or fix diagnostics right beside your editor.</p>
+      <div class="empty-auth-card" id="emptyAuthCard">
+        <div class="empty-auth-text">Connect Google to sync your saved WesAI Projects, Memories, and profile instructions.</div>
+        <button type="button" class="settings-btn" id="btnEmptySignIn">Sign in with Google</button>
+      </div>
       <div class="starter-list">
         <button type="button" class="starter-btn" data-action="explain">
           <span>Explain active file or selection</span>
@@ -1153,12 +1826,60 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
         placeholder="Ask anything about your code…"
       ></textarea>
       <div class="composer-footer">
-        <select id="modeSelect" aria-label="Reasoning mode">
-          <option value="chat">Chat</option>
-          <option value="thinking">Thinking</option>
-          <option value="search">Search</option>
-          <option value="fast">Fast</option>
-        </select>
+        <div class="footer-controls">
+          <div class="mode-picker" id="modePicker">
+            <button
+              type="button"
+              class="mode-trigger"
+              id="modeTrigger"
+              aria-haspopup="listbox"
+              aria-expanded="false"
+              aria-controls="modeListbox"
+              aria-label="Reasoning mode"
+            >
+              <span id="modeTriggerLabel">Chat</span>
+              <svg class="mode-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 6l4 4 4-4"/>
+              </svg>
+            </button>
+            <div class="mode-menu" id="modeListbox" role="listbox" aria-label="Reasoning mode" hidden>
+              <button type="button" class="mode-option" role="option" data-mode="chat" aria-selected="true" tabindex="-1">
+                <span>Chat</span>
+                <span class="mode-option-hint">Balanced</span>
+              </button>
+              <button type="button" class="mode-option" role="option" data-mode="thinking" aria-selected="false" tabindex="-1">
+                <span>Thinking</span>
+                <span class="mode-option-hint">Deep</span>
+              </button>
+              <button type="button" class="mode-option" role="option" data-mode="search" aria-selected="false" tabindex="-1">
+                <span>Search</span>
+                <span class="mode-option-hint">Web</span>
+              </button>
+              <button type="button" class="mode-option" role="option" data-mode="fast" aria-selected="false" tabindex="-1">
+                <span>Fast</span>
+                <span class="mode-option-hint">Quick</span>
+              </button>
+            </div>
+          </div>
+          <div class="project-picker" id="projectPicker" hidden>
+            <button
+              type="button"
+              class="mode-trigger project-trigger"
+              id="projectTrigger"
+              aria-haspopup="listbox"
+              aria-expanded="false"
+              aria-controls="projectListbox"
+              aria-label="Firebase project context"
+              title="Scope prompt to a saved WesAI project"
+            >
+              <span class="project-trigger-label" id="projectTriggerLabel">All Projects</span>
+              <svg class="mode-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 6l4 4 4-4"/>
+              </svg>
+            </button>
+            <div class="mode-menu" id="projectListbox" role="listbox" aria-label="Firebase project context" hidden></div>
+          </div>
+        </div>
         <button type="submit" class="send-btn" id="btnSend" aria-label="Send message">
           <span id="btnSendLabel">Send</span>
           <svg id="iconSend" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
@@ -1178,8 +1899,31 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
     const emptyStateEl = document.getElementById('emptyState');
     const statusLineEl = document.getElementById('statusLine');
     const hostLabelEl = document.getElementById('hostLabel');
+    const btnAccountEl = document.getElementById('btnAccount');
     const btnTokenEl = document.getElementById('btnToken');
-    const modeSelectEl = document.getElementById('modeSelect');
+    const btnSettingsEl = document.getElementById('btnSettings');
+    const settingsPanelEl = document.getElementById('settingsPanel');
+    const accountSignedOutRowEl = document.getElementById('accountSignedOutRow');
+    const accountSignedInBoxEl = document.getElementById('accountSignedInBox');
+    const accountEmailLabelEl = document.getElementById('accountEmailLabel');
+    const accountStatsLabelEl = document.getElementById('accountStatsLabel');
+    const btnDrawerSignInEl = document.getElementById('btnDrawerSignIn');
+    const btnRefreshContextEl = document.getElementById('btnRefreshContext');
+    const btnSignOutEl = document.getElementById('btnSignOut');
+    const emptyAuthCardEl = document.getElementById('emptyAuthCard');
+    const btnEmptySignInEl = document.getElementById('btnEmptySignIn');
+    const customInstructionsInputEl = document.getElementById('customInstructionsInput');
+    const excludedPatternsInputEl = document.getElementById('excludedPatternsInput');
+    const settingsSavedBadgeEl = document.getElementById('settingsSavedBadge');
+    const modePickerEl = document.getElementById('modePicker');
+    const modeTriggerEl = document.getElementById('modeTrigger');
+    const modeTriggerLabelEl = document.getElementById('modeTriggerLabel');
+    const modeListboxEl = document.getElementById('modeListbox');
+    const modeOptionEls = Array.from(modeListboxEl.querySelectorAll('.mode-option'));
+    const projectPickerEl = document.getElementById('projectPicker');
+    const projectTriggerEl = document.getElementById('projectTrigger');
+    const projectTriggerLabelEl = document.getElementById('projectTriggerLabel');
+    const projectListboxEl = document.getElementById('projectListbox');
     const includeEditorEl = document.getElementById('includeEditor');
     const contextToggleLabelEl = document.getElementById('contextToggleLabel');
     const contextFileLabelEl = document.getElementById('contextFileLabel');
@@ -1193,6 +1937,12 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
     let streamingRawText = '';
     let isStreaming = false;
     let activeEditorContext = null;
+    let currentMode = 'chat';
+    let currentFirebaseUser = null;
+    let currentWorkspaceContext = null;
+    let currentSelectedProjectId = '';
+    let userIncludeEditorPref = true;
+    let savedBadgeTimer = null;
 
     const MODE_LABELS = {
       chat: 'Chat',
@@ -1200,6 +1950,189 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
       search: 'Search',
       fast: 'Fast',
     };
+
+    function setSelectedMode(nextMode) {
+      if (!MODE_LABELS[nextMode]) return;
+      currentMode = nextMode;
+      modeTriggerLabelEl.textContent = MODE_LABELS[nextMode];
+      modeOptionEls.forEach((opt) => {
+        const isSelected = opt.getAttribute('data-mode') === nextMode;
+        opt.setAttribute('aria-selected', isSelected ? 'true' : 'false');
+      });
+    }
+
+    function openModeMenu() {
+      closeProjectMenu(false);
+      modeListboxEl.hidden = false;
+      modeTriggerEl.setAttribute('aria-expanded', 'true');
+      const selectedOpt =
+        modeOptionEls.find((opt) => opt.getAttribute('data-mode') === currentMode) || modeOptionEls[0];
+      if (selectedOpt) selectedOpt.focus();
+    }
+
+    function closeModeMenu(restoreFocus) {
+      if (modeListboxEl.hidden) return;
+      modeListboxEl.hidden = true;
+      modeTriggerEl.setAttribute('aria-expanded', 'false');
+      if (restoreFocus) modeTriggerEl.focus();
+    }
+
+    function openProjectMenu() {
+      closeModeMenu(false);
+      const optionEls = Array.from(projectListboxEl.querySelectorAll('.mode-option'));
+      if (optionEls.length === 0) return;
+      projectListboxEl.hidden = false;
+      projectTriggerEl.setAttribute('aria-expanded', 'true');
+      const selectedOpt =
+        optionEls.find((opt) => opt.getAttribute('aria-selected') === 'true') || optionEls[0];
+      if (selectedOpt) selectedOpt.focus();
+    }
+
+    function closeProjectMenu(restoreFocus) {
+      if (projectListboxEl.hidden) return;
+      projectListboxEl.hidden = true;
+      projectTriggerEl.setAttribute('aria-expanded', 'false');
+      if (restoreFocus) projectTriggerEl.focus();
+    }
+
+    function renderProjectPicker() {
+      const projects = Array.isArray(currentWorkspaceContext && currentWorkspaceContext.projects)
+        ? currentWorkspaceContext.projects
+        : [];
+      if (!currentFirebaseUser) {
+        projectPickerEl.hidden = true;
+        closeProjectMenu(false);
+        return;
+      }
+
+      projectPickerEl.hidden = false;
+      const activeProj = projects.find((p) => p.id === currentSelectedProjectId);
+      const labelText = activeProj
+        ? activeProj.name
+        : projects.length > 0
+          ? 'All Projects'
+          : 'Firebase Sync';
+      projectTriggerLabelEl.textContent = labelText;
+      projectTriggerEl.title = activeProj
+        ? 'Active project: ' + activeProj.name
+        : projects.length > 0
+          ? 'Auto-matching across ' + projects.length + ' saved projects'
+          : 'Firebase memories & profile synced';
+
+      projectListboxEl.replaceChildren();
+
+      const choices = [{ id: '', name: 'All Projects', hint: 'Auto' }].concat(
+        projects.map((p) => ({
+          id: p.id,
+          name: p.name,
+          hint: Array.isArray(p.presetTags) && p.presetTags.length > 0 ? p.presetTags[0] : 'Project',
+        }))
+      );
+
+      choices.forEach((choice, idx) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'mode-option';
+        btn.setAttribute('role', 'option');
+        btn.setAttribute('data-project-id', choice.id);
+        btn.setAttribute('aria-selected', choice.id === currentSelectedProjectId ? 'true' : 'false');
+        btn.setAttribute('tabindex', '-1');
+
+        const nameSpan = document.createElement('span');
+        nameSpan.textContent = choice.name;
+        const hintSpan = document.createElement('span');
+        hintSpan.className = 'mode-option-hint';
+        hintSpan.textContent = choice.hint;
+
+        btn.appendChild(nameSpan);
+        btn.appendChild(hintSpan);
+
+        btn.addEventListener('click', () => {
+          currentSelectedProjectId = choice.id;
+          renderProjectPicker();
+          closeProjectMenu(true);
+          vscode.postMessage({ type: 'selectProject', projectId: choice.id });
+        });
+
+        btn.addEventListener('keydown', (e) => {
+          const allOpts = Array.from(projectListboxEl.querySelectorAll('.mode-option'));
+          if (e.key === 'ArrowDown') {
+            e.preventDefault();
+            allOpts[(idx + 1) % allOpts.length].focus();
+          } else if (e.key === 'ArrowUp') {
+            e.preventDefault();
+            allOpts[(idx - 1 + allOpts.length) % allOpts.length].focus();
+          } else if (e.key === 'Home') {
+            e.preventDefault();
+            allOpts[0].focus();
+          } else if (e.key === 'End') {
+            e.preventDefault();
+            allOpts[allOpts.length - 1].focus();
+          } else if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            currentSelectedProjectId = choice.id;
+            renderProjectPicker();
+            closeProjectMenu(true);
+            vscode.postMessage({ type: 'selectProject', projectId: choice.id });
+          } else if (e.key === 'Escape' || e.key === 'Tab') {
+            closeProjectMenu(e.key === 'Escape');
+          }
+        });
+
+        projectListboxEl.appendChild(btn);
+      });
+    }
+
+    function updateAccountUi(msg) {
+      currentFirebaseUser = msg.firebaseUser || null;
+      currentWorkspaceContext = msg.workspaceContext || null;
+      currentSelectedProjectId = typeof msg.selectedProjectId === 'string' ? msg.selectedProjectId : '';
+      const signingIn = Boolean(msg.isSigningIn);
+
+      btnDrawerSignInEl.disabled = signingIn;
+      btnEmptySignInEl.disabled = signingIn;
+      btnDrawerSignInEl.textContent = signingIn ? 'Connecting…' : 'Sign in';
+      btnEmptySignInEl.textContent = signingIn ? 'Connecting…' : 'Sign in with Google';
+
+      if (currentFirebaseUser) {
+        btnAccountEl.classList.add('configured');
+        btnAccountEl.title = 'Signed in as ' + currentFirebaseUser.email;
+        accountSignedOutRowEl.hidden = true;
+        accountSignedInBoxEl.hidden = false;
+        accountEmailLabelEl.textContent = currentFirebaseUser.email;
+        if (currentWorkspaceContext) {
+          const pCount = Array.isArray(currentWorkspaceContext.projects)
+            ? currentWorkspaceContext.projects.length
+            : 0;
+          const mCount = Number(currentWorkspaceContext.memoryCount || 0);
+          const memStatus = currentWorkspaceContext.memoryEnabled
+            ? mCount + ' memories'
+            : 'Memory paused';
+          accountStatsLabelEl.textContent = pCount + ' projects · ' + memStatus;
+        } else {
+          accountStatsLabelEl.textContent = 'Synced via Firebase · Click Refresh to reload';
+        }
+        emptyAuthCardEl.hidden = true;
+      } else {
+        btnAccountEl.classList.remove('configured');
+        btnAccountEl.title = 'Sign in with Google';
+        accountSignedOutRowEl.hidden = false;
+        accountSignedInBoxEl.hidden = true;
+        emptyAuthCardEl.hidden = Boolean(msg.hasToken);
+      }
+
+      renderProjectPicker();
+    }
+
+    function toggleSettingsPanel(forceOpen) {
+      const nextOpen = typeof forceOpen === 'boolean' ? forceOpen : settingsPanelEl.hidden;
+      settingsPanelEl.hidden = !nextOpen;
+      btnSettingsEl.classList.toggle('active', nextOpen);
+      btnSettingsEl.setAttribute('aria-expanded', nextOpen ? 'true' : 'false');
+      if (nextOpen) {
+        customInstructionsInputEl.focus();
+      }
+    }
 
     function formatHost(urlStr) {
       if (!urlStr) return 'WesAI';
@@ -1228,16 +2161,33 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
 
     function updateContextBar() {
       if (!activeEditorContext) {
+        includeEditorEl.disabled = false;
+        includeEditorEl.checked = userIncludeEditorPref;
         contextFileLabelEl.textContent = 'No active file';
-        contextToggleLabelEl.classList.remove('active');
+        contextFileLabelEl.title = '';
+        contextToggleLabelEl.classList.remove('active', 'excluded');
         return;
       }
       const base = activeEditorContext.fileName.split(/[\\\\/]/).pop() || activeEditorContext.fileName;
+      if (activeEditorContext.excludedByFilter) {
+        const rule = activeEditorContext.matchedPattern || 'excluded';
+        includeEditorEl.checked = false;
+        includeEditorEl.disabled = true;
+        contextFileLabelEl.textContent = base + ' (excluded · ' + rule + ')';
+        contextFileLabelEl.title =
+          activeEditorContext.fileName + ' is excluded from automatic context (' + rule + ')';
+        contextToggleLabelEl.classList.remove('active');
+        contextToggleLabelEl.classList.add('excluded');
+        return;
+      }
+      includeEditorEl.disabled = false;
+      includeEditorEl.checked = userIncludeEditorPref;
       const range = activeEditorContext.hasSelection
         ? ' · L' + activeEditorContext.startLine + '–' + activeEditorContext.endLine
         : '';
       contextFileLabelEl.textContent = base + range;
       contextFileLabelEl.title = activeEditorContext.fileName + range;
+      contextToggleLabelEl.classList.remove('excluded');
       contextToggleLabelEl.classList.toggle('active', includeEditorEl.checked);
     }
 
@@ -1569,7 +2519,7 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
       return body;
     }
 
-    function appendErrorBanner(errorMessage, isAuthError) {
+    function appendErrorBanner(errorMessage, isAuthError, hasFirebaseAuth) {
       const box = document.createElement('div');
       box.className = 'error-banner';
 
@@ -1591,6 +2541,13 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
       actions.appendChild(retryBtn);
 
       if (isAuthError) {
+        const googleBtn = document.createElement('button');
+        googleBtn.type = 'button';
+        googleBtn.className = 'chip-btn';
+        googleBtn.textContent = hasFirebaseAuth ? 'Reconnect Google' : 'Sign in with Google';
+        googleBtn.addEventListener('click', () => vscode.postMessage({ type: 'signInGoogle' }));
+        actions.appendChild(googleBtn);
+
         const keyBtn = document.createElement('button');
         keyBtn.type = 'button';
         keyBtn.className = 'chip-btn';
@@ -1614,11 +2571,13 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
       if (!prompt) return;
       promptInputEl.value = '';
       autoGrowTextarea();
+      const canIncludeEditor =
+        includeEditorEl.checked && !(activeEditorContext && activeEditorContext.excludedByFilter);
       vscode.postMessage({
         type: 'sendPrompt',
         prompt,
-        mode: modeSelectEl.value,
-        includeEditor: includeEditorEl.checked,
+        mode: currentMode,
+        includeEditor: canIncludeEditor,
       });
     });
 
@@ -1630,7 +2589,122 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
       }
     });
 
-    includeEditorEl.addEventListener('change', updateContextBar);
+    includeEditorEl.addEventListener('change', () => {
+      if (activeEditorContext && activeEditorContext.excludedByFilter) return;
+      userIncludeEditorPref = includeEditorEl.checked;
+      updateContextBar();
+    });
+
+    modeTriggerEl.addEventListener('click', () => {
+      if (modeListboxEl.hidden) {
+        openModeMenu();
+      } else {
+        closeModeMenu(false);
+      }
+    });
+
+    modeTriggerEl.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        openModeMenu();
+      }
+    });
+
+    modeOptionEls.forEach((opt, idx) => {
+      opt.addEventListener('click', () => {
+        const modeVal = opt.getAttribute('data-mode');
+        if (modeVal) setSelectedMode(modeVal);
+        closeModeMenu(true);
+      });
+      opt.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          modeOptionEls[(idx + 1) % modeOptionEls.length].focus();
+        } else if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          modeOptionEls[(idx - 1 + modeOptionEls.length) % modeOptionEls.length].focus();
+        } else if (e.key === 'Home') {
+          e.preventDefault();
+          modeOptionEls[0].focus();
+        } else if (e.key === 'End') {
+          e.preventDefault();
+          modeOptionEls[modeOptionEls.length - 1].focus();
+        } else if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          const modeVal = opt.getAttribute('data-mode');
+          if (modeVal) setSelectedMode(modeVal);
+          closeModeMenu(true);
+        } else if (e.key === 'Escape' || e.key === 'Tab') {
+          closeModeMenu(e.key === 'Escape');
+        }
+      });
+    });
+
+    projectTriggerEl.addEventListener('click', () => {
+      if (projectListboxEl.hidden) {
+        openProjectMenu();
+      } else {
+        closeProjectMenu(false);
+      }
+    });
+
+    projectTriggerEl.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        openProjectMenu();
+      }
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!modePickerEl.contains(e.target)) {
+        closeModeMenu(false);
+      }
+      if (!projectPickerEl.contains(e.target)) {
+        closeProjectMenu(false);
+      }
+    });
+    window.addEventListener('blur', () => {
+      closeModeMenu(false);
+      closeProjectMenu(false);
+    });
+
+    btnAccountEl.addEventListener('click', () => {
+      if (currentFirebaseUser) {
+        toggleSettingsPanel();
+      } else {
+        vscode.postMessage({ type: 'signInGoogle' });
+      }
+    });
+    btnDrawerSignInEl.addEventListener('click', () => vscode.postMessage({ type: 'signInGoogle' }));
+    btnEmptySignInEl.addEventListener('click', () => vscode.postMessage({ type: 'signInGoogle' }));
+    btnRefreshContextEl.addEventListener('click', () => vscode.postMessage({ type: 'refreshFirebaseContext' }));
+    btnSignOutEl.addEventListener('click', () => vscode.postMessage({ type: 'signOutFirebase' }));
+
+    btnSettingsEl.addEventListener('click', () => toggleSettingsPanel());
+    document.getElementById('btnCloseSettings').addEventListener('click', () => {
+      toggleSettingsPanel(false);
+      btnSettingsEl.focus();
+    });
+    settingsPanelEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        toggleSettingsPanel(false);
+        btnSettingsEl.focus();
+      }
+    });
+    document.getElementById('btnSaveSettings').addEventListener('click', () => {
+      vscode.postMessage({
+        type: 'saveSettings',
+        customInstructions: customInstructionsInputEl.value,
+        excludedPatterns: excludedPatternsInputEl.value,
+      });
+    });
+    document.getElementById('btnResetPatterns').addEventListener('click', () => {
+      vscode.postMessage({ type: 'resetExcludedPatterns' });
+    });
+    document.getElementById('btnOpenVsCodeSettings').addEventListener('click', () => {
+      vscode.postMessage({ type: 'openVsCodeSettings' });
+    });
+
     document.getElementById('btnClear').addEventListener('click', () => vscode.postMessage({ type: 'clearHistory' }));
     document.getElementById('btnServer').addEventListener('click', () => vscode.postMessage({ type: 'configureServer' }));
     document.getElementById('btnToken').addEventListener('click', () => vscode.postMessage({ type: 'setAuthToken' }));
@@ -1646,14 +2720,43 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
       const msg = event.data || {};
       if (msg.type === 'settings') {
         hostLabelEl.textContent = formatHost(msg.serverUrl);
-        hostLabelEl.title = (msg.serverUrl || 'WesAI') + (msg.hasToken ? ' (API key saved)' : ' (No API key saved)');
+        const authDesc = msg.firebaseUser
+          ? ' (Google: ' + msg.firebaseUser.email + ')'
+          : msg.hasToken
+            ? ' (API key saved)'
+            : ' (Not signed in)';
+        hostLabelEl.title = (msg.serverUrl || 'WesAI') + authDesc;
         btnTokenEl.classList.toggle('configured', Boolean(msg.hasToken));
         btnTokenEl.title = msg.hasToken ? 'API key saved (click to update or clear)' : 'Set API Key';
-        if (msg.defaultMode) modeSelectEl.value = msg.defaultMode;
+        updateAccountUi(msg);
+        if (msg.defaultMode) setSelectedMode(msg.defaultMode);
         if (typeof msg.includeActiveFile === 'boolean') {
-          includeEditorEl.checked = msg.includeActiveFile;
+          userIncludeEditorPref = msg.includeActiveFile;
           updateContextBar();
         }
+        const customInstr = typeof msg.customInstructions === 'string' ? msg.customInstructions : '';
+        if (document.activeElement !== customInstructionsInputEl) {
+          customInstructionsInputEl.value = customInstr;
+        }
+        btnSettingsEl.classList.toggle('configured', Boolean(customInstr.trim()));
+        if (Array.isArray(msg.excludedContextPatterns) && document.activeElement !== excludedPatternsInputEl) {
+          excludedPatternsInputEl.value = msg.excludedContextPatterns.join(', ');
+        }
+      } else if (msg.type === 'authStatus') {
+        const signingIn = Boolean(msg.signingIn);
+        btnDrawerSignInEl.disabled = signingIn;
+        btnEmptySignInEl.disabled = signingIn;
+        btnDrawerSignInEl.textContent = signingIn ? 'Connecting…' : 'Sign in';
+        btnEmptySignInEl.textContent = signingIn ? 'Connecting…' : 'Sign in with Google';
+        statusLineEl.textContent = msg.status || '';
+      } else if (msg.type === 'settingsSaved') {
+        settingsSavedBadgeEl.classList.add('visible');
+        if (savedBadgeTimer) clearTimeout(savedBadgeTimer);
+        savedBadgeTimer = setTimeout(() => {
+          settingsSavedBadgeEl.classList.remove('visible');
+        }, 1800);
+      } else if (msg.type === 'openSettings') {
+        toggleSettingsPanel(true);
       } else if (msg.type === 'editorContext') {
         activeEditorContext = msg.context || null;
         updateContextBar();
@@ -1710,7 +2813,7 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
         streamingBody = null;
         streamingRawText = '';
         setStreamingState(false);
-        appendErrorBanner(msg.error, Boolean(msg.isAuthError));
+        appendErrorBanner(msg.error, Boolean(msg.isAuthError), Boolean(msg.hasFirebaseAuth));
       }
     });
 

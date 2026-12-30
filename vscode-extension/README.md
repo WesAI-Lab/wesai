@@ -39,20 +39,24 @@ code --install-extension wesai-vscode-<version>.vsix
 - `WesAI: Explain Selection` (Editor right-click menu) — Explains highlighted code.
 - `WesAI: Refactor Selection` (Editor right-click menu) — Suggests a cleaner refactor for highlighted code.
 - `WesAI: Fix Errors in Active File` (Editor right-click menu) — Sends active VS Code diagnostics + code *(requires an open editor with warnings/errors)*.
+- `WesAI: Sign In with Google (Firebase Sync)` — Opens your browser to sign in with Google, stores an auto-refreshing Firebase session in VS Code `SecretStorage`, and syncs your Firestore Projects, Memories, and profile instructions.
+- `WesAI: Sign Out of Firebase Account` — Clears the saved Firebase session from VS Code `SecretStorage`.
+- `WesAI: Refresh Firebase Projects & Memories` — Reloads your Firestore Projects & Memories into the sidebar Project picker.
 - `WesAI: Set Server URL` — Updates `wesai.serverUrl` in global VS Code settings.
-- `WesAI: Set or Clear API Key / Auth Token` — Stores credentials securely in VS Code `SecretStorage`.
-  - **Recommended**: Paste a `wesai_sk_...` key generated from your **Admin Dashboard → API Keys & MCP** (long-lived until revoked, and bypasses rate limits).
-  - **Alternative**: Paste a Firebase ID token (short-lived; expires after ~1 hour and will return `401` until refreshed).
+- `WesAI: Set or Clear API Key / Auth Token` — Optional credential fallback in VS Code `SecretStorage` (`wesai_sk_...` Admin API key for headless/unattended usage without Google Sign-In).
+- `WesAI: Open Settings & Instructions` — Opens the sidebar Settings drawer (or click the Gear icon in the sidebar header).
 
 ## Configuration
 
-Open VS Code Settings (`Ctrl+,` / `Cmd+,`) and search for **WesAI**:
+Open VS Code Settings (`Ctrl+,` / `Cmd+,`) and search for **WesAI** (or use the sidebar Gear icon):
 
 - `wesai.serverUrl` *(default: `https://wesai.onrender.com`)*: Your WesAI deployment or local dev URL (pre-configured automatically when downloaded from your WesAI `/vscode-extension` or `/vscode-extention` page).
 - `wesai.defaultMode` *(default: `chat`)*: Reasoning mode used for new prompts (`chat`, `thinking`, `search`, or `fast`).
-- `wesai.includeActiveFileByDefault` *(default: `true`)*: Automatically attaches the active selection or file excerpt (up to 16,000 chars) to chat prompts. Uncheck the composer toggle or turn this off when viewing `.env`, credentials, or sensitive files.
+- `wesai.includeActiveFileByDefault` *(default: `true`)*: Automatically attaches the active selection or file excerpt (up to 16,000 chars) to chat prompts.
+- `wesai.excludedContextPatterns` *(default: `[".env", ".env.*", "*.pem", "*.key", "credentials*", "secrets*"]`)*: Glob patterns automatically blocked from reading or attaching active editor files and diagnostics.
+- `wesai.customInstructions` *(default: `""`)*: Additional custom instructions appended to every WesAI prompt from VS Code.
 
 ## Troubleshooting
 
-- **Missing or invalid credentials (`401`/`403`)**: Click the Key icon in the WesAI sidebar header (or the **Set API Key** button on error banners) to store a valid `wesai_sk_...` key.
+- **Missing or expired credentials (`401`/`403`)**: Click the **Account** icon in the WesAI sidebar header (or **Sign in with Google** on error banners) to connect an auto-refreshing Google session, or click **Set API Key** to save a `wesai_sk_...` key.
 - **Connection errors**: Verify `wesai.serverUrl` has no trailing path and points to a running WesAI server.

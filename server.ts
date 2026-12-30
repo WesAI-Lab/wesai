@@ -32,8 +32,21 @@ import {
 import {
   checkAdminAuthorization,
   PRIMARY_ADMIN_EMAIL,
+  verifyFirebaseIdToken,
   type AdminAccessStatus,
 } from './utils/firebaseTokenVerifier';
+import {
+  AuthRefreshError,
+  createVscodeAuthHandoffStore,
+  refreshFirebaseIdTokenWithApiKey,
+} from './utils/vscodeAuthHandoff';
+import { isValidAuthState } from './utils/vscodeAuthUrl';
+import {
+  FirestoreUserContextError,
+  buildWorkspacePromptInjections,
+  fetchUserFirestoreWorkspaceContext,
+  readFirebaseRuntimeConfig,
+} from './utils/userFirestoreContext';
 import {
   recordGeminiCall,
   setLastQuotaProbeSnapshot,
@@ -732,11 +745,20 @@ const jobRateLimit = createRateLimiter({
   resolveIdentity: resolveRequestRateIdentity,
   message: 'Too many background task requests. Please wait a moment and try again.',
 });
+const vscodeAuthRateLimit = createRateLimiter({
+  limit: 30,
+  windowMs: 60_000,
+  resolveIdentity: resolveRequestRateIdentity,
+  message: 'Too many VS Code authentication attempts. Please wait a moment and try again.',
+});
+const vscodeAuthHandoffStore = createVscodeAuthHandoffStore();
 
 app.post('/api/gemini/image', imageRateLimit);
 app.post('/api/gemini/chat/stream', chatStreamRateLimit);
 app.use('/api/gemini', geminiHelperRateLimit);
 app.post('/api/jobs', jobRateLimit);
+app.use('/api/vscode-extension/auth', vscodeAuthRateLimit);
+app.get('/api/vscode-extension/context', geminiHelperRateLimit);
 app.use(express.json({ limit: '50mb' }));
 
 // Platform health check. This intentionally reports configuration state only;
@@ -804,6 +826,77 @@ app.post('/api/gemini/chat/stream', async (req, res) => {
     return;
   }
 
+  const useFirebaseContext = body.useFirebaseContext === true;
+  const requestedProjectId =
+    typeof body.projectId === 'string' && body.projectId.trim()
+      ? body.projectId.trim().slice(0, 128)
+      : undefined;
+  const preBearerToken = extractBearerToken(req);
+
+  let effectiveUserName = userName;
+  let effectiveCustomInstruction = customInstruction;
+  let effectiveMemoryContext = memoryContext;
+  let effectiveProjectContext = projectContext;
+  let preVerifiedAdmin: boolean | null = null;
+
+  if (useFirebaseContext && preBearerToken && !looksLikeAdminApiKey(preBearerToken)) {
+    let verifiedClaims;
+    try {
+      verifiedClaims = await verifyFirebaseIdToken(preBearerToken);
+    } catch (err) {
+      res.status(401).json({
+        error: err instanceof Error ? err.message : 'Firebase session expired. Please sign in again.',
+      });
+      return;
+    }
+
+    try {
+      const fbConfig = readFirebaseRuntimeConfig();
+      const workspaceCtx = await fetchUserFirestoreWorkspaceContext({
+        idToken: preBearerToken,
+        uid: verifiedClaims.uid,
+        projectId: fbConfig.projectId,
+        firestoreDatabaseId: fbConfig.firestoreDatabaseId,
+      });
+      const injected = buildWorkspacePromptInjections(workspaceCtx, {
+        selectedProjectId: requestedProjectId,
+        messageQuery: newMessage,
+      });
+
+      if (effectiveUserName === 'VS Code Developer' || effectiveUserName === 'Partner') {
+        effectiveUserName =
+          injected.displayName || verifiedClaims.name || effectiveUserName;
+      }
+      if (!effectiveMemoryContext && injected.memoryContext) {
+        effectiveMemoryContext = injected.memoryContext;
+      }
+      if (!effectiveProjectContext && injected.projectContext) {
+        effectiveProjectContext = injected.projectContext;
+      }
+      if (injected.customInstruction) {
+        effectiveCustomInstruction = [injected.customInstruction, effectiveCustomInstruction]
+          .filter(Boolean)
+          .join('\n\n')
+          .slice(0, 8000);
+      }
+    } catch (err) {
+      if (
+        err instanceof FirestoreUserContextError &&
+        (err.statusCode === 401 || err.statusCode === 403)
+      ) {
+        res.status(err.statusCode).json({ error: err.message });
+        return;
+      }
+      console.warn(
+        'VS Code Firebase workspace context lookup warning:',
+        err instanceof Error ? err.message : String(err)
+      );
+    }
+  } else if (useFirebaseContext && !preBearerToken) {
+    res.status(401).json({ error: 'Sign in with Google/Firebase to load workspace context.' });
+    return;
+  }
+
   res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
   res.setHeader('Cache-Control', 'no-cache, no-transform');
   res.setHeader('Connection', 'keep-alive');
@@ -825,9 +918,9 @@ app.post('/api/gemini/chat/stream', async (req, res) => {
   };
 
   try {
-    let isVerifiedAdmin = false;
-    const bearerToken = extractBearerToken(req);
-    if (bearerToken) {
+    let isVerifiedAdmin = preVerifiedAdmin ?? false;
+    const bearerToken = preBearerToken;
+    if (bearerToken && preVerifiedAdmin === null) {
       if (looksLikeAdminApiKey(bearerToken)) {
         const keyCheck = verifyAdminApiKey(bearerToken, 'chat');
         if (!keyCheck.valid) {
@@ -864,12 +957,12 @@ app.post('/api/gemini/chat/stream', async (req, res) => {
     const { model: defaultModeModel, chatConfig } = constructChatConfig(
       mode,
       hasVideo,
-      userName,
+      effectiveUserName,
       newMessage,
-      customInstruction,
-      memoryContext,
+      effectiveCustomInstruction,
+      effectiveMemoryContext,
       skillContext,
-      projectContext,
+      effectiveProjectContext,
       recallContext,
       isVerifiedAdmin,
       artifactContext
@@ -3414,6 +3507,149 @@ async function startServer() {
     } catch (err) {
       res.status(500).json({
         error: err instanceof Error ? err.message : 'Unable to read extension starter bundle.',
+      });
+    }
+  });
+
+  app.post('/api/vscode-extension/auth/handoff', async (req, res) => {
+    const idToken = extractBearerToken(req);
+    if (!idToken || looksLikeAdminApiKey(idToken)) {
+      res.status(401).json({ error: 'Sign in with Google/Firebase first.' });
+      return;
+    }
+
+    const refreshToken =
+      typeof req.body?.refreshToken === 'string' ? req.body.refreshToken.trim() : '';
+    const state = typeof req.body?.state === 'string' ? req.body.state.trim() : '';
+
+    if (!refreshToken || refreshToken.length > 4096) {
+      res.status(400).json({ error: 'Missing or invalid Firebase refresh token.' });
+      return;
+    }
+    if (!isValidAuthState(state)) {
+      res.status(400).json({ error: 'Missing or invalid VS Code auth state parameter.' });
+      return;
+    }
+
+    try {
+      const claims = await verifyFirebaseIdToken(idToken);
+      const expiresAt =
+        typeof claims.exp === 'number' ? claims.exp * 1000 : Date.now() + 3_600_000;
+      const { code, codeExpiresAt } = vscodeAuthHandoffStore.issue({
+        uid: claims.uid,
+        email: claims.email,
+        displayName: claims.name,
+        idToken,
+        refreshToken,
+        expiresAt,
+        state,
+      });
+      res.status(200).json({ code, codeExpiresAt });
+    } catch (err) {
+      res.status(401).json({
+        error: err instanceof Error ? err.message : 'Unable to verify Firebase session.',
+      });
+    }
+  });
+
+  app.post('/api/vscode-extension/auth/exchange', (req, res) => {
+    const code = typeof req.body?.code === 'string' ? req.body.code.trim() : '';
+    const state = typeof req.body?.state === 'string' ? req.body.state.trim() : '';
+    if (!code) {
+      res.status(400).json({ error: 'Authorization code is required.' });
+      return;
+    }
+
+    const record = vscodeAuthHandoffStore.consume(code);
+    if (!record) {
+      res.status(400).json({
+        error: 'Authorization code is invalid or expired. Please start Google sign-in again.',
+      });
+      return;
+    }
+    if (state && record.state !== state) {
+      res.status(400).json({ error: 'Authorization state mismatch.' });
+      return;
+    }
+
+    res.status(200).json({
+      uid: record.uid,
+      email: record.email,
+      displayName: record.displayName,
+      idToken: record.idToken,
+      refreshToken: record.refreshToken,
+      expiresAt: record.expiresAt,
+    });
+  });
+
+  app.post('/api/vscode-extension/auth/refresh', async (req, res) => {
+    const refreshToken =
+      typeof req.body?.refreshToken === 'string' ? req.body.refreshToken.trim() : '';
+    try {
+      const { apiKey } = readFirebaseRuntimeConfig();
+      const refreshed = await refreshFirebaseIdTokenWithApiKey({
+        refreshToken,
+        apiKey,
+      });
+      res.status(200).json(refreshed);
+    } catch (err) {
+      if (err instanceof AuthRefreshError) {
+        res.status(err.statusCode).json({ error: err.message });
+        return;
+      }
+      res.status(502).json({
+        error: err instanceof Error ? err.message : 'Failed to refresh Firebase session.',
+      });
+    }
+  });
+
+  app.get('/api/vscode-extension/context', async (req, res) => {
+    const idToken = extractBearerToken(req);
+    if (!idToken || looksLikeAdminApiKey(idToken)) {
+      res.status(401).json({
+        error: 'Firebase authentication required to read saved projects and memories.',
+      });
+      return;
+    }
+
+    try {
+      const claims = await verifyFirebaseIdToken(idToken);
+      const fbConfig = readFirebaseRuntimeConfig();
+      const workspaceCtx = await fetchUserFirestoreWorkspaceContext({
+        idToken,
+        uid: claims.uid,
+        projectId: fbConfig.projectId,
+        firestoreDatabaseId: fbConfig.firestoreDatabaseId,
+        forceRefresh: req.query.refresh === '1',
+      });
+
+      res.status(200).json({
+        user: {
+          uid: claims.uid,
+          email: claims.email,
+          displayName: workspaceCtx.displayName || claims.name || claims.email,
+        },
+        projects: workspaceCtx.projects.map((p) => ({
+          id: p.id,
+          name: p.name,
+          description: p.description,
+          color: p.color,
+          presetTags: p.presetTags,
+          updatedAt: p.updatedAt,
+        })),
+        memoryCount: workspaceCtx.memories.length,
+        memoryEnabled: workspaceCtx.memoryEnabled,
+        hasMemorySummary: Boolean(workspaceCtx.memorySummary),
+        hasProfileInstruction: Boolean(workspaceCtx.customInstruction),
+        fetchedAt: workspaceCtx.fetchedAt,
+      });
+    } catch (err) {
+      if (err instanceof FirestoreUserContextError) {
+        res.status(err.statusCode).json({ error: err.message });
+        return;
+      }
+      res.status(401).json({
+        error: err instanceof Error ? err.message : 'Could not verify Firebase session.',
       });
     }
   });

@@ -59,8 +59,24 @@
         "title": "WesAI: Set Server URL"
       },
       {
+        "command": "wesai.signIn",
+        "title": "WesAI: Sign In with Google / Firebase"
+      },
+      {
+        "command": "wesai.signOut",
+        "title": "WesAI: Sign Out of Firebase Account"
+      },
+      {
+        "command": "wesai.refreshContext",
+        "title": "WesAI: Refresh Firebase Projects & Memories"
+      },
+      {
         "command": "wesai.setAuthToken",
         "title": "WesAI: Set or Clear API Key / Auth Token"
+      },
+      {
+        "command": "wesai.openSettings",
+        "title": "WesAI: Open Settings & Instructions"
       }
     ],
     "menus": {
@@ -121,6 +137,26 @@
           "type": "boolean",
           "default": true,
           "description": "Automatically include the active editor selection or file excerpt with chat messages."
+        },
+        "wesai.customInstructions": {
+          "type": "string",
+          "default": "",
+          "description": "Additional custom instructions appended to every WesAI prompt from VS Code."
+        },
+        "wesai.excludedContextPatterns": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            ".env",
+            ".env.*",
+            "*.pem",
+            "*.key",
+            "credentials*",
+            "secrets*"
+          ],
+          "description": "Glob patterns excluded from automatic active-file context sharing (for example .env, *.pem, *.key, credentials*, secrets*)."
         }
       }
     }
