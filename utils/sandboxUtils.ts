@@ -12,6 +12,10 @@ import {
   isManifestLanguageOrName,
   parseArtifactManifest,
 } from './artifactManifestUtils';
+import {
+  buildStorageSeedScript,
+  type ArtifactStorageSnapshot,
+} from './artifactStorageBridge';
 
 export { isReactRunnableCode, isJsxOrTsxLanguage, buildMultiFileReactSandboxSrcDoc } from './reactSandboxUtils';
 export { isArtifactManifest, isManifestLanguageOrName, parseArtifactManifest } from './artifactManifestUtils';
@@ -246,8 +250,27 @@ function stripNamedBlocks(source: string, headerRegex: RegExp, consumeTrailingSe
  * `allow-same-origin` and accessing them would otherwise throw SecurityError.
  */
 export const SAFE_STORAGE_SHIM_BODY = `(function(target) {
-  function createMemoryStorage() {
+  function createMemoryStorage(name) {
     var store = Object.create(null);
+    var isBridged = name === 'localStorage' && target.__WESAI_STORAGE_BRIDGED__ === true;
+    if (name === 'localStorage' && target.__WESAI_STORAGE_SEED__ && typeof target.__WESAI_STORAGE_SEED__ === 'object') {
+      var seed = target.__WESAI_STORAGE_SEED__;
+      var seedKeys = Object.keys(seed);
+      for (var i = 0; i < seedKeys.length; i++) {
+        var sk = seedKeys[i];
+        if (typeof seed[sk] === 'string') {
+          store[sk] = seed[sk];
+        }
+      }
+    }
+    function notify(payload) {
+      if (!isBridged) return;
+      try {
+        if (target.parent && target.parent !== target) {
+          target.parent.postMessage(payload, '*');
+        }
+      } catch (_postErr) {}
+    }
     return {
       get length() { return Object.keys(store).length; },
       key: function(index) {
@@ -259,13 +282,19 @@ export const SAFE_STORAGE_SHIM_BODY = `(function(target) {
         return Object.prototype.hasOwnProperty.call(store, key) ? store[key] : null;
       },
       setItem: function(k, v) {
-        store[String(k)] = String(v);
+        var key = String(k);
+        var val = String(v);
+        store[key] = val;
+        notify({ type: 'WESAI_STORAGE_SET', key: key, value: val });
       },
       removeItem: function(k) {
-        delete store[String(k)];
+        var key = String(k);
+        delete store[key];
+        notify({ type: 'WESAI_STORAGE_REMOVE', key: key });
       },
       clear: function() {
         store = Object.create(null);
+        notify({ type: 'WESAI_STORAGE_CLEAR' });
       }
     };
   }
@@ -278,7 +307,7 @@ export const SAFE_STORAGE_SHIM_BODY = `(function(target) {
     } catch (_err) {
       // Blocked by opaque sandbox origin; install safe in-memory fallback below.
     }
-    var mem = createMemoryStorage();
+    var mem = createMemoryStorage(name);
     try {
       Object.defineProperty(target, name, {
         configurable: true,
@@ -562,6 +591,10 @@ const STATIC_THUMBNAIL_STYLE = `<style>html, body { overflow: hidden !important;
 export interface BuildArtifactSrcDocOptions {
   scriptsEnabled?: boolean;
   theme?: 'light' | 'dark';
+  /** Optional parent-persisted storage seed injected synchronously before app code executes. */
+  storageSeed?: ArtifactStorageSnapshot;
+  /** When true, enables postMessage write-back from the iframe's localStorage shim to the parent. */
+  storageBridgeEnabled?: boolean;
 }
 
 /**
@@ -576,13 +609,20 @@ export function buildArtifactSrcDoc(
 ): string {
   const scriptsEnabled = options.scriptsEnabled !== false;
   const theme = options.theme;
+  const storageSeedScript =
+    scriptsEnabled && (options.storageBridgeEnabled || options.storageSeed)
+      ? buildStorageSeedScript(options.storageSeed || {})
+      : '';
+  const headInterceptor = storageSeedScript
+    ? `${storageSeedScript}\n${CONSOLE_INTERCEPTOR_SCRIPT}`
+    : CONSOLE_INTERCEPTOR_SCRIPT;
 
   // 1a. Multi-file React Manifest Sandbox Runner
   if (scriptsEnabled) {
     const manifest = parseArtifactManifest(code, language, fileName);
     if (manifest) {
       const label = fileName || 'React Multi-File Preview';
-      return buildMultiFileReactSandboxSrcDoc(manifest, label, CONSOLE_INTERCEPTOR_SCRIPT, theme);
+      return buildMultiFileReactSandboxSrcDoc(manifest, label, headInterceptor, theme);
     }
   }
 
@@ -590,14 +630,15 @@ export function buildArtifactSrcDoc(
   if (scriptsEnabled && isReactRunnableCode(code, language, fileName)) {
     const isTs = isTypeScriptLanguage(language, fileName);
     const label = fileName || (isTs ? 'React TSX Preview' : 'React JSX Preview');
-    return buildReactSandboxSrcDoc(code, isTs, label, CONSOLE_INTERCEPTOR_SCRIPT, theme);
+    return buildReactSandboxSrcDoc(code, isTs, label, headInterceptor, theme);
   }
 
   // 1c. JS / TS Sandbox Runner (only executes when scripts are enabled)
   if (scriptsEnabled && isScriptRunnableLanguage(language, fileName)) {
     const isTs = isTypeScriptLanguage(language, fileName);
     const label = fileName || (isTs ? 'TypeScript Sandbox Output' : 'JavaScript Sandbox Output');
-    return buildScriptRunnerSrcDoc(code, isTs, label);
+    const base = buildScriptRunnerSrcDoc(code, isTs, label);
+    return storageSeedScript ? base.replace(CONSOLE_INTERCEPTOR_SCRIPT, headInterceptor) : base;
   }
 
   // 2. SVG Handling: Center it and ensure it scales nicely
@@ -627,7 +668,7 @@ export function buildArtifactSrcDoc(
         height: auto;
       }
     </style>
-    ${scriptsEnabled ? CONSOLE_INTERCEPTOR_SCRIPT : STATIC_THUMBNAIL_STYLE}
+    ${scriptsEnabled ? headInterceptor : STATIC_THUMBNAIL_STYLE}
   </head>
   <body>${svgContent}</body>
 </html>`;
@@ -641,7 +682,7 @@ export function buildArtifactSrcDoc(
     trimmedCode.toLowerCase().startsWith('<html');
 
   if (isFullDocument) {
-    const headInjection = scriptsEnabled ? CONSOLE_INTERCEPTOR_SCRIPT : STATIC_THUMBNAIL_STYLE;
+    const headInjection = scriptsEnabled ? headInterceptor : STATIC_THUMBNAIL_STYLE;
     const withHead = trimmedCode.toLowerCase().includes('</head>')
       ? trimmedCode.replace(/<\/head>/i, `${headInjection}</head>`)
       : `${headInjection}\n${trimmedCode}`;
@@ -675,7 +716,7 @@ export function buildArtifactSrcDoc(
         ${bodyColors}
       }
     </style>
-    ${scriptsEnabled ? CONSOLE_INTERCEPTOR_SCRIPT : STATIC_THUMBNAIL_STYLE}
+    ${scriptsEnabled ? headInterceptor : STATIC_THUMBNAIL_STYLE}
   </head>
   <body>
     ${preparedHtml}

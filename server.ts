@@ -20,6 +20,11 @@ import {
 import { extractAttachmentAsText } from './utils/officeParser';
 import { getSystemInstruction } from './utils/promptUtils';
 import {
+  buildArtifactRepairPrompt,
+  MAX_AUTO_REPAIR_ATTEMPTS,
+  validateRepairedArtifactContent,
+} from './utils/artifactRepairUtils';
+import {
   checkAdminAuthorization,
   PRIMARY_ADMIN_EMAIL,
   type AdminAccessStatus,
@@ -1287,6 +1292,146 @@ User: ${userMessage || '(attachment or short message)'}${assistantMessage ? `\nA
     res.json({ title });
   } catch (err: any) {
     res.status(500).json({ error: parseGeminiError(err) });
+  }
+});
+
+// Auto-repair a previewed artifact that failed to compile or threw a runtime error
+app.post('/api/gemini/artifact/repair', async (req, res) => {
+  const code = typeof req.body?.code === 'string' ? req.body.code : '';
+  const language =
+    typeof req.body?.language === 'string' ? req.body.language.trim().slice(0, 32) : 'tsx';
+  const fileName =
+    typeof req.body?.fileName === 'string' ? req.body.fileName.trim().slice(0, 120) : null;
+  const rawErrors = Array.isArray(req.body?.errors) ? req.body.errors : [];
+  const errors = rawErrors
+    .filter((e: unknown): e is string => typeof e === 'string' && e.trim().length > 0)
+    .map((e: string) => e.trim().slice(0, 800))
+    .slice(0, 6);
+  const attempt = Math.min(
+    MAX_AUTO_REPAIR_ATTEMPTS,
+    Math.max(1, Number(req.body?.attempt) || 1)
+  );
+
+  if (!code.trim() || code.length > 120_000) {
+    res.status(400).json({ error: 'Artifact source code is required and must be under 120 KB.' });
+    return;
+  }
+  if (errors.length === 0) {
+    res.status(400).json({ error: 'At least one error message is required for repair.' });
+    return;
+  }
+
+  try {
+    const bundles = getConfiguredClientBundles();
+    const bundleBySlot = new Map(bundles.map((b) => [b.slot.slotId, b]));
+    const prompt = buildArtifactRepairPrompt({
+      code,
+      language,
+      fileName,
+      errors,
+      attempt,
+    });
+
+    const { models: modelsToTry } = resolveGeminiModelChain({
+      defaultModelForMode: TEXT_MODEL,
+      pinnedModel: getEffectivePinnedGeminiModel(req.body?.preferredModel),
+      fallbackModels: FALLBACK_MODELS,
+      supportsFallback: true,
+    });
+    const attempts = geminiKeyPool.planAttempts(
+      bundles.map((b) => b.slot),
+      modelsToTry
+    );
+
+    let rawText = '';
+    let lastError: any = null;
+
+    for (const plan of attempts) {
+      const attemptStartedAt = Date.now();
+      const bundle = bundleBySlot.get(plan.slot.slotId) ?? bundles[0];
+      try {
+        const response = await bundle.ai.models.generateContent({
+          model: plan.model,
+          contents: prompt,
+          config: {
+            responseMimeType: 'application/json',
+            temperature: 0.15,
+            maxOutputTokens: 8192,
+          },
+        });
+        geminiKeyPool.recordSuccess(plan.slot.slotId, plan.model);
+        const u = (response as any)?.usageMetadata;
+        recordGeminiCall({
+          endpoint: 'artifact-repair',
+          model: plan.model,
+          ok: true,
+          statusCode: 200,
+          latencyMs: Date.now() - attemptStartedAt,
+          inputTokens: Number(u?.promptTokenCount) || 0,
+          outputTokens: Number(u?.candidatesTokenCount) || 0,
+          totalTokens: Number(u?.totalTokenCount) || 0,
+        });
+        rawText = response.text?.trim() || '';
+        if (rawText) break;
+      } catch (err: any) {
+        lastError = err;
+        const parsedMsg = parseGeminiError(err);
+        const { isQuota, isAuthOrBilling } = classifyGeminiFailure(err, parsedMsg);
+        geminiKeyPool.recordFailure({
+          slotId: plan.slot.slotId,
+          model: plan.model,
+          isQuotaError: isQuota,
+          isAuthOrBillingError: isAuthOrBilling,
+          errorSummary: parsedMsg,
+        });
+        recordGeminiCall({
+          endpoint: 'artifact-repair',
+          model: plan.model,
+          ok: false,
+          statusCode: typeof err?.status === 'number' ? err.status : isQuota ? 429 : 500,
+          latencyMs: Date.now() - attemptStartedAt,
+          isQuotaError: isQuota,
+          errorSummary: parsedMsg,
+        });
+      }
+    }
+
+    if (!rawText) {
+      if (lastError) throw lastError;
+      res.status(502).json({ error: 'Auto-repair did not return a response.' });
+      return;
+    }
+
+    let parsedPayload: { content?: unknown; summary?: unknown } | null = null;
+    try {
+      const cleaned = rawText.replace(/^```json\s*/i, '').replace(/\s*```$/, '').trim();
+      parsedPayload = JSON.parse(cleaned);
+    } catch {
+      res.status(422).json({ error: 'Auto-repair returned invalid JSON payload.' });
+      return;
+    }
+
+    const candidateContent = typeof parsedPayload?.content === 'string' ? parsedPayload.content : '';
+    const summary =
+      typeof parsedPayload?.summary === 'string' && parsedPayload.summary.trim()
+        ? parsedPayload.summary.trim().slice(0, 140)
+        : 'Fixed sandbox error.';
+
+    const validated = validateRepairedArtifactContent(candidateContent, code, language, fileName);
+    if (!validated.ok) {
+      res.status(422).json({ error: validated.reason });
+      return;
+    }
+
+    res.json({
+      content: validated.content,
+      summary,
+      attempt,
+    });
+  } catch (err: any) {
+    const parsedMsg = parseGeminiError(err);
+    const { isQuota } = classifyGeminiFailure(err, parsedMsg);
+    res.status(isQuota ? 429 : 500).json({ error: parsedMsg });
   }
 });
 

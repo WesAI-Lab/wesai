@@ -509,12 +509,65 @@ function escapeStyleClose(css: string): string {
  * sandbox iframe srcDoc using Sucrase CJS module factories + an esm.sh import map
  * for external npm packages.
  */
+const MANIFEST_CACHE_MAX = 24;
+const MANIFEST_SRCDOC_TOKEN = '__WESAI_HEAD_INTERCEPTOR__';
+const manifestSrcDocCache = new Map<string, string>();
+
+function hashManifestCacheKey(manifest: ArtifactManifest, title: string, theme?: 'light' | 'dark'): string {
+  const parts = [title, theme || 'auto', manifest.entry];
+  for (const file of manifest.files) {
+    parts.push(`${file.path}:${file.content.length}:${file.content}`);
+  }
+  const raw = parts.join('\u0000');
+  let h1 = 2166136261;
+  let h2 = 5381;
+  for (let i = 0; i < raw.length; i += 1) {
+    const code = raw.charCodeAt(i);
+    h1 ^= code;
+    h1 = Math.imul(h1, 16777619);
+    h2 = Math.imul(h2, 33) ^ code;
+  }
+  return `m_${(h1 >>> 0).toString(36)}_${(h2 >>> 0).toString(36)}_${raw.length}`;
+}
+
+export function clearManifestSrcDocCache(): void {
+  manifestSrcDocCache.clear();
+}
+
+export function getManifestSrcDocCacheSize(): number {
+  return manifestSrcDocCache.size;
+}
+
 export function buildMultiFileReactSandboxSrcDoc(
   manifest: ArtifactManifest,
   title: string,
   consoleInterceptorScript: string,
   theme?: 'light' | 'dark'
 ): string {
+  const cacheKey = hashManifestCacheKey(manifest, title, theme);
+  const cachedTemplate = manifestSrcDocCache.get(cacheKey);
+  if (cachedTemplate) {
+    // Refresh LRU order
+    manifestSrcDocCache.delete(cacheKey);
+    manifestSrcDocCache.set(cacheKey, cachedTemplate);
+    return cachedTemplate.replace(MANIFEST_SRCDOC_TOKEN, () => consoleInterceptorScript);
+  }
+
+  const template = compileMultiFileReactSandboxTemplate(manifest, title, theme);
+  if (manifestSrcDocCache.size >= MANIFEST_CACHE_MAX) {
+    const oldestKey = manifestSrcDocCache.keys().next().value;
+    if (oldestKey !== undefined) manifestSrcDocCache.delete(oldestKey);
+  }
+  manifestSrcDocCache.set(cacheKey, template);
+  return template.replace(MANIFEST_SRCDOC_TOKEN, () => consoleInterceptorScript);
+}
+
+function compileMultiFileReactSandboxTemplate(
+  manifest: ArtifactManifest,
+  title: string,
+  theme?: 'light' | 'dark'
+): string {
+  const consoleInterceptorScript = MANIFEST_SRCDOC_TOKEN;
   const availablePaths = new Set(manifest.files.map((f) => f.path));
   const externalPackages = new Set<string>(['react', 'react-dom/client']);
   const blocked: string[] = [];

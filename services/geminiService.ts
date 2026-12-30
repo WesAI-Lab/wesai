@@ -436,3 +436,47 @@ User: ${clippedUser || '(attachment or short message)'}${clippedAssistant ? `\nA
   return result;
 };
 
+export interface RepairArtifactParams {
+  code: string;
+  language: string;
+  fileName?: string | null;
+  errors: string[];
+  attempt: number;
+  signal?: AbortSignal;
+}
+
+export interface RepairArtifactResponse {
+  content: string;
+  summary: string;
+  attempt: number;
+}
+
+export const repairArtifactWithAI = async (
+  params: RepairArtifactParams
+): Promise<RepairArtifactResponse> => {
+  const preferredModel = getStoredGeminiModelSelection() ?? undefined;
+  const response = await fetch('/api/gemini/artifact/repair', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    signal: params.signal,
+    body: JSON.stringify({
+      code: params.code,
+      language: params.language,
+      fileName: params.fileName ?? null,
+      errors: params.errors.slice(0, 6),
+      attempt: params.attempt,
+      preferredModel,
+    }),
+  });
+
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || typeof data?.content !== 'string') {
+    throw new Error(data?.error || 'Could not auto-repair artifact.');
+  }
+
+  return {
+    content: data.content,
+    summary: typeof data.summary === 'string' ? data.summary : 'Fixed sandbox error.',
+    attempt: typeof data.attempt === 'number' ? data.attempt : params.attempt,
+  };
+};

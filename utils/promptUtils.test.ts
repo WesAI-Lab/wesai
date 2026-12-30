@@ -25,7 +25,7 @@ describe('promptUtils (verified admin Founder Mode gate)', () => {
     assert.match(instruction, /BASE64/);
     assert.match(instruction, /NO relative local imports/);
     assert.match(instruction, /esm\.sh/);
-    assert.match(instruction, /in-memory `localStorage`\/`sessionStorage` shim/);
+    assert.match(instruction, /safely bridges `localStorage` to a per-artifact store/);
     assert.match(instruction, /try\/catch/);
   });
 });

@@ -1,5 +1,11 @@
 import React, { useMemo, useEffect, useRef, useState } from 'react';
 import { buildArtifactSrcDoc } from '../utils/sandboxUtils';
+import {
+  applyArtifactStorageMutation,
+  hasArtifactStorageData,
+  isValidStorageBridgeMessage,
+  readArtifactStorageSnapshot,
+} from '../utils/artifactStorageBridge';
 
 export interface ConsoleLogEntry {
   level: 'log' | 'warn' | 'error';
@@ -12,6 +18,9 @@ interface ArtifactPreviewProps {
   language: string;
   fileName?: string | null;
   fullHeight?: boolean;
+  /** Stable artifact key enabling isolated per-artifact localStorage persistence across edits and reloads. */
+  storageKey?: string | null;
+  onStorageChange?: (hasData: boolean) => void;
   onLogEntry?: (entry: ConsoleLogEntry) => void;
 }
 
@@ -39,18 +48,20 @@ const ArtifactPreview: React.FC<ArtifactPreviewProps> = ({
   language,
   fileName,
   fullHeight = false,
+  storageKey = null,
+  onStorageChange,
   onLogEntry,
 }) => {
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const theme = useDocumentTheme();
 
   useEffect(() => {
-    if (!onLogEntry) return;
+    if (!onLogEntry && !storageKey) return;
     const handleMessage = (event: MessageEvent) => {
       if (!iframeRef.current || event.source !== iframeRef.current.contentWindow) {
         return;
       }
-      if (event.data && event.data.type === 'WESAI_CONSOLE') {
+      if (event.data && event.data.type === 'WESAI_CONSOLE' && onLogEntry) {
         const level =
           event.data.level === 'warn' || event.data.level === 'error'
             ? event.data.level
@@ -60,16 +71,28 @@ const ArtifactPreview: React.FC<ArtifactPreviewProps> = ({
           message: String(event.data.message ?? ''),
           timestamp: typeof event.data.timestamp === 'number' ? event.data.timestamp : Date.now(),
         });
+        return;
+      }
+      if (storageKey && isValidStorageBridgeMessage(event.data)) {
+        const changed = applyArtifactStorageMutation(storageKey, event.data);
+        if (changed && onStorageChange) {
+          onStorageChange(hasArtifactStorageData(storageKey));
+        }
       }
     };
     window.addEventListener('message', handleMessage);
     return () => window.removeEventListener('message', handleMessage);
-  }, [onLogEntry]);
+  }, [onLogEntry, storageKey, onStorageChange]);
 
-  const srcDoc = useMemo(
-    () => buildArtifactSrcDoc(code, language, fileName, { scriptsEnabled: true, theme }),
-    [code, language, fileName, theme]
-  );
+  const srcDoc = useMemo(() => {
+    const storageSeed = storageKey ? readArtifactStorageSnapshot(storageKey) : undefined;
+    return buildArtifactSrcDoc(code, language, fileName, {
+      scriptsEnabled: true,
+      theme,
+      storageSeed,
+      storageBridgeEnabled: Boolean(storageKey),
+    });
+  }, [code, language, fileName, theme, storageKey]);
 
   return (
     <div

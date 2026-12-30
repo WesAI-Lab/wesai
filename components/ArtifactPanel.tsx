@@ -89,6 +89,15 @@ import {
   serializeArtifactManifest,
   updateManifestFileContent,
 } from '../utils/artifactManifestUtils';
+import {
+  clearArtifactStorage,
+  hasArtifactStorageData,
+} from '../utils/artifactStorageBridge';
+import {
+  computeRepairErrorSignature,
+  MAX_AUTO_REPAIR_ATTEMPTS,
+} from '../utils/artifactRepairUtils';
+import { repairArtifactWithAI } from '../services/geminiService';
 
 const MIN_WIDTH = ARTIFACT_MIN_WIDTH_PX;
 
@@ -189,9 +198,25 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({
     [pushConsoleLog]
   );
 
+  const [hasSavedAppData, setHasSavedAppData] = useState(false);
+  const [autoRepairEnabled, setAutoRepairEnabled] = useState(true);
+  const [repairStatus, setRepairStatus] = useState<'idle' | 'repairing' | 'repaired' | 'failed'>('idle');
+  const [repairAttemptCount, setRepairAttemptCount] = useState(0);
+  const [repairNote, setRepairNote] = useState<string | null>(null);
+  const repairAttemptsRef = useRef(0);
+  const attemptedErrorSigsRef = useRef<Set<string>>(new Set());
+  const repairAbortRef = useRef<AbortController | null>(null);
+
   const errorCount = useMemo(() => consoleLogs.filter((l) => l.level === 'error').length, [consoleLogs]);
 
   const handleReloadPreview = useCallback(() => {
+    repairAbortRef.current?.abort();
+    repairAbortRef.current = null;
+    repairAttemptsRef.current = 0;
+    attemptedErrorSigsRef.current.clear();
+    setRepairStatus('idle');
+    setRepairAttemptCount(0);
+    setRepairNote(null);
     clearConsoleLogs();
     setIsConsoleOpen(false);
     bumpRefreshKey();
@@ -498,6 +523,13 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({
     setVersionNote('');
     setDraftContent(activeArtifact.content);
     originalContentRef.current = activeArtifact.content;
+    repairAbortRef.current?.abort();
+    repairAbortRef.current = null;
+    repairAttemptsRef.current = 0;
+    attemptedErrorSigsRef.current.clear();
+    setRepairStatus('idle');
+    setRepairAttemptCount(0);
+    setRepairNote(null);
     const openingManifest =
       activeArtifact.kind === 'code'
         ? parseArtifactManifest(
@@ -940,6 +972,126 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({
     minimizeArtifact,
     requestChatFocus,
     setArtifactContextEnabled,
+  ]);
+
+  const handleResetAppData = useCallback(() => {
+    if (!artifactKey) return;
+    clearArtifactStorage(artifactKey);
+    setHasSavedAppData(false);
+    bumpRefreshKey();
+    addToast('Cleared saved app data for this artifact', 'info');
+  }, [artifactKey, bumpRefreshKey, addToast]);
+
+  useEffect(() => {
+    setHasSavedAppData(hasArtifactStorageData(artifactKey));
+  }, [artifactKey, refreshKey]);
+
+  // Abort any in-flight repair when unmounting or turning auto-repair off
+  useEffect(() => {
+    if (!autoRepairEnabled && repairAbortRef.current) {
+      repairAbortRef.current.abort();
+      repairAbortRef.current = null;
+      setRepairStatus('idle');
+    }
+  }, [autoRepairEnabled]);
+
+  useEffect(() => {
+    return () => {
+      repairAbortRef.current?.abort();
+      repairAbortRef.current = null;
+    };
+  }, []);
+
+  // Automatic self-repair loop: catches compile/runtime errors, patches with AI (max 2 retries), and reloads
+  useEffect(() => {
+    if (
+      !activeArtifact ||
+      !isRunnablePreviewArtifact ||
+      viewMode !== 'preview' ||
+      !autoRepairEnabled ||
+      isEditing ||
+      repairStatus === 'repairing'
+    ) {
+      return;
+    }
+
+    const errors = consoleLogs.filter((l) => l.level === 'error').map((l) => l.message);
+    if (errors.length === 0) return;
+
+    const currentCode = activeArtifact.content;
+    const sig = computeRepairErrorSignature(currentCode, errors);
+    if (attemptedErrorSigsRef.current.has(sig)) return;
+    if (repairAttemptsRef.current >= MAX_AUTO_REPAIR_ATTEMPTS) {
+      setRepairStatus('failed');
+      setRepairNote('Max auto-repair attempts reached.');
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      if (attemptedErrorSigsRef.current.has(sig)) return;
+      if (repairAttemptsRef.current >= MAX_AUTO_REPAIR_ATTEMPTS) return;
+
+      attemptedErrorSigsRef.current.add(sig);
+      const nextAttempt = repairAttemptsRef.current + 1;
+      repairAttemptsRef.current = nextAttempt;
+      setRepairAttemptCount(nextAttempt);
+      setRepairStatus('repairing');
+      setRepairNote(null);
+
+      const controller = new AbortController();
+      repairAbortRef.current = controller;
+
+      void repairArtifactWithAI({
+        code: currentCode,
+        language: activeArtifact.kind === 'svg' ? 'svg' : activeArtifact.language,
+        fileName: activeArtifact.fileName,
+        errors,
+        attempt: nextAttempt,
+        signal: controller.signal,
+      })
+        .then((result) => {
+          if (controller.signal.aborted) return;
+          setDiffBaseline({
+            content: currentCode,
+            label: `Before auto-repair (${nextAttempt}/${MAX_AUTO_REPAIR_ATTEMPTS})`,
+          });
+          updateActiveArtifactContent(result.content);
+          setDraftContent(result.content);
+          clearConsoleLogs();
+          setIsConsoleOpen(false);
+          setRepairStatus('repaired');
+          setRepairNote(result.summary);
+          bumpRefreshKey();
+          addToast(`Auto-repaired (${nextAttempt}/${MAX_AUTO_REPAIR_ATTEMPTS}): ${result.summary}`, 'success');
+        })
+        .catch((err) => {
+          if (controller.signal.aborted) return;
+          const msg = err instanceof Error ? err.message : 'Auto-repair failed.';
+          setRepairStatus('failed');
+          setRepairNote(msg);
+          setIsConsoleOpen(true);
+        })
+        .finally(() => {
+          if (repairAbortRef.current === controller) {
+            repairAbortRef.current = null;
+          }
+        });
+    }, 650);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    activeArtifact,
+    isRunnablePreviewArtifact,
+    viewMode,
+    autoRepairEnabled,
+    isEditing,
+    repairStatus,
+    consoleLogs,
+    setDiffBaseline,
+    updateActiveArtifactContent,
+    clearConsoleLogs,
+    bumpRefreshKey,
+    addToast,
   ]);
 
   const handleFixWithWesAI = useCallback(() => {
@@ -2349,6 +2501,8 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({
                 code={isEditing ? draftContent : activeArtifact.content}
                 language={activeArtifact.kind === 'svg' ? 'svg' : activeArtifact.language}
                 fileName={activeArtifact.fileName}
+                storageKey={artifactKey}
+                onStorageChange={setHasSavedAppData}
                 fullHeight
                 onLogEntry={handleConsoleLogEntry}
               />
@@ -2396,7 +2550,52 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({
                 </button>
 
                 <div className="flex items-center gap-1.5 shrink-0">
-                  {errorCount > 0 && (
+                  {repairStatus === 'repairing' ? (
+                    <span
+                      role="status"
+                      className="inline-flex items-center gap-1.5 px-2 min-h-[28px] text-[11px] font-medium text-accent-ink whitespace-nowrap"
+                    >
+                      <RotateCw size={12} className="animate-spin shrink-0" aria-hidden="true" />
+                      <span>Repairing {repairAttemptCount}/{MAX_AUTO_REPAIR_ATTEMPTS}</span>
+                    </span>
+                  ) : repairStatus === 'repaired' && errorCount === 0 ? (
+                    <span
+                      title={repairNote || 'Auto-repaired successfully'}
+                      className="inline-flex items-center gap-1 px-2 min-h-[28px] text-[11px] font-medium text-emerald-600 dark:text-emerald-400 whitespace-nowrap"
+                    >
+                      <Check size={12} aria-hidden="true" />
+                      <span className="hidden sm:inline">Auto-repaired</span>
+                    </span>
+                  ) : null}
+
+                  <button
+                    type="button"
+                    onClick={() => setAutoRepairEnabled((prev) => !prev)}
+                    aria-pressed={autoRepairEnabled}
+                    title={autoRepairEnabled ? 'Auto-repair is on (max 2 retries)' : 'Auto-repair is off'}
+                    className={clsx(
+                      'hidden sm:inline-flex items-center gap-1 px-2 min-h-[28px] rounded-md text-[11px] font-medium transition-colors whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-primary',
+                      autoRepairEnabled
+                        ? 'text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200/70 dark:hover:bg-white/10'
+                        : 'text-zinc-400 dark:text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300'
+                    )}
+                  >
+                    <span>Auto-repair {autoRepairEnabled ? 'on' : 'off'}</span>
+                  </button>
+
+                  {hasSavedAppData && (
+                    <button
+                      type="button"
+                      onClick={handleResetAppData}
+                      className="inline-flex items-center gap-1 px-2 min-h-[32px] lg:min-h-[28px] rounded-md text-[11px] font-medium text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-colors whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                      title="Clear saved local app data for this artifact"
+                    >
+                      <RotateCcw size={12} aria-hidden="true" />
+                      <span className="hidden sm:inline">Reset data</span>
+                    </button>
+                  )}
+
+                  {errorCount > 0 && repairStatus !== 'repairing' && (
                     <button
                       type="button"
                       onClick={handleFixWithWesAI}
