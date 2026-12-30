@@ -5,6 +5,7 @@ export interface ClientUserQuotaSnapshot {
   resetAt: number;
   secondsUntilReset: number;
   unlimited: boolean;
+  persisted?: boolean;
   limits: {
     chatRequests: number;
     imageRequests: number;

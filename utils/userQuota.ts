@@ -18,6 +18,7 @@ export interface UserQuotaSnapshot {
   resetAt: number;
   secondsUntilReset: number;
   unlimited: boolean;
+  persisted?: boolean;
   limits: UserQuotaLimits;
   usage: UserQuotaUsage;
   remaining: {
@@ -97,12 +98,23 @@ interface QuotaBucket {
   chatRequests: number;
   imageRequests: number;
   tokens: number;
+  persisted: boolean;
+}
+
+function clampNonNegInt(value: unknown, max: number): number {
+  const num = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(num) || num <= 0) return 0;
+  return Math.min(max, Math.floor(num));
 }
 
 function toPercent(used: number, limit: number): number {
   if (limit <= 0) return 0;
   return Math.min(100, Math.round((used / limit) * 1000) / 10);
 }
+
+export const MAX_STORED_QUOTA_CHAT_REQUESTS = 100_000;
+export const MAX_STORED_QUOTA_IMAGE_REQUESTS = 100_000;
+export const MAX_STORED_QUOTA_TOKENS = 50_000_000;
 
 export function createUserQuotaStore(opts: UserQuotaStoreOptions = {}) {
   const now = opts.now ?? Date.now;
@@ -136,6 +148,7 @@ export function createUserQuotaStore(opts: UserQuotaStoreOptions = {}) {
         chatRequests: 0,
         imageRequests: 0,
         tokens: 0,
+        persisted: false,
       };
       buckets.set(safeKey, entry);
     }
@@ -154,6 +167,7 @@ export function createUserQuotaStore(opts: UserQuotaStoreOptions = {}) {
       resetAt,
       secondsUntilReset,
       unlimited,
+      ...(bucket.persisted ? { persisted: true } : {}),
       limits: { ...limits },
       usage: {
         chatRequests: bucket.chatRequests,
@@ -174,6 +188,64 @@ export function createUserQuotaStore(opts: UserQuotaStoreOptions = {}) {
   };
 
   return {
+    getCurrentDateKey(): string {
+      return getQuotaUtcDateKey(now());
+    },
+
+    hasBucket(identity: RateLimitIdentity, dateKey?: string): boolean {
+      const targetDate = dateKey ?? getQuotaUtcDateKey(now());
+      const bucket = buckets.get(identity.key || 'ip:unknown');
+      return Boolean(bucket && bucket.dateKey === targetDate);
+    },
+
+    getBucketUsage(identity: RateLimitIdentity, dateKey?: string): UserQuotaUsage | null {
+      const targetDate = dateKey ?? getQuotaUtcDateKey(now());
+      const bucket = buckets.get(identity.key || 'ip:unknown');
+      if (!bucket || bucket.dateKey !== targetDate) return null;
+      return {
+        chatRequests: bucket.chatRequests,
+        imageRequests: bucket.imageRequests,
+        tokens: bucket.tokens,
+      };
+    },
+
+    hydrateUsage(
+      identity: RateLimitIdentity,
+      usage: Partial<UserQuotaUsage>,
+      options?: { dateKey?: string; persisted?: boolean }
+    ): UserQuotaSnapshot {
+      const time = now();
+      const todayKey = getQuotaUtcDateKey(time);
+      const targetDate = options?.dateKey ?? todayKey;
+      const bucket = getOrCreateBucket(identity.key, todayKey);
+      if (targetDate === todayKey) {
+        bucket.chatRequests = Math.max(
+          bucket.chatRequests,
+          clampNonNegInt(usage.chatRequests, MAX_STORED_QUOTA_CHAT_REQUESTS)
+        );
+        bucket.imageRequests = Math.max(
+          bucket.imageRequests,
+          clampNonNegInt(usage.imageRequests, MAX_STORED_QUOTA_IMAGE_REQUESTS)
+        );
+        bucket.tokens = Math.max(
+          bucket.tokens,
+          clampNonNegInt(usage.tokens, MAX_STORED_QUOTA_TOKENS)
+        );
+        if (options?.persisted) {
+          bucket.persisted = true;
+        }
+      }
+      return buildSnapshot(bucket, identity.isAdmin, time);
+    },
+
+    markPersisted(identity: RateLimitIdentity, dateKey?: string): void {
+      const targetDate = dateKey ?? getQuotaUtcDateKey(now());
+      const bucket = buckets.get(identity.key || 'ip:unknown');
+      if (bucket && bucket.dateKey === targetDate) {
+        bucket.persisted = true;
+      }
+    },
+
     peek(identity: RateLimitIdentity): UserQuotaSnapshot {
       const time = now();
       const todayKey = getQuotaUtcDateKey(time);
@@ -181,7 +253,7 @@ export function createUserQuotaStore(opts: UserQuotaStoreOptions = {}) {
       const activeBucket =
         bucket && bucket.dateKey === todayKey
           ? bucket
-          : { dateKey: todayKey, chatRequests: 0, imageRequests: 0, tokens: 0 };
+          : { dateKey: todayKey, chatRequests: 0, imageRequests: 0, tokens: 0, persisted: false };
       return buildSnapshot(activeBucket, identity.isAdmin, time);
     },
 
@@ -223,9 +295,15 @@ export function createUserQuotaStore(opts: UserQuotaStoreOptions = {}) {
       }
 
       if (kind === 'image') {
-        bucket.imageRequests += safeCount;
+        bucket.imageRequests = Math.min(
+          MAX_STORED_QUOTA_IMAGE_REQUESTS,
+          bucket.imageRequests + safeCount
+        );
       } else {
-        bucket.chatRequests += safeCount;
+        bucket.chatRequests = Math.min(
+          MAX_STORED_QUOTA_CHAT_REQUESTS,
+          bucket.chatRequests + safeCount
+        );
       }
 
       return {
@@ -240,7 +318,7 @@ export function createUserQuotaStore(opts: UserQuotaStoreOptions = {}) {
       const bucket = getOrCreateBucket(identity.key, todayKey);
       const safeTokens = Number.isFinite(totalTokens) ? Math.max(0, Math.floor(totalTokens)) : 0;
       if (safeTokens > 0) {
-        bucket.tokens += safeTokens;
+        bucket.tokens = Math.min(MAX_STORED_QUOTA_TOKENS, bucket.tokens + safeTokens);
       }
       return buildSnapshot(bucket, identity.isAdmin, time);
     },
@@ -250,6 +328,8 @@ export function createUserQuotaStore(opts: UserQuotaStoreOptions = {}) {
     },
   };
 }
+
+export type UserQuotaStore = ReturnType<typeof createUserQuotaStore>;
 
 export function applyQuotaHeaders(
   res: Response,

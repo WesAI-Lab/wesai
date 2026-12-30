@@ -230,14 +230,18 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isBoundedNonNegInt(val, maxVal) {
+      return val is int && val >= 0 && val <= maxVal;
+    }
+
     function isValidUserDailyQuota(data, userId, dateKey) {
       return data.keys().hasAll(['dateKey', 'userId', 'chatRequests', 'imageRequests', 'tokens', 'createdAt', 'updatedAt'])
         && data.keys().hasOnly(['dateKey', 'userId', 'chatRequests', 'imageRequests', 'tokens', 'createdAt', 'updatedAt'])
         && data.dateKey is string && data.dateKey == dateKey && isValidDateKey(data.dateKey)
         && data.userId is string && data.userId == userId && data.userId == request.auth.uid && isValidId(data.userId)
-        && isNonNegNumber(data.chatRequests)
-        && isNonNegNumber(data.imageRequests)
-        && isNonNegNumber(data.tokens)
+        && isBoundedNonNegInt(data.chatRequests, 100000)
+        && isBoundedNonNegInt(data.imageRequests, 100000)
+        && isBoundedNonNegInt(data.tokens, 50000000)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -640,12 +644,14 @@ service cloud.firestore {
           && incoming().dateKey == existing().dateKey
           && incoming().userId == existing().userId
           && incoming().createdAt == existing().createdAt
+          && incoming().chatRequests >= existing().chatRequests
+          && incoming().imageRequests >= existing().imageRequests
+          && incoming().tokens >= existing().tokens
           && incoming().updatedAt == request.time
           && incoming().diff(existing()).affectedKeys().hasOnly(['chatRequests', 'imageRequests', 'tokens', 'updatedAt']);
 
-        allow delete: if isValidId(userId) && isValidDateKey(dateKey)
-          && isVerifiedOwner(userId)
-          && existing().userId == request.auth.uid;
+        // Prevent users from wiping daily quota counters via direct client deletion
+        allow delete: if false;
       }
 
       // User-owned reusable artifact templates (private by default, optionally mirrored to publicTemplates)

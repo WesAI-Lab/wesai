@@ -74,3 +74,41 @@ test('userQuotaStore enforces chat, image, and token limits and resets cleanly a
   assert.equal(tokenBlocked.allowed, false);
   assert.equal(tokenBlocked.exceededKind, 'tokens');
 });
+
+test('hydrateUsage merges persisted counts monotonically and marks snapshots persisted', () => {
+  const fixedNow = Date.UTC(2026, 11, 30, 10, 0, 0);
+  const store = createUserQuotaStore({
+    now: () => fixedNow,
+    limits: { chatRequests: 20, imageRequests: 5, tokens: 10_000 },
+  });
+  const user = { key: 'uid:alice', isAdmin: false };
+
+  store.checkAndConsume(user, 'chat');
+  const hydrated = store.hydrateUsage(
+    user,
+    { chatRequests: 8, imageRequests: 2, tokens: 4200 },
+    { dateKey: '2026-12-30', persisted: true }
+  );
+  assert.equal(hydrated.persisted, true);
+  assert.equal(hydrated.usage.chatRequests, 8);
+  assert.equal(hydrated.usage.imageRequests, 2);
+  assert.equal(hydrated.usage.tokens, 4200);
+
+  // Lower or stale hydration never wipes higher in-memory usage
+  const lower = store.hydrateUsage(
+    user,
+    { chatRequests: 2, imageRequests: 0, tokens: 500 },
+    { dateKey: '2026-12-30', persisted: true }
+  );
+  assert.equal(lower.usage.chatRequests, 8);
+  assert.equal(lower.usage.imageRequests, 2);
+  assert.equal(lower.usage.tokens, 4200);
+
+  const stale = store.hydrateUsage(
+    user,
+    { chatRequests: 19, imageRequests: 5, tokens: 9999 },
+    { dateKey: '2026-12-29', persisted: true }
+  );
+  assert.equal(stale.usage.chatRequests, 8);
+});
+

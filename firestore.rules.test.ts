@@ -36,4 +36,8 @@ export const DIRTY_DOZEN_SCENARIOS = [
   { name: '29. Non-Admin Read/List on AdminApiKeys', expected: 'PERMISSION_DENIED', path: 'adminApiKeys/ak_000000000000000000', op: 'get' },
   { name: '30. Plaintext Secret or Bad Hash on AdminApiKey Create', expected: 'PERMISSION_DENIED', path: 'adminApiKeys/ak_000000000000000000', op: 'create' },
   { name: '31. Immutable Hash or Scope Tampering on AdminApiKey Update', expected: 'PERMISSION_DENIED', path: 'adminApiKeys/ak_000000000000000000', op: 'update' },
+  { name: '32. Self-Delete Quota Wipe on UserDailyQuota', expected: 'PERMISSION_DENIED', path: 'users/alice/dailyQuotas/2026-12-30', op: 'delete' },
+  { name: '33. Counter Rollback on UserDailyQuota Update', expected: 'PERMISSION_DENIED', path: 'users/alice/dailyQuotas/2026-12-30', op: 'update' },
+  { name: '34. Float or Overflow Value on UserDailyQuota Create', expected: 'PERMISSION_DENIED', path: 'users/alice/dailyQuotas/2026-12-30', op: 'create' },
+  { name: '35. Cross-User Read/Write on UserDailyQuota', expected: 'PERMISSION_DENIED', path: 'users/bob/dailyQuotas/2026-12-30', op: 'get' },
 ] as const;

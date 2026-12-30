@@ -60,7 +60,8 @@ async function getGooglePublicCerts(): Promise<Record<string, string>> {
   }
 
   const resp = await fetch(
-    'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com'
+    'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com',
+    { signal: AbortSignal.timeout(8_000) }
   );
   if (!resp.ok) {
     throw new Error(`Failed to fetch Google signing certificates (${resp.status}).`);
@@ -95,12 +96,16 @@ export async function verifyFirebaseIdToken(idToken: string): Promise<VerifiedFi
   }
 
   const certs = await getGooglePublicCerts();
-  let certPem = certs[header.kid];
+  let certPem = Object.prototype.hasOwnProperty.call(certs, header.kid)
+    ? certs[header.kid]
+    : undefined;
   if (!certPem) {
     // Force refresh once in case of key rotation
     certsExpiresAt = 0;
     const refreshed = await getGooglePublicCerts();
-    certPem = refreshed[header.kid];
+    certPem = Object.prototype.hasOwnProperty.call(refreshed, header.kid)
+      ? refreshed[header.kid]
+      : undefined;
   }
   if (!certPem) {
     throw new Error('Unable to verify token signing certificate.');
@@ -124,8 +129,8 @@ export async function verifyFirebaseIdToken(idToken: string): Promise<VerifiedFi
   if (payload.iss !== expectedIssuer) {
     throw new Error('Token issuer mismatch.');
   }
-  if (typeof payload.sub !== 'string' || !payload.sub) {
-    throw new Error('Token subject is missing.');
+  if (typeof payload.sub !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(payload.sub)) {
+    throw new Error('Token subject is missing or invalid.');
   }
   if (typeof payload.exp !== 'number' || payload.exp <= nowSec) {
     throw new Error('Authentication token has expired.');
@@ -163,6 +168,7 @@ async function fetchAllowlistFromFirestoreWithToken(idToken: string): Promise<{
     headers: {
       Authorization: `Bearer ${idToken}`,
     },
+    signal: AbortSignal.timeout(8_000),
   });
 
   if (resp.status === 404 || resp.status === 403) {

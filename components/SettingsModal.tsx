@@ -643,8 +643,8 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                         <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 tabular-nums">
                           {userQuota
                             ? userQuota.unlimited
-                              ? `Admin unlimited · Used ${userQuota.usage.chatRequests} requests today`
-                              : `Resets at 00:00 UTC (in ${Math.max(1, Math.ceil(userQuota.secondsUntilReset / 3600))}h)`
+                              ? `Admin unlimited · Used ${userQuota.usage.chatRequests} requests today${userQuota.persisted ? ' · Persisted across sessions' : ''}`
+                              : `Resets at 00:00 UTC (in ${Math.max(1, Math.ceil(userQuota.secondsUntilReset / 3600))}h)${userQuota.persisted ? ' · Persisted across sessions' : ''}`
                             : isQuotaLoading
                               ? 'Loading daily usage…'
                               : 'Quota resets daily at 00:00 UTC'}
@@ -697,9 +697,9 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                                 <div
                                   className={clsx(
                                     'h-full rounded-full transition-all duration-200',
-                                    row.pct >= 90
+                                    row.pct >= 100
                                       ? 'bg-red-500'
-                                      : row.pct >= 75
+                                      : row.pct >= 80
                                         ? 'bg-amber-500'
                                         : 'bg-emerald-500'
                                   )}
