@@ -230,6 +230,18 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidUserDailyQuota(data, userId, dateKey) {
+      return data.keys().hasAll(['dateKey', 'userId', 'chatRequests', 'imageRequests', 'tokens', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['dateKey', 'userId', 'chatRequests', 'imageRequests', 'tokens', 'createdAt', 'updatedAt'])
+        && data.dateKey is string && data.dateKey == dateKey && isValidDateKey(data.dateKey)
+        && data.userId is string && data.userId == userId && data.userId == request.auth.uid && isValidId(data.userId)
+        && isNonNegNumber(data.chatRequests)
+        && isNonNegNumber(data.imageRequests)
+        && isNonNegNumber(data.tokens)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     function isValidSharedArtifactKind(kind) {
       return kind is string && kind in ['html', 'svg', 'markdown', 'csv', 'code'];
     }
@@ -607,6 +619,31 @@ service cloud.firestore {
           && incoming().diff(existing()).affectedKeys().hasOnly(['label', 'content', 'updatedAt']);
 
         allow delete: if isValidId(userId) && isValidId(versionId)
+          && isVerifiedOwner(userId)
+          && existing().userId == request.auth.uid;
+      }
+
+      // User-owned daily quota counters
+      match /dailyQuotas/{dateKey} {
+        allow get: if isValidId(userId) && isValidDateKey(dateKey) && isOwner(userId) && existing().userId == request.auth.uid;
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+
+        allow create: if isValidId(userId) && isValidDateKey(dateKey)
+          && isVerifiedOwner(userId)
+          && isValidUserDailyQuota(incoming(), userId, dateKey)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isValidId(userId) && isValidDateKey(dateKey)
+          && isVerifiedOwner(userId)
+          && isValidUserDailyQuota(incoming(), userId, dateKey)
+          && incoming().dateKey == existing().dateKey
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['chatRequests', 'imageRequests', 'tokens', 'updatedAt']);
+
+        allow delete: if isValidId(userId) && isValidDateKey(dateKey)
           && isVerifiedOwner(userId)
           && existing().userId == request.auth.uid;
       }

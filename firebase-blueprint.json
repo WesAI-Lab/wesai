@@ -806,6 +806,52 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "label", "prefix", "keyHash", "scopes", "createdAt", "expiresAt", "revokedAt", "lastUsedAt", "createdByEmail", "updatedAt"]
+    },
+    "UserDailyQuota": {
+      "title": "User Daily Quota Usage",
+      "description": "Persisted daily usage counters for a user that survive server restarts.",
+      "type": "object",
+      "properties": {
+        "dateKey": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "maxLength": 10,
+          "description": "UTC date key in YYYY-MM-DD format."
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase Auth UID."
+        },
+        "chatRequests": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Number of chat requests consumed today."
+        },
+        "imageRequests": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Number of image generation requests consumed today."
+        },
+        "tokens": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Total model tokens consumed today."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when quota bucket was initialized."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when quota bucket was last updated."
+        }
+      },
+      "required": ["dateKey", "userId", "chatRequests", "imageRequests", "tokens", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -886,6 +932,12 @@
         "$ref": "#/entities/SharedArtifact"
       },
       "description": "Read-only shareable artifact snapshots fetched by unguessable shareId (no listing for non-owners, no PII stored)."
+    },
+    "/users/{userId}/dailyQuotas/{dateKey}": {
+      "schema": {
+        "$ref": "#/entities/UserDailyQuota"
+      },
+      "description": "Owner-only persisted daily usage quota counters surviving server restarts."
     }
   }
 }
