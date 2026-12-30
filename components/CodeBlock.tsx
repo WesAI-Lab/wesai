@@ -4,7 +4,7 @@ import CodeToolbar from './CodeToolbar';
 import ArtifactPreview from './ArtifactPreview';
 import { useCodeBlock } from '../hooks/useCodeBlock';
 import { useArtifact, ArtifactKind } from '../contexts/ArtifactContext';
-import { isRunnableLanguage } from '../utils/sandboxUtils';
+import { isArtifactManifest, isRunnableLanguage } from '../utils/sandboxUtils';
 
 interface CodeBlockProps {
     className?: string;
@@ -73,8 +73,10 @@ const CodeBlock: React.FC<CodeBlockProps> = ({ className, children, ...props }) 
         artifactKind === 'markdown';
 
     const isRunnable = useMemo(
-        () => isRunnableLanguage(language, fileName),
-        [language, fileName]
+        () =>
+            isRunnableLanguage(language, fileName) ||
+            ((lowerLang === 'json' || !lowerLang) && isArtifactManifest(textContent, language, fileName)),
+        [language, fileName, lowerLang, textContent]
     );
 
     const isShellOrText = SHELL_OR_TEXT_LANGS.has(lowerLang) || !lowerLang;

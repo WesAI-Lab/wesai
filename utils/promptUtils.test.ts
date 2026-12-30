@@ -16,9 +16,13 @@ describe('promptUtils (verified admin Founder Mode gate)', () => {
     assert.match(adminInstruction, /Fraternal, strategic, and high-context\./);
   });
 
-  it('documents single-file HTML and React sandbox rules and limitations', () => {
+  it('documents single-file HTML/React and multi-file React manifest sandbox rules', () => {
     const instruction = getSystemInstruction('Partner', false);
     assert.match(instruction, /Single-file React/);
+    assert.match(instruction, /Multi-file React manifest/);
+    assert.match(instruction, /app\.manifest\.json/);
+    assert.match(instruction, /NEVER emit `\/mnt\/data\/\.\.\.`/);
+    assert.match(instruction, /BASE64/);
     assert.match(instruction, /NO relative local imports/);
     assert.match(instruction, /esm\.sh/);
   });

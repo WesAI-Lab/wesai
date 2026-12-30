@@ -1,4 +1,5 @@
 import type { ArtifactItem, ArtifactKind } from '../contexts/ArtifactContext';
+import { isArtifactManifest, isManifestLanguageOrName } from './artifactManifestUtils';
 
 const LS_AI_ENABLED_PREFIX = 'wesai_ai_enabled';
 
@@ -90,14 +91,34 @@ export function extractSandboxArtifactFromText(
       lowerLang === 'tsx' ||
       lowerName.endsWith('.jsx') ||
       lowerName.endsWith('.tsx');
+    const isManifest =
+      isManifestLanguageOrName(language, lastFence.fileName) ||
+      isArtifactManifest(lastFence.body, language, lastFence.fileName);
     return {
       id: `sandbox:${kind}:${lastFence.body.length}:${Date.now()}`,
-      title: lastFence.fileName || defaultTitle(kind, language),
-      language,
+      title: lastFence.fileName || (isManifest ? 'app.manifest.json' : defaultTitle(kind, language)),
+      language: isManifest && !lastFence.lang ? 'json' : language,
       kind,
       content: lastFence.body,
-      fileName: lastFence.fileName,
-      initialView: kind === 'code' && !isReactFile ? 'code' : 'preview',
+      fileName: lastFence.fileName || (isManifest ? 'app.manifest.json' : null),
+      initialView: kind === 'code' && !isReactFile && !isManifest ? 'code' : 'preview',
+      sessionId: meta?.sessionId,
+      sessionTitle: meta?.sessionTitle,
+      messageId: meta?.messageId,
+      timestamp: meta?.timestamp ?? Date.now(),
+    };
+  }
+
+  // 1b. Raw plain-text multi-file React manifest JSON
+  if (isArtifactManifest(text, 'json', 'app.manifest.json')) {
+    return {
+      id: `sandbox:code:${text.length}:${Date.now()}`,
+      title: 'app.manifest.json',
+      language: 'json',
+      kind: 'code',
+      content: text,
+      fileName: 'app.manifest.json',
+      initialView: 'preview',
       sessionId: meta?.sessionId,
       sessionTitle: meta?.sessionTitle,
       messageId: meta?.messageId,

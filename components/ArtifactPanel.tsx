@@ -83,6 +83,12 @@ import {
 import { isAiEditableArtifactKind } from '../utils/artifactEditUtils';
 import { buildFixErrorChatPrompt } from '../utils/artifactContextUtils';
 import { isScriptRunnableLanguage } from '../utils/sandboxUtils';
+import {
+  isManifestLanguageOrName,
+  parseArtifactManifest,
+  serializeArtifactManifest,
+  updateManifestFileContent,
+} from '../utils/artifactManifestUtils';
 
 const MIN_WIDTH = ARTIFACT_MIN_WIDTH_PX;
 
@@ -288,6 +294,76 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({
     [versions, activeVersionId]
   );
 
+  const [activeManifestPath, setActiveManifestPath] = useState<string | null>(null);
+
+  const savedManifest = useMemo(() => {
+    if (!activeArtifact || activeArtifact.kind !== 'code') return null;
+    return parseArtifactManifest(
+      activeArtifact.content,
+      activeArtifact.language,
+      activeArtifact.fileName
+    );
+  }, [activeArtifact?.kind, activeArtifact?.content, activeArtifact?.language, activeArtifact?.fileName]);
+
+  const parsedManifest = useMemo(() => {
+    if (!activeArtifact || activeArtifact.kind !== 'code') return null;
+    return parseArtifactManifest(
+      currentEditableContent,
+      activeArtifact.language,
+      activeArtifact.fileName
+    );
+  }, [activeArtifact?.kind, currentEditableContent, activeArtifact?.language, activeArtifact?.fileName]);
+
+  const isManifestArtifact = Boolean(
+    activeArtifact?.kind === 'code' &&
+      (parsedManifest ||
+        savedManifest ||
+        isManifestLanguageOrName(activeArtifact.language, activeArtifact.fileName))
+  );
+
+  const showManifestTabs = Boolean(
+    parsedManifest || (isEditing && isManifestArtifact && activeManifestPath === '__raw__')
+  );
+
+  const resolvedManifestPath = useMemo(() => {
+    if (!parsedManifest) return activeManifestPath === '__raw__' ? '__raw__' : null;
+    if (activeManifestPath === '__raw__') return '__raw__';
+    if (activeManifestPath && parsedManifest.files.some((f) => f.path === activeManifestPath)) {
+      return activeManifestPath;
+    }
+    return parsedManifest.entry;
+  }, [parsedManifest, activeManifestPath]);
+
+  const activeManifestFile = useMemo(() => {
+    if (!parsedManifest || !resolvedManifestPath || resolvedManifestPath === '__raw__') return null;
+    return parsedManifest.files.find((f) => f.path === resolvedManifestPath) || null;
+  }, [parsedManifest, resolvedManifestPath]);
+
+  const activeCodeContent = activeManifestFile
+    ? activeManifestFile.content
+    : currentEditableContent;
+
+  const activeCodeLanguage = activeManifestFile
+    ? activeManifestFile.language
+    : resolvedManifestPath === '__raw__' && isManifestArtifact
+      ? 'json'
+      : activeArtifact?.language || 'text';
+
+  const handleActiveCodeChange = useCallback(
+    (nextValue: string) => {
+      if (parsedManifest && activeManifestFile) {
+        setDraftContent(
+          serializeArtifactManifest(
+            updateManifestFileContent(parsedManifest, activeManifestFile.path, nextValue)
+          )
+        );
+      } else {
+        setDraftContent(nextValue);
+      }
+    },
+    [parsedManifest, activeManifestFile]
+  );
+
   const isRunnableScriptArtifact =
     activeArtifact?.kind === 'code' &&
     isScriptRunnableLanguage(activeArtifact.language, activeArtifact.fileName);
@@ -295,14 +371,16 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({
   const isRunnablePreviewArtifact =
     activeArtifact?.kind === 'html' ||
     activeArtifact?.kind === 'svg' ||
-    isRunnableScriptArtifact;
+    isRunnableScriptArtifact ||
+    Boolean(parsedManifest);
 
   const isPreviewable =
     activeArtifact?.kind === 'html' ||
     activeArtifact?.kind === 'svg' ||
     activeArtifact?.kind === 'csv' ||
     activeArtifact?.kind === 'markdown' ||
-    isRunnableScriptArtifact;
+    isRunnableScriptArtifact ||
+    Boolean(parsedManifest);
 
   const canExportPdf =
     activeArtifact?.kind === 'markdown' ||
@@ -420,8 +498,19 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({
     setVersionNote('');
     setDraftContent(activeArtifact.content);
     originalContentRef.current = activeArtifact.content;
+    const openingManifest =
+      activeArtifact.kind === 'code'
+        ? parseArtifactManifest(
+            activeArtifact.content,
+            activeArtifact.language,
+            activeArtifact.fileName
+          )
+        : null;
+    setActiveManifestPath(openingManifest ? openingManifest.entry : null);
     if (startEditing) {
       setViewMode('code');
+    } else if (openingManifest) {
+      setViewMode(activeArtifact.initialView || 'preview');
     } else if (activeArtifact.kind === 'code' && !isScriptRunnableLanguage(activeArtifact.language, activeArtifact.fileName)) {
       setViewMode('code');
     } else if (activeArtifact.kind === 'pdf') {
@@ -622,7 +711,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({
     ) {
       (window as any).Prism.highlightElement(codeRef.current);
     }
-  }, [activeArtifact, viewMode]);
+  }, [activeArtifact, viewMode, resolvedManifestPath, activeCodeLanguage, activeCodeContent]);
 
   const handleSaveVersion = useCallback(async () => {
     if (!activeArtifact || !isEditableArtifact || !artifactKey || isSavingVersion) return;
@@ -2257,7 +2346,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({
             <div className="flex-1 min-h-0">
               <ArtifactPreview
                 key={refreshKey}
-                code={activeArtifact.content}
+                code={isEditing ? draftContent : activeArtifact.content}
                 language={activeArtifact.kind === 'svg' ? 'svg' : activeArtifact.language}
                 fileName={activeArtifact.fileName}
                 fullHeight
@@ -2543,46 +2632,163 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({
             </div>
           </div>
         ) : isEditableArtifact && isEditing && viewMode === 'code' ? (
-          <textarea
-            ref={editorRef}
-            value={draftContent}
-            onChange={(e) => setDraftContent(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Tab') {
-                e.preventDefault();
-                const el = e.currentTarget;
-                const start = el.selectionStart;
-                const end = el.selectionEnd;
-                const next = `${draftContent.slice(0, start)}  ${draftContent.slice(end)}`;
-                setDraftContent(next);
-                requestAnimationFrame(() => {
-                  el.selectionStart = el.selectionEnd = start + 2;
-                });
+          <div className="dark-code-surface w-full h-full flex flex-col bg-[#141416] text-zinc-100 overflow-hidden">
+            {showManifestTabs && (
+              <div
+                role="tablist"
+                aria-label="Manifest files"
+                className="shrink-0 flex items-center gap-0.5 overflow-x-auto bg-[#1b1b1f] border-b border-white/10 px-2 custom-scrollbar"
+              >
+                {parsedManifest?.files.map((file) => {
+                  const isActive = resolvedManifestPath === file.path;
+                  const isEntry = file.path === parsedManifest.entry;
+                  return (
+                    <button
+                      key={file.path}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      onClick={() => setActiveManifestPath(file.path)}
+                      title={isEntry ? `${file.path} (entry)` : file.path}
+                      className={clsx(
+                        'min-h-[44px] sm:min-h-[36px] px-3 inline-flex items-center gap-1.5 text-xs font-mono whitespace-nowrap shrink-0 border-b-2 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary',
+                        isActive
+                          ? 'border-primary bg-primary/15 text-white font-medium'
+                          : 'border-transparent text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.05]'
+                      )}
+                    >
+                      {isEntry && (
+                        <span
+                          className="w-1.5 h-1.5 rounded-full bg-primary shrink-0"
+                          aria-hidden="true"
+                        />
+                      )}
+                      <span>{file.path}</span>
+                      {isEntry && <span className="sr-only"> (entry)</span>}
+                    </button>
+                  );
+                })}
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={resolvedManifestPath === '__raw__'}
+                  onClick={() => setActiveManifestPath('__raw__')}
+                  className={clsx(
+                    'min-h-[44px] sm:min-h-[36px] px-3 inline-flex items-center gap-1.5 text-xs font-mono whitespace-nowrap shrink-0 border-b-2 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary',
+                    resolvedManifestPath === '__raw__'
+                      ? 'border-primary bg-primary/15 text-white font-medium'
+                      : 'border-transparent text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.05]'
+                  )}
+                >
+                  Raw JSON
+                </button>
+                {!parsedManifest && isManifestArtifact && (
+                  <span className="ml-auto pl-3 pr-1 text-[11px] font-mono text-amber-400 whitespace-nowrap shrink-0">
+                    Invalid JSON
+                  </span>
+                )}
+              </div>
+            )}
+            <textarea
+              ref={editorRef}
+              value={activeCodeContent}
+              onChange={(e) => handleActiveCodeChange(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Tab') {
+                  e.preventDefault();
+                  const el = e.currentTarget;
+                  const start = el.selectionStart;
+                  const end = el.selectionEnd;
+                  const next = `${activeCodeContent.slice(0, start)}  ${activeCodeContent.slice(end)}`;
+                  handleActiveCodeChange(next);
+                  requestAnimationFrame(() => {
+                    el.selectionStart = el.selectionEnd = start + 2;
+                  });
+                }
+              }}
+              spellCheck={false}
+              aria-label={
+                activeManifestFile
+                  ? `Editing ${activeManifestFile.path}`
+                  : resolvedManifestPath === '__raw__' && isManifestArtifact
+                    ? 'Raw manifest JSON editor'
+                    : 'Artifact source editor'
               }
-            }}
-            spellCheck={false}
-            aria-label="Artifact source editor"
-            className="dark-code-surface w-full h-full resize-none bg-[#141416] text-zinc-100 p-4 sm:p-5 font-mono text-[13px] leading-relaxed focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary custom-scrollbar"
-          />
+              className="flex-1 min-h-0 w-full resize-none bg-[#141416] text-zinc-100 p-4 sm:p-5 font-mono text-[13px] leading-relaxed focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary custom-scrollbar"
+            />
+          </div>
         ) : (
-          <div className="dark-code-surface w-full h-full overflow-auto custom-scrollbar bg-[#141416] text-zinc-100">
-            <pre
-              className={clsx(
-                '!bg-transparent !m-0 !p-4 sm:!p-5 min-h-full',
-                !isWrapped && 'overflow-x-auto'
-              )}
-            >
-              <code
-                ref={codeRef}
+          <div className="dark-code-surface w-full h-full flex flex-col overflow-hidden bg-[#141416] text-zinc-100">
+            {showManifestTabs && parsedManifest && (
+              <div
+                role="tablist"
+                aria-label="Manifest files"
+                className="shrink-0 flex items-center gap-0.5 overflow-x-auto bg-[#1b1b1f] border-b border-white/10 px-2 custom-scrollbar"
+              >
+                {parsedManifest.files.map((file) => {
+                  const isActive = resolvedManifestPath === file.path;
+                  const isEntry = file.path === parsedManifest.entry;
+                  return (
+                    <button
+                      key={file.path}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      onClick={() => setActiveManifestPath(file.path)}
+                      title={isEntry ? `${file.path} (entry)` : file.path}
+                      className={clsx(
+                        'min-h-[44px] sm:min-h-[36px] px-3 inline-flex items-center gap-1.5 text-xs font-mono whitespace-nowrap shrink-0 border-b-2 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary',
+                        isActive
+                          ? 'border-primary bg-primary/15 text-white font-medium'
+                          : 'border-transparent text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.05]'
+                      )}
+                    >
+                      {isEntry && (
+                        <span
+                          className="w-1.5 h-1.5 rounded-full bg-primary shrink-0"
+                          aria-hidden="true"
+                        />
+                      )}
+                      <span>{file.path}</span>
+                      {isEntry && <span className="sr-only"> (entry)</span>}
+                    </button>
+                  );
+                })}
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={resolvedManifestPath === '__raw__'}
+                  onClick={() => setActiveManifestPath('__raw__')}
+                  className={clsx(
+                    'min-h-[44px] sm:min-h-[36px] px-3 inline-flex items-center gap-1.5 text-xs font-mono whitespace-nowrap shrink-0 border-b-2 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary',
+                    resolvedManifestPath === '__raw__'
+                      ? 'border-primary bg-primary/15 text-white font-medium'
+                      : 'border-transparent text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.05]'
+                  )}
+                >
+                  Raw JSON
+                </button>
+              </div>
+            )}
+            <div className="flex-1 min-h-0 w-full overflow-auto custom-scrollbar">
+              <pre
                 className={clsx(
-                  `language-${activeArtifact.language || 'text'}`,
-                  '!bg-transparent !text-[13px] leading-relaxed font-mono text-zinc-100',
-                  isWrapped ? 'whitespace-pre-wrap break-words' : 'whitespace-pre'
+                  '!bg-transparent !m-0 !p-4 sm:!p-5 min-h-full',
+                  !isWrapped && 'overflow-x-auto'
                 )}
               >
-                {activeArtifact.content}
-              </code>
-            </pre>
+                <code
+                  ref={codeRef}
+                  className={clsx(
+                    `language-${activeCodeLanguage}`,
+                    '!bg-transparent !text-[13px] leading-relaxed font-mono text-zinc-100',
+                    isWrapped ? 'whitespace-pre-wrap break-words' : 'whitespace-pre'
+                  )}
+                >
+                  {activeCodeContent}
+                </code>
+              </pre>
+            </div>
           </div>
         )}
       </div>

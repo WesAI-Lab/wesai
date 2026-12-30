@@ -1,5 +1,5 @@
 import React, { memo, useState } from 'react';
-import { Image as ImageIcon, Pencil, Globe, Wrench, LayoutTemplate, Scale, FileSpreadsheet, FileText, FileCode2, Upload } from 'lucide-react';
+import { Image as ImageIcon, Pencil, Globe, Wrench, LayoutTemplate, Scale, FileSpreadsheet, FileText, FileCode2, Upload, Blocks } from 'lucide-react';
 import InputArea from './InputArea';
 import { AppMode, Attachment, Skill } from '../types';
 import type { TagSearchEntry } from '../utils/globalSearchUtils';
@@ -139,6 +139,17 @@ const EmptyState: React.FC<EmptyStateProps> = ({
         onClick: () => {
           if (mode !== AppMode.CHAT) onSetMode(AppMode.CHAT);
           onPrefill('Build an artifact for: ');
+        },
+      },
+      {
+        id: 'build-react-app',
+        label: 'Build a React tool or mini-app',
+        icon: Blocks,
+        onClick: () => {
+          if (mode !== AppMode.CHAT) onSetMode(AppMode.CHAT);
+          onPrefill(
+            'Build an interactive React mini-app using a multi-file app.manifest.json artifact (App.tsx, components/, and index.css) with clean light/dark Tailwind styling for: '
+          );
         },
       },
     ],

@@ -1,4 +1,10 @@
 import { transform } from 'sucrase';
+import {
+  isScriptManifestFile,
+  isTypeScriptManifestFile,
+  resolveRelativeModulePath,
+  type ArtifactManifest,
+} from './artifactManifestUtils';
 
 const JSX_LANGS = new Set(['jsx', 'tsx']);
 const JS_TS_LANGS = new Set(['js', 'javascript', 'mjs', 'cjs', 'ts', 'typescript', 'mts', 'cts', 'jsx', 'tsx']);
@@ -485,6 +491,278 @@ try {
     <div id="root"></div>
     <script type="module">
 ${safeModuleBody}
+    </script>
+  </body>
+</html>`;
+}
+
+function stripTailwindDirectives(css: string): string {
+  return css.replace(/^\s*@tailwind\s+[^;]+;\s*$/gim, '');
+}
+
+function escapeStyleClose(css: string): string {
+  return css.replace(/<\/(style)/gi, '<\\/$1');
+}
+
+/**
+ * Bundles a plain-text multi-file ArtifactManifest into a single self-contained
+ * sandbox iframe srcDoc using Sucrase CJS module factories + an esm.sh import map
+ * for external npm packages.
+ */
+export function buildMultiFileReactSandboxSrcDoc(
+  manifest: ArtifactManifest,
+  title: string,
+  consoleInterceptorScript: string,
+  theme?: 'light' | 'dark'
+): string {
+  const availablePaths = new Set(manifest.files.map((f) => f.path));
+  const externalPackages = new Set<string>(['react', 'react-dom/client']);
+  const blocked: string[] = [];
+  const styleTags: string[] = [];
+  const moduleFactories: string[] = [];
+  const resolutionMap: Record<string, Record<string, string>> = {};
+  const compileErrors: string[] = [];
+
+  for (const file of manifest.files) {
+    const lowerPath = file.path.toLowerCase();
+
+    if (lowerPath.endsWith('.css')) {
+      const cleanedCss = escapeStyleClose(stripTailwindDirectives(file.content));
+      styleTags.push(`    <style data-wesai-file="${escapeHtml(file.path)}">\n${cleanedCss}\n    </style>`);
+      continue;
+    }
+
+    if (lowerPath.endsWith('.json')) {
+      try {
+        const parsed = JSON.parse(file.content);
+        const safeJson = escapeInlineScriptContent(JSON.stringify(parsed));
+        moduleFactories.push(
+          `${JSON.stringify(file.path)}: function(require, module, exports) { module.exports = ${safeJson}; }`
+        );
+      } catch (err) {
+        compileErrors.push(`${file.path}: Invalid JSON (${err instanceof Error ? err.message : String(err)})`);
+      }
+      continue;
+    }
+
+    if (!isScriptManifestFile(file.path)) {
+      continue;
+    }
+
+    const specs = extractImportSpecifiers(file.content);
+    const localResolutions: Record<string, string> = {};
+
+    for (const spec of specs) {
+      if (spec.startsWith('./') || spec.startsWith('../') || spec.startsWith('/')) {
+        const resolved = resolveRelativeModulePath(file.path, spec, availablePaths);
+        if (!resolved) {
+          blocked.push(`${file.path}: Missing file for import "${spec}"`);
+        } else {
+          localResolutions[spec] = resolved;
+        }
+        continue;
+      }
+
+      if (spec.startsWith('node:') || NODE_BUILTIN_MODULES.has(spec.split('/')[0])) {
+        blocked.push(`${file.path}: Unsupported Node module "${spec}"`);
+        continue;
+      }
+
+      if (!/^https?:\/\//.test(spec) && !spec.endsWith('.css')) {
+        externalPackages.add(spec);
+      }
+    }
+
+    resolutionMap[file.path] = localResolutions;
+
+    const isTs = isTypeScriptManifestFile(file.path);
+    try {
+      const result = transform(file.content, {
+        transforms: isTs ? ['typescript', 'jsx', 'imports'] : ['jsx', 'imports'],
+        jsxRuntime: 'classic',
+        production: true,
+      });
+      const safeCode = escapeInlineScriptContent(result.code);
+      moduleFactories.push(
+        `${JSON.stringify(file.path)}: function(require, module, exports) {\n${safeCode}\n}`
+      );
+    } catch (err) {
+      compileErrors.push(`${file.path}: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
+  if (blocked.length > 0) {
+    return buildErrorCardHtml(
+      title,
+      'This multi-file React manifest has unresolved or unsupported imports',
+      'Add any missing local files to the manifest or replace Node-only modules with browser-compatible packages.',
+      blocked,
+      consoleInterceptorScript,
+      theme
+    );
+  }
+
+  if (compileErrors.length > 0) {
+    return buildErrorCardHtml(
+      title,
+      'Could not compile one or more files in the manifest',
+      compileErrors.join('\n'),
+      [],
+      consoleInterceptorScript,
+      theme
+    );
+  }
+
+  const externalList = Array.from(externalPackages);
+  const importMap = buildReactImportMap(externalList);
+  const safeImportMapJson = JSON.stringify({ imports: importMap }).replace(/</g, '\\u003c');
+
+  const externalImportLines: string[] = [];
+  const externalMapEntries: string[] = [];
+  externalList.forEach((spec, idx) => {
+    const ident = `__wesai_ext_${idx}`;
+    externalImportLines.push(`import * as ${ident} from ${JSON.stringify(spec)};`);
+    externalMapEntries.push(`${JSON.stringify(spec)}: __wrapEsm(${ident})`);
+  });
+
+  const safeResolutionJson = escapeInlineScriptContent(JSON.stringify(resolutionMap));
+  const safeEntry = JSON.stringify(manifest.entry);
+  const isDark = theme === 'dark';
+  const htmlClass = isDark ? ' class="dark"' : '';
+  const bodyColors = isDark
+    ? 'background:#09090d;color:#f4f4f5;'
+    : 'background:#f8f9fc;color:#18181b;';
+
+  const moduleBody = escapeInlineScriptContent(`${externalImportLines.join('\n')}
+function __wrapEsm(ns) {
+  if (!ns || typeof ns !== 'object') return ns;
+  return Object.assign({ __esModule: true }, ns);
+}
+const __externalModules = {
+  ${externalMapEntries.join(',\n  ')}
+};
+const __resolutions = ${safeResolutionJson};
+const __moduleFactories = {
+  ${moduleFactories.join(',\n  ')}
+};
+const __moduleCache = Object.create(null);
+
+function __createRequire(fromPath) {
+  return function __require(spec) {
+    if (Object.prototype.hasOwnProperty.call(__externalModules, spec)) {
+      return __externalModules[spec];
+    }
+    const resolved = fromPath && __resolutions[fromPath] ? __resolutions[fromPath][spec] : spec;
+    if (!resolved) {
+      throw new Error('Cannot resolve module "' + spec + '" from ' + (fromPath || 'entry'));
+    }
+    if (resolved.toLowerCase().endsWith('.css')) {
+      return {};
+    }
+    if (Object.prototype.hasOwnProperty.call(__moduleCache, resolved)) {
+      return __moduleCache[resolved].exports;
+    }
+    const factory = __moduleFactories[resolved];
+    if (!factory) {
+      throw new Error('Module "' + resolved + '" is not registered in the artifact manifest');
+    }
+    const mod = { exports: {} };
+    __moduleCache[resolved] = mod;
+    factory(__createRequire(resolved), mod, mod.exports);
+    return mod.exports;
+  };
+}
+
+const React = __externalModules['react'].default || __externalModules['react'];
+const ReactDOMClient = __externalModules['react-dom/client'];
+
+class __WesAIErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { error: null };
+  }
+  static getDerivedStateFromError(error) {
+    return { error };
+  }
+  componentDidCatch(error) {
+    try { console.error(error && error.message ? error.message : String(error)); } catch (_) {}
+  }
+  render() {
+    if (this.state.error) {
+      return React.createElement(
+        'div',
+        { style: { padding: '20px', margin: '16px', borderRadius: '12px', border: '1px solid rgba(244,63,94,0.35)', background: 'rgba(244,63,94,0.08)', color: '#f43f5e', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: '12px', whiteSpace: 'pre-wrap' } },
+        'Render Error: ' + (this.state.error && this.state.error.message ? this.state.error.message : String(this.state.error))
+      );
+    }
+    return this.props.children;
+  }
+}
+
+const __entryExports = __createRequire(null)(${safeEntry});
+let __RootComponent = __entryExports && (__entryExports.default || __entryExports.App);
+if (!__RootComponent && __entryExports && typeof __entryExports === 'object') {
+  for (const key of Object.keys(__entryExports)) {
+    if (/^[A-Z]/.test(key) && typeof __entryExports[key] === 'function') {
+      __RootComponent = __entryExports[key];
+      break;
+    }
+  }
+}
+const __mountEl = document.getElementById('root');
+if (__mountEl && __RootComponent) {
+  const __createRoot = ReactDOMClient.createRoot || (ReactDOMClient.default && ReactDOMClient.default.createRoot);
+  if (__createRoot) {
+    __createRoot(__mountEl).render(
+      React.createElement(__WesAIErrorBoundary, null, React.createElement(__RootComponent))
+    );
+  }
+} else if (__mountEl && !__RootComponent) {
+  console.warn('No default-exported React component found in entry "' + ${safeEntry} + '".');
+}
+`);
+
+  return `<!DOCTYPE html>
+<html lang="en"${htmlClass}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>${escapeHtml(title)}</title>
+    <script type="importmap">${safeImportMapJson}</script>
+    ${consoleInterceptorScript}
+    <script>
+      window.tailwind = { config: { darkMode: 'class' } };
+    </script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+      html, body, #root { margin: 0; min-height: 100%; }
+      body { ${bodyColors} font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+      #__wesai_fatal { display: none; margin: 16px; padding: 14px 16px; border-radius: 10px; border: 1px solid rgba(244,63,94,0.35); background: rgba(244,63,94,0.08); color: #f43f5e; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; white-space: pre-wrap; word-break: break-word; }
+    </style>
+${styleTags.join('\n')}
+    <script>
+      window.addEventListener('error', function(e) {
+        var box = document.getElementById('__wesai_fatal');
+        if (box && e && e.message) {
+          box.style.display = 'block';
+          box.textContent = 'Runtime Error: ' + e.message;
+        }
+      });
+      window.addEventListener('unhandledrejection', function(e) {
+        var box = document.getElementById('__wesai_fatal');
+        var msg = e && e.reason ? (e.reason.message || String(e.reason)) : 'Unhandled promise rejection';
+        if (box) {
+          box.style.display = 'block';
+          box.textContent = 'Runtime Error: ' + msg;
+        }
+      });
+    </script>
+  </head>
+  <body>
+    <div id="__wesai_fatal" role="alert"></div>
+    <div id="root"></div>
+    <script type="module">
+${moduleBody}
     </script>
   </body>
 </html>`;

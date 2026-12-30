@@ -2,9 +2,19 @@
  * Shared helpers for runnable code blocks (HTML, SVG, React/JSX/TSX, JavaScript, TypeScript)
  * and safe client-side sandboxed execution inside ArtifactPanel.
  */
-import { buildReactSandboxSrcDoc, isReactRunnableCode } from './reactSandboxUtils';
+import {
+  buildMultiFileReactSandboxSrcDoc,
+  buildReactSandboxSrcDoc,
+  isReactRunnableCode,
+} from './reactSandboxUtils';
+import {
+  isArtifactManifest,
+  isManifestLanguageOrName,
+  parseArtifactManifest,
+} from './artifactManifestUtils';
 
-export { isReactRunnableCode, isJsxOrTsxLanguage } from './reactSandboxUtils';
+export { isReactRunnableCode, isJsxOrTsxLanguage, buildMultiFileReactSandboxSrcDoc } from './reactSandboxUtils';
+export { isArtifactManifest, isManifestLanguageOrName, parseArtifactManifest } from './artifactManifestUtils';
 
 const HTML_LANGS = new Set(['html', 'htm', 'xhtml']);
 const SVG_LANGS = new Set(['svg']);
@@ -54,7 +64,8 @@ export function isRunnableLanguage(language?: string | null, fileName?: string |
   return (
     isHtmlRunnableLanguage(language, fileName) ||
     isSvgRunnableLanguage(language, fileName) ||
-    isScriptRunnableLanguage(language, fileName)
+    isScriptRunnableLanguage(language, fileName) ||
+    isManifestLanguageOrName(language, fileName)
   );
 }
 
@@ -510,14 +521,23 @@ export function buildArtifactSrcDoc(
   const scriptsEnabled = options.scriptsEnabled !== false;
   const theme = options.theme;
 
-  // 1a. Single-file React / JSX / TSX Sandbox Runner
+  // 1a. Multi-file React Manifest Sandbox Runner
+  if (scriptsEnabled) {
+    const manifest = parseArtifactManifest(code, language, fileName);
+    if (manifest) {
+      const label = fileName || 'React Multi-File Preview';
+      return buildMultiFileReactSandboxSrcDoc(manifest, label, CONSOLE_INTERCEPTOR_SCRIPT, theme);
+    }
+  }
+
+  // 1b. Single-file React / JSX / TSX Sandbox Runner
   if (scriptsEnabled && isReactRunnableCode(code, language, fileName)) {
     const isTs = isTypeScriptLanguage(language, fileName);
     const label = fileName || (isTs ? 'React TSX Preview' : 'React JSX Preview');
     return buildReactSandboxSrcDoc(code, isTs, label, CONSOLE_INTERCEPTOR_SCRIPT, theme);
   }
 
-  // 1b. JS / TS Sandbox Runner (only executes when scripts are enabled)
+  // 1c. JS / TS Sandbox Runner (only executes when scripts are enabled)
   if (scriptsEnabled && isScriptRunnableLanguage(language, fileName)) {
     const isTs = isTypeScriptLanguage(language, fileName);
     const label = fileName || (isTs ? 'TypeScript Sandbox Output' : 'JavaScript Sandbox Output');
