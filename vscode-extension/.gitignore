@@ -1,0 +1,4 @@
+# VS Code Extension build outputs and packages
+out/
+*.vsix
+vscode-extension/package-lock.json
