@@ -4,10 +4,19 @@ import {
   matchExcludedContextFile,
   normalizeExcludedPatterns,
 } from './contextFilter';
+import {
+  capOpenTabContent,
+  MAX_OPEN_TABS_COUNT,
+  MAX_OPEN_TAB_FILE_CHARS,
+  MAX_OPEN_TABS_TOTAL_CHARS,
+  type OpenTabDescriptor,
+  type OpenTabFilePayload,
+} from './openTabsContext';
 import { WesAISidebarProvider, type EditorContextPayload } from './sidebarProvider';
 
 const AUTH_TOKEN_SECRET_KEY = 'wesai.authToken';
 const MAX_EDITOR_CONTEXT_CHARS = 16000;
+const ALLOWED_TAB_SCHEMES = new Set(['file', 'untitled', 'vscode-remote']);
 
 function getExcludedPatternsFromConfig(): string[] {
   const config = vscode.workspace.getConfiguration('wesai');
@@ -89,8 +98,117 @@ function getActiveFileDiagnosticsSummary(): string | undefined {
     .join('\n');
 }
 
+function getOpenTabUriMap(): Map<string, { uri: vscode.Uri; isDirty: boolean; isActive: boolean }> {
+  const map = new Map<string, { uri: vscode.Uri; isDirty: boolean; isActive: boolean }>();
+  for (const group of vscode.window.tabGroups.all) {
+    for (const tab of group.tabs) {
+      if (!(tab.input instanceof vscode.TabInputText)) continue;
+      const uri = tab.input.uri;
+      if (!ALLOWED_TAB_SCHEMES.has(uri.scheme)) continue;
+      const key = uri.toString();
+      if (!map.has(key)) {
+        map.set(key, {
+          uri,
+          isDirty: Boolean(tab.isDirty),
+          isActive: Boolean(tab.isActive && group.isActive),
+        });
+      }
+    }
+  }
+  return map;
+}
+
+function getOpenTabDescriptors(): OpenTabDescriptor[] {
+  const activeUriString = vscode.window.activeTextEditor?.document.uri.toString();
+  const excludedPatterns = getExcludedPatternsFromConfig();
+  const openMap = getOpenTabUriMap();
+  const descriptors: OpenTabDescriptor[] = [];
+
+  for (const [uriStr, entry] of openMap.entries()) {
+    if (uriStr === activeUriString) continue;
+    const fileName = vscode.workspace.asRelativePath(entry.uri, false);
+    const openDoc = vscode.workspace.textDocuments.find((d) => d.uri.toString() === uriStr);
+    const filterMatch = matchExcludedContextFile(fileName, excludedPatterns);
+    descriptors.push({
+      uri: uriStr,
+      fileName,
+      languageId: openDoc?.languageId || 'text',
+      isDirty: Boolean(entry.isDirty || openDoc?.isDirty),
+      isActiveTab: entry.isActive,
+      ...(filterMatch.excluded
+        ? { excludedByFilter: true, matchedPattern: filterMatch.matchedPattern }
+        : {}),
+    });
+  }
+
+  return descriptors;
+}
+
+async function readSelectedOpenTabs(selectedUris: string[]): Promise<OpenTabFilePayload[]> {
+  if (!Array.isArray(selectedUris) || selectedUris.length === 0) {
+    return [];
+  }
+
+  const activeUriString = vscode.window.activeTextEditor?.document.uri.toString();
+  const excludedPatterns = getExcludedPatternsFromConfig();
+  const openMap = getOpenTabUriMap();
+  const seen = new Set<string>();
+  const results: OpenTabFilePayload[] = [];
+  let remainingBudget = MAX_OPEN_TABS_TOTAL_CHARS;
+
+  for (const rawUri of selectedUris) {
+    if (typeof rawUri !== 'string') continue;
+    const uriStr = rawUri.trim();
+    if (!uriStr || seen.has(uriStr) || uriStr === activeUriString) continue;
+    seen.add(uriStr);
+
+    const openEntry = openMap.get(uriStr);
+    if (!openEntry) continue;
+
+    const fileName = vscode.workspace.asRelativePath(openEntry.uri, false);
+    const filterMatch = matchExcludedContextFile(fileName, excludedPatterns);
+    if (filterMatch.excluded) {
+      continue;
+    }
+
+    if (results.length >= MAX_OPEN_TABS_COUNT || remainingBudget <= 0) {
+      break;
+    }
+
+    try {
+      const doc = await vscode.workspace.openTextDocument(openEntry.uri);
+      const rawText = doc.getText();
+      const { text, truncated } = capOpenTabContent(
+        rawText,
+        remainingBudget,
+        MAX_OPEN_TAB_FILE_CHARS
+      );
+      remainingBudget = Math.max(0, remainingBudget - text.length);
+
+      results.push({
+        uri: uriStr,
+        fileName,
+        languageId: doc.languageId || 'text',
+        startLine: 1,
+        endLine: Math.max(1, doc.lineCount),
+        truncated,
+        code: text,
+      });
+    } catch {
+      // Skip unreadable or closed tab cleanly
+    }
+  }
+
+  return results;
+}
+
 export function activate(context: vscode.ExtensionContext): void {
-  const sidebarProvider = new WesAISidebarProvider(context, () => getActiveEditorContext());
+  const sidebarProvider = new WesAISidebarProvider(
+    context,
+    () => getActiveEditorContext(),
+    () => getOpenTabDescriptors(),
+    (uris) => readSelectedOpenTabs(uris)
+  );
 
   context.subscriptions.push(
     vscode.window.registerWebviewViewProvider(WesAISidebarProvider.viewType, sidebarProvider, {

@@ -46,6 +46,11 @@ import {
   applyAccentPalette,
   readStoredAccentPalette,
 } from '../utils/accentPalette';
+import {
+  fetchCurrentUserQuota,
+  QUOTA_UPDATED_EVENT,
+  type ClientUserQuotaSnapshot,
+} from '../services/quotaService';
 
 type SettingsTab = 'general' | 'account' | 'personalization' | 'shortcuts' | 'data';
 
@@ -160,6 +165,40 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
     setMounted(true);
     return () => setMounted(false);
   }, []);
+
+  const [userQuota, setUserQuota] = useState<ClientUserQuotaSnapshot | null>(null);
+  const [isQuotaLoading, setIsQuotaLoading] = useState(false);
+
+  const loadQuota = useCallback(async () => {
+    setIsQuotaLoading(true);
+    try {
+      const snapshot = await fetchCurrentUserQuota();
+      setUserQuota(snapshot);
+    } catch {
+      // Leave existing snapshot if offline or transient error
+    } finally {
+      setIsQuotaLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!isOpen || activeTab !== 'account') return;
+    void loadQuota();
+  }, [isOpen, activeTab, loadQuota]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleQuotaEvent = (evt: Event) => {
+      const custom = evt as CustomEvent<ClientUserQuotaSnapshot | null>;
+      if (custom.detail) {
+        setUserQuota(custom.detail);
+      } else if (isOpen && activeTab === 'account') {
+        void loadQuota();
+      }
+    };
+    window.addEventListener(QUOTA_UPDATED_EVENT, handleQuotaEvent);
+    return () => window.removeEventListener(QUOTA_UPDATED_EVENT, handleQuotaEvent);
+  }, [isOpen, activeTab, loadQuota]);
 
   useDialogFocus(isOpen, dialogRef, onClose);
 
@@ -592,6 +631,86 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                         </span>
                       }
                     />
+                  </div>
+
+                  {/* Daily Usage Quota */}
+                  <div className="py-5 border-t border-zinc-200/80 dark:border-white/10">
+                    <div className="flex items-center justify-between gap-2 mb-3">
+                      <div>
+                        <h4 className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                          Daily usage quota
+                        </h4>
+                        <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 tabular-nums">
+                          {userQuota
+                            ? userQuota.unlimited
+                              ? `Admin unlimited · Used ${userQuota.usage.chatRequests} requests today`
+                              : `Resets at 00:00 UTC (in ${Math.max(1, Math.ceil(userQuota.secondsUntilReset / 3600))}h)`
+                            : isQuotaLoading
+                              ? 'Loading daily usage…'
+                              : 'Quota resets daily at 00:00 UTC'}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void loadQuota()}
+                        disabled={isQuotaLoading}
+                        aria-label="Refresh daily quota"
+                        className="min-h-[36px] px-2.5 py-1 rounded-lg text-xs font-medium text-zinc-600 dark:text-zinc-300 border border-zinc-200 dark:border-white/10 hover:bg-zinc-50 dark:hover:bg-white/[0.06] transition-colors disabled:opacity-50"
+                      >
+                        {isQuotaLoading ? 'Refreshing…' : 'Refresh'}
+                      </button>
+                    </div>
+
+                    {userQuota && (
+                      <div className="space-y-3">
+                        {[
+                          {
+                            label: 'AI Requests',
+                            used: userQuota.usage.chatRequests,
+                            limit: userQuota.limits.chatRequests,
+                            pct: userQuota.percentUsed.chatRequests,
+                          },
+                          {
+                            label: 'Images',
+                            used: userQuota.usage.imageRequests,
+                            limit: userQuota.limits.imageRequests,
+                            pct: userQuota.percentUsed.imageRequests,
+                          },
+                          {
+                            label: 'Tokens',
+                            used: userQuota.usage.tokens,
+                            limit: userQuota.limits.tokens,
+                            pct: userQuota.percentUsed.tokens,
+                          },
+                        ].map((row) => (
+                          <div key={row.label} className="space-y-1">
+                            <div className="flex items-center justify-between text-xs">
+                              <span className="text-zinc-700 dark:text-zinc-300">{row.label}</span>
+                              <span className="text-zinc-600 dark:text-zinc-400 font-mono tabular-nums">
+                                {userQuota.unlimited
+                                  ? `${row.used.toLocaleString()} / Unlimited`
+                                  : `${row.used.toLocaleString()} / ${row.limit.toLocaleString()} (${row.pct}%)`}
+                              </span>
+                            </div>
+                            {!userQuota.unlimited && (
+                              <div className="h-1.5 w-full rounded-full bg-zinc-200 dark:bg-white/10 overflow-hidden">
+                                <div
+                                  className={clsx(
+                                    'h-full rounded-full transition-all duration-200',
+                                    row.pct >= 90
+                                      ? 'bg-red-500'
+                                      : row.pct >= 75
+                                        ? 'bg-amber-500'
+                                        : 'bg-emerald-500'
+                                  )}
+                                  style={{ width: `${Math.min(100, Math.max(0, row.pct))}%` }}
+                                />
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
 
                   {/* Switch Account & Sign Out */}

@@ -22,6 +22,10 @@ import {
   createTokenIdentityCache,
   type RateLimitIdentity,
 } from './utils/rateLimit';
+import {
+  applyQuotaHeaders,
+  createUserQuotaStore,
+} from './utils/userQuota';
 import { extractAttachmentAsText } from './utils/officeParser';
 import { getSystemInstruction } from './utils/promptUtils';
 import {
@@ -47,6 +51,12 @@ import {
   fetchUserFirestoreWorkspaceContext,
   readFirebaseRuntimeConfig,
 } from './utils/userFirestoreContext';
+import {
+  isValidFirestoreDocId,
+  listUserFirestoreSessionMessages,
+  listUserFirestoreSessions,
+  saveUserFirestoreChatTurn,
+} from './utils/userFirestoreSessions';
 import {
   recordGeminiCall,
   setLastQuotaProbeSnapshot,
@@ -752,6 +762,28 @@ const vscodeAuthRateLimit = createRateLimiter({
   message: 'Too many VS Code authentication attempts. Please wait a moment and try again.',
 });
 const vscodeAuthHandoffStore = createVscodeAuthHandoffStore();
+const userQuotaStore = createUserQuotaStore();
+
+async function enforceEndpointQuota(
+  req: express.Request,
+  res: express.Response,
+  kind: 'chat' | 'image',
+  count = 1
+): Promise<RateLimitIdentity | null> {
+  const identity = await resolveRequestRateIdentity(req);
+  const decision = userQuotaStore.checkAndConsume(identity, kind, count);
+  applyQuotaHeaders(res, decision.snapshot, kind);
+  if (!decision.allowed) {
+    res.setHeader('Retry-After', String(decision.snapshot.secondsUntilReset));
+    res.status(429).json({
+      error: decision.message || 'Daily usage quota reached.',
+      code: 'USER_QUOTA_EXCEEDED',
+      quota: decision.snapshot,
+    });
+    return null;
+  }
+  return identity;
+}
 
 app.post('/api/gemini/image', imageRateLimit);
 app.post('/api/gemini/chat/stream', chatStreamRateLimit);
@@ -759,7 +791,17 @@ app.use('/api/gemini', geminiHelperRateLimit);
 app.post('/api/jobs', jobRateLimit);
 app.use('/api/vscode-extension/auth', vscodeAuthRateLimit);
 app.get('/api/vscode-extension/context', geminiHelperRateLimit);
+app.use('/api/vscode-extension/sessions', geminiHelperRateLimit);
 app.use(express.json({ limit: '50mb' }));
+
+// Read current caller's daily quota usage and remaining limits (zero Firestore reads)
+app.get('/api/user/quota', async (req, res) => {
+  const identity = await resolveRequestRateIdentity(req);
+  const snapshot = userQuotaStore.peek(identity);
+  applyQuotaHeaders(res, snapshot, 'chat');
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ quota: snapshot });
+});
 
 // Platform health check. This intentionally reports configuration state only;
 // it does not make a paid Gemini request.
@@ -897,6 +939,11 @@ app.post('/api/gemini/chat/stream', async (req, res) => {
     return;
   }
 
+  const quotaIdentity = await enforceEndpointQuota(req, res, 'chat');
+  if (!quotaIdentity) {
+    return;
+  }
+
   res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
   res.setHeader('Cache-Control', 'no-cache, no-transform');
   res.setHeader('Connection', 'keep-alive');
@@ -1031,6 +1078,7 @@ app.post('/api/gemini/chat/stream', async (req, res) => {
           outputTokens: aggregator.usage.outputTokens,
           totalTokens: aggregator.usage.totalTokens,
         });
+        userQuotaStore.recordTokens(quotaIdentity, aggregator.usage.totalTokens);
 
         sendEvent({
           type: 'done',
@@ -1165,6 +1213,7 @@ app.post('/api/gemini/chat/stream', async (req, res) => {
             },
           });
           recordGroqSuccess({ latencyMs, usage });
+          userQuotaStore.recordTokens(quotaIdentity, Number(usage?.totalTokens) || 0);
           sendEvent({ type: 'chunk', text, metadata: [] });
           sendEvent({
             type: 'done',
@@ -1213,6 +1262,11 @@ app.post('/api/gemini/image', async (req, res) => {
     return;
   }
 
+  const quotaIdentity = await enforceEndpointQuota(req, res, 'image');
+  if (!quotaIdentity) {
+    return;
+  }
+
   try {
     const bundles = getConfiguredClientBundles();
     const bundleBySlot = new Map(bundles.map((b) => [b.slot.slotId, b]));
@@ -1245,6 +1299,7 @@ app.post('/api/gemini/image', async (req, res) => {
           outputTokens: Number(u?.candidatesTokenCount) || 0,
           totalTokens: Number(u?.totalTokenCount) || 0,
         });
+        userQuotaStore.recordTokens(quotaIdentity, Number(u?.totalTokenCount) || 0);
         break;
       } catch (err: any) {
         lastError = err;
@@ -1310,6 +1365,11 @@ app.post('/api/gemini/memory/summary', async (req, res) => {
     return;
   }
 
+  const quotaIdentity = await enforceEndpointQuota(req, res, 'chat');
+  if (!quotaIdentity) {
+    return;
+  }
+
   try {
     const bundles = getConfiguredClientBundles();
     const bundleBySlot = new Map(bundles.map((b) => [b.slot.slotId, b]));
@@ -1359,6 +1419,7 @@ app.post('/api/gemini/memory/summary', async (req, res) => {
           outputTokens: Number(u?.candidatesTokenCount) || 0,
           totalTokens: Number(u?.totalTokenCount) || 0,
         });
+        userQuotaStore.recordTokens(quotaIdentity, Number(u?.totalTokenCount) || 0);
         summary = cleanGeneratedMemorySummary(response.text || '');
         if (summary) break;
       } catch (err: any) {
@@ -1457,6 +1518,10 @@ User: ${userMessage || '(attachment or short message)'}${assistantMessage ? `\nA
           outputTokens: Number(u?.candidatesTokenCount) || 0,
           totalTokens: Number(u?.totalTokenCount) || 0,
         });
+        const titleTokens = Number(u?.totalTokenCount) || 0;
+        if (titleTokens > 0) {
+          void resolveRequestRateIdentity(req).then((id) => userQuotaStore.recordTokens(id, titleTokens));
+        }
         rawTitle = response.text?.trim() || '';
         if (rawTitle) break;
       } catch (err: any) {
@@ -1528,6 +1593,11 @@ app.post('/api/gemini/artifact/repair', async (req, res) => {
     return;
   }
 
+  const quotaIdentity = await enforceEndpointQuota(req, res, 'chat');
+  if (!quotaIdentity) {
+    return;
+  }
+
   try {
     const bundles = getConfiguredClientBundles();
     const bundleBySlot = new Map(bundles.map((b) => [b.slot.slotId, b]));
@@ -1578,6 +1648,7 @@ app.post('/api/gemini/artifact/repair', async (req, res) => {
           outputTokens: Number(u?.candidatesTokenCount) || 0,
           totalTokens: Number(u?.totalTokenCount) || 0,
         });
+        userQuotaStore.recordTokens(quotaIdentity, Number(u?.totalTokenCount) || 0);
         rawText = response.text?.trim() || '';
         if (rawText) break;
       } catch (err: any) {
@@ -1715,6 +1786,10 @@ Assistant: ${assistantMessage}`;
           outputTokens: Number(u?.candidatesTokenCount) || 0,
           totalTokens: Number(u?.totalTokenCount) || 0,
         });
+        const extractTokens = Number(u?.totalTokenCount) || 0;
+        if (extractTokens > 0) {
+          void resolveRequestRateIdentity(req).then((id) => userQuotaStore.recordTokens(id, extractTokens));
+        }
         rawJson = response.text?.trim() || '';
         if (rawJson) break;
       } catch (err: any) {
@@ -1850,6 +1925,10 @@ app.post('/api/gemini/skills/route', async (req, res) => {
           outputTokens: Number(u?.candidatesTokenCount) || 0,
           totalTokens: Number(u?.totalTokenCount) || 0,
         });
+        const routeTokens = Number(u?.totalTokenCount) || 0;
+        if (routeTokens > 0) {
+          void resolveRequestRateIdentity(req).then((id) => userQuotaStore.recordTokens(id, routeTokens));
+        }
         rawJson = response.text?.trim() || '';
         usedModel = attempt.model;
         if (rawJson) break;
@@ -1899,6 +1978,11 @@ app.post('/api/gemini/memory/cleanup', async (req, res) => {
     return;
   }
 
+  const quotaIdentity = await enforceEndpointQuota(req, res, 'chat');
+  if (!quotaIdentity) {
+    return;
+  }
+
   try {
     const bundles = getConfiguredClientBundles();
     const bundleBySlot = new Map(bundles.map((b) => [b.slot.slotId, b]));
@@ -1943,6 +2027,7 @@ app.post('/api/gemini/memory/cleanup', async (req, res) => {
           outputTokens: Number(u?.candidatesTokenCount) || 0,
           totalTokens: Number(u?.totalTokenCount) || 0,
         });
+        userQuotaStore.recordTokens(quotaIdentity, Number(u?.totalTokenCount) || 0);
         rawJson = response.text?.trim() || '';
         if (rawJson) break;
       } catch (err: any) {
@@ -2136,6 +2221,11 @@ app.post('/api/gemini/decide', async (req, res) => {
       ? decisionBlocks[0].text
       : decisionBlocks;
 
+  const quotaIdentity = await enforceEndpointQuota(req, res, 'chat');
+  if (!quotaIdentity) {
+    return;
+  }
+
   try {
     const bundles = getConfiguredClientBundles();
     const bundleBySlot = new Map(bundles.map((b) => [b.slot.slotId, b]));
@@ -2170,6 +2260,7 @@ app.post('/api/gemini/decide', async (req, res) => {
           outputTokens: Number(usage?.total_output_tokens) || 0,
           totalTokens: Number(usage?.total_tokens) || 0,
         });
+        userQuotaStore.recordTokens(quotaIdentity, Number(usage?.total_tokens) || 0);
         break;
       } catch (err: any) {
         lastError = err;
@@ -2257,6 +2348,11 @@ app.post('/api/gemini/decide/batch', async (req, res) => {
     normalizedItems.push({ id, label, input });
   }
 
+  const quotaIdentity = await enforceEndpointQuota(req, res, 'chat');
+  if (!quotaIdentity) {
+    return;
+  }
+
   let bundles: GeminiClientBundle[];
   try {
     bundles = getConfiguredClientBundles();
@@ -2313,6 +2409,7 @@ app.post('/api/gemini/decide/batch', async (req, res) => {
             outputTokens: Number(usage?.total_output_tokens) || 0,
             totalTokens: Number(usage?.total_tokens) || 0,
           });
+          userQuotaStore.recordTokens(quotaIdentity, Number(usage?.total_tokens) || 0);
 
           return {
             id: item.id,
@@ -2423,6 +2520,7 @@ interface ServerBackgroundJob {
   projectContext?: string;
   preferredModel?: string;
   ownerKey?: string;
+  ownerIsAdmin?: boolean;
   result?: string;
   model?: string;
   error?: string;
@@ -2544,6 +2642,12 @@ async function processBackgroundQueue() {
           outputTokens: Number(u?.candidatesTokenCount) || 0,
           totalTokens: Number(u?.totalTokenCount) || 0,
         });
+        if (job.ownerKey) {
+          userQuotaStore.recordTokens(
+            { key: job.ownerKey, isAdmin: Boolean(job.ownerIsAdmin) },
+            Number(u?.totalTokenCount) || 0
+          );
+        }
         const cleaned = cleanBackgroundJobOutput(response.text || '', artifactKind);
         if (cleaned) {
           finalOutput = cleaned;
@@ -2652,6 +2756,18 @@ app.post('/api/jobs', async (req, res) => {
     return;
   }
 
+  const quotaDecision = userQuotaStore.checkAndConsume(identity, 'chat');
+  applyQuotaHeaders(res, quotaDecision.snapshot, 'chat');
+  if (!quotaDecision.allowed) {
+    res.setHeader('Retry-After', String(quotaDecision.snapshot.secondsUntilReset));
+    res.status(429).json({
+      error: quotaDecision.message || 'Daily usage quota reached.',
+      code: 'USER_QUOTA_EXCEEDED',
+      quota: quotaDecision.snapshot,
+    });
+    return;
+  }
+
   const data = validated.data;
   const { artifactKind, suggestedFileName } = buildBackgroundJobPrompts(data);
   const id = `job_${randomUUID()}`;
@@ -2673,6 +2789,7 @@ app.post('/api/jobs', async (req, res) => {
     projectContext: data.projectContext,
     preferredModel: data.preferredModel,
     ownerKey: identity.key,
+    ownerIsAdmin: identity.isAdmin,
   };
 
   backgroundJobs.set(id, job);
@@ -3623,6 +3740,9 @@ async function startServer() {
         forceRefresh: req.query.refresh === '1',
       });
 
+      const rateIdentity = await resolveRequestRateIdentity(req);
+      const quota = userQuotaStore.peek(rateIdentity);
+
       res.status(200).json({
         user: {
           uid: claims.uid,
@@ -3642,7 +3762,132 @@ async function startServer() {
         hasMemorySummary: Boolean(workspaceCtx.memorySummary),
         hasProfileInstruction: Boolean(workspaceCtx.customInstruction),
         fetchedAt: workspaceCtx.fetchedAt,
+        quota,
       });
+    } catch (err) {
+      if (err instanceof FirestoreUserContextError) {
+        res.status(err.statusCode).json({ error: err.message });
+        return;
+      }
+      res.status(401).json({
+        error: err instanceof Error ? err.message : 'Could not verify Firebase session.',
+      });
+    }
+  });
+
+  app.get('/api/vscode-extension/sessions', async (req, res) => {
+    const idToken = extractBearerToken(req);
+    if (!idToken || looksLikeAdminApiKey(idToken)) {
+      res.status(401).json({
+        error: 'Firebase authentication required to read cloud chat sessions.',
+      });
+      return;
+    }
+
+    try {
+      const claims = await verifyFirebaseIdToken(idToken);
+      const fbConfig = readFirebaseRuntimeConfig();
+      const rawLimit = typeof req.query.limit === 'string' ? Number.parseInt(req.query.limit, 10) : 25;
+      const sessions = await listUserFirestoreSessions({
+        idToken,
+        uid: claims.uid,
+        projectId: fbConfig.projectId,
+        firestoreDatabaseId: fbConfig.firestoreDatabaseId,
+        limit: Number.isFinite(rawLimit) ? rawLimit : 25,
+      });
+      res.status(200).json({ sessions });
+    } catch (err) {
+      if (err instanceof FirestoreUserContextError) {
+        res.status(err.statusCode).json({ error: err.message });
+        return;
+      }
+      res.status(401).json({
+        error: err instanceof Error ? err.message : 'Could not verify Firebase session.',
+      });
+    }
+  });
+
+  app.get('/api/vscode-extension/sessions/:sessionId/messages', async (req, res) => {
+    const idToken = extractBearerToken(req);
+    if (!idToken || looksLikeAdminApiKey(idToken)) {
+      res.status(401).json({
+        error: 'Firebase authentication required to read cloud chat messages.',
+      });
+      return;
+    }
+
+    const sessionId = typeof req.params.sessionId === 'string' ? req.params.sessionId.trim() : '';
+    if (!isValidFirestoreDocId(sessionId)) {
+      res.status(400).json({ error: 'Invalid session ID.' });
+      return;
+    }
+
+    try {
+      const claims = await verifyFirebaseIdToken(idToken);
+      const fbConfig = readFirebaseRuntimeConfig();
+      const messages = await listUserFirestoreSessionMessages({
+        idToken,
+        uid: claims.uid,
+        sessionId,
+        projectId: fbConfig.projectId,
+        firestoreDatabaseId: fbConfig.firestoreDatabaseId,
+      });
+      res.status(200).json({ sessionId, messages });
+    } catch (err) {
+      if (err instanceof FirestoreUserContextError) {
+        res.status(err.statusCode).json({ error: err.message });
+        return;
+      }
+      res.status(401).json({
+        error: err instanceof Error ? err.message : 'Could not verify Firebase session.',
+      });
+    }
+  });
+
+  app.post('/api/vscode-extension/sessions/:sessionId/turn', async (req, res) => {
+    const idToken = extractBearerToken(req);
+    if (!idToken || looksLikeAdminApiKey(idToken)) {
+      res.status(401).json({
+        error: 'Firebase authentication required to save VS Code chat history.',
+      });
+      return;
+    }
+
+    const rawSessionId = typeof req.params.sessionId === 'string' ? req.params.sessionId.trim() : '';
+    const sessionId = rawSessionId && rawSessionId !== 'new' ? rawSessionId : undefined;
+    if (sessionId && !isValidFirestoreDocId(sessionId)) {
+      res.status(400).json({ error: 'Invalid session ID.' });
+      return;
+    }
+
+    const userMessage =
+      typeof req.body?.userMessage === 'string' ? req.body.userMessage.trim() : '';
+    const assistantMessage =
+      typeof req.body?.assistantMessage === 'string' ? req.body.assistantMessage.trim() : '';
+
+    if (!userMessage || !assistantMessage) {
+      res.status(400).json({ error: 'Both userMessage and assistantMessage are required.' });
+      return;
+    }
+
+    try {
+      const claims = await verifyFirebaseIdToken(idToken);
+      const fbConfig = readFirebaseRuntimeConfig();
+      const result = await saveUserFirestoreChatTurn({
+        idToken,
+        uid: claims.uid,
+        projectId: fbConfig.projectId,
+        firestoreDatabaseId: fbConfig.firestoreDatabaseId,
+        sessionId,
+        title: typeof req.body?.title === 'string' ? req.body.title : undefined,
+        mode: req.body?.mode,
+        projectIdValue:
+          typeof req.body?.projectId === 'string' ? req.body.projectId.trim() : undefined,
+        userMessage,
+        assistantMessage,
+        timestamp: typeof req.body?.timestamp === 'number' ? req.body.timestamp : undefined,
+      });
+      res.status(200).json(result);
     } catch (err) {
       if (err instanceof FirestoreUserContextError) {
         res.status(err.statusCode).json({ error: err.message });

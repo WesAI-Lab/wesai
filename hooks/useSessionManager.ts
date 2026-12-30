@@ -52,17 +52,38 @@ export const useSessionManager = (user: UserProfile | null) => {
         if (!user) return;
 
         const initData = async () => {
+            const urlSessionRaw =
+                typeof window !== 'undefined'
+                    ? new URLSearchParams(window.location.search).get('session')?.trim() || ''
+                    : '';
+            const requestedSessionId =
+                urlSessionRaw && /^[a-zA-Z0-9_-]{1,128}$/.test(urlSessionRaw)
+                    ? urlSessionRaw
+                    : null;
+
             // [WesAI Optimization]
             // We only show the full loading screen if we have absolutely no local cache.
             const localCacheExists = sessions.length > 0;
             if (!localCacheExists) setIsInitializing(true);
 
-            const loaded = await loadSessions(false, currentSessionIdRef.current);
+            const preferredTarget = requestedSessionId || currentSessionIdRef.current;
+            const loaded = await loadSessions(Boolean(requestedSessionId), preferredTarget);
+
+            if (requestedSessionId && typeof window !== 'undefined') {
+                const nextUrl = new URL(window.location.href);
+                if (nextUrl.searchParams.has('session')) {
+                    nextUrl.searchParams.delete('session');
+                    window.history.replaceState({}, '', `${nextUrl.pathname}${nextUrl.search}${nextUrl.hash}`);
+                }
+            }
             
             if (loaded.length > 0) {
                 setSessions(loaded);
-                // Maintain active session if possible, otherwise default to latest
-                const targetId = currentSessionIdRef.current || loaded[0].id;
+                // Maintain requested deep-link or active session if possible, otherwise default to latest
+                const matchedRequested = requestedSessionId
+                    ? loaded.find(s => s.id === requestedSessionId)
+                    : undefined;
+                const targetId = matchedRequested?.id || currentSessionIdRef.current || loaded[0].id;
                 setCurrentSessionId(targetId);
                 const activeSession = loaded.find(s => s.id === targetId) || loaded[0];
                 setCurrentMode(mapSessionModeToAppMode(activeSession.mode));

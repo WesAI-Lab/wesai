@@ -7,12 +7,24 @@ import {
 import {
   AUTH_TOKEN_SECRET_KEY,
   clearFirebaseSession,
+  fetchCloudSessionMessages,
+  fetchCloudSessions,
+  fetchUserQuota,
   fetchWorkspaceContextSummary,
   getStoredFirebaseSession,
   getValidFirebaseSession,
+  saveCloudChatTurn,
   signInWithGoogleLoopback,
+  type CloudSessionItem,
   type WorkspaceContextSnapshot,
 } from './firebaseAuth';
+import {
+  formatCombinedContextLabel,
+  formatOpenTabsPayloadBlock,
+  MAX_OPEN_TABS_COUNT,
+  type OpenTabDescriptor,
+  type OpenTabFilePayload,
+} from './openTabsContext';
 
 export type WesAIMode = 'chat' | 'thinking' | 'search' | 'fast';
 
@@ -41,6 +53,7 @@ interface LastRequestState {
   prompt: string;
   mode: WesAIMode;
   editorCtx?: EditorContextPayload;
+  openTabsCtx?: OpenTabFilePayload[];
 }
 
 const MAX_CUSTOM_INSTRUCTIONS_CHARS = 4000;
@@ -53,16 +66,22 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
   private history: ChatHistoryMessage[] = [];
   private lastRequest: LastRequestState | null = null;
   private selectedProjectId = '';
+  private activeSessionId = '';
+  private cloudSessions: CloudSessionItem[] = [];
   private workspaceContext: WorkspaceContextSnapshot | null = null;
   private isSigningIn = false;
 
   constructor(
     private readonly context: vscode.ExtensionContext,
-    private readonly getEditorContext: () => EditorContextPayload | undefined
+    private readonly getEditorContext: () => EditorContextPayload | undefined,
+    private readonly getOpenTabDescriptors: () => OpenTabDescriptor[] = () => [],
+    private readonly readSelectedOpenTabs: (uris: string[]) => Promise<OpenTabFilePayload[]> = async () => []
   ) {
     this.context.subscriptions.push(
       vscode.window.onDidChangeActiveTextEditor(() => this.syncEditorContextToWebview()),
       vscode.window.onDidChangeTextEditorSelection(() => this.syncEditorContextToWebview()),
+      vscode.window.tabGroups.onDidChangeTabs(() => this.syncEditorContextToWebview()),
+      vscode.window.tabGroups.onDidChangeTabGroups(() => this.syncEditorContextToWebview()),
       vscode.workspace.onDidChangeConfiguration((event) => {
         if (event.affectsConfiguration('wesai')) {
           void this.syncSettingsToWebview();
@@ -92,11 +111,18 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
       if (type === 'ready') {
         await this.syncSettingsToWebview();
         this.syncEditorContextToWebview();
-        this.postMessage({ type: 'historyReset', history: this.toWebviewHistory() });
+        this.postMessage({
+          type: 'historyReset',
+          history: this.toWebviewHistory(),
+          activeSessionId: this.activeSessionId,
+        });
         const existingSession = await getStoredFirebaseSession(this.context.secrets);
         if (existingSession) {
           void this.refreshFirebaseContext(false).catch(() => {
             // Silently ignore background refresh failure on initial open
+          });
+          void this.refreshCloudSessions(false).catch(() => {
+            // Silently ignore initial cloud session list failure
           });
         }
         return;
@@ -105,10 +131,17 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
         const prompt = typeof msg.prompt === 'string' ? msg.prompt.trim() : '';
         const mode = (typeof msg.mode === 'string' ? msg.mode : 'chat') as WesAIMode;
         const includeEditor = Boolean(msg.includeEditor);
+        const selectedTabUris = Array.isArray(msg.selectedTabUris)
+          ? msg.selectedTabUris.filter(
+              (u): u is string => typeof u === 'string' && u.trim().length > 0
+            )
+          : [];
         if (!prompt) return;
         const rawCtx = includeEditor ? this.getEditorContext() : undefined;
         const editorCtx = rawCtx && !rawCtx.excludedByFilter ? rawCtx : undefined;
-        await this.streamPrompt(prompt, mode, editorCtx);
+        const openTabsCtx =
+          selectedTabUris.length > 0 ? await this.readSelectedOpenTabs(selectedTabUris) : [];
+        await this.streamPrompt(prompt, mode, editorCtx, openTabsCtx);
         return;
       }
       if (type === 'retryLast') {
@@ -116,7 +149,8 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
         await this.streamPrompt(
           this.lastRequest.prompt,
           this.lastRequest.mode,
-          this.lastRequest.editorCtx
+          this.lastRequest.editorCtx,
+          this.lastRequest.openTabsCtx
         );
         return;
       }
@@ -142,7 +176,9 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
         this.activeAbortController = null;
         this.history = [];
         this.lastRequest = null;
-        this.postMessage({ type: 'historyReset', history: [] });
+        this.activeSessionId = '';
+        this.postMessage({ type: 'historyReset', history: [], activeSessionId: '' });
+        await this.syncSettingsToWebview();
         return;
       }
       if (type === 'insertCode' && typeof msg.code === 'string') {
@@ -227,6 +263,23 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
       }
       if (type === 'refreshFirebaseContext') {
         await this.refreshFirebaseContext(true);
+        await this.refreshCloudSessions(false);
+        return;
+      }
+      if (type === 'refreshCloudSessions') {
+        await this.refreshCloudSessions(true);
+        return;
+      }
+      if (type === 'loadCloudSession' && typeof msg.sessionId === 'string') {
+        await this.loadCloudSession(msg.sessionId);
+        return;
+      }
+      if (type === 'openInWeb') {
+        const base = this.getServerUrl();
+        const target = this.activeSessionId
+          ? `${base}/?session=${encodeURIComponent(this.activeSessionId)}`
+          : base;
+        await vscode.env.openExternal(vscode.Uri.parse(target));
         return;
       }
       if (type === 'selectProject') {
@@ -248,20 +301,20 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
 
   public syncEditorContextToWebview(): void {
     const ctx = this.getEditorContext();
-    if (!ctx) {
-      this.postMessage({ type: 'editorContext', context: null });
-      return;
-    }
+    const openTabs = this.getOpenTabDescriptors();
     this.postMessage({
       type: 'editorContext',
-      context: {
-        fileName: ctx.fileName,
-        hasSelection: ctx.hasSelection,
-        startLine: ctx.startLine,
-        endLine: ctx.endLine,
-        excludedByFilter: Boolean(ctx.excludedByFilter),
-        matchedPattern: ctx.matchedPattern,
-      },
+      context: ctx
+        ? {
+            fileName: ctx.fileName,
+            hasSelection: ctx.hasSelection,
+            startLine: ctx.startLine,
+            endLine: ctx.endLine,
+            excludedByFilter: Boolean(ctx.excludedByFilter),
+            matchedPattern: ctx.matchedPattern,
+          }
+        : null,
+      openTabs,
     });
   }
 
@@ -294,6 +347,7 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
       );
       try {
         await this.refreshFirebaseContext(true);
+        await this.refreshCloudSessions(false);
       } catch {
         // Non-fatal if initial workspace summary fetch fails
       }
@@ -313,6 +367,8 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
     await clearFirebaseSession(this.context.secrets);
     this.workspaceContext = null;
     this.selectedProjectId = '';
+    this.activeSessionId = '';
+    this.cloudSessions = [];
     await this.syncSettingsToWebview();
     vscode.window.showInformationMessage('Signed out of WesAI Firebase account.');
   }
@@ -343,6 +399,74 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
     }
   }
 
+  public async refreshCloudSessions(showWarningOnError = false): Promise<void> {
+    const serverUrl = this.getServerUrl();
+    try {
+      const sessions = await fetchCloudSessions(this.context.secrets, serverUrl, 20);
+      this.cloudSessions = sessions;
+      await this.syncSettingsToWebview();
+    } catch (err) {
+      if (showWarningOnError) {
+        const message = err instanceof Error ? err.message : String(err);
+        vscode.window.showWarningMessage(`Could not load cloud chats: ${message}`);
+      }
+    }
+  }
+
+  public async loadCloudSession(rawSessionId: string): Promise<void> {
+    const sessionId = rawSessionId.trim();
+    if (!sessionId) return;
+    const serverUrl = this.getServerUrl();
+    try {
+      this.postMessage({ type: 'streamStatus', status: 'Loading cloud chat…' });
+      const cloudMessages = await fetchCloudSessionMessages(
+        this.context.secrets,
+        serverUrl,
+        sessionId
+      );
+      const sessionMeta = this.cloudSessions.find((s) => s.id === sessionId);
+      const sessionMode: WesAIMode =
+        sessionMeta &&
+        (sessionMeta.mode === 'chat' ||
+          sessionMeta.mode === 'thinking' ||
+          sessionMeta.mode === 'search' ||
+          sessionMeta.mode === 'fast')
+          ? sessionMeta.mode
+          : 'chat';
+
+      this.activeAbortController?.abort();
+      this.activeAbortController = null;
+      this.activeSessionId = sessionId;
+      this.lastRequest = null;
+      if (sessionMeta?.projectId) {
+        this.selectedProjectId = sessionMeta.projectId;
+      }
+
+      this.history = cloudMessages
+        .filter((m) => m.role === 'user' || m.role === 'model')
+        .map((m) => ({
+          role: m.role === 'user' ? ('user' as const) : ('model' as const),
+          content: m.content,
+          displayText: m.content,
+          mode: sessionMode,
+          type: m.type === 'error' ? ('error' as const) : ('text' as const),
+        }));
+
+      this.postMessage({
+        type: 'historyReset',
+        history: this.toWebviewHistory(),
+        activeSessionId: this.activeSessionId,
+        mode: sessionMode,
+      });
+      await this.syncSettingsToWebview();
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      vscode.window.showErrorMessage(`Failed to open cloud chat: ${message}`);
+    } finally {
+      this.postMessage({ type: 'streamStatus', status: '' });
+    }
+  }
+
   public async syncSettingsToWebview(): Promise<void> {
     const config = vscode.workspace.getConfiguration('wesai');
     const serverUrl = this.getServerUrl();
@@ -359,6 +483,8 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
     if (!fbSession) {
       this.workspaceContext = null;
       this.selectedProjectId = '';
+      this.activeSessionId = '';
+      this.cloudSessions = [];
     }
     this.postMessage({
       type: 'settings',
@@ -375,6 +501,8 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
         : null,
       workspaceContext: this.workspaceContext,
       selectedProjectId: this.selectedProjectId,
+      activeSessionId: this.activeSessionId,
+      cloudSessions: this.cloudSessions,
       isSigningIn: this.isSigningIn,
       customInstructions,
       excludedContextPatterns,
@@ -419,13 +547,22 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
   private async streamPrompt(
     prompt: string,
     mode: WesAIMode,
-    editorCtx?: EditorContextPayload
+    editorCtx?: EditorContextPayload,
+    openTabsCtx: OpenTabFilePayload[] = []
   ): Promise<void> {
     const safeEditorCtx = editorCtx && !editorCtx.excludedByFilter ? editorCtx : undefined;
+    const safeOpenTabsCtx = Array.isArray(openTabsCtx)
+      ? openTabsCtx.filter((tab) => !tab.excludedByFilter)
+      : [];
     this.activeAbortController?.abort();
     const controller = new AbortController();
     this.activeAbortController = controller;
-    this.lastRequest = { prompt, mode, editorCtx: safeEditorCtx };
+    this.lastRequest = {
+      prompt,
+      mode,
+      editorCtx: safeEditorCtx,
+      openTabsCtx: safeOpenTabsCtx,
+    };
 
     const config = vscode.workspace.getConfiguration('wesai');
     const serverUrl = this.getServerUrl();
@@ -444,10 +581,22 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
         ? 'apiKey'
         : 'none';
 
-    const contextLabel = this.formatContextLabel(safeEditorCtx);
-    const payloadMessage = safeEditorCtx
-      ? `${prompt}\n\nActive VS Code ${safeEditorCtx.hasSelection ? 'selection' : 'file'} (${safeEditorCtx.fileName}, lines ${safeEditorCtx.startLine}-${safeEditorCtx.endLine}${safeEditorCtx.truncated ? ', truncated' : ''}):\n\`\`\`${safeEditorCtx.languageId}\n${safeEditorCtx.code}\n\`\`\``
-      : prompt;
+    const contextLabel = formatCombinedContextLabel(
+      this.formatContextLabel(safeEditorCtx),
+      safeOpenTabsCtx
+    );
+    const contextSections: string[] = [];
+    if (safeEditorCtx) {
+      contextSections.push(
+        `Active VS Code ${safeEditorCtx.hasSelection ? 'selection' : 'file'} (${safeEditorCtx.fileName}, lines ${safeEditorCtx.startLine}-${safeEditorCtx.endLine}${safeEditorCtx.truncated ? ', truncated' : ''}):\n\`\`\`${safeEditorCtx.languageId}\n${safeEditorCtx.code}\n\`\`\``
+      );
+    }
+    const openTabsBlock = formatOpenTabsPayloadBlock(safeOpenTabsCtx);
+    if (openTabsBlock) {
+      contextSections.push(openTabsBlock);
+    }
+    const payloadMessage =
+      contextSections.length > 0 ? `${prompt}\n\n${contextSections.join('\n\n')}` : prompt;
 
     const baseInstruction =
       'You are assisting inside VS Code via the WesAI IDE extension. Keep answers concise, cite exact file paths/lines when provided, and wrap replacement code in clean fenced code blocks.';
@@ -594,6 +743,37 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
         }
       );
       this.postMessage({ type: 'streamDone', text: finalText });
+
+      if (authType === 'firebase' && fbSession) {
+        const persistedUserContent = contextLabel ? `Context: ${contextLabel}\n\n${prompt}` : prompt;
+        void saveCloudChatTurn(this.context.secrets, serverUrl, {
+          sessionId: this.activeSessionId || undefined,
+          mode,
+          projectId: this.selectedProjectId || undefined,
+          userMessage: persistedUserContent,
+          assistantMessage: finalText,
+          timestamp: Date.now(),
+        })
+          .then(async (saved) => {
+            if (saved?.session) {
+              this.activeSessionId = saved.session.id;
+              this.cloudSessions = [
+                saved.session,
+                ...this.cloudSessions.filter((s) => s.id !== saved.session.id),
+              ].slice(0, 20);
+            }
+            const nextQuota = await fetchUserQuota(this.context.secrets, serverUrl).catch(
+              () => null
+            );
+            if (nextQuota && this.workspaceContext) {
+              this.workspaceContext = { ...this.workspaceContext, quota: nextQuota };
+            }
+            await this.syncSettingsToWebview();
+          })
+          .catch(() => {
+            // Keep UI responsive even if background Firestore commit fails temporarily
+          });
+      }
     } catch (err) {
       if (controller.signal.aborted) {
         return;
@@ -1006,8 +1186,81 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
     .empty-auth-card[hidden],
     .settings-account-row[hidden],
     .settings-account-meta[hidden],
-    .project-picker[hidden] {
+    .project-picker[hidden],
+    .icon-btn[hidden],
+    .quota-wrap[hidden] {
       display: none;
+    }
+
+    .quota-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      margin-top: 4px;
+    }
+
+    .quota-track {
+      height: 4px;
+      width: 100%;
+      border-radius: 999px;
+      background: rgba(128, 128, 128, 0.22);
+      overflow: hidden;
+    }
+
+    .quota-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: var(--wesai-accent);
+      transition: width 160ms ease;
+    }
+
+    .history-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .history-item-btn {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 2px;
+      padding: 6px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--wesai-border);
+      background: transparent;
+      color: var(--vscode-foreground);
+      font-family: inherit;
+      text-align: left;
+      cursor: pointer;
+      transition: background 140ms ease, border-color 140ms ease;
+    }
+
+    .history-item-btn:hover,
+    .history-item-btn:focus-visible {
+      background: var(--wesai-hover);
+      outline: none;
+      border-color: var(--vscode-focusBorder, var(--wesai-accent));
+    }
+
+    .history-item-btn.active {
+      border-color: var(--wesai-accent);
+      background: var(--wesai-surface);
+    }
+
+    .history-item-title {
+      width: 100%;
+      font-size: 11.5px;
+      font-weight: 500;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .history-item-meta {
+      font-size: 10.5px;
+      color: var(--wesai-subtle);
     }
 
     .empty-auth-text {
@@ -1447,6 +1700,7 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
       display: inline-flex;
       align-items: center;
       gap: 5px;
+      flex: 1;
       min-width: 0;
       font-size: 11px;
       color: var(--wesai-subtle);
@@ -1458,6 +1712,7 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
       margin: 0;
       accent-color: var(--wesai-accent);
       cursor: pointer;
+      flex-shrink: 0;
     }
 
     .context-toggle span {
@@ -1482,6 +1737,128 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
 
     .context-toggle.excluded span {
       color: var(--vscode-editorWarning-foreground, #f59e0b);
+    }
+
+    .tabs-picker-btn {
+      flex-shrink: 0;
+      padding: 2px 7px;
+      border-radius: 5px;
+      border: 1px solid var(--wesai-border);
+      background: transparent;
+      color: var(--wesai-subtle);
+      font-family: inherit;
+      font-size: 10.5px;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: border-color 140ms ease, color 140ms ease, background 140ms ease;
+    }
+
+    .tabs-picker-btn:hover:not(:disabled) {
+      border-color: var(--vscode-focusBorder, var(--wesai-accent));
+      color: var(--vscode-foreground);
+      background: var(--wesai-hover);
+    }
+
+    .tabs-picker-btn.has-selection {
+      border-color: var(--wesai-accent);
+      color: var(--wesai-accent);
+      background: rgba(20, 184, 166, 0.1);
+    }
+
+    .tabs-picker-btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .tabs-panel {
+      border-bottom: 1px solid var(--wesai-border);
+      background: var(--vscode-sideBar-background, rgba(0, 0, 0, 0.12));
+      display: flex;
+      flex-direction: column;
+    }
+
+    .tabs-panel[hidden] {
+      display: none;
+    }
+
+    .tabs-panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 5px 8px 3px;
+    }
+
+    .tabs-panel-title {
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--wesai-subtle);
+      letter-spacing: 0.02em;
+    }
+
+    .tabs-panel-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .tabs-panel-list {
+      max-height: 148px;
+      overflow-y: auto;
+      padding: 2px 6px 6px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .tab-option {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 6px;
+      border-radius: 5px;
+      cursor: pointer;
+      user-select: none;
+      font-size: 11px;
+      color: var(--vscode-foreground);
+    }
+
+    .tab-option:hover {
+      background: var(--wesai-hover);
+    }
+
+    .tab-option input {
+      margin: 0;
+      accent-color: var(--wesai-accent);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .tab-option.excluded {
+      cursor: not-allowed;
+      opacity: 0.78;
+      color: var(--vscode-editorWarning-foreground, #f59e0b);
+    }
+
+    .tab-option.excluded input {
+      cursor: not-allowed;
+    }
+
+    .tab-option-name {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-family: var(--vscode-editor-font-family, monospace);
+      font-size: 10.5px;
+    }
+
+    .tab-option-meta {
+      flex-shrink: 0;
+      font-size: 10px;
+      color: var(--wesai-subtle);
     }
 
     .composer textarea {
@@ -1710,6 +2087,18 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
           <path d="M8.3 8.5H14M11.5 8.5v2M13.5 8.5v1.6"/>
         </svg>
       </button>
+      <button type="button" class="icon-btn" id="btnHistory" title="Cloud Chat History" aria-label="Cloud Chat History" aria-expanded="false" aria-controls="historyPanel" hidden>
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="8" cy="8" r="5.8"/>
+          <path d="M8 4.8v3.4l2.2 1.3"/>
+        </svg>
+      </button>
+      <button type="button" class="icon-btn" id="btnOpenWeb" title="Open in WesAI Web" aria-label="Open in WesAI Web">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M6.5 3.5H3.8a1.3 1.3 0 0 0-1.3 1.3v7.4a1.3 1.3 0 0 0 1.3 1.3h7.4a1.3 1.3 0 0 0 1.3-1.3V9.5"/>
+          <path d="M9.5 2.5h4v4M13.3 2.7L7.5 8.5"/>
+        </svg>
+      </button>
       <button type="button" class="icon-btn" id="btnSettings" title="Settings & Additional Instructions" aria-label="Settings & Additional Instructions" aria-expanded="false" aria-controls="settingsPanel">
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round">
           <circle cx="8" cy="8" r="2.2"/>
@@ -1723,6 +2112,22 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
       </button>
     </div>
   </header>
+
+  <section class="settings-panel" id="historyPanel" aria-label="Cloud Chat History" hidden>
+    <div class="settings-head">
+      <span class="settings-title">Cloud Chat History</span>
+      <div class="settings-actions-left">
+        <button type="button" class="settings-link-btn" id="btnRefreshHistory">Refresh</button>
+        <button type="button" class="icon-btn" id="btnCloseHistory" title="Close History" aria-label="Close History">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 4l8 8M12 4l-8 8"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+    <div class="settings-hint" id="historyEmptyHint">Sign in with Google to view and resume your WesAI chats.</div>
+    <div class="history-list" id="historyList"></div>
+  </section>
 
   <section class="settings-panel" id="settingsPanel" aria-label="WesAI Settings" hidden>
     <div class="settings-head">
@@ -1744,6 +2149,12 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
       <div class="settings-account-meta" id="accountSignedInBox" hidden>
         <span class="settings-account-email" id="accountEmailLabel"></span>
         <span class="settings-account-stats" id="accountStatsLabel">Loading workspace context…</span>
+        <div class="quota-wrap" id="accountQuotaWrap" hidden>
+          <span class="settings-account-stats" id="accountQuotaLabel"></span>
+          <div class="quota-track">
+            <div class="quota-fill" id="accountQuotaFill" style="width: 0%"></div>
+          </div>
+        </div>
         <div class="settings-account-actions">
           <button type="button" class="settings-btn secondary" id="btnRefreshContext">Refresh</button>
           <button type="button" class="settings-btn secondary" id="btnSignOut">Sign Out</button>
@@ -1819,6 +2230,26 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
           <input type="checkbox" id="includeEditor" checked />
           <span id="contextFileLabel">No active file</span>
         </label>
+        <button
+          type="button"
+          class="tabs-picker-btn"
+          id="btnTabsPicker"
+          aria-expanded="false"
+          aria-controls="tabsPanel"
+          title="Attach additional open editor tabs to this prompt"
+          disabled
+        >Tabs (0)</button>
+      </div>
+      <div class="tabs-panel" id="tabsPanel" hidden>
+        <div class="tabs-panel-head">
+          <span class="tabs-panel-title" id="tabsPanelTitle">Open Editor Tabs</span>
+          <div class="tabs-panel-actions">
+            <button type="button" class="settings-link-btn" id="btnSelectAllTabs">All</button>
+            <button type="button" class="settings-link-btn" id="btnClearTabs">Clear</button>
+            <button type="button" class="settings-link-btn" id="btnCloseTabs">Done</button>
+          </div>
+        </div>
+        <div class="tabs-panel-list" id="tabsList"></div>
       </div>
       <textarea
         id="promptInput"
@@ -1901,12 +2332,20 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
     const hostLabelEl = document.getElementById('hostLabel');
     const btnAccountEl = document.getElementById('btnAccount');
     const btnTokenEl = document.getElementById('btnToken');
+    const btnHistoryEl = document.getElementById('btnHistory');
+    const btnOpenWebEl = document.getElementById('btnOpenWeb');
     const btnSettingsEl = document.getElementById('btnSettings');
+    const historyPanelEl = document.getElementById('historyPanel');
+    const historyListEl = document.getElementById('historyList');
+    const historyEmptyHintEl = document.getElementById('historyEmptyHint');
     const settingsPanelEl = document.getElementById('settingsPanel');
     const accountSignedOutRowEl = document.getElementById('accountSignedOutRow');
     const accountSignedInBoxEl = document.getElementById('accountSignedInBox');
     const accountEmailLabelEl = document.getElementById('accountEmailLabel');
     const accountStatsLabelEl = document.getElementById('accountStatsLabel');
+    const accountQuotaWrapEl = document.getElementById('accountQuotaWrap');
+    const accountQuotaLabelEl = document.getElementById('accountQuotaLabel');
+    const accountQuotaFillEl = document.getElementById('accountQuotaFill');
     const btnDrawerSignInEl = document.getElementById('btnDrawerSignIn');
     const btnRefreshContextEl = document.getElementById('btnRefreshContext');
     const btnSignOutEl = document.getElementById('btnSignOut');
@@ -1927,6 +2366,13 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
     const includeEditorEl = document.getElementById('includeEditor');
     const contextToggleLabelEl = document.getElementById('contextToggleLabel');
     const contextFileLabelEl = document.getElementById('contextFileLabel');
+    const btnTabsPickerEl = document.getElementById('btnTabsPicker');
+    const tabsPanelEl = document.getElementById('tabsPanel');
+    const tabsPanelTitleEl = document.getElementById('tabsPanelTitle');
+    const tabsListEl = document.getElementById('tabsList');
+    const btnSelectAllTabsEl = document.getElementById('btnSelectAllTabs');
+    const btnClearTabsEl = document.getElementById('btnClearTabs');
+    const btnCloseTabsEl = document.getElementById('btnCloseTabs');
     const promptInputEl = document.getElementById('promptInput');
     const btnSendEl = document.getElementById('btnSend');
     const btnSendLabelEl = document.getElementById('btnSendLabel');
@@ -1937,10 +2383,15 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
     let streamingRawText = '';
     let isStreaming = false;
     let activeEditorContext = null;
+    let currentOpenTabs = [];
+    const selectedTabUris = new Set();
+    const MAX_SELECTABLE_OPEN_TABS = ${MAX_OPEN_TABS_COUNT};
     let currentMode = 'chat';
     let currentFirebaseUser = null;
     let currentWorkspaceContext = null;
     let currentSelectedProjectId = '';
+    let currentActiveSessionId = '';
+    let currentCloudSessions = [];
     let userIncludeEditorPref = true;
     let savedBadgeTimer = null;
 
@@ -2083,16 +2534,59 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
       });
     }
 
+    function renderCloudHistoryList() {
+      historyListEl.replaceChildren();
+      if (!currentFirebaseUser) {
+        historyEmptyHintEl.hidden = false;
+        historyEmptyHintEl.textContent = 'Sign in with Google to view and resume your WesAI chats.';
+        return;
+      }
+      if (!Array.isArray(currentCloudSessions) || currentCloudSessions.length === 0) {
+        historyEmptyHintEl.hidden = false;
+        historyEmptyHintEl.textContent = 'No synced chats found yet. Start a prompt to sync automatically.';
+        return;
+      }
+      historyEmptyHintEl.hidden = true;
+      currentCloudSessions.forEach((sess) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'history-item-btn' + (sess.id === currentActiveSessionId ? ' active' : '');
+        const titleEl = document.createElement('span');
+        titleEl.className = 'history-item-title';
+        titleEl.textContent = sess.title || 'New Conversation';
+        const metaEl = document.createElement('span');
+        metaEl.className = 'history-item-meta';
+        const sourceTag = Array.isArray(sess.tags) && sess.tags.includes('vscode') ? 'VS Code' : 'Web';
+        const timeStr = sess.updatedAt ? new Date(sess.updatedAt).toLocaleDateString() : '';
+        metaEl.textContent = (MODE_LABELS[sess.mode] || 'Chat') + ' · ' + sourceTag + (timeStr ? ' · ' + timeStr : '');
+        btn.appendChild(titleEl);
+        btn.appendChild(metaEl);
+        btn.addEventListener('click', () => {
+          toggleHistoryPanel(false);
+          vscode.postMessage({ type: 'loadCloudSession', sessionId: sess.id });
+        });
+        historyListEl.appendChild(btn);
+      });
+    }
+
     function updateAccountUi(msg) {
       currentFirebaseUser = msg.firebaseUser || null;
       currentWorkspaceContext = msg.workspaceContext || null;
       currentSelectedProjectId = typeof msg.selectedProjectId === 'string' ? msg.selectedProjectId : '';
+      currentActiveSessionId = typeof msg.activeSessionId === 'string' ? msg.activeSessionId : '';
+      currentCloudSessions = Array.isArray(msg.cloudSessions) ? msg.cloudSessions : [];
       const signingIn = Boolean(msg.isSigningIn);
 
       btnDrawerSignInEl.disabled = signingIn;
       btnEmptySignInEl.disabled = signingIn;
       btnDrawerSignInEl.textContent = signingIn ? 'Connecting…' : 'Sign in';
       btnEmptySignInEl.textContent = signingIn ? 'Connecting…' : 'Sign in with Google';
+      btnHistoryEl.hidden = !currentFirebaseUser;
+      btnHistoryEl.classList.toggle('configured', Boolean(currentActiveSessionId));
+      btnOpenWebEl.title = currentActiveSessionId
+        ? 'Continue current chat in WesAI Web'
+        : 'Open WesAI Web';
+      btnOpenWebEl.classList.toggle('configured', Boolean(currentActiveSessionId));
 
       if (currentFirebaseUser) {
         btnAccountEl.classList.add('configured');
@@ -2109,8 +2603,23 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
             ? mCount + ' memories'
             : 'Memory paused';
           accountStatsLabelEl.textContent = pCount + ' projects · ' + memStatus;
+          if (currentWorkspaceContext.quota) {
+            const q = currentWorkspaceContext.quota;
+            accountQuotaWrapEl.hidden = false;
+            if (q.unlimited) {
+              accountQuotaLabelEl.textContent = 'Daily quota: Unlimited (Admin) · ' + q.usage.chatRequests + ' requests today';
+              accountQuotaFillEl.style.width = '100%';
+            } else {
+              accountQuotaLabelEl.textContent =
+                'Daily quota: ' + q.usage.chatRequests + '/' + q.limits.chatRequests + ' requests';
+              accountQuotaFillEl.style.width = Math.min(100, Math.max(0, q.percentUsed.chatRequests || 0)) + '%';
+            }
+          } else {
+            accountQuotaWrapEl.hidden = true;
+          }
         } else {
           accountStatsLabelEl.textContent = 'Synced via Firebase · Click Refresh to reload';
+          accountQuotaWrapEl.hidden = true;
         }
         emptyAuthCardEl.hidden = true;
       } else {
@@ -2118,14 +2627,26 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
         btnAccountEl.title = 'Sign in with Google';
         accountSignedOutRowEl.hidden = false;
         accountSignedInBoxEl.hidden = true;
+        accountQuotaWrapEl.hidden = true;
         emptyAuthCardEl.hidden = Boolean(msg.hasToken);
+        toggleHistoryPanel(false);
       }
 
       renderProjectPicker();
+      renderCloudHistoryList();
+    }
+
+    function toggleHistoryPanel(forceOpen) {
+      const nextOpen = typeof forceOpen === 'boolean' ? forceOpen : historyPanelEl.hidden;
+      if (nextOpen) toggleSettingsPanel(false);
+      historyPanelEl.hidden = !nextOpen;
+      btnHistoryEl.classList.toggle('active', nextOpen);
+      btnHistoryEl.setAttribute('aria-expanded', nextOpen ? 'true' : 'false');
     }
 
     function toggleSettingsPanel(forceOpen) {
       const nextOpen = typeof forceOpen === 'boolean' ? forceOpen : settingsPanelEl.hidden;
+      if (nextOpen) toggleHistoryPanel(false);
       settingsPanelEl.hidden = !nextOpen;
       btnSettingsEl.classList.toggle('active', nextOpen);
       btnSettingsEl.setAttribute('aria-expanded', nextOpen ? 'true' : 'false');
@@ -2159,13 +2680,104 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
       }
     }
 
+    function pruneSelectedTabs() {
+      const validUris = new Set(
+        currentOpenTabs.filter((t) => t && !t.excludedByFilter && t.uri).map((t) => t.uri)
+      );
+      for (const uri of Array.from(selectedTabUris)) {
+        if (!validUris.has(uri)) {
+          selectedTabUris.delete(uri);
+        }
+      }
+    }
+
+    function renderTabsPicker() {
+      pruneSelectedTabs();
+      const totalTabs = currentOpenTabs.length;
+      const selectedCount = selectedTabUris.size;
+
+      btnTabsPickerEl.disabled = totalTabs === 0;
+      btnTabsPickerEl.classList.toggle('has-selection', selectedCount > 0);
+      btnTabsPickerEl.textContent =
+        selectedCount > 0
+          ? 'Tabs · ' + selectedCount + '/' + totalTabs
+          : 'Tabs (' + totalTabs + ')';
+
+      if (totalTabs === 0 && !tabsPanelEl.hidden) {
+        tabsPanelEl.hidden = true;
+        btnTabsPickerEl.setAttribute('aria-expanded', 'false');
+      }
+
+      tabsPanelTitleEl.textContent =
+        'Open Editor Tabs (' + selectedCount + '/' + MAX_SELECTABLE_OPEN_TABS + ' max)';
+
+      const eligibleTabs = currentOpenTabs.filter((t) => !t.excludedByFilter);
+      btnSelectAllTabsEl.disabled =
+        eligibleTabs.length === 0 ||
+        selectedCount >= Math.min(eligibleTabs.length, MAX_SELECTABLE_OPEN_TABS);
+      btnClearTabsEl.disabled = selectedCount === 0;
+
+      tabsListEl.replaceChildren();
+      currentOpenTabs.forEach((tab) => {
+        const label = document.createElement('label');
+        label.className = 'tab-option' + (tab.excludedByFilter ? ' excluded' : '');
+        label.title = tab.excludedByFilter
+          ? tab.fileName + ' (excluded · ' + (tab.matchedPattern || 'pattern') + ')'
+          : tab.fileName;
+
+        const checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        const isChecked = !tab.excludedByFilter && selectedTabUris.has(tab.uri);
+        checkbox.checked = isChecked;
+        checkbox.disabled =
+          Boolean(tab.excludedByFilter) ||
+          (!isChecked && selectedCount >= MAX_SELECTABLE_OPEN_TABS);
+
+        checkbox.addEventListener('change', () => {
+          if (tab.excludedByFilter) return;
+          if (checkbox.checked) {
+            if (selectedTabUris.size < MAX_SELECTABLE_OPEN_TABS) {
+              selectedTabUris.add(tab.uri);
+            }
+          } else {
+            selectedTabUris.delete(tab.uri);
+          }
+          renderTabsPicker();
+          updateContextBar();
+        });
+
+        const nameSpan = document.createElement('span');
+        nameSpan.className = 'tab-option-name';
+        nameSpan.textContent = tab.fileName;
+
+        label.appendChild(checkbox);
+        label.appendChild(nameSpan);
+
+        if (tab.excludedByFilter || tab.isDirty) {
+          const metaSpan = document.createElement('span');
+          metaSpan.className = 'tab-option-meta';
+          metaSpan.textContent = tab.excludedByFilter
+            ? 'excluded (' + (tab.matchedPattern || 'rule') + ')'
+            : 'unsaved';
+          label.appendChild(metaSpan);
+        }
+
+        tabsListEl.appendChild(label);
+      });
+    }
+
     function updateContextBar() {
       if (!activeEditorContext) {
         includeEditorEl.disabled = false;
         includeEditorEl.checked = userIncludeEditorPref;
-        contextFileLabelEl.textContent = 'No active file';
+        const extraTabs = selectedTabUris.size;
+        contextFileLabelEl.textContent =
+          extraTabs > 0
+            ? extraTabs + ' open ' + (extraTabs === 1 ? 'tab' : 'tabs') + ' selected'
+            : 'No active file';
         contextFileLabelEl.title = '';
-        contextToggleLabelEl.classList.remove('active', 'excluded');
+        contextToggleLabelEl.classList.remove('excluded');
+        contextToggleLabelEl.classList.toggle('active', extraTabs > 0);
         return;
       }
       const base = activeEditorContext.fileName.split(/[\\\\/]/).pop() || activeEditorContext.fileName;
@@ -2188,7 +2800,7 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
       contextFileLabelEl.textContent = base + range;
       contextFileLabelEl.title = activeEditorContext.fileName + range;
       contextToggleLabelEl.classList.remove('excluded');
-      contextToggleLabelEl.classList.toggle('active', includeEditorEl.checked);
+      contextToggleLabelEl.classList.toggle('active', includeEditorEl.checked || selectedTabUris.size > 0);
     }
 
     function setStreamingState(active) {
@@ -2578,6 +3190,7 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
         prompt,
         mode: currentMode,
         includeEditor: canIncludeEditor,
+        selectedTabUris: Array.from(selectedTabUris),
       });
     });
 
@@ -2593,6 +3206,43 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
       if (activeEditorContext && activeEditorContext.excludedByFilter) return;
       userIncludeEditorPref = includeEditorEl.checked;
       updateContextBar();
+    });
+
+    btnTabsPickerEl.addEventListener('click', () => {
+      if (btnTabsPickerEl.disabled) return;
+      const nextOpen = tabsPanelEl.hidden;
+      tabsPanelEl.hidden = !nextOpen;
+      btnTabsPickerEl.setAttribute('aria-expanded', nextOpen ? 'true' : 'false');
+    });
+
+    btnSelectAllTabsEl.addEventListener('click', () => {
+      for (const tab of currentOpenTabs) {
+        if (tab.excludedByFilter) continue;
+        if (selectedTabUris.size >= MAX_SELECTABLE_OPEN_TABS) break;
+        selectedTabUris.add(tab.uri);
+      }
+      renderTabsPicker();
+      updateContextBar();
+    });
+
+    btnClearTabsEl.addEventListener('click', () => {
+      selectedTabUris.clear();
+      renderTabsPicker();
+      updateContextBar();
+    });
+
+    btnCloseTabsEl.addEventListener('click', () => {
+      tabsPanelEl.hidden = true;
+      btnTabsPickerEl.setAttribute('aria-expanded', 'false');
+      btnTabsPickerEl.focus();
+    });
+
+    tabsPanelEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        tabsPanelEl.hidden = true;
+        btnTabsPickerEl.setAttribute('aria-expanded', 'false');
+        btnTabsPickerEl.focus();
+      }
     });
 
     modeTriggerEl.addEventListener('click', () => {
@@ -2680,6 +3330,26 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
     btnRefreshContextEl.addEventListener('click', () => vscode.postMessage({ type: 'refreshFirebaseContext' }));
     btnSignOutEl.addEventListener('click', () => vscode.postMessage({ type: 'signOutFirebase' }));
 
+    btnHistoryEl.addEventListener('click', () => {
+      const willOpen = historyPanelEl.hidden;
+      toggleHistoryPanel(willOpen);
+      if (willOpen) vscode.postMessage({ type: 'refreshCloudSessions' });
+    });
+    document.getElementById('btnCloseHistory').addEventListener('click', () => {
+      toggleHistoryPanel(false);
+      btnHistoryEl.focus();
+    });
+    document.getElementById('btnRefreshHistory').addEventListener('click', () => {
+      vscode.postMessage({ type: 'refreshCloudSessions' });
+    });
+    historyPanelEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        toggleHistoryPanel(false);
+        btnHistoryEl.focus();
+      }
+    });
+    btnOpenWebEl.addEventListener('click', () => vscode.postMessage({ type: 'openInWeb' }));
+
     btnSettingsEl.addEventListener('click', () => toggleSettingsPanel());
     document.getElementById('btnCloseSettings').addEventListener('click', () => {
       toggleSettingsPanel(false);
@@ -2759,10 +3429,22 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
         toggleSettingsPanel(true);
       } else if (msg.type === 'editorContext') {
         activeEditorContext = msg.context || null;
+        currentOpenTabs = Array.isArray(msg.openTabs) ? msg.openTabs : [];
+        renderTabsPicker();
         updateContextBar();
       } else if (msg.type === 'focusInput') {
         promptInputEl.focus();
       } else if (msg.type === 'historyReset') {
+        if (typeof msg.activeSessionId === 'string') {
+          currentActiveSessionId = msg.activeSessionId;
+          btnOpenWebEl.title = currentActiveSessionId
+            ? 'Continue current chat in WesAI Web'
+            : 'Open WesAI Web';
+          btnOpenWebEl.classList.toggle('configured', Boolean(currentActiveSessionId));
+          btnHistoryEl.classList.toggle('configured', Boolean(currentActiveSessionId));
+          renderCloudHistoryList();
+        }
+        if (msg.mode) setSelectedMode(msg.mode);
         messagesEl.replaceChildren();
         if (!Array.isArray(msg.history) || msg.history.length === 0) {
           messagesEl.appendChild(emptyStateEl);

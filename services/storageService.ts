@@ -1,6 +1,7 @@
 import {
   collection,
   doc,
+  getDoc,
   getDocs,
   writeBatch,
   query,
@@ -375,9 +376,16 @@ export const loadSessions = async (
     // Eagerly fetch messages ONLY for the single active session (or first session if none specified)
     const targetSessionId = activeSessionId || (sessions.length > 0 ? sessions[0].id : null);
     if (targetSessionId) {
-      const messages = await loadSessionMessages(targetSessionId, { forceRefresh: true });
-      const targetIdx = sessions.findIndex((s) => s.id === targetSessionId);
+      let targetIdx = sessions.findIndex((s) => s.id === targetSessionId);
+      if (targetIdx < 0 && activeSessionId) {
+        const directSession = await loadSessionById(activeSessionId);
+        if (directSession) {
+          sessions.unshift(directSession);
+          targetIdx = 0;
+        }
+      }
       if (targetIdx >= 0) {
+        const messages = await loadSessionMessages(targetSessionId, { forceRefresh: true });
         sessions[targetIdx] = { ...sessions[targetIdx], messages };
         updateCache(sessions, uid);
       }
@@ -392,6 +400,60 @@ export const loadSessions = async (
     }
     handleFirestoreError(err, OperationType.LIST, sessionsPath);
     return [];
+  }
+};
+
+/**
+ * Fetches a single session metadata document + messages directly by ID (used for ?session=<id> deep-links).
+ */
+export const loadSessionById = async (sessionId: string): Promise<Session | null> => {
+  await auth.authStateReady();
+  const uid = auth.currentUser?.uid;
+  const cleanId = sanitizeId(sessionId);
+  if (!uid || !cleanId || !ID_REGEX.test(cleanId)) return null;
+
+  const sessionPath = `users/${uid}/sessions/${cleanId}`;
+  try {
+    const snap = await getDoc(doc(db, 'users', uid, 'sessions', cleanId));
+    trackFirestoreOps('read', 1);
+    if (!snap.exists()) return null;
+
+    const data = snap.data();
+    const mode = sanitizeMode(String(data.mode || 'chat'));
+    const title = sanitizeTitle(String(data.title || 'New Conversation'));
+    const pinned = Boolean(data.pinned);
+    const archived = Boolean(data.archived);
+    const tags = sanitizeTags(data.tags);
+    const skillId = sanitizeSkillId(data.skillId);
+    const projectId = sanitizeProjectId(data.projectId);
+
+    knownSessions.set(cleanId, {
+      title,
+      mode,
+      pinned,
+      archived,
+      tagsKey: tagsKey(tags),
+      skillId,
+      projectId,
+    });
+
+    const messages = await loadSessionMessages(cleanId, { forceRefresh: true });
+    return {
+      id: cleanId,
+      title,
+      mode,
+      pinned,
+      archived,
+      tags,
+      ...(skillId ? { skillId } : {}),
+      ...(projectId ? { projectId } : {}),
+      messages,
+      createdAt: toMillis(data.createdAt),
+      updatedAt: toMillis(data.updatedAt),
+    };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.GET, sessionPath);
+    return null;
   }
 };
 

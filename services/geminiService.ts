@@ -1,5 +1,6 @@
 import { Message, Attachment, AppMode, GroundingSource, Skill } from '../types';
 import { getCurrentUserIdToken } from './authService';
+import { emitQuotaUpdated } from './quotaService';
 import { buildMemoryPromptContext } from './memoryService';
 import {
   canFallbackToLocalLlama,
@@ -260,6 +261,7 @@ export const streamChatResponse = async (
       try {
         const errData = await response.json();
         if (errData?.error) errorMessage = errData.error;
+        if (errData?.quota) emitQuotaUpdated(errData.quota);
       } catch {
         // Use fallback status message
       }
@@ -321,6 +323,7 @@ export const streamChatResponse = async (
               finalMetadata = Array.isArray(event.metadata) ? event.metadata : finalMetadata;
               finalToolCalls = Array.isArray(event.toolCalls) ? event.toolCalls : [];
               onChunk(finalText, finalMetadata);
+              emitQuotaUpdated();
               return { text: finalText, metadata: finalMetadata, toolCalls: finalToolCalls };
             } else if (event.type === 'error') {
               throw new Error(event.error || 'Generation failed.');
@@ -376,9 +379,11 @@ export const generateImage = async (
 
   const data = await response.json().catch(() => ({}));
   if (!response.ok || !data?.url) {
+    if (data?.quota) emitQuotaUpdated(data.quota);
     throw new Error(data?.error || 'No image generated.');
   }
 
+  emitQuotaUpdated();
   return {
     url: data.url,
     mimeType: data.mimeType || 'image/png',

@@ -52,8 +52,8 @@ Open VS Code Settings (`Ctrl+,` / `Cmd+,`) and search for **WesAI** (or use the 
 
 - `wesai.serverUrl` *(default: `https://wesai.onrender.com`)*: Your WesAI deployment or local dev URL (pre-configured automatically when downloaded from your WesAI `/vscode-extension` or `/vscode-extention` page).
 - `wesai.defaultMode` *(default: `chat`)*: Reasoning mode used for new prompts (`chat`, `thinking`, `search`, or `fast`).
-- `wesai.includeActiveFileByDefault` *(default: `true`)*: Automatically attaches the active selection or file excerpt (up to 16,000 chars) to chat prompts.
-- `wesai.excludedContextPatterns` *(default: `[".env", ".env.*", "*.pem", "*.key", "credentials*", "secrets*"]`)*: Glob patterns automatically blocked from reading or attaching active editor files and diagnostics.
+- `wesai.includeActiveFileByDefault` *(default: `true`)*: Automatically attaches the active selection or file excerpt (up to 16,000 chars) to chat prompts. Use the **Tabs** button in the composer context bar to attach up to 8 additional open editor tabs (up to 32,000 chars total across tabs) alongside your prompt.
+- `wesai.excludedContextPatterns` *(default: `[".env", ".env.*", "*.pem", "*.key", "credentials*", "secrets*"]`)*: Glob patterns automatically blocked from reading or attaching active files, open tabs, and diagnostics.
 - `wesai.customInstructions` *(default: `""`)*: Additional custom instructions appended to every WesAI prompt from VS Code.
 
 ## Troubleshooting

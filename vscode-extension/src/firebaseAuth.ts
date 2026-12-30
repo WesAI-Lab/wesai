@@ -23,6 +23,33 @@ export interface WorkspaceProjectSummary {
   updatedAt: number;
 }
 
+export interface CloudQuotaSnapshot {
+  dateKey: string;
+  resetAt: number;
+  secondsUntilReset: number;
+  unlimited: boolean;
+  limits: {
+    chatRequests: number;
+    imageRequests: number;
+    tokens: number;
+  };
+  usage: {
+    chatRequests: number;
+    imageRequests: number;
+    tokens: number;
+  };
+  remaining: {
+    chatRequests: number | null;
+    imageRequests: number | null;
+    tokens: number | null;
+  };
+  percentUsed: {
+    chatRequests: number;
+    imageRequests: number;
+    tokens: number;
+  };
+}
+
 export interface WorkspaceContextSnapshot {
   user: {
     uid: string;
@@ -35,6 +62,26 @@ export interface WorkspaceContextSnapshot {
   hasMemorySummary: boolean;
   hasProfileInstruction: boolean;
   fetchedAt: number;
+  quota?: CloudQuotaSnapshot;
+}
+
+export interface CloudSessionItem {
+  id: string;
+  title: string;
+  mode: 'chat' | 'image' | 'video' | 'thinking' | 'search' | 'fast' | 'live';
+  projectId?: string;
+  tags: string[];
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface CloudMessageItem {
+  id: string;
+  sessionId: string;
+  role: 'user' | 'model' | 'system';
+  type: 'text' | 'image' | 'error';
+  content: string;
+  timestamp: number;
 }
 
 const REFRESH_BUFFER_MS = 5 * 60 * 1000;
@@ -403,3 +450,120 @@ export async function fetchWorkspaceContextSummary(
 
   return (await resp.json()) as WorkspaceContextSnapshot;
 }
+
+async function fetchWithFirebaseRefresh(
+  secrets: vscode.SecretStorage,
+  serverUrl: string,
+  pathAndQuery: string,
+  init?: RequestInit
+): Promise<Response | null> {
+  let session = await getValidFirebaseSession(secrets, serverUrl);
+  if (!session) return null;
+
+  const send = (token: string) =>
+    fetch(`${serverUrl}${pathAndQuery}`, {
+      ...init,
+      headers: {
+        ...(init?.headers ?? {}),
+        Authorization: `Bearer ${token}`,
+      },
+    });
+
+  let resp = await send(session.idToken);
+  if (resp.status === 401) {
+    session = await getValidFirebaseSession(secrets, serverUrl, true);
+    if (!session) return null;
+    resp = await send(session.idToken);
+  }
+  return resp;
+}
+
+export async function fetchUserQuota(
+  secrets: vscode.SecretStorage,
+  serverUrl: string
+): Promise<CloudQuotaSnapshot | null> {
+  const resp = await fetchWithFirebaseRefresh(secrets, serverUrl, '/api/user/quota');
+  if (!resp || !resp.ok) return null;
+  const data = (await resp.json().catch(() => ({}))) as { quota?: CloudQuotaSnapshot };
+  return data.quota ?? null;
+}
+
+export async function fetchCloudSessions(
+  secrets: vscode.SecretStorage,
+  serverUrl: string,
+  limit = 20
+): Promise<CloudSessionItem[]> {
+  const resp = await fetchWithFirebaseRefresh(
+    secrets,
+    serverUrl,
+    `/api/vscode-extension/sessions?limit=${encodeURIComponent(String(limit))}`
+  );
+  if (!resp) return [];
+  if (!resp.ok) {
+    const errBody = (await resp.json().catch(() => ({}))) as { error?: string };
+    throw new Error(errBody?.error || `Failed to load cloud chats (${resp.status}).`);
+  }
+  const data = (await resp.json()) as { sessions?: CloudSessionItem[] };
+  return Array.isArray(data?.sessions) ? data.sessions : [];
+}
+
+export async function fetchCloudSessionMessages(
+  secrets: vscode.SecretStorage,
+  serverUrl: string,
+  sessionId: string
+): Promise<CloudMessageItem[]> {
+  const resp = await fetchWithFirebaseRefresh(
+    secrets,
+    serverUrl,
+    `/api/vscode-extension/sessions/${encodeURIComponent(sessionId)}/messages`
+  );
+  if (!resp) return [];
+  if (!resp.ok) {
+    const errBody = (await resp.json().catch(() => ({}))) as { error?: string };
+    throw new Error(errBody?.error || `Failed to load session messages (${resp.status}).`);
+  }
+  const data = (await resp.json()) as { messages?: CloudMessageItem[] };
+  return Array.isArray(data?.messages) ? data.messages : [];
+}
+
+export async function saveCloudChatTurn(
+  secrets: vscode.SecretStorage,
+  serverUrl: string,
+  params: {
+    sessionId?: string;
+    title?: string;
+    mode: string;
+    projectId?: string;
+    userMessage: string;
+    assistantMessage: string;
+    timestamp?: number;
+  }
+): Promise<{ session: CloudSessionItem; createdSession: boolean } | null> {
+  const targetSession = params.sessionId ? encodeURIComponent(params.sessionId) : 'new';
+  const resp = await fetchWithFirebaseRefresh(
+    secrets,
+    serverUrl,
+    `/api/vscode-extension/sessions/${targetSession}/turn`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        title: params.title,
+        mode: params.mode,
+        projectId: params.projectId,
+        userMessage: params.userMessage,
+        assistantMessage: params.assistantMessage,
+        timestamp: params.timestamp,
+      }),
+    }
+  );
+  if (!resp) return null;
+  if (!resp.ok) {
+    const errBody = (await resp.json().catch(() => ({}))) as { error?: string };
+    throw new Error(errBody?.error || `Failed to save chat turn (${resp.status}).`);
+  }
+  return (await resp.json()) as { session: CloudSessionItem; createdSession: boolean };
+}
+
