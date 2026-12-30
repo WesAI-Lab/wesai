@@ -1,6 +1,12 @@
-# WesAI for VS Code (Starter Extension)
+# WesAI for VS Code
 
-Connect your local VS Code editor directly to your WesAI backend (`/api/gemini/chat/stream`) with streaming responses, active file context, diagnostics repair, and one-click code insertion.
+Connect your local VS Code editor directly to your WesAI backend (`/api/gemini/chat/stream`) with streaming Markdown responses, live active-file context, diagnostics repair, and one-click code copy/insertion.
+
+## Prerequisites
+
+- **VS Code**: `^1.90.0`
+- **Node.js & npm**: Node 20+ (used to compile TypeScript and optionally package a `.vsix`)
+- **Packaging tool** *(optional)*: `npm run package` downloads/runs `@vscode/vsce` via `npx`
 
 ## Quick Start (Run in VS Code)
 
@@ -12,7 +18,7 @@ npm install
 npm run compile
 ```
 
-3. Press **F5** in VS Code to launch an **Extension Development Host** window with **WesAI** loaded in the Activity Bar.
+3. Press **F5** (uses the included `.vscode/launch.json`) to launch an **Extension Development Host** window with **WesAI** in the Activity Bar.
 
 ## Package as a `.vsix` (Optional)
 
@@ -21,23 +27,32 @@ If you want to install the extension permanently into your main VS Code window:
 ```bash
 npm run compile
 npm run package
-code --install-extension wesai-vscode-0.1.0.vsix
+code --install-extension wesai-vscode-<version>.vsix
 ```
+
+- On macOS, if the `code` command isn't in your `PATH`, open the VS Code Command Palette and run **Shell Command: Install 'code' command in PATH**, or install via **Extensions → `...` → Install from VSIX...**.
 
 ## Included Commands & Shortcuts
 
-- `WesAI: Open Chat Sidebar` (`Ctrl+Shift+W` / `Cmd+Shift+W`)
-- `WesAI: Ask About Selection or File` (`Ctrl+Shift+L` / `Cmd+Shift+L`)
-- `WesAI: Explain Selection` (Editor right-click menu)
-- `WesAI: Refactor Selection` (Editor right-click menu)
-- `WesAI: Fix Errors in Active File` (Sends active VS Code diagnostics + code)
-- `WesAI: Set Server URL` (Updates `wesai.serverUrl` in VS Code settings)
-- `WesAI: Set or Clear API Key / Auth Token` (Stores a `wesai_sk_...` Admin API key or optional Firebase ID token securely in VS Code `SecretStorage`)
+- `WesAI: Open Chat Sidebar` (`Alt+Shift+W` / `Option+Shift+W`) — Focuses the WesAI chat sidebar.
+- `WesAI: Ask About Selection or File` (`Alt+Shift+L` / `Option+Shift+L`) — Prompts WesAI with your active selection or file *(requires an open text editor)*.
+- `WesAI: Explain Selection` (Editor right-click menu) — Explains highlighted code.
+- `WesAI: Refactor Selection` (Editor right-click menu) — Suggests a cleaner refactor for highlighted code.
+- `WesAI: Fix Errors in Active File` (Editor right-click menu) — Sends active VS Code diagnostics + code *(requires an open editor with warnings/errors)*.
+- `WesAI: Set Server URL` — Updates `wesai.serverUrl` in global VS Code settings.
+- `WesAI: Set or Clear API Key / Auth Token` — Stores credentials securely in VS Code `SecretStorage`.
+  - **Recommended**: Paste a `wesai_sk_...` key generated from your **Admin Dashboard → API Keys & MCP** (long-lived until revoked, and bypasses rate limits).
+  - **Alternative**: Paste a Firebase ID token (short-lived; expires after ~1 hour and will return `401` until refreshed).
 
 ## Configuration
 
-Open VS Code Settings and search for **WesAI**:
+Open VS Code Settings (`Ctrl+,` / `Cmd+,`) and search for **WesAI**:
 
-- `wesai.serverUrl`: Your WesAI deployment or local dev URL (pre-configured when downloaded from your WesAI `/vscode-extention` page).
-- `wesai.defaultMode`: `chat`, `thinking`, `search`, or `fast`.
-- `wesai.includeActiveFileByDefault`: Include the active editor selection or file excerpt with chat messages.
+- `wesai.serverUrl` *(default: `https://wesai.onrender.com`)*: Your WesAI deployment or local dev URL (pre-configured automatically when downloaded from your WesAI `/vscode-extension` or `/vscode-extention` page).
+- `wesai.defaultMode` *(default: `chat`)*: Reasoning mode used for new prompts (`chat`, `thinking`, `search`, or `fast`).
+- `wesai.includeActiveFileByDefault` *(default: `true`)*: Automatically attaches the active selection or file excerpt (up to 16,000 chars) to chat prompts. Uncheck the composer toggle or turn this off when viewing `.env`, credentials, or sensitive files.
+
+## Troubleshooting
+
+- **Missing or invalid credentials (`401`/`403`)**: Click the Key icon in the WesAI sidebar header (or the **Set API Key** button on error banners) to store a valid `wesai_sk_...` key.
+- **Connection errors**: Verify `wesai.serverUrl` has no trailing path and points to a running WesAI server.

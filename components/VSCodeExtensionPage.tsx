@@ -46,13 +46,13 @@ const INCLUDED_COMMANDS: CommandRow[] = [
   {
     command: 'wesai.openChat',
     title: 'Open Chat Sidebar',
-    trigger: 'Ctrl+Shift+W / Cmd+Shift+W',
+    trigger: 'Alt+Shift+W / Option+Shift+W',
     purpose: 'Focus the WesAI Activity Bar chat panel in any workspace.',
   },
   {
     command: 'wesai.askSelection',
     title: 'Ask About Selection or File',
-    trigger: 'Ctrl+Shift+L / Cmd+Shift+L',
+    trigger: 'Alt+Shift+L / Option+Shift+L',
     purpose: 'Prompt WesAI with your highlighted code or active file excerpt.',
   },
   {

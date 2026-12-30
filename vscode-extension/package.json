@@ -90,13 +90,11 @@
     "keybindings": [
       {
         "command": "wesai.openChat",
-        "key": "ctrl+shift+w",
-        "mac": "cmd+shift+w"
+        "key": "alt+shift+w"
       },
       {
         "command": "wesai.askSelection",
-        "key": "ctrl+shift+l",
-        "mac": "cmd+shift+l",
+        "key": "alt+shift+l",
         "when": "editorTextFocus"
       }
     ],

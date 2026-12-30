@@ -1133,7 +1133,7 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3l5 5-5 5"/></svg>
         </button>
       </div>
-      <div class="shortcut-hint">Shortcut: <kbd>Ctrl/Cmd+Shift+L</kbd> to ask about selection</div>
+      <div class="shortcut-hint">Shortcut: <kbd>Alt/Option+Shift+L</kbd> to ask about selection</div>
     </section>
   </main>
 
