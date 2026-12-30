@@ -20,7 +20,8 @@ import {
   FileSpreadsheet,
 } from 'lucide-react';
 import { AppMode, Skill } from '../types';
-import type { BlankSandboxPreset } from '../utils/sandboxModeUtils';
+import { BLANK_SANDBOX_PRESETS, type BlankSandboxPreset } from '../utils/sandboxModeUtils';
+import { getSandboxPresetVisual } from './NewArtifactMenu';
 
 export interface SlashCommand {
   id: string;
@@ -148,6 +149,17 @@ export function buildSlashCommands({
   }
 
   if (onOpenSandboxBlank) {
+    for (const option of BLANK_SANDBOX_PRESETS) {
+      const { Icon } = getSandboxPresetVisual(option.id);
+      list.push({
+        id: `tool-sandbox-new-${option.id}`,
+        name: option.slashCommand,
+        description: `New ${option.label} (${option.extension}) — ${option.description}`,
+        category: 'tool',
+        icon: Icon,
+        execute: () => onOpenSandboxBlank(option.id),
+      });
+    }
     list.push({
       id: 'tool-sandbox-sheet',
       name: '/sheet',

@@ -1,6 +1,7 @@
 import React, { memo, useState } from 'react';
-import { Image as ImageIcon, Pencil, Globe, Wrench, LayoutTemplate, Scale, FileSpreadsheet, FileText, FileCode2, Upload, Blocks } from 'lucide-react';
+import { Image as ImageIcon, Pencil, Globe, Wrench, LayoutTemplate, Scale, Upload, Blocks } from 'lucide-react';
 import InputArea from './InputArea';
+import { NewArtifactButton } from './NewArtifactMenu';
 import { AppMode, Attachment, Skill } from '../types';
 import type { TagSearchEntry } from '../utils/globalSearchUtils';
 import type { BlankSandboxPreset } from '../utils/sandboxModeUtils';
@@ -244,32 +245,7 @@ const EmptyState: React.FC<EmptyStateProps> = ({
                 <span>Open CSV / Excel / Doc</span>
               </button>
               {onOpenSandboxBlank && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => onOpenSandboxBlank('csv')}
-                    className="inline-flex items-center gap-1.5 min-h-[44px] lg:min-h-0 rounded-full border border-zinc-200 bg-white/70 px-3.5 py-2 lg:py-1.5 text-xs sm:text-sm font-medium text-zinc-700 hover:border-zinc-300 hover:bg-white hover:text-zinc-950 dark:border-white/10 dark:bg-white/[0.03] dark:text-zinc-300 dark:hover:bg-white/10 dark:hover:text-white transition-colors whitespace-nowrap"
-                  >
-                    <FileSpreadsheet size={14} className="text-emerald-500" aria-hidden="true" />
-                    <span>New CSV Sheet</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onOpenSandboxBlank('markdown')}
-                    className="inline-flex items-center gap-1.5 min-h-[44px] lg:min-h-0 rounded-full border border-zinc-200 bg-white/70 px-3.5 py-2 lg:py-1.5 text-xs sm:text-sm font-medium text-zinc-700 hover:border-zinc-300 hover:bg-white hover:text-zinc-950 dark:border-white/10 dark:bg-white/[0.03] dark:text-zinc-300 dark:hover:bg-white/10 dark:hover:text-white transition-colors whitespace-nowrap"
-                  >
-                    <FileText size={14} className="text-sky-500" aria-hidden="true" />
-                    <span>New Markdown Doc</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onOpenSandboxBlank('html')}
-                    className="inline-flex items-center gap-1.5 min-h-[44px] lg:min-h-0 rounded-full border border-zinc-200 bg-white/70 px-3.5 py-2 lg:py-1.5 text-xs sm:text-sm font-medium text-zinc-700 hover:border-zinc-300 hover:bg-white hover:text-zinc-950 dark:border-white/10 dark:bg-white/[0.03] dark:text-zinc-300 dark:hover:bg-white/10 dark:hover:text-white transition-colors whitespace-nowrap"
-                  >
-                    <FileCode2 size={14} className="text-indigo-500" aria-hidden="true" />
-                    <span>New HTML Sandbox</span>
-                  </button>
-                </>
+                <NewArtifactButton onSelect={onOpenSandboxBlank} />
               )}
             </div>
           ) : (

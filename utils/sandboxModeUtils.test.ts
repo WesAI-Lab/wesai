@@ -1,11 +1,14 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  BLANK_SANDBOX_PRESETS,
   createBlankSandboxArtifact,
   extractSandboxArtifactFromText,
   getAiEnabledPreference,
   setAiEnabledPreference,
 } from './sandboxModeUtils';
+import { parseArtifactManifest } from './artifactManifestUtils';
+import { buildArtifactSrcDoc } from './sandboxUtils';
 
 describe('sandboxModeUtils', () => {
   it('defaults AI preference to true when window is unavailable and respects stored values', () => {
@@ -67,7 +70,17 @@ describe('sandboxModeUtils', () => {
     assert.equal(shortText, null);
   });
 
-  it('creates blank editable sandbox artifacts for csv, markdown, and html presets', () => {
+  it('creates blank editable sandbox artifacts for all 6 presets including compiling React mini-app', () => {
+    const ids = BLANK_SANDBOX_PRESETS.map((p) => p.id);
+    assert.deepEqual(ids, ['markdown', 'csv', 'text', 'json', 'html', 'react-app']);
+    for (const option of BLANK_SANDBOX_PRESETS) {
+      assert.ok(option.slashCommand.startsWith('/new '));
+      const created = createBlankSandboxArtifact(option.id);
+      assert.equal(created.fileName, option.fileName);
+      assert.equal(created.initialView, option.initialView);
+      assert.ok(created.content.trim().length > 0);
+    }
+
     const csvBlank = createBlankSandboxArtifact('csv');
     assert.equal(csvBlank.kind, 'csv');
     assert.equal(csvBlank.fileName, 'sheet.csv');
@@ -77,9 +90,40 @@ describe('sandboxModeUtils', () => {
     assert.equal(mdBlank.kind, 'markdown');
     assert.equal(mdBlank.fileName, 'notes.md');
 
+    const txtBlank = createBlankSandboxArtifact('text');
+    assert.equal(txtBlank.kind, 'code');
+    assert.equal(txtBlank.language, 'text');
+    assert.equal(txtBlank.fileName, 'notes.txt');
+    assert.equal(txtBlank.initialView, 'code');
+
+    const jsonBlank = createBlankSandboxArtifact('json');
+    assert.equal(jsonBlank.kind, 'code');
+    assert.equal(jsonBlank.language, 'json');
+    assert.equal(jsonBlank.fileName, 'data.json');
+    assert.equal(jsonBlank.initialView, 'code');
+    assert.doesNotThrow(() => JSON.parse(jsonBlank.content));
+
     const htmlBlank = createBlankSandboxArtifact('html');
     assert.equal(htmlBlank.kind, 'html');
     assert.equal(htmlBlank.fileName, 'sandbox.html');
     assert.equal(htmlBlank.initialView, 'preview');
+
+    const appBlank = createBlankSandboxArtifact('react-app');
+    assert.equal(appBlank.kind, 'code');
+    assert.equal(appBlank.language, 'json');
+    assert.equal(appBlank.fileName, 'app.manifest.json');
+    assert.equal(appBlank.initialView, 'preview');
+    const manifest = parseArtifactManifest(appBlank.content, appBlank.language, appBlank.fileName);
+    assert.ok(manifest);
+    assert.equal(manifest.entry, 'App.tsx');
+    assert.ok(manifest.files.length >= 2);
+
+    const srcDoc = buildArtifactSrcDoc(appBlank.content, appBlank.language, appBlank.fileName, {
+      scriptsEnabled: true,
+      theme: 'dark',
+    });
+    assert.ok(srcDoc.includes('<script type="importmap">'));
+    assert.equal(srcDoc.includes('WesAI Sandbox Error'), false);
+    assert.ok(srcDoc.indexOf('<script type="importmap">') < srcDoc.indexOf('<script type="module">'));
   });
 });

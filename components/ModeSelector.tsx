@@ -1,10 +1,11 @@
-import React, { memo, useRef } from 'react';
+import React, { memo, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { MessageSquare, Brain, Mic, Upload, Sparkles, Globe, Image as ImageIcon, LayoutTemplate, Scale, FolderKanban, Clock, X, Power, FileSpreadsheet, FileCode2, FileText } from 'lucide-react';
+import { MessageSquare, Brain, Mic, Upload, Sparkles, Globe, Image as ImageIcon, LayoutTemplate, Scale, FolderKanban, Clock, X, Power, Plus, ChevronDown } from 'lucide-react';
 import { AppMode } from '../types';
 import clsx from 'clsx';
 import { useDialogFocus } from '../hooks/useDialogFocus';
 import type { BlankSandboxPreset } from '../utils/sandboxModeUtils';
+import { NewArtifactOptionList } from './NewArtifactMenu';
 
 // Consolidated Options
 export const MODE_OPTIONS = [
@@ -48,8 +49,13 @@ const ModeSelector = memo(({
 }: ModeSelectorProps) => {
     const dialogRef = useRef<HTMLDivElement>(null);
     const closeButtonRef = useRef<HTMLButtonElement>(null);
+    const [showNewArtifacts, setShowNewArtifacts] = useState(false);
 
     useDialogFocus(isOpen, dialogRef, onClose, closeButtonRef);
+
+    useEffect(() => {
+        if (!isOpen) setShowNewArtifacts(false);
+    }, [isOpen]);
 
     if (!isOpen) return null;
 
@@ -142,40 +148,44 @@ const ModeSelector = memo(({
                     )}
 
                     {onOpenSandboxBlank && (
-                        <div className="px-1.5 py-1.5 grid grid-cols-3 gap-1">
+                        <div>
                             <button
                                 type="button"
-                                onClick={() => {
-                                    onClose();
-                                    onOpenSandboxBlank('csv');
-                                }}
-                                className="flex flex-col items-center justify-center gap-1 min-h-[48px] px-2 py-1.5 rounded-lg border border-zinc-200/80 dark:border-white/10 bg-zinc-50/70 dark:bg-white/[0.03] hover:bg-zinc-100 dark:hover:bg-white/10 text-[11px] font-medium text-zinc-700 dark:text-zinc-200 transition-colors"
+                                aria-expanded={showNewArtifacts}
+                                onClick={() => setShowNewArtifacts((prev) => !prev)}
+                                className="w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-lg hover:bg-zinc-100 dark:hover:bg-white/10 text-left transition-colors text-sm text-zinc-800 dark:text-zinc-200 group border border-transparent hover:border-zinc-200 dark:hover:border-white/5"
                             >
-                                <FileSpreadsheet size={14} className="text-emerald-500" aria-hidden="true" />
-                                <span className="truncate w-full text-center">New CSV</span>
+                                <div className="flex items-center gap-3 min-w-0">
+                                    <div className="p-2 rounded-lg bg-zinc-100 text-zinc-500 group-hover:bg-primary group-hover:text-accent-on-solid dark:bg-white/5 dark:text-zinc-400 transition-colors shrink-0">
+                                        <Plus size={16} aria-hidden="true" />
+                                    </div>
+                                    <div className="min-w-0">
+                                        <div className="font-medium truncate">New Artifact</div>
+                                        <div className="text-[10px] text-zinc-400 truncate">Markdown, CSV, Text, JSON, HTML &amp; Mini-App</div>
+                                    </div>
+                                </div>
+                                <ChevronDown
+                                    size={15}
+                                    aria-hidden="true"
+                                    className={clsx(
+                                        'text-zinc-400 shrink-0 transition-transform duration-150',
+                                        showNewArtifacts && 'rotate-180'
+                                    )}
+                                />
                             </button>
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    onClose();
-                                    onOpenSandboxBlank('markdown');
-                                }}
-                                className="flex flex-col items-center justify-center gap-1 min-h-[48px] px-2 py-1.5 rounded-lg border border-zinc-200/80 dark:border-white/10 bg-zinc-50/70 dark:bg-white/[0.03] hover:bg-zinc-100 dark:hover:bg-white/10 text-[11px] font-medium text-zinc-700 dark:text-zinc-200 transition-colors"
-                            >
-                                <FileText size={14} className="text-sky-500" aria-hidden="true" />
-                                <span className="truncate w-full text-center">New Note</span>
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    onClose();
-                                    onOpenSandboxBlank('html');
-                                }}
-                                className="flex flex-col items-center justify-center gap-1 min-h-[48px] px-2 py-1.5 rounded-lg border border-zinc-200/80 dark:border-white/10 bg-zinc-50/70 dark:bg-white/[0.03] hover:bg-zinc-100 dark:hover:bg-white/10 text-[11px] font-medium text-zinc-700 dark:text-zinc-200 transition-colors"
-                            >
-                                <FileCode2 size={14} className="text-indigo-500" aria-hidden="true" />
-                                <span className="truncate w-full text-center">New HTML</span>
-                            </button>
+                            {showNewArtifacts && (
+                                <div className="mt-1 mb-2 rounded-xl border border-zinc-200/80 dark:border-white/10 bg-zinc-50/60 dark:bg-white/[0.03] p-2">
+                                    <NewArtifactOptionList
+                                        role="group"
+                                        compact
+                                        onSelect={(preset) => {
+                                            setShowNewArtifacts(false);
+                                            onClose();
+                                            onOpenSandboxBlank(preset);
+                                        }}
+                                    />
+                                </div>
+                            )}
                         </div>
                     )}
 
