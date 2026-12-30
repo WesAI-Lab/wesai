@@ -1,7 +1,7 @@
 <div align="center">
   <img src="./public/logo.svg" alt="WesAI Logo" width="72" height="72" />
-  <h1>WesAI — The Generalist Codex</h1>
-  <p><strong>Your AI-powered personal assistant, strategic partner, and creative force multiplier.</strong></p>
+  <h1>WesAI — AI Workspace</h1>
+  <p><strong>Your AI workspace for research, documents, code, interactive artifacts, and voice.</strong></p>
 
   <p>
     <img src="https://img.shields.io/badge/version-2.7-34d399?style=flat-square" alt="Version" />

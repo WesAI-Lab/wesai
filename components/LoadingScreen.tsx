@@ -74,7 +74,7 @@ const LoadingScreen: React.FC<LoadingScreenProps> = ({ status = "Initializing Pr
       {/* Footer Branding */}
       <div className="absolute bottom-7 text-center animate-in fade-in duration-1000 delay-200">
         <div className="flex items-center gap-1.5 justify-center text-[10px] text-zinc-400 dark:text-zinc-500 font-semibold tracking-widest">
-            WesAI · The Generalist Codex
+            WesAI — AI Workspace
         </div>
         <div
           className="mt-2 flex items-center justify-center gap-2.5 text-[9px] font-medium text-zinc-400 dark:text-zinc-600"

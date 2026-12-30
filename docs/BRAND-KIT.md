@@ -1,13 +1,13 @@
 # WesAI Brand Kit & Design Constitution
 
-This document is the canonical visual and verbal identity guide for **WesAI — The Generalist Codex**. All UI work, generated interactive HTML tools, marketing surfaces, and documentation updates must follow these tokens and standards so every view stays cohesive.
+This document is the canonical visual and verbal identity guide for **WesAI — AI Workspace**. All UI work, generated interactive HTML tools, marketing surfaces, and documentation updates must follow these tokens and standards so every view stays cohesive.
 
 ---
 
 ## 1. Brand Identity & Voice
 
 - **Product Name**: `WesAI` (`Wes` + `AI`)
-- **Tagline**: `The Generalist Codex`
+- **Tagline**: `AI Workspace`
 - **Mission Copy**: *Your AI-powered personal assistant, strategic partner, and creative force multiplier.*
 - **Voice & Tone**:
   - Strategic, precise, systems-minded, and direct.

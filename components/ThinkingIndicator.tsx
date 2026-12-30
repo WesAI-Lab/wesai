@@ -8,7 +8,7 @@ interface ThinkingIndicatorProps {
 }
 
 const ThinkingIndicator: React.FC<ThinkingIndicatorProps> = ({
-  statusText = 'Analyzing Codex...',
+  statusText = 'Thinking...',
   onOpenGame,
 }) => (
   <div className="flex items-center gap-2 min-h-[32px] px-2 animate-in fade-in duration-300">

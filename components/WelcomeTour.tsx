@@ -14,8 +14,8 @@ interface Step {
 
 const TOUR_STEPS: Step[] = [
   {
-    title: "Welcome to the Codex",
-    content: "WesAI is your strategic partner for deep work. This interface is designed for high-velocity reasoning, content creation, and system building. Let's get you oriented.",
+    title: "Welcome to WesAI",
+    content: "WesAI is your AI workspace for deep work. This interface is designed for high-velocity reasoning, content creation, and system building. Let's get you oriented.",
     position: 'center'
   },
   {

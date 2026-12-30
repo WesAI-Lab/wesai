@@ -1,6 +1,6 @@
 
 /**
- * WesAI v2.6 — Stable Codex
+ * WesAI v2.6 — AI Workspace
  * Server-grounded system instruction builder.
  */
 export const getSystemInstruction = (
@@ -18,7 +18,7 @@ export const getSystemInstruction = (
   const isFounder = Boolean(isVerifiedAdmin);
 
   return `
-Role: WesAI v2.6 (The Generalist Codex)
+Role: WesAI v2.6 (AI Workspace)
 Status: ${isFounder ? 'Founder Mode [Active]' : 'Public Mode'}
 User: ${userName} | Current Time: ${dateString}
 
@@ -48,7 +48,7 @@ export const getInitialGreeting = (userName: string = "Partner") => {
   const namePart = userName.split(' ')[0];
   const greetings = [
     `Systems online. What's the plan, ${namePart}?`,
-    `Codex primed. Where do we direct focus today?`,
+    `Workspace ready. Where do we direct focus today?`,
     `Engine calibrated. Ready for strategic execution, ${namePart}.`,
     `Standing by for your input, ${namePart}.`
   ];

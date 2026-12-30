@@ -1430,7 +1430,7 @@ const WorkspaceInner: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAcc
     const ninjaMessages = currentSession?.messages ?? [];
     const isNinjaAwaitingFirstToken = isLoading && ninjaMessages[ninjaMessages.length - 1]?.role === Role.USER;
     const ninjaAiPhase = getNinjaAiPhase(isLoading, isNinjaAwaitingFirstToken, trackNinjaResponse);
-    const ninjaWaitingLabel = isRoutingSkill ? 'Choosing best skill...' : 'Analyzing Codex...';
+    const ninjaWaitingLabel = isRoutingSkill ? 'Choosing best skill...' : 'Thinking...';
 
     const handleExportSession = useCallback(
         (format: 'md' | 'json') => {
@@ -1575,7 +1575,7 @@ const WorkspaceInner: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAcc
         onToggleNinjaGame: handleToggleNinjaGame,
     });
 
-    if (isInitializing) return <LoadingScreen status="Decrypting Codex History..." />;
+    if (isInitializing) return <LoadingScreen status="Loading Workspace History..." />;
 
     return (
         <>

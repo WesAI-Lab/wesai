@@ -447,7 +447,7 @@ const JSON_EXPLORER_HTML = `<!DOCTYPE html>
 
   <script>
     const SAMPLE = {
-      workspace: "WesAI Codex",
+      workspace: "WesAI Workspace",
       updatedAt: "2026-12-25T10:30:00Z",
       endpoints: [
         { name: "streamChat", method: "POST", latencyMs: 142, status: "healthy" },

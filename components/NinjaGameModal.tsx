@@ -100,7 +100,7 @@ const NinjaGameModal: React.FC<NinjaGameModalProps> = ({
   isOpen,
   onClose,
   aiPhase,
-  waitingLabel = 'Analyzing Codex...',
+  waitingLabel = 'Thinking...',
 }) => {
   const [score, setScore] = useState(0);
   const [highScore, setHighScore] = useState(() => readNinjaBestScore());

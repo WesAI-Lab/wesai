@@ -1,7 +1,7 @@
 {
-  "name": "WesAI — The Generalist Codex",
+  "name": "WesAI — AI Workspace",
   "short_name": "WesAI",
-  "description": "Your AI-powered personal assistant, strategic partner, and creative force multiplier.",
+  "description": "A private AI workspace for research, document analysis, code and HTML artifacts, voice sessions, and personal memory.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

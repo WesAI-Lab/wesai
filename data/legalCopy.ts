@@ -137,7 +137,7 @@ export const LEGAL_COPY: Record<'privacy' | 'terms', LegalDocument> = {
         id: 'service-description',
         heading: '2. Workspace Capabilities & AI Features',
         paragraphs: [
-          'WesAI is an advanced AI productivity codex providing natural language chat, multimodal document analysis (PDF, DOCX, XLSX, PPTX, CSV, code, images), image generation, real-time Live voice streaming, interactive HTML artifact extraction, and persistent Personal Intelligence.',
+          'WesAI is an advanced AI productivity workspace providing natural language chat, multimodal document analysis (PDF, DOCX, XLSX, PPTX, CSV, code, images), image generation, real-time Live voice streaming, interactive HTML artifact extraction, and persistent Personal Intelligence.',
           'We continually improve and iterate on the platform. Features, underlying AI models, computational limits, and available tools may be modified, updated, or retired as the platform evolves.',
         ],
       },
@@ -201,7 +201,7 @@ export const LEGAL_COPY: Record<'privacy' | 'terms', LegalDocument> = {
         paragraphs: [
           'We reserve the right to modify these Terms at any time. Continued use of WesAI after changes become effective constitutes acceptance of the revised Terms.',
           'For legal notices, questions, or permissions regarding these Terms of Service, please reach out to:',
-          'Wesley Quintero / WesAI Codex Administration',
+          'Wesley Quintero / WesAI Administration',
           'Email: ' + contactEmail,
           'Subject line: Terms of Service Inquiry - WesAI',
         ],

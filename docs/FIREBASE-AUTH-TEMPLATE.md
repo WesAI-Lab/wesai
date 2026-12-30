@@ -107,7 +107,7 @@ Confirm your email address to finish setting up your WesAI account.
 
 If you didn't request this email, you can safely ignore it.
 
-— WesAI (The Generalist Codex)
+— WesAI (AI Workspace)
 Support: nocapjustcarry@gmail.com
 ```
 
@@ -126,7 +126,7 @@ Use the link below to choose a new password:
 
 If you didn't request a password reset, you can safely ignore this email—your account remains secure.
 
-— WesAI (The Generalist Codex)
+— WesAI (AI Workspace)
 Support: nocapjustcarry@gmail.com
 ```
 
@@ -143,7 +143,7 @@ The email address associated with your WesAI account was changed to %NEW_EMAIL%.
 If you didn't make this change, click the link below to recover your account:
 %LINK%
 
-— WesAI (The Generalist Codex)
+— WesAI (AI Workspace)
 Support: nocapjustcarry@gmail.com
 ```
 
@@ -160,7 +160,7 @@ Two-step verification was added to your WesAI account (%EMAIL%) using %SECOND_FA
 If you didn't authorize this change, use the link below to remove it immediately:
 %LINK%
 
-— WesAI (The Generalist Codex)
+— WesAI (AI Workspace)
 Support: nocapjustcarry@gmail.com
 ```
 
@@ -171,7 +171,7 @@ Support: nocapjustcarry@gmail.com
 Use consistent microcopy on [`LoginPage.tsx`](../LoginPage.tsx) and any sign-in / account-switch surface so users immediately recognize the Google popup belongs to **WesAI**:
 
 - **Heading**: `Sign in to WesAI`
-- **Subtitle**: `The Generalist Codex — your AI-powered partner for deep work.`
+- **Subtitle**: `AI Workspace — your AI-powered partner for deep work.`
 - **Primary button**: `Continue with Google`
 - **Helper note (optional while using `firebaseapp.com`)**: `Google sign-in securely authenticates through gen-lang-client-0445803348.firebaseapp.com.`
 - **Account switch note**: `Choose another Google account to switch your WesAI workspace.`
