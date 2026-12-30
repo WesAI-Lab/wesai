@@ -4,6 +4,7 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Eye, Image as ImageIcon, FileCode2 } from 'lucide-react';
 import { buildArtifactSrcDoc } from '../utils/sandboxUtils';
+import { parseArtifactManifest } from '../utils/artifactManifestUtils';
 import { parseCSV } from '../utils/textUtils';
 
 export type CardPreviewKind = 'html' | 'svg' | 'markdown' | 'csv' | 'code' | 'image';
@@ -123,11 +124,27 @@ const ArtifactCardPreview: React.FC<ArtifactCardPreviewProps> = ({
     };
   }, [isVisible, kind, content]);
 
+  const manifestPreview = useMemo(() => {
+    if (kind !== 'code') return null;
+    const parsed = parseArtifactManifest(content, language, fileName);
+    if (!parsed) return null;
+    const entryFile = parsed.files.find((f) => f.path === parsed.entry) || parsed.files[0];
+    const snippet = entryFile
+      ? entryFile.content.replace(/\r\n/g, '\n').trim().split('\n').slice(0, 7).join('\n')
+      : '';
+    return {
+      entry: parsed.entry,
+      files: parsed.files.slice(0, 5).map((f) => f.path),
+      extraCount: Math.max(0, parsed.files.length - 5),
+      snippet,
+    };
+  }, [kind, content, language, fileName]);
+
   const codeSnippet = useMemo(() => {
-    if (kind !== 'code') return '';
+    if (kind !== 'code' || manifestPreview) return '';
     const lines = content.replace(/\r\n/g, '\n').trim().split('\n');
     return lines.slice(0, 12).join('\n');
-  }, [kind, content]);
+  }, [kind, content, manifestPreview]);
 
   const markdownSnippet = useMemo(() => {
     if (kind !== 'markdown') return '';
@@ -285,6 +302,52 @@ const ArtifactCardPreview: React.FC<ArtifactCardPreviewProps> = ({
             <ReactMarkdown remarkPlugins={[remarkGfm]}>{markdownSnippet}</ReactMarkdown>
           </div>
           <div className="absolute inset-x-0 bottom-0 h-9 bg-gradient-to-t from-white dark:from-[#111114] via-white/80 dark:via-[#111114]/80 to-transparent" />
+        </div>
+      );
+    }
+
+    if (manifestPreview) {
+      return (
+        <div
+          aria-hidden="true"
+          className="w-full h-full overflow-hidden pointer-events-none select-none flex bg-zinc-50 dark:bg-[#0d0d10] relative"
+        >
+          <div className="w-[42%] max-w-[140px] shrink-0 border-r border-zinc-200/80 dark:border-white/[0.07] bg-white/70 dark:bg-white/[0.02] px-2.5 py-2.5 flex flex-col gap-1 overflow-hidden">
+            <span className="text-[9.5px] font-medium text-zinc-400 dark:text-zinc-500 mb-0.5 truncate">
+              Manifest files
+            </span>
+            {manifestPreview.files.map((fp) => {
+              const isEntry = fp === manifestPreview.entry;
+              const shortName = fp.split('/').pop() || fp;
+              return (
+                <div
+                  key={fp}
+                  className={clsx(
+                    'text-[10px] font-mono truncate px-1.5 py-0.5 rounded',
+                    isEntry
+                      ? 'bg-primary/12 text-accent-ink font-medium'
+                      : 'text-zinc-600 dark:text-zinc-400'
+                  )}
+                >
+                  {shortName}
+                </div>
+              );
+            })}
+            {manifestPreview.extraCount > 0 && (
+              <span className="text-[9.5px] font-mono tabular-nums text-zinc-400 dark:text-zinc-500 px-1.5">
+                +{manifestPreview.extraCount} more
+              </span>
+            )}
+          </div>
+          <div className="flex-1 min-w-0 px-2.5 py-2.5 overflow-hidden">
+            <div className="text-[9.5px] font-mono text-zinc-400 dark:text-zinc-500 mb-1 truncate">
+              {manifestPreview.entry}
+            </div>
+            <pre className="font-mono text-[9.5px] leading-relaxed text-zinc-700 dark:text-zinc-300 whitespace-pre overflow-hidden">
+              <code>{manifestPreview.snippet}</code>
+            </pre>
+          </div>
+          <div className="absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-zinc-50 dark:from-[#0d0d10] via-zinc-50/75 dark:via-[#0d0d10]/75 to-transparent" />
         </div>
       );
     }

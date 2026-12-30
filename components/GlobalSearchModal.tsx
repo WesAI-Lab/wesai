@@ -224,8 +224,8 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
       fileName: tpl.fileName,
       summary: tpl.summary,
       followUpHint: tpl.followUpHint,
-      kind: 'html',
-      language: 'html',
+      kind: tpl.kind || 'html',
+      language: tpl.language || (tpl.kind === 'code' ? 'json' : 'html'),
       content: tpl.html,
       source: 'builtin',
     }));

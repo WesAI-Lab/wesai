@@ -8,6 +8,8 @@ export interface ArtifactTemplate {
   fileName: string;
   summary: string;
   followUpHint: string;
+  kind?: 'html' | 'code';
+  language?: string;
   html: string;
 }
 
@@ -1153,5 +1155,627 @@ export const ARTIFACT_TEMPLATES: ArtifactTemplate[] = [
       'Lightweight release checklist with priority & effort points rollup, status filtering, inline updates, and clean Markdown export.',
     followUpHint: 'Track sprint tasks interactively or ask WesAI to pre-populate items from your thread.',
     html: SPRINT_PLANNER_HTML,
+  },
+  {
+    id: 'habit-focus-tracker',
+    title: 'Habit & Focus Tracker',
+    category: 'productivity',
+    categoryLabel: 'Productivity',
+    fileName: 'habit-focus-tracker.manifest.json',
+    summary:
+      'Multi-file React mini-app with a daily habit check-in list, streak counter, and Pomodoro focus timer split into reusable components and CSS.',
+    followUpHint: 'Open Code view to explore App.tsx, components/, and index.css—or ask WesAI to add weekly stats or custom timers.',
+    kind: 'code',
+    language: 'json',
+    html: JSON.stringify(
+      {
+        entry: 'App.tsx',
+        files: [
+          {
+            path: 'index.css',
+            content: `.hf-shell {
+  font-family: -apple-system, BlinkMacSystemFont, "Plus Jakarta Sans", "Segoe UI", sans-serif;
+}
+.hf-num {
+  font-variant-numeric: tabular-nums;
+}`,
+          },
+          {
+            path: 'components/FocusTimer.tsx',
+            content: `import React, { useEffect, useState } from 'react';
+import { Play, Pause, RotateCcw } from 'lucide-react';
+
+type TimerMode = 'focus' | 'short' | 'long';
+
+const MODES: { id: TimerMode; label: string; seconds: number }[] = [
+  { id: 'focus', label: 'Focus', seconds: 25 * 60 },
+  { id: 'short', label: 'Short break', seconds: 5 * 60 },
+  { id: 'long', label: 'Long break', seconds: 15 * 60 },
+];
+
+export function FocusTimer() {
+  const [mode, setMode] = useState<TimerMode>('focus');
+  const [secondsLeft, setSecondsLeft] = useState<number>(25 * 60);
+  const [running, setRunning] = useState<boolean>(false);
+
+  const activeMode = MODES.find((m) => m.id === mode) || MODES[0];
+
+  useEffect(() => {
+    if (!running) return;
+    const id = window.setInterval(() => {
+      setSecondsLeft((prev) => {
+        if (prev <= 1) {
+          setRunning(false);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [running]);
+
+  const switchMode = (next: TimerMode) => {
+    const found = MODES.find((m) => m.id === next) || MODES[0];
+    setMode(next);
+    setSecondsLeft(found.seconds);
+    setRunning(false);
+  };
+
+  const reset = () => {
+    setRunning(false);
+    setSecondsLeft(activeMode.seconds);
+  };
+
+  const mins = String(Math.floor(secondsLeft / 60)).padStart(2, '0');
+  const secs = String(secondsLeft % 60).padStart(2, '0');
+  const pct = Math.round(((activeMode.seconds - secondsLeft) / activeMode.seconds) * 100);
+
+  return (
+    <section className="rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#13151a] p-5 flex flex-col gap-4">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Focus Timer</h2>
+        <span className="text-xs text-zinc-500 dark:text-zinc-400 hf-num">{pct}% complete</span>
+      </div>
+
+      <div className="flex items-center gap-1 p-1 rounded-lg bg-zinc-100 dark:bg-white/[0.06]">
+        {MODES.map((m) => (
+          <button
+            key={m.id}
+            type="button"
+            onClick={() => switchMode(m.id)}
+            className={
+              'flex-1 px-2.5 py-1.5 rounded-md text-xs font-medium whitespace-nowrap transition-colors ' +
+              (mode === m.id
+                ? 'bg-white dark:bg-zinc-800 text-zinc-950 dark:text-white shadow-sm'
+                : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200')
+            }
+          >
+            {m.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="py-4 text-center">
+        <div className="text-5xl font-semibold tracking-tight text-zinc-950 dark:text-white font-mono hf-num">
+          {mins}:{secs}
+        </div>
+        <div className="mt-4 h-1.5 w-full rounded-full bg-zinc-100 dark:bg-white/10 overflow-hidden">
+          <div
+            className="h-full rounded-full bg-emerald-500 transition-all duration-300"
+            style={{ width: pct + '%' }}
+          />
+        </div>
+      </div>
+
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setRunning((r) => !r)}
+          className="flex-1 inline-flex items-center justify-center gap-2 rounded-lg bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-950 px-4 py-2 text-xs font-semibold hover:opacity-90 transition-opacity"
+        >
+          {running ? <Pause size={14} /> : <Play size={14} />}
+          <span>{running ? 'Pause' : 'Start'}</span>
+        </button>
+        <button
+          type="button"
+          onClick={reset}
+          aria-label="Reset timer"
+          className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-zinc-200 dark:border-white/10 px-3 py-2 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/5 transition-colors"
+        >
+          <RotateCcw size={14} />
+          <span>Reset</span>
+        </button>
+      </div>
+    </section>
+  );
+}`,
+          },
+          {
+            path: 'components/HabitList.tsx',
+            content: `import React, { useState } from 'react';
+import { Check, Plus, Trash2 } from 'lucide-react';
+
+export interface HabitItem {
+  id: string;
+  label: string;
+  done: boolean;
+  streak: number;
+}
+
+interface HabitListProps {
+  habits: HabitItem[];
+  onAdd: (label: string) => void;
+  onToggle: (id: string) => void;
+  onRemove: (id: string) => void;
+}
+
+export function HabitList({ habits, onAdd, onToggle, onRemove }: HabitListProps) {
+  const [draft, setDraft] = useState('');
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = draft.trim();
+    if (!cleaned) return;
+    onAdd(cleaned);
+    setDraft('');
+  };
+
+  return (
+    <section className="rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#13151a] p-5 flex flex-col gap-4">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Daily Habits</h2>
+        <span className="text-xs text-zinc-500 dark:text-zinc-400 hf-num">
+          {habits.filter((h) => h.done).length} / {habits.length} done
+        </span>
+      </div>
+
+      <form onSubmit={handleSubmit} className="flex items-center gap-2">
+        <input
+          type="text"
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          placeholder="Add a daily habit..."
+          aria-label="New habit name"
+          className="flex-1 min-w-0 rounded-lg border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-white/[0.04] px-3 py-2 text-sm text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none focus:border-emerald-500"
+        />
+        <button
+          type="submit"
+          className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 text-white px-3.5 py-2 text-xs font-semibold hover:bg-emerald-700 transition-colors whitespace-nowrap"
+        >
+          <Plus size={14} />
+          <span>Add</span>
+        </button>
+      </form>
+
+      <ul className="divide-y divide-zinc-100 dark:divide-white/[0.06]">
+        {habits.map((habit) => (
+          <li key={habit.id} className="py-2.5 flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => onToggle(habit.id)}
+              aria-label={habit.done ? 'Mark incomplete' : 'Mark complete'}
+              className={
+                'h-5 w-5 rounded-md border flex items-center justify-center shrink-0 transition-colors ' +
+                (habit.done
+                  ? 'border-emerald-600 bg-emerald-600 text-white'
+                  : 'border-zinc-300 dark:border-white/20 hover:border-emerald-500')
+              }
+            >
+              {habit.done && <Check size={12} />}
+            </button>
+            <div className="flex-1 min-w-0">
+              <p
+                className={
+                  'text-sm truncate ' +
+                  (habit.done
+                    ? 'line-through text-zinc-400 dark:text-zinc-500'
+                    : 'text-zinc-900 dark:text-zinc-100')
+                }
+              >
+                {habit.label}
+              </p>
+            </div>
+            <span className="text-xs text-zinc-500 dark:text-zinc-400 hf-num whitespace-nowrap">
+              {habit.streak}d streak
+            </span>
+            <button
+              type="button"
+              onClick={() => onRemove(habit.id)}
+              aria-label={'Remove ' + habit.label}
+              className="p-1.5 rounded-md text-zinc-400 hover:text-rose-500 hover:bg-rose-500/10 transition-colors"
+            >
+              <Trash2 size={14} />
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}`,
+          },
+          {
+            path: 'App.tsx',
+            content: `import React, { useEffect, useState } from 'react';
+import './index.css';
+import { FocusTimer } from './components/FocusTimer';
+import { HabitList, type HabitItem } from './components/HabitList';
+
+const STORAGE_KEY = 'wesai_habit_focus_demo';
+
+const DEFAULT_HABITS: HabitItem[] = [
+  { id: '1', label: 'Deep work block (90 min)', done: true, streak: 6 },
+  { id: '2', label: 'Review priority notes', done: false, streak: 4 },
+  { id: '3', label: '20 min walk outside', done: false, streak: 3 },
+];
+
+function loadInitialHabits(): HabitItem[] {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return DEFAULT_HABITS;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) && parsed.length > 0 ? parsed : DEFAULT_HABITS;
+  } catch {
+    return DEFAULT_HABITS;
+  }
+}
+
+export default function App() {
+  const [habits, setHabits] = useState<HabitItem[]>(loadInitialHabits);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(habits));
+    } catch {
+      // Safe fallback when storage is unavailable
+    }
+  }, [habits]);
+
+  const handleAdd = (label: string) => {
+    setHabits((prev) => [
+      { id: String(Date.now()), label, done: false, streak: 0 },
+      ...prev,
+    ]);
+  };
+
+  const handleToggle = (id: string) => {
+    setHabits((prev) =>
+      prev.map((h) =>
+        h.id === id
+          ? { ...h, done: !h.done, streak: !h.done ? h.streak + 1 : Math.max(0, h.streak - 1) }
+          : h
+      )
+    );
+  };
+
+  const handleRemove = (id: string) => {
+    setHabits((prev) => prev.filter((h) => h.id !== id));
+  };
+
+  return (
+    <div className="hf-shell min-h-screen bg-zinc-50 dark:bg-[#0b0c0f] text-zinc-900 dark:text-zinc-100 p-5 sm:p-8">
+      <div className="max-w-4xl mx-auto flex flex-col gap-6">
+        <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 pb-4 border-b border-zinc-200 dark:border-white/10">
+          <div>
+            <h1 className="text-xl sm:text-2xl font-semibold tracking-tight">Habit &amp; Focus Tracker</h1>
+            <p className="text-sm text-zinc-500 dark:text-zinc-400 mt-1">
+              Multi-file React mini-app starter with session-safe storage.
+            </p>
+          </div>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400">
+            Resets on preview reload
+          </p>
+        </header>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
+          <HabitList
+            habits={habits}
+            onAdd={handleAdd}
+            onToggle={handleToggle}
+            onRemove={handleRemove}
+          />
+          <FocusTimer />
+        </div>
+      </div>
+    </div>
+  );
+}`,
+          },
+        ],
+      },
+      null,
+      2
+    ),
+  },
+  {
+    id: 'quote-invoice-builder',
+    title: 'Quick Quote & Invoice Builder',
+    category: 'finance',
+    categoryLabel: 'Finance',
+    fileName: 'quote-invoice-builder.manifest.json',
+    summary:
+      'Multi-file React mini-app for drafting client quotes with dynamic line items, discount and tax controls, live totals, and copyable text summary.',
+    followUpHint: 'Switch to Code view to inspect LineItemEditor.tsx and TotalsSummary.tsx—or ask WesAI to add PDF export or currency switching.',
+    kind: 'code',
+    language: 'json',
+    html: JSON.stringify(
+      {
+        entry: 'App.tsx',
+        files: [
+          {
+            path: 'index.css',
+            content: `.qb-root {
+  font-family: -apple-system, BlinkMacSystemFont, "Plus Jakarta Sans", "Segoe UI", sans-serif;
+}
+.qb-num {
+  font-variant-numeric: tabular-nums;
+}`,
+          },
+          {
+            path: 'components/LineItemEditor.tsx',
+            content: `import React from 'react';
+import { Plus, Trash2 } from 'lucide-react';
+
+export interface LineItem {
+  id: string;
+  description: string;
+  quantity: number;
+  rate: number;
+}
+
+interface LineItemEditorProps {
+  items: LineItem[];
+  onChange: (items: LineItem[]) => void;
+}
+
+export function LineItemEditor({ items, onChange }: LineItemEditorProps) {
+  const updateItem = (id: string, patch: Partial<LineItem>) => {
+    onChange(items.map((item) => (item.id === id ? { ...item, ...patch } : item)));
+  };
+
+  const addItem = () => {
+    onChange([
+      ...items,
+      { id: String(Date.now()), description: 'Consulting hours', quantity: 1, rate: 120 },
+    ]);
+  };
+
+  const removeItem = (id: string) => {
+    onChange(items.filter((item) => item.id !== id));
+  };
+
+  return (
+    <section className="rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#13151a] overflow-hidden">
+      <div className="px-4 py-3 border-b border-zinc-200 dark:border-white/10 flex items-center justify-between gap-2">
+        <h2 className="text-sm font-semibold">Line items</h2>
+        <button
+          type="button"
+          onClick={addItem}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 dark:border-white/10 px-2.5 py-1.5 text-xs font-medium hover:bg-zinc-100 dark:hover:bg-white/5 transition-colors whitespace-nowrap"
+        >
+          <Plus size={13} />
+          <span>Add row</span>
+        </button>
+      </div>
+
+      <div className="divide-y divide-zinc-100 dark:divide-white/[0.06]">
+        {items.map((item) => {
+          const lineTotal = (item.quantity || 0) * (item.rate || 0);
+          return (
+            <div key={item.id} className="p-3 grid grid-cols-12 gap-2 items-center">
+              <input
+                type="text"
+                value={item.description}
+                onChange={(e) => updateItem(item.id, { description: e.target.value })}
+                aria-label="Item description"
+                className="col-span-12 sm:col-span-5 rounded-lg border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-white/[0.04] px-2.5 py-1.5 text-sm focus:outline-none focus:border-emerald-500"
+              />
+              <input
+                type="number"
+                min={0}
+                value={item.quantity}
+                onChange={(e) => updateItem(item.id, { quantity: Number(e.target.value) })}
+                aria-label="Quantity"
+                className="col-span-4 sm:col-span-2 rounded-lg border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-white/[0.04] px-2.5 py-1.5 text-sm text-right font-mono qb-num focus:outline-none focus:border-emerald-500"
+              />
+              <input
+                type="number"
+                min={0}
+                value={item.rate}
+                onChange={(e) => updateItem(item.id, { rate: Number(e.target.value) })}
+                aria-label="Unit rate"
+                className="col-span-4 sm:col-span-2 rounded-lg border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-white/[0.04] px-2.5 py-1.5 text-sm text-right font-mono qb-num focus:outline-none focus:border-emerald-500"
+              />
+              <div className="col-span-3 sm:col-span-2 text-right text-sm font-mono qb-num font-medium">
+                \${lineTotal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </div>
+              <div className="col-span-1 flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => removeItem(item.id)}
+                  aria-label="Remove item"
+                  className="p-1 rounded-md text-zinc-400 hover:text-rose-500 hover:bg-rose-500/10 transition-colors"
+                >
+                  <Trash2 size={14} />
+                </button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}`,
+          },
+          {
+            path: 'components/TotalsSummary.tsx',
+            content: `import React from 'react';
+import { Check, Copy } from 'lucide-react';
+
+interface TotalsSummaryProps {
+  subtotal: number;
+  discountAmt: number;
+  taxAmt: number;
+  total: number;
+  copied: boolean;
+  onCopy: () => void;
+}
+
+const fmt = (n: number) =>
+  '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+export function TotalsSummary({
+  subtotal,
+  discountAmt,
+  taxAmt,
+  total,
+  copied,
+  onCopy,
+}: TotalsSummaryProps) {
+  return (
+    <section className="rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#13151a] p-5 flex flex-col gap-3">
+      <div className="flex items-center justify-between text-sm text-zinc-600 dark:text-zinc-400">
+        <span>Subtotal</span>
+        <span className="font-mono qb-num">{fmt(subtotal)}</span>
+      </div>
+      <div className="flex items-center justify-between text-sm text-zinc-600 dark:text-zinc-400">
+        <span>Discount</span>
+        <span className="font-mono qb-num">-{fmt(discountAmt)}</span>
+      </div>
+      <div className="flex items-center justify-between text-sm text-zinc-600 dark:text-zinc-400">
+        <span>Tax</span>
+        <span className="font-mono qb-num">{fmt(taxAmt)}</span>
+      </div>
+      <div className="pt-3 border-t border-zinc-200 dark:border-white/10 flex items-center justify-between">
+        <span className="text-sm font-semibold">Total due</span>
+        <span className="text-2xl font-semibold font-mono qb-num">{fmt(total)}</span>
+      </div>
+      <button
+        type="button"
+        onClick={onCopy}
+        className="mt-2 inline-flex items-center justify-center gap-2 rounded-lg bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-950 px-4 py-2 text-xs font-semibold hover:opacity-90 transition-opacity"
+      >
+        {copied ? <Check size={14} /> : <Copy size={14} />}
+        <span>{copied ? 'Summary copied' : 'Copy quote summary'}</span>
+      </button>
+    </section>
+  );
+}`,
+          },
+          {
+            path: 'App.tsx',
+            content: `import React, { useMemo, useState } from 'react';
+import './index.css';
+import { LineItemEditor, type LineItem } from './components/LineItemEditor';
+import { TotalsSummary } from './components/TotalsSummary';
+
+export default function App() {
+  const [client, setClient] = useState('Northstar Studio');
+  const [reference, setReference] = useState('Q-2026-042');
+  const [discountPct, setDiscountPct] = useState(5);
+  const [taxPct, setTaxPct] = useState(8);
+  const [copied, setCopied] = useState(false);
+  const [items, setItems] = useState<LineItem[]>([
+    { id: '1', description: 'Discovery & architecture sprint', quantity: 1, rate: 1800 },
+    { id: '2', description: 'Frontend implementation', quantity: 12, rate: 125 },
+  ]);
+
+  const totals = useMemo(() => {
+    const subtotal = items.reduce((sum, item) => sum + (item.quantity || 0) * (item.rate || 0), 0);
+    const discountAmt = subtotal * (Math.max(0, Math.min(100, discountPct)) / 100);
+    const taxable = Math.max(0, subtotal - discountAmt);
+    const taxAmt = taxable * (Math.max(0, taxPct) / 100);
+    return { subtotal, discountAmt, taxAmt, total: taxable + taxAmt };
+  }, [items, discountPct, taxPct]);
+
+  const handleCopy = () => {
+    const lines = [
+      'Quote ' + reference + ' — ' + client,
+      ...items.map((i) => '- ' + i.description + ': ' + i.quantity + ' x $' + i.rate.toFixed(2)),
+      'Total: $' + totals.total.toFixed(2),
+    ].join('\\n');
+    try {
+      navigator.clipboard?.writeText(lines);
+    } catch {
+      // Clipboard may be restricted in sandbox
+    }
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 1800);
+  };
+
+  return (
+    <div className="qb-root min-h-screen bg-zinc-50 dark:bg-[#0b0c0f] text-zinc-900 dark:text-zinc-100 p-5 sm:p-8">
+      <div className="max-w-4xl mx-auto flex flex-col gap-5">
+        <header className="pb-4 border-b border-zinc-200 dark:border-white/10">
+          <h1 className="text-xl sm:text-2xl font-semibold tracking-tight">Quick Quote &amp; Invoice Builder</h1>
+          <p className="text-sm text-zinc-500 dark:text-zinc-400 mt-1">
+            Multi-file React mini-app for client estimates and live line-item totals.
+          </p>
+        </header>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <label className="flex flex-col gap-1 text-xs text-zinc-500 dark:text-zinc-400">
+            <span>Client</span>
+            <input
+              type="text"
+              value={client}
+              onChange={(e) => setClient(e.target.value)}
+              className="rounded-lg border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#13151a] px-3 py-2 text-sm text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-emerald-500"
+            />
+          </label>
+          <label className="flex flex-col gap-1 text-xs text-zinc-500 dark:text-zinc-400">
+            <span>Quote ref</span>
+            <input
+              type="text"
+              value={reference}
+              onChange={(e) => setReference(e.target.value)}
+              className="rounded-lg border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#13151a] px-3 py-2 text-sm font-mono text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-emerald-500"
+            />
+          </label>
+          <label className="flex flex-col gap-1 text-xs text-zinc-500 dark:text-zinc-400">
+            <span>Discount (%)</span>
+            <input
+              type="number"
+              min={0}
+              max={100}
+              value={discountPct}
+              onChange={(e) => setDiscountPct(Number(e.target.value))}
+              className="rounded-lg border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#13151a] px-3 py-2 text-sm font-mono qb-num text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-emerald-500"
+            />
+          </label>
+          <label className="flex flex-col gap-1 text-xs text-zinc-500 dark:text-zinc-400">
+            <span>Tax (%)</span>
+            <input
+              type="number"
+              min={0}
+              value={taxPct}
+              onChange={(e) => setTaxPct(Number(e.target.value))}
+              className="rounded-lg border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#13151a] px-3 py-2 text-sm font-mono qb-num text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-emerald-500"
+            />
+          </label>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
+          <div className="lg:col-span-2">
+            <LineItemEditor items={items} onChange={setItems} />
+          </div>
+          <TotalsSummary
+            subtotal={totals.subtotal}
+            discountAmt={totals.discountAmt}
+            taxAmt={totals.taxAmt}
+            total={totals.total}
+            copied={copied}
+            onCopy={handleCopy}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}`,
+          },
+        ],
+      },
+      null,
+      2
+    ),
   },
 ];

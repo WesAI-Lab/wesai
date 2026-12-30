@@ -240,8 +240,64 @@ function stripNamedBlocks(source: string, headerRegex: RegExp, consumeTrailingSe
   return out;
 }
 
+/**
+ * Pure JavaScript snippet that installs an isolated, in-memory Storage shim on
+ * window.localStorage / window.sessionStorage when a sandboxed iframe lacks
+ * `allow-same-origin` and accessing them would otherwise throw SecurityError.
+ */
+export const SAFE_STORAGE_SHIM_BODY = `(function(target) {
+  function createMemoryStorage() {
+    var store = Object.create(null);
+    return {
+      get length() { return Object.keys(store).length; },
+      key: function(index) {
+        var keys = Object.keys(store);
+        return index >= 0 && index < keys.length ? keys[index] : null;
+      },
+      getItem: function(k) {
+        var key = String(k);
+        return Object.prototype.hasOwnProperty.call(store, key) ? store[key] : null;
+      },
+      setItem: function(k, v) {
+        store[String(k)] = String(v);
+      },
+      removeItem: function(k) {
+        delete store[String(k)];
+      },
+      clear: function() {
+        store = Object.create(null);
+      }
+    };
+  }
+  function ensureStorage(name) {
+    try {
+      var existing = target[name];
+      if (existing && typeof existing.getItem === 'function' && typeof existing.setItem === 'function') {
+        return;
+      }
+    } catch (_err) {
+      // Blocked by opaque sandbox origin; install safe in-memory fallback below.
+    }
+    var mem = createMemoryStorage();
+    try {
+      Object.defineProperty(target, name, {
+        configurable: true,
+        enumerable: true,
+        get: function() { return mem; }
+      });
+    } catch (_defineErr) {
+      try { target[name] = mem; } catch (_assignErr) {}
+    }
+  }
+  ensureStorage('localStorage');
+  ensureStorage('sessionStorage');
+})(typeof window !== 'undefined' ? window : globalThis);`;
+
+export const SAFE_STORAGE_SHIM_SCRIPT = `<script>\n${SAFE_STORAGE_SHIM_BODY}\n</script>`;
+
 export const CONSOLE_INTERCEPTOR_SCRIPT = `
 <script>
+  ${SAFE_STORAGE_SHIM_BODY}
   (function() {
     const origLog = console.log;
     const origInfo = console.info;

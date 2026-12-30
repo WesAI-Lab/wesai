@@ -21,6 +21,7 @@ import { getNinjaAiPhase } from '../utils/ninjaGameUtils';
 import { getInitialGreeting } from '../utils/promptUtils';
 import { createMessage } from '../utils/appUtils';
 import { updateArtifactInMessage } from '../utils/artifactExtractor';
+import { isArtifactManifest, isReactRunnableCode } from '../utils/sandboxUtils';
 import { getCachedMemories, loadMemoryState, MEMORIES_CHANGE_EVENT } from '../services/memoryService';
 import { checkCurrentUserAdminAccess } from '../services/adminService';
 import { AUTO_SKILL_ID, isAutoSkillMode, resolveSkillById } from '../utils/skillUtils';
@@ -960,6 +961,11 @@ const WorkspaceInner: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAcc
         await sessionActions.addMessage(targetSessionId, userMsg, true);
         await sessionActions.addMessage(targetSessionId, modelMsg);
 
+        const isAutoPreview =
+            template.kind !== 'code' ||
+            isArtifactManifest(template.content, fenceLang, template.fileName) ||
+            isReactRunnableCode(template.content, fenceLang, template.fileName);
+
         const artifactItem: ArtifactItem = {
             id: `template:${template.id}:${Date.now()}`,
             title: template.fileName,
@@ -967,7 +973,7 @@ const WorkspaceInner: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAcc
             kind: template.kind,
             content: template.content,
             fileName: template.fileName,
-            initialView: template.kind === 'code' ? 'code' : 'preview',
+            initialView: isAutoPreview ? 'preview' : 'code',
             sessionId: targetSessionId,
             messageId: modelMsg.id,
         };

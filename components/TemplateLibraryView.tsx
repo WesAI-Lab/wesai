@@ -69,8 +69,22 @@ import PublishTemplateModal from './PublishTemplateModal';
 import { MarkdownRenderers } from './MarkdownRenderers';
 import { useWorkspaceLayout } from '../contexts/WorkspaceLayoutContext';
 import { useIsMobile, useIsShortViewport } from '../hooks/useIsMobile';
+import { parseArtifactManifest } from '../utils/artifactManifestUtils';
+import {
+  getTemplateFormatLabel,
+  isTemplatePreviewable,
+  isTemplateRunnablePreview,
+  matchesTemplateFormatFilter,
+  type TemplateFormatFilter,
+} from '../utils/templateFormatUtils';
 
 export type TemplateScope = 'all' | 'favorites' | 'builtin' | 'mine' | 'community';
+
+const FORMAT_FILTER_OPTIONS: { id: TemplateFormatFilter; label: string }[] = [
+  { id: 'all', label: 'All' },
+  { id: 'html', label: 'HTML' },
+  { id: 'mini-app', label: 'Mini-App' },
+];
 
 export interface LoadableTemplate {
   id: string;
@@ -136,6 +150,7 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
   const codeRef = useRef<HTMLElement>(null);
 
   const [scope, setScope] = useState<TemplateScope>('all');
+  const [formatFilter, setFormatFilter] = useState<TemplateFormatFilter>('all');
   const [category, setCategory] = useState<'all' | ExtendedTemplateCategory>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [sortMode, setSortMode] = useState<LibrarySortMode>('newest');
@@ -144,6 +159,7 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
   );
   const [previewTemplate, setPreviewTemplate] = useState<LoadableTemplate | null>(null);
   const [previewMode, setPreviewMode] = useState<'preview' | 'code'>('preview');
+  const [activeManifestPath, setActiveManifestPath] = useState<string | null>(null);
   const [editingTemplate, setEditingTemplate] = useState<UserTemplateRecord | null>(null);
   const [forkTemplate, setForkTemplate] = useState<LoadableTemplate | null>(null);
 
@@ -160,15 +176,42 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
     setFavoriteIds(loadLibraryFavorites('templates', userId));
   }, [userId]);
 
+  const previewManifest = useMemo(() => {
+    if (!previewTemplate) return null;
+    return parseArtifactManifest(
+      previewTemplate.content,
+      previewTemplate.language,
+      previewTemplate.fileName
+    );
+  }, [previewTemplate]);
+
+  const resolvedPreviewManifestPath = useMemo(() => {
+    if (!previewManifest) return null;
+    if (activeManifestPath === '__raw__') return '__raw__';
+    if (activeManifestPath && previewManifest.files.some((f) => f.path === activeManifestPath)) {
+      return activeManifestPath;
+    }
+    return previewManifest.entry;
+  }, [previewManifest, activeManifestPath]);
+
+  const activePreviewManifestFile = useMemo(() => {
+    if (!previewManifest || !resolvedPreviewManifestPath || resolvedPreviewManifestPath === '__raw__') {
+      return null;
+    }
+    return previewManifest.files.find((f) => f.path === resolvedPreviewManifestPath) || null;
+  }, [previewManifest, resolvedPreviewManifestPath]);
+
   useEffect(() => {
     if (previewTemplate && previewMode === 'code' && codeRef.current && (window as any).Prism) {
       (window as any).Prism.highlightElement(codeRef.current);
     }
-  }, [previewTemplate, previewMode]);
+  }, [previewTemplate, previewMode, resolvedPreviewManifestPath, activePreviewManifestFile]);
 
   const openPreview = useCallback((template: LoadableTemplate) => {
     setPreviewTemplate(template);
-    setPreviewMode(template.kind === 'code' ? 'code' : 'preview');
+    const parsed = parseArtifactManifest(template.content, template.language, template.fileName);
+    setActiveManifestPath(parsed ? parsed.entry : null);
+    setPreviewMode(isTemplatePreviewable(template) ? 'preview' : 'code');
   }, []);
 
   const handleToggleFavorite = useCallback(
@@ -224,8 +267,8 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
         fileName: t.fileName,
         summary: t.summary,
         followUpHint: t.followUpHint,
-        kind: 'html',
-        language: 'html',
+        kind: t.kind || 'html',
+        language: t.language || (t.kind === 'code' ? 'json' : 'html'),
         content: t.html,
         source: 'builtin',
         isOwnedByCurrentUser: false,
@@ -312,9 +355,14 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
     return allUniqueItems;
   }, [scope, favoriteItems, builtInItems, userItems, communityItems, allUniqueItems]);
 
+  const formatScopedTemplates = useMemo(
+    () => scopedTemplates.filter((item) => matchesTemplateFormatFilter(item, formatFilter)),
+    [scopedTemplates, formatFilter]
+  );
+
   const filteredTemplates = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    const matched = scopedTemplates.filter((item) => {
+    const matched = formatScopedTemplates.filter((item) => {
       if (category !== 'all' && item.category !== category) return false;
       if (!q) return true;
       return (
@@ -323,7 +371,8 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
         item.categoryLabel.toLowerCase().includes(q) ||
         item.fileName.toLowerCase().includes(q) ||
         item.language.toLowerCase().includes(q) ||
-        item.kind.toLowerCase().includes(q)
+        item.kind.toLowerCase().includes(q) ||
+        getTemplateFormatLabel(item).toLowerCase().includes(q)
       );
     });
     return sortLibraryItems(
@@ -331,7 +380,7 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
       sortMode,
       favoriteIds
     );
-  }, [scopedTemplates, category, searchQuery, sortMode, favoriteIds]);
+  }, [formatScopedTemplates, category, searchQuery, sortMode, favoriteIds]);
 
   const handleToggleVisibility = useCallback(
     async (template: LoadableTemplate) => {
@@ -398,26 +447,94 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
     [confirm, addToast, previewTemplate]
   );
 
-  const renderCodeBody = (tpl: LoadableTemplate) => (
-    <div className="h-full overflow-auto custom-scrollbar dark-code-surface p-5 sm:p-6 bg-[#111114] text-zinc-100">
-      <pre className="!bg-transparent !m-0 font-mono text-xs sm:text-[13px] leading-relaxed whitespace-pre-wrap break-words">
-        <code ref={codeRef} className={`language-${tpl.language || 'text'}`}>
-          {tpl.content}
-        </code>
-      </pre>
-    </div>
-  );
+  const renderCodeBody = (tpl: LoadableTemplate) => {
+    const manifest = parseArtifactManifest(tpl.content, tpl.language, tpl.fileName);
+    const activePath = manifest
+      ? resolvedPreviewManifestPath === '__raw__'
+        ? '__raw__'
+        : resolvedPreviewManifestPath && manifest.files.some((f) => f.path === resolvedPreviewManifestPath)
+          ? resolvedPreviewManifestPath
+          : manifest.entry
+      : null;
+    const activeFile = manifest && activePath && activePath !== '__raw__'
+      ? manifest.files.find((f) => f.path === activePath) || null
+      : null;
+    const codeText = activeFile ? activeFile.content : tpl.content;
+    const codeLang = activeFile
+      ? activeFile.language
+      : activePath === '__raw__'
+        ? 'json'
+        : tpl.language || 'text';
+
+    return (
+      <div className="h-full flex flex-col dark-code-surface bg-[#111114] text-zinc-100 overflow-hidden">
+        {manifest && (
+          <div
+            role="tablist"
+            aria-label="Template manifest files"
+            className="shrink-0 flex items-center gap-0.5 overflow-x-auto bg-[#1b1b1f] border-b border-white/10 px-2 custom-scrollbar"
+          >
+            {manifest.files.map((file) => {
+              const isActive = activePath === file.path;
+              const isEntry = file.path === manifest.entry;
+              return (
+                <button
+                  key={file.path}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  onClick={() => setActiveManifestPath(file.path)}
+                  title={isEntry ? `${file.path} (entry)` : file.path}
+                  className={clsx(
+                    'min-h-[44px] sm:min-h-[36px] px-3 inline-flex items-center gap-1.5 text-xs font-mono whitespace-nowrap shrink-0 border-b-2 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary',
+                    isActive
+                      ? 'border-primary bg-primary/15 text-white font-medium'
+                      : 'border-transparent text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.05]'
+                  )}
+                >
+                  <span>{file.path}</span>
+                  {isEntry && <span className="sr-only"> (entry)</span>}
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activePath === '__raw__'}
+              onClick={() => setActiveManifestPath('__raw__')}
+              className={clsx(
+                'min-h-[44px] sm:min-h-[36px] px-3 inline-flex items-center gap-1.5 text-xs font-mono whitespace-nowrap shrink-0 border-b-2 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary',
+                activePath === '__raw__'
+                  ? 'border-primary bg-primary/15 text-white font-medium'
+                  : 'border-transparent text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.05]'
+              )}
+            >
+              Raw JSON
+            </button>
+          </div>
+        )}
+        <div className="flex-1 min-h-0 overflow-auto custom-scrollbar p-5 sm:p-6">
+          <pre className="!bg-transparent !m-0 font-mono text-xs sm:text-[13px] leading-relaxed whitespace-pre-wrap break-words">
+            <code ref={codeRef} className={`language-${codeLang}`}>
+              {codeText}
+            </code>
+          </pre>
+        </div>
+      </div>
+    );
+  };
 
   const renderPreviewBody = (tpl: LoadableTemplate) => {
-    if (previewMode === 'code' || tpl.kind === 'code') {
+    if (previewMode === 'code' || !isTemplatePreviewable(tpl)) {
       return renderCodeBody(tpl);
     }
 
-    if (tpl.kind === 'html' || tpl.kind === 'svg') {
+    if (isTemplateRunnablePreview(tpl)) {
       return (
         <ArtifactPreview
           code={tpl.content}
-          language={tpl.kind === 'svg' ? 'svg' : 'html'}
+          language={tpl.language || (tpl.kind === 'svg' ? 'svg' : 'html')}
+          fileName={tpl.fileName}
           fullHeight
         />
       );
@@ -547,13 +664,14 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
     const isPublic = previewTemplate.visibility === 'public';
     const isBusy = mutatingId === previewTemplate.id;
     const isFav = favoriteIds.has(previewTemplate.id);
-    const hasPreviewTab = previewTemplate.kind !== 'code';
+    const hasPreviewTab = isTemplatePreviewable(previewTemplate);
+    const formatLabel = getTemplateFormatLabel(previewTemplate);
 
     return (
       <>
       <WorkspaceViewShell
         title={previewTemplate.title}
-        subtitle={`${previewTemplate.categoryLabel} · ${previewTemplate.fileName} · ${previewTemplate.kind.toUpperCase()}`}
+        subtitle={`${previewTemplate.categoryLabel} · ${formatLabel} · ${previewTemplate.fileName}`}
         isSidebarCollapsed={isSidebarCollapsed}
         fullBleedBody
         fixedHeightBodyOnMobile
@@ -945,26 +1063,59 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
             </div>
           </div>
 
-          <IconTabBar
-            tabIdPrefix="template-tab"
-            ariaLabel="Template categories"
-            activeId={category}
-            onChange={setCategory}
-            items={EXTENDED_TEMPLATE_CATEGORIES.map((cat) => {
-              const count =
-                cat.id === 'all'
-                  ? scopedTemplates.length
-                  : scopedTemplates.filter((t) => t.category === cat.id).length;
-              return {
-                id: cat.id,
-                label: cat.label,
-                shortLabel: cat.shortLabel,
-                icon: categoryIconMap[cat.id],
-                count,
-                controlsId: `template-panel-${cat.id}`,
-              };
-            })}
-          />
+          <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
+            <IconTabBar
+              tabIdPrefix="template-tab"
+              ariaLabel="Template categories"
+              activeId={category}
+              onChange={setCategory}
+              items={EXTENDED_TEMPLATE_CATEGORIES.map((cat) => {
+                const count =
+                  cat.id === 'all'
+                    ? formatScopedTemplates.length
+                    : formatScopedTemplates.filter((t) => t.category === cat.id).length;
+                return {
+                  id: cat.id,
+                  label: cat.label,
+                  shortLabel: cat.shortLabel,
+                  icon: categoryIconMap[cat.id],
+                  count,
+                  controlsId: `template-panel-${cat.id}`,
+                };
+              })}
+            />
+
+            <div
+              role="group"
+              aria-label="Filter templates by format"
+              className="inline-flex items-center gap-0.5 p-1 rounded-lg bg-zinc-100 dark:bg-white/[0.06] border border-zinc-200/80 dark:border-white/10 shrink-0"
+            >
+              {FORMAT_FILTER_OPTIONS.map((opt) => {
+                const isActive = formatFilter === opt.id;
+                const count =
+                  opt.id === 'all'
+                    ? scopedTemplates.length
+                    : scopedTemplates.filter((t) => matchesTemplateFormatFilter(t, opt.id)).length;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    aria-pressed={isActive}
+                    onClick={() => setFormatFilter(opt.id)}
+                    className={clsx(
+                      'min-h-[36px] sm:min-h-0 px-2.5 py-1 rounded-md text-xs font-medium whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary',
+                      isActive
+                        ? 'bg-white dark:bg-[#27272c] text-zinc-950 dark:text-white shadow-sm'
+                        : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+                    )}
+                  >
+                    <span>{opt.label}</span>
+                    <span className="font-mono tabular-nums text-[11px] opacity-70">{count}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
       }
     >
@@ -994,11 +1145,12 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
                 ? 'Open any editable artifact in chat and click Template to save it privately or share it publicly.'
                 : 'Try adjusting your source filter, category, or search term.'}
             </p>
-            {(category !== 'all' || searchQuery.trim() || scope !== 'all') && (
+            {(category !== 'all' || formatFilter !== 'all' || searchQuery.trim() || scope !== 'all') && (
               <button
                 type="button"
                 onClick={() => {
                   setScope('all');
+                  setFormatFilter('all');
                   setCategory('all');
                   setSearchQuery('');
                 }}
@@ -1056,7 +1208,9 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
                         <p className="text-xs text-zinc-500 dark:text-zinc-400 truncate mt-0.5 tabular-nums">
                           {template.categoryLabel}
                           <span aria-hidden="true"> · </span>
-                          <span className="font-mono">{template.fileName}</span>
+                          <span className="font-medium text-zinc-700 dark:text-zinc-300">
+                            {getTemplateFormatLabel(template)}
+                          </span>
                           <span aria-hidden="true"> · </span>
                           <span
                             className={clsx(
