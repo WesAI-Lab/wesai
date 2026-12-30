@@ -164,7 +164,8 @@
   "scripts": {
     "compile": "tsc -p ./",
     "watch": "tsc -watch -p ./",
-    "package": "npx @vscode/vsce package"
+    "package": "npx @vscode/vsce package",
+    "install-extension": "code --install-extension wesai-vscode-0.1.0.vsix"
   },
   "devDependencies": {
     "@types/vscode": "^1.90.0",
