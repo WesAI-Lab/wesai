@@ -1,5 +1,5 @@
 import React, { memo, useEffect, useRef, useState } from 'react';
-import { ArrowUp, X, Square, Plus, Brain, Mic, Sparkles, FileCode2, AlertCircle, Paperclip, Wand2, Power } from 'lucide-react';
+import { ArrowUp, X, Square, Plus, Brain, Mic, Sparkles, FileCode2, AlertCircle, Paperclip, Wand2, Power, Gamepad2 } from 'lucide-react';
 import { Attachment, AppMode, Skill } from '../types';
 import Tooltip from './Tooltip';
 import clsx from 'clsx';
@@ -63,6 +63,7 @@ interface InputAreaProps {
   aiEnabled?: boolean;
   onToggleAiEnabled?: () => void;
   onOpenSandboxBlank?: (preset?: BlankSandboxPreset) => void;
+  onOpenNinjaGame?: () => void;
 }
 
 const InputArea: React.FC<InputAreaProps> = ({
@@ -95,6 +96,7 @@ const InputArea: React.FC<InputAreaProps> = ({
   aiEnabled = true,
   onToggleAiEnabled,
   onOpenSandboxBlank,
+  onOpenNinjaGame,
 }) => {
   const {
     text,
@@ -1021,16 +1023,30 @@ const InputArea: React.FC<InputAreaProps> = ({
               )}
 
               {isLoading ? (
-                <Tooltip content="Stop Generation" side="top">
-                  <button
-                    type="button"
-                    onClick={handleStop}
-                    className="w-11 h-11 lg:w-9 lg:h-9 flex items-center justify-center rounded-full bg-zinc-900 dark:bg-[#f3f4f7] text-white dark:text-[#020202] transition-all duration-200 hover:scale-105 active:scale-95"
-                    aria-label="Stop generation"
-                  >
-                    <Square size={12} fill="currentColor" />
-                  </button>
-                </Tooltip>
+                <div className="flex items-center gap-1.5">
+                  {onOpenNinjaGame && (
+                    <Tooltip content="Play Ninja Jump while waiting" side="top">
+                      <button
+                        type="button"
+                        onClick={onOpenNinjaGame}
+                        aria-label="Play Ninja Jump while waiting"
+                        className="w-11 h-11 lg:w-9 lg:h-9 flex items-center justify-center rounded-full border border-zinc-200/80 dark:border-white/10 bg-white/80 dark:bg-white/[0.05] text-zinc-600 dark:text-zinc-300 hover:border-primary/40 hover:bg-primary/12 hover:text-accent-ink transition-colors active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                      >
+                        <Gamepad2 size={16} aria-hidden="true" />
+                      </button>
+                    </Tooltip>
+                  )}
+                  <Tooltip content="Stop Generation" side="top">
+                    <button
+                      type="button"
+                      onClick={handleStop}
+                      className="w-11 h-11 lg:w-9 lg:h-9 flex items-center justify-center rounded-full bg-zinc-900 dark:bg-[#f3f4f7] text-white dark:text-[#020202] transition-all duration-200 hover:scale-105 active:scale-95"
+                      aria-label="Stop generation"
+                    >
+                      <Square size={12} fill="currentColor" />
+                    </button>
+                  </Tooltip>
+                </div>
               ) : (
                 <Tooltip
                   content={

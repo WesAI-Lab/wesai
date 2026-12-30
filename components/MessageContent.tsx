@@ -15,6 +15,7 @@ interface MessageContentProps {
     isStreaming: boolean;
     groundingMetadata?: GroundingSource[];
     onPreviewImage: (url: string) => void;
+    onOpenNinjaGame?: () => void;
 }
 
 const MessageContent: React.FC<MessageContentProps> = ({ 
@@ -23,7 +24,8 @@ const MessageContent: React.FC<MessageContentProps> = ({
     displayedContent, 
     isStreaming, 
     groundingMetadata, 
-    onPreviewImage 
+    onPreviewImage,
+    onOpenNinjaGame,
 }) => {
     const { openArtifact, autoOpenArtifacts } = useArtifact();
     const wasStreamingRef = useRef(isStreaming);
@@ -75,7 +77,7 @@ const MessageContent: React.FC<MessageContentProps> = ({
             )}>
                 {/* Show Thinking Indicator if streaming but no content yet */}
                 {isStreaming && (!displayedContent || displayedContent.length === 0) ? (
-                    <ThinkingIndicator />
+                    <ThinkingIndicator onOpenGame={onOpenNinjaGame} />
                 ) : (
                     <MemoizedMarkdown content={displayedContent} />
                 )}

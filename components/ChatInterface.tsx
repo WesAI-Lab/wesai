@@ -913,6 +913,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
               aiEnabled={aiEnabled}
               onToggleAiEnabled={onToggleAiEnabled}
               onOpenSandboxBlank={onOpenSandboxBlank}
+              onOpenNinjaGame={onOpenNinjaGame}
             />
           </div>
         </>

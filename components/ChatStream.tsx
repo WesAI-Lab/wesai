@@ -97,6 +97,7 @@ const ChatStream: React.FC<ChatStreamProps> = ({
                             autoPickedSkillInfo={autoPickedSkillsByMsgId[msg.id] ?? null}
                             activeSkillId={activeSkillId}
                             onLockAutoSkill={onLockAutoSkill}
+                            onOpenNinjaGame={onOpenNinjaGame}
                         />
                     );
                 })}

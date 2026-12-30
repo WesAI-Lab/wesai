@@ -27,6 +27,7 @@ interface ChatMessageProps {
   autoPickedSkillInfo?: AutoPickedSkillMeta | null;
   activeSkillId?: string | null;
   onLockAutoSkill?: (skillId: string) => void;
+  onOpenNinjaGame?: () => void;
 }
 
 const ChatMessage: React.FC<ChatMessageProps> = ({ 
@@ -42,6 +43,7 @@ const ChatMessage: React.FC<ChatMessageProps> = ({
     autoPickedSkillInfo = null,
     activeSkillId = null,
     onLockAutoSkill,
+    onOpenNinjaGame,
 }) => {
   const isUser = message.role === Role.USER;
   const isError = message.type === MessageType.ERROR;
@@ -125,6 +127,7 @@ const ChatMessage: React.FC<ChatMessageProps> = ({
                                     isStreaming={isStreaming}
                                     groundingMetadata={message.groundingMetadata}
                                     onPreviewImage={onPreviewImage}
+                                    onOpenNinjaGame={onOpenNinjaGame}
                                 />
                                 {isCollapsibleUserMessage && !isExpanded && (
                                     <div
@@ -230,7 +233,8 @@ function arePropsEqual(prev: ChatMessageProps, next: ChatMessageProps) {
         prev.onPreviewImage === next.onPreviewImage &&
         prev.onEdit === next.onEdit &&
         prev.onDelete === next.onDelete &&
-        prev.onLockAutoSkill === next.onLockAutoSkill
+        prev.onLockAutoSkill === next.onLockAutoSkill &&
+        prev.onOpenNinjaGame === next.onOpenNinjaGame
     );
 }
 
