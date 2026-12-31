@@ -64,6 +64,17 @@ export const SKILL_TEMPLATES: Skill[] = [
       'Write clean, self-contained runnable code inside a single ```ts or ```js fenced block with zero imports, external packages, or Node-only APIs so it executes cleanly in the browser sandbox. Stick to straightforward TypeScript syntax (interfaces, type aliases, parameter/return types, basic generics), include realistic sample inputs, and print clear labeled results and edge-case checks with console.log().',
   },
   {
+    id: 'sandbox-app-builder',
+    name: 'Sandbox App Builder',
+    description: 'Build or adapt multi-file React apps inside app.manifest.json so they run live in the WesAI preview sandbox.',
+    category: 'coding',
+    recommendedMode: 'chat',
+    isBuiltIn: true,
+    starterPrompt: 'Build or adapt this React app so it runs live in the WesAI preview sandbox using app.manifest.json:\n\n',
+    instructions:
+      'Target the WesAI live preview sandbox cleanly and completely.\n\n1. Output format: For multi-file React/TypeScript apps (or when adapting an existing multi-file project to run in the sandbox), ALWAYS emit a single complete fenced ```json:app.manifest.json block using this exact shape:\n{"entry":"App.tsx","files":[{"path":"App.tsx","content":"..."},{"path":"components/Header.tsx","content":"..."},{"path":"index.css","content":"..."}]}\nInclude EVERY file needed to run—never edit or return just one isolated partial file when porting an app into the sandbox. Use a single ```tsx:App.tsx block only for tiny self-contained components with zero relative or CSS imports, or ```html:app.html for vanilla HTML/JS utilities.\n\n2. File & import rules: Use plain inline UTF-8 strings for every `content` field (never `/mnt/data/...`, `storage_handle`, base64 handles, or `..` path traversal). Supported manifest files are `.tsx`, `.ts`, `.jsx`, `.js`, `.mjs`, `.cjs`, `.json`, and `.css`. Relative imports (`./...`, `../...`), `.json` imports, and `.css` imports resolve strictly against `files`. Export a default `App` component from the `entry` file.\n\n3. Supported runtime & styling: React 19.1.0 with Tailwind CSS (CDN-loaded, `darkMode: "class"`—keep clean light/dark classes; `@tailwind` directives in CSS files are stripped automatically). Bare browser-only npm packages load from `esm.sh` (e.g., `lucide-react`, `clsx`, `uuid`, `recharts`).\n\n4. Strict sandbox limits: NO Node built-ins (`fs`, `path`, `crypto`, `http`, `child_process`, etc.), NO server SDKs, NO Vite/Next/tsconfig files, NO `.env` secrets, and NO `window.alert`/`window.open`. Persist client data with React state and `localStorage` wrapped in `try/catch` (the sandbox safely bridges it to a per-artifact store across reloads). Use file download/upload blobs for import/export.\n\n5. Adapting backend-dependent code: If an app needs a real backend, auth, or database, explain what exceeds the browser sandbox—then adapt those calls cleanly to local client state/seed data inside `app.manifest.json` so the UI runs live immediately.',
+  },
+  {
     id: 'svg-motion-artist',
     name: 'SVG & Graphics Coder',
     description: 'Create crisp vector graphics, icons, data charts, and animated scenes for live sandbox rendering.',

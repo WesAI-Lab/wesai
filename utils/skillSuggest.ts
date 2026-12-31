@@ -171,6 +171,26 @@ const TEMPLATE_INTENT_RULES: SkillIntentRule[] = [
     priority: 10,
   },
   {
+    skillId: 'sandbox-app-builder',
+    keywords: [
+      'app.manifest.json',
+      'run in sandbox',
+      'run this in sandbox',
+      'run it in sandbox',
+      'in the sandbox',
+      'live preview sandbox',
+      'sandbox preview',
+      'multi-file react',
+      'multifile react',
+      'manifest artifact',
+    ],
+    patterns: [
+      /\b(run|preview|port|adapt|convert|move|put|bundle)\s+(this|it|my|the|our)?\s*(react|app|project|code|demo|mini-?app)?\s*(in|into|for|to)\s+(the\s+)?(wesai\s+)?(preview\s+)?sandbox\b/i,
+      /\b(app\.manifest\.json|manifest\.json)\b/i,
+    ],
+    priority: 11,
+  },
+  {
     skillId: 'svg-motion-artist',
     keywords: [
       'svg icon',

@@ -114,6 +114,14 @@ describe('skillSuggest', () => {
       suggestSkillForPrompt('Please optimize this loop to reduce time complexity', SKILL_TEMPLATES)?.id,
       'perf-refactor-coach'
     );
+    assert.equal(
+      suggestSkillForPrompt('bro lets run this in sandbox', SKILL_TEMPLATES)?.id,
+      'sandbox-app-builder'
+    );
+    assert.equal(
+      suggestSkillForPrompt('Convert this React app to app.manifest.json', SKILL_TEMPLATES)?.id,
+      'sandbox-app-builder'
+    );
   });
 
   it('suppresses manual skill suggestion banner when Auto mode is active', () => {
