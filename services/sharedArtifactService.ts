@@ -43,6 +43,14 @@ export interface CachedSharePointer {
   updatedAt: number;
 }
 
+export const SHARED_ARTIFACTS_CHANGE_EVENT = 'wesai-shared-artifacts-changed';
+
+function notifySharedArtifactsChanged() {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(SHARED_ARTIFACTS_CHANGE_EVENT));
+  }
+}
+
 const LS_PREFIX = 'wesai_shared_artifact_';
 
 function getCacheKey(userId: string, artifactKey: string): string {
@@ -166,6 +174,7 @@ export async function publishSharedArtifact(params: {
   }
 
   setCachedSharePointer(uid, params.artifactKey, { shareId, updatedAt: now });
+  notifySharedArtifactsChanged();
 
   return {
     id: shareId,
@@ -233,6 +242,7 @@ export async function revokeSharedArtifact(
   }
 
   setCachedSharePointer(uid, artifactKey, null);
+  notifySharedArtifactsChanged();
 }
 
 function clearCachedSharePointersByShareId(userId: string, shareId: string) {
@@ -335,4 +345,5 @@ export async function revokeSharedArtifactById(
   }
 
   clearCachedSharePointersByShareId(uid, shareId);
+  notifySharedArtifactsChanged();
 }

@@ -13,6 +13,7 @@ import { setWorkspaceRecallEnabled } from '../utils/workspaceRecallUtils';
 import { computeMissingPresetTags } from '../utils/projectUtils';
 import { isSessionEmpty } from '../utils/sessionUtils';
 import { getSharedArtifact, type SharedArtifact } from '../services/sharedArtifactService';
+import { savePrivateArtifact } from '../services/privateArtifactService';
 import {
   buildConversationExportFilename,
   downloadTextFile,
@@ -64,6 +65,7 @@ interface UseWorkspaceSessionActionsParams {
   isAtBottomRef: MutableRefObject<boolean>;
   openArtifact: (item: ArtifactItem) => void;
   setActiveViewChat: () => void;
+  setActiveViewArtifacts: () => void;
   setActiveViewTasks: () => void;
   setTaskInitialProjectId: Dispatch<SetStateAction<string | null>>;
   setExternalPrefill: Dispatch<SetStateAction<{ text: string; seq: number } | null>>;
@@ -92,6 +94,7 @@ export function useWorkspaceSessionActions({
   isAtBottomRef,
   openArtifact,
   setActiveViewChat,
+  setActiveViewArtifacts,
   setActiveViewTasks,
   setTaskInitialProjectId,
   setExternalPrefill,
@@ -509,7 +512,13 @@ export function useWorkspaceSessionActions({
     const forkShareId = params.get('forkShare');
     if (!forkShareId || consumedForkShareRef.current === forkShareId) return;
     consumedForkShareRef.current = forkShareId;
-    const action = params.get('action') === 'template' ? 'template' : 'chat';
+    const rawAction = params.get('action');
+    const action =
+      rawAction === 'template'
+        ? 'template'
+        : rawAction === 'artifact'
+          ? 'artifact'
+          : 'chat';
 
     window.history.replaceState(null, '', window.location.pathname || '/');
 
@@ -543,6 +552,33 @@ export function useWorkspaceSessionActions({
 
       if (action === 'template') {
         setForkedTemplateModalTarget(shared);
+        return;
+      }
+
+      if (action === 'artifact') {
+        try {
+          const fallbackFileName =
+            shared.fileName ||
+            `${shared.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'artifact'}.${shared.language || 'txt'}`;
+          const saved = await savePrivateArtifact({
+            userId,
+            artifactKey: `shared_${shared.id}`,
+            title: shared.title,
+            fileName: fallbackFileName,
+            kind: shared.kind,
+            language: shared.language || shared.kind,
+            content: shared.content,
+            note: 'Saved from shared link',
+          });
+          setActiveViewArtifacts();
+          closeMobileSidebar();
+          addToast(`Saved "${saved.title}" to Private Artifacts`, 'success');
+        } catch (err) {
+          addToast(
+            err instanceof Error ? err.message : 'Sign in to save artifacts to Private Artifacts.',
+            'error'
+          );
+        }
         return;
       }
 
@@ -600,6 +636,7 @@ export function useWorkspaceSessionActions({
     userName,
     closeMobileSidebar,
     setActiveViewChat,
+    setActiveViewArtifacts,
     setForkedTemplateModalTarget,
     isAtBottomRef,
     openArtifact,

@@ -67,11 +67,16 @@ import {
 } from '../utils/libraryPreferences';
 import { computeLibraryInsights, formatByteSize } from '../utils/libraryInsights';
 import {
+  SHARED_ARTIFACTS_CHANGE_EVENT,
   listUserSharedArtifacts,
   revokeSharedArtifactById,
   type SharedArtifact,
 } from '../services/sharedArtifactService';
 import { buildShareUrl } from '../utils/sharedArtifactUtils';
+import {
+  downloadMultiFileAppZip,
+  isMultiFileManifestArtifact,
+} from '../utils/artifactZipUtils';
 import {
   privateArtifactToArtifactItem,
   privateArtifactToLibraryItem,
@@ -262,6 +267,19 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
       void loadSharedLinks();
     }
   }, [activeTab, sharedLinksLoaded, sharedLinksLoading, loadSharedLinks]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleSharedChanged = () => {
+      if (activeTab === 'links') {
+        void loadSharedLinks();
+      } else {
+        setSharedLinksLoaded(false);
+      }
+    };
+    window.addEventListener(SHARED_ARTIFACTS_CHANGE_EVENT, handleSharedChanged);
+    return () => window.removeEventListener(SHARED_ARTIFACTS_CHANGE_EVENT, handleSharedChanged);
+  }, [activeTab, loadSharedLinks]);
 
   const handleToggleFavorite = useCallback(
     (id: string, e: React.MouseEvent) => {
@@ -507,6 +525,19 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
   const handleDownload = useCallback((item: LibraryArtifactItem, e: React.MouseEvent) => {
     e.stopPropagation();
     try {
+      if (item.kind !== 'image' && isMultiFileManifestArtifact(item.content, item.language, item.fileName)) {
+        const exported = downloadMultiFileAppZip({
+          title: item.title,
+          content: item.content,
+          language: item.language,
+          fileName: item.fileName,
+        });
+        if (exported) {
+          addToast(`Downloaded ${exported.zipFileName} (${exported.fileCount} files)`, 'success');
+          return;
+        }
+      }
+
       const a = document.createElement('a');
       if (item.kind === 'image') {
         a.href = item.content;
@@ -534,7 +565,49 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
     } catch (err) {
       console.error('Failed to download artifact:', err);
     }
-  }, []);
+  }, [addToast]);
+
+  const handleSaveSharedLinkToPrivate = useCallback(
+    async (link: SharedArtifact) => {
+      if (!onSavePrivateArtifact) return;
+      const key = `shared_${link.id}`;
+      const existingPrivate = privateByArtifactKey.get(key);
+      setSavingPrivateId(link.id);
+      try {
+        const saved = await onSavePrivateArtifact({
+          userId,
+          existingId: existingPrivate?.id,
+          artifactKey: key,
+          title: link.title,
+          fileName: link.fileName || `${link.title}.${link.language || 'txt'}`,
+          kind: link.kind as PrivateArtifactKind,
+          language: link.language,
+          content: link.content,
+          note: 'Saved from shared link',
+        });
+        addToast(
+          existingPrivate
+            ? `Updated "${saved.title}" in Private Artifacts.`
+            : `Saved "${saved.title}" to Private Artifacts.`,
+          'success',
+          {
+            action: {
+              label: 'View Saved',
+              onClick: () => setActiveTab('saved'),
+            },
+          }
+        );
+      } catch (err) {
+        addToast(
+          err instanceof Error ? err.message : 'Could not save to Private Artifacts.',
+          'error'
+        );
+      } finally {
+        setSavingPrivateId((prev) => (prev === link.id ? null : prev));
+      }
+    },
+    [onSavePrivateArtifact, privateByArtifactKey, userId, addToast]
+  );
 
   const handleSaveSessionItemToPrivate = useCallback(
     async (item: LibraryDisplayArtifactItem, e: React.MouseEvent) => {
@@ -1090,6 +1163,45 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
                         </div>
                       </div>
                       <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
+                        {onSavePrivateArtifact && (() => {
+                          const savedPrivate = privateByArtifactKey.get(`shared_${link.id}`);
+                          return (
+                            <Tooltip
+                              content={
+                                savedPrivate
+                                  ? 'Update copy in Private Artifacts'
+                                  : 'Save to Private Artifacts'
+                              }
+                              side="top"
+                            >
+                              <button
+                                type="button"
+                                disabled={savingPrivateId === link.id}
+                                onClick={() => void handleSaveSharedLinkToPrivate(link)}
+                                aria-label={
+                                  savedPrivate
+                                    ? `Update private copy of ${link.title}`
+                                    : `Save ${link.title} to Private Artifacts`
+                                }
+                                className={clsx(
+                                  'inline-flex items-center gap-1.5 min-h-[38px] sm:min-h-0 px-2.5 py-1.5 rounded-lg text-xs font-medium border transition-colors disabled:opacity-50',
+                                  savedPrivate
+                                    ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                                    : 'border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/10'
+                                )}
+                              >
+                                {savingPrivateId === link.id ? (
+                                  <Loader2 size={13} className="animate-spin" aria-hidden="true" />
+                                ) : savedPrivate ? (
+                                  <BookmarkCheck size={13} aria-hidden="true" />
+                                ) : (
+                                  <BookmarkPlus size={13} aria-hidden="true" />
+                                )}
+                                <span>{savedPrivate ? 'Saved' : 'Save'}</span>
+                              </button>
+                            </Tooltip>
+                          );
+                        })()}
                         <button
                           type="button"
                           onClick={() => void handleCopyShareLink(link.id)}
@@ -1438,12 +1550,25 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
                               </button>
                             </Tooltip>
                           )}
-                          <Tooltip content="Download" side="top">
+                          <Tooltip
+                            content={
+                              item.kind !== 'image' &&
+                              isMultiFileManifestArtifact(item.content, item.language, item.fileName)
+                                ? 'Download ZIP'
+                                : 'Download'
+                            }
+                            side="top"
+                          >
                             <button
                               type="button"
                               onClick={(e) => handleDownload(item, e)}
                               className="min-h-[44px] min-w-[44px] sm:min-h-[32px] sm:min-w-[32px] flex items-center justify-center rounded-md text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors"
-                              aria-label="Download artifact"
+                              aria-label={
+                                item.kind !== 'image' &&
+                                isMultiFileManifestArtifact(item.content, item.language, item.fileName)
+                                  ? 'Download ZIP project'
+                                  : 'Download artifact'
+                              }
                             >
                               <Download size={13} aria-hidden="true" />
                             </button>

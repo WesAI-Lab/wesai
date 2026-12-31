@@ -293,6 +293,7 @@ const WorkspaceInner: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAcc
   }, [isAtBottomRef]);
 
   const setActiveViewChat = useCallback(() => setActiveView('chat'), []);
+  const setActiveViewArtifacts = useCallback(() => setActiveView('library'), []);
   const setActiveViewTasks = useCallback(() => setActiveView('tasks'), []);
 
   const {
@@ -426,6 +427,7 @@ const WorkspaceInner: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAcc
     isAtBottomRef,
     openArtifact,
     setActiveViewChat,
+    setActiveViewArtifacts,
     setActiveViewTasks,
     setTaskInitialProjectId,
     setExternalPrefill,

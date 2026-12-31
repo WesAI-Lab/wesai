@@ -18,6 +18,9 @@ import {
   Trash2,
   RotateCcw,
   Sparkles,
+  Link2,
+  Copy,
+  ExternalLink,
 } from 'lucide-react';
 import UserAvatar from './UserAvatar';
 import { SettingsRow, ThemeOptionCard, ShortcutRow } from './SettingsComponents';
@@ -59,6 +62,13 @@ import {
   QUOTA_UPDATED_EVENT,
   type ClientUserQuotaSnapshot,
 } from '../services/quotaService';
+import {
+  SHARED_ARTIFACTS_CHANGE_EVENT,
+  listUserSharedArtifacts,
+  revokeSharedArtifactById,
+  type SharedArtifact,
+} from '../services/sharedArtifactService';
+import { buildShareUrl } from '../utils/sharedArtifactUtils';
 
 type SettingsTab = 'general' | 'account' | 'personalization' | 'shortcuts' | 'data';
 
@@ -181,6 +191,12 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
 
   const [userQuota, setUserQuota] = useState<ClientUserQuotaSnapshot | null>(null);
   const [isQuotaLoading, setIsQuotaLoading] = useState(false);
+  const [sharedLinks, setSharedLinks] = useState<SharedArtifact[]>([]);
+  const [isSharedLinksLoading, setIsSharedLinksLoading] = useState(false);
+  const [sharedLinksLoaded, setSharedLinksLoaded] = useState(false);
+  const [sharedLinksError, setSharedLinksError] = useState<string | null>(null);
+  const [revokingShareId, setRevokingShareId] = useState<string | null>(null);
+  const [copiedShareId, setCopiedShareId] = useState<string | null>(null);
 
   const loadQuota = useCallback(async () => {
     setIsQuotaLoading(true);
@@ -193,6 +209,49 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
       setIsQuotaLoading(false);
     }
   }, []);
+
+  const loadSharedLinks = useCallback(async () => {
+    if (!user?.id) return;
+    setIsSharedLinksLoading(true);
+    setSharedLinksError(null);
+    try {
+      const items = await listUserSharedArtifacts(user.id);
+      setSharedLinks(items);
+      setSharedLinksLoaded(true);
+    } catch (err) {
+      setSharedLinksError(
+        err instanceof Error ? err.message : 'Could not load shared links.'
+      );
+    } finally {
+      setIsSharedLinksLoading(false);
+    }
+  }, [user?.id]);
+
+  useEffect(() => {
+    setSharedLinks([]);
+    setSharedLinksLoaded(false);
+    setSharedLinksError(null);
+  }, [user?.id]);
+
+  useEffect(() => {
+    if (!isOpen || activeTab !== 'data' || !user?.id) return;
+    if (!sharedLinksLoaded && !isSharedLinksLoading) {
+      void loadSharedLinks();
+    }
+  }, [isOpen, activeTab, user?.id, sharedLinksLoaded, isSharedLinksLoading, loadSharedLinks]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleSharedChanged = () => {
+      if (isOpen && activeTab === 'data' && user?.id) {
+        void loadSharedLinks();
+      } else {
+        setSharedLinksLoaded(false);
+      }
+    };
+    window.addEventListener(SHARED_ARTIFACTS_CHANGE_EVENT, handleSharedChanged);
+    return () => window.removeEventListener(SHARED_ARTIFACTS_CHANGE_EVENT, handleSharedChanged);
+  }, [isOpen, activeTab, user?.id, loadSharedLinks]);
 
   useEffect(() => {
     if (!isOpen || activeTab !== 'account') return;
@@ -212,6 +271,50 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
     window.addEventListener(QUOTA_UPDATED_EVENT, handleQuotaEvent);
     return () => window.removeEventListener(QUOTA_UPDATED_EVENT, handleQuotaEvent);
   }, [isOpen, activeTab, loadQuota]);
+
+  const handleCopySharedLink = useCallback(
+    async (shareId: string) => {
+      if (typeof window === 'undefined') return;
+      try {
+        const url = buildShareUrl(window.location.origin, shareId);
+        await navigator.clipboard.writeText(url);
+        setCopiedShareId(shareId);
+        setTimeout(() => setCopiedShareId((prev) => (prev === shareId ? null : prev)), 1500);
+        addToast('Share link copied.', 'success');
+      } catch {
+        addToast('Could not copy share link.', 'error');
+      }
+    },
+    [addToast]
+  );
+
+  const handleRevokeSharedLink = useCallback(
+    (link: SharedArtifact) => {
+      if (revokingShareId) return;
+      void confirm({
+        title: 'Revoke shared link?',
+        message: `Anyone using the link for "${link.title}" will immediately lose access.`,
+        confirmLabel: 'Revoke Link',
+        variant: 'danger',
+        onConfirm: async () => {
+          setRevokingShareId(link.id);
+          try {
+            await revokeSharedArtifactById(user?.id, link.id);
+            setSharedLinks((prev) => prev.filter((item) => item.id !== link.id));
+            addToast(`Revoked share link for "${link.title}".`, 'success');
+          } catch (err) {
+            addToast(
+              err instanceof Error ? err.message : 'Failed to revoke share link.',
+              'error'
+            );
+          } finally {
+            setRevokingShareId((prev) => (prev === link.id ? null : prev));
+          }
+        },
+      });
+    },
+    [revokingShareId, confirm, user?.id, addToast]
+  );
 
   useDialogFocus(isOpen, dialogRef, onClose);
 
@@ -1017,6 +1120,103 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                       </button>
                     }
                   />
+
+                  <SettingsRow
+                    title="Shared artifact links"
+                    description={
+                      sharedLinksLoaded
+                        ? sharedLinks.length === 0
+                          ? 'No active read-only shared links on this account.'
+                          : `${sharedLinks.length} active ${sharedLinks.length === 1 ? 'link' : 'links'} — copy URLs or revoke public access anytime.`
+                        : 'Manage all active read-only artifact links created from this account.'
+                    }
+                    action={
+                      <button
+                        type="button"
+                        onClick={() => void loadSharedLinks()}
+                        disabled={isSharedLinksLoading || !user?.id}
+                        className="inline-flex items-center gap-1.5 min-h-[44px] md:min-h-0 px-3.5 py-2 rounded-lg text-sm font-medium text-zinc-800 dark:text-zinc-200 border border-zinc-200 dark:border-white/10 hover:bg-zinc-50 dark:hover:bg-white/[0.06] transition-colors disabled:opacity-40 whitespace-nowrap shrink-0"
+                      >
+                        {isSharedLinksLoading ? (
+                          <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+                        ) : (
+                          <RotateCcw size={14} aria-hidden="true" />
+                        )}
+                        <span>{isSharedLinksLoading ? 'Loading…' : 'Refresh'}</span>
+                      </button>
+                    }
+                  >
+                    {sharedLinksError ? (
+                      <p role="alert" className="text-xs text-red-600 dark:text-red-400">
+                        {sharedLinksError}
+                      </p>
+                    ) : sharedLinks.length > 0 ? (
+                      <div className="rounded-xl border border-zinc-200 dark:border-white/10 bg-[#f8f9fb] dark:bg-black/25 divide-y divide-zinc-200/70 dark:divide-white/[0.06] max-h-56 overflow-y-auto custom-scrollbar">
+                        {sharedLinks.map((link) => {
+                          const shareUrl =
+                            typeof window !== 'undefined'
+                              ? buildShareUrl(window.location.origin, link.id)
+                              : `/share/${link.id}`;
+                          return (
+                            <div
+                              key={link.id}
+                              className="px-3 py-2.5 flex items-center justify-between gap-2.5"
+                            >
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <Link2 size={14} className="text-zinc-400 shrink-0" aria-hidden="true" />
+                                <div className="min-w-0">
+                                  <p className="text-xs font-medium text-zinc-900 dark:text-zinc-100 truncate">
+                                    {link.title}
+                                  </p>
+                                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate tabular-nums">
+                                    {link.kind.toUpperCase()}
+                                    {link.fileName ? ` · ${link.fileName}` : ''}
+                                    {` · ${new Date(link.updatedAt).toLocaleDateString()}`}
+                                  </p>
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-1 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => void handleCopySharedLink(link.id)}
+                                  aria-label={`Copy share link for ${link.title}`}
+                                  className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg border border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-300 hover:bg-white dark:hover:bg-white/10 transition-colors"
+                                >
+                                  {copiedShareId === link.id ? (
+                                    <Check size={13} className="text-emerald-500" aria-hidden="true" />
+                                  ) : (
+                                    <Copy size={13} aria-hidden="true" />
+                                  )}
+                                </button>
+                                <a
+                                  href={shareUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  aria-label={`Open share link for ${link.title}`}
+                                  className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg border border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-300 hover:bg-white dark:hover:bg-white/10 transition-colors"
+                                >
+                                  <ExternalLink size={13} aria-hidden="true" />
+                                </a>
+                                <button
+                                  type="button"
+                                  disabled={revokingShareId === link.id}
+                                  onClick={() => handleRevokeSharedLink(link)}
+                                  aria-label={`Revoke share link for ${link.title}`}
+                                  className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg border border-zinc-200 dark:border-white/10 text-zinc-500 hover:text-red-600 dark:hover:text-red-400 hover:border-red-300 dark:hover:border-red-500/30 transition-colors disabled:opacity-40"
+                                >
+                                  {revokingShareId === link.id ? (
+                                    <Loader2 size={13} className="animate-spin" aria-hidden="true" />
+                                  ) : (
+                                    <Trash2 size={13} aria-hidden="true" />
+                                  )}
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ) : null}
+                  </SettingsRow>
 
                   <SettingsRow
                     title="Delete all conversations"

@@ -11,6 +11,7 @@ import {
 } from '../services/artifactVersionService';
 import { hasVersionContentChanged, selectMatchedArtifactVersions } from '../utils/artifactVersionUtils';
 import {
+  SHARED_ARTIFACTS_CHANGE_EVENT,
   getCachedSharePointer,
   publishSharedArtifact,
   revokeSharedArtifact,
@@ -160,7 +161,11 @@ export function useArtifactShareAndVersions({
       setSharePointer(null);
       return;
     }
-    setSharePointer(getCachedSharePointer(userId, artifactKey));
+    const syncPointer = () => setSharePointer(getCachedSharePointer(userId, artifactKey));
+    syncPointer();
+    if (typeof window === 'undefined') return;
+    window.addEventListener(SHARED_ARTIFACTS_CHANGE_EVENT, syncPointer);
+    return () => window.removeEventListener(SHARED_ARTIFACTS_CHANGE_EVENT, syncPointer);
   }, [activeArtifact?.id, artifactKey, canShareArtifact, userId]);
 
   const shareUrl = useMemo(() => {

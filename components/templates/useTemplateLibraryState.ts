@@ -31,6 +31,7 @@ import {
 import { useToast } from '../../contexts/ToastContext';
 import { useConfirm } from '../../contexts/ConfirmationContext';
 import { parseArtifactManifest } from '../../utils/artifactManifestUtils';
+import { downloadMultiFileAppZip, isMultiFileManifestArtifact } from '../../utils/artifactZipUtils';
 import {
   getTemplateFormatLabel,
   isTemplatePreviewable,
@@ -252,17 +253,35 @@ export function useTemplateLibraryState(userId?: string) {
     [userId, addToast]
   );
 
-  const handleDownloadTemplate = useCallback((tpl: LoadableTemplate) => {
-    const blob = new Blob([tpl.content], { type: 'text/plain;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = tpl.fileName || `${tpl.title}.txt`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-  }, []);
+  const handleDownloadTemplate = useCallback(
+    (tpl: LoadableTemplate) => {
+      if (isMultiFileManifestArtifact(tpl.content, tpl.language, tpl.fileName)) {
+        const exported = downloadMultiFileAppZip({
+          title: tpl.title,
+          content: tpl.content,
+          language: tpl.language,
+          fileName: tpl.fileName,
+        });
+        if (exported) {
+          addToast(
+            `Downloaded ${exported.zipFileName} (${exported.fileCount} files)`,
+            'success'
+          );
+          return;
+        }
+      }
+      const blob = new Blob([tpl.content], { type: 'text/plain;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = tpl.fileName || `${tpl.title}.txt`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+    },
+    [addToast]
+  );
 
   const refreshTemplates = useCallback(async () => {
     setIsRefreshing(true);

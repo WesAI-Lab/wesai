@@ -56,6 +56,7 @@ import {
   type UserTemplateRecord,
 } from '../services/templateService';
 import { getCachedPrivateArtifacts } from '../services/privateArtifactService';
+import { downloadMultiFileAppZip, isMultiFileManifestArtifact } from '../utils/artifactZipUtils';
 
 const MIN_WIDTH = ARTIFACT_MIN_WIDTH_PX;
 
@@ -342,6 +343,12 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({
       (parsedManifest ||
         savedManifest ||
         isManifestLanguageOrName(activeArtifact.language, activeArtifact.fileName))
+  );
+
+  const isMultiFileApp = Boolean(
+    activeArtifact &&
+      activeArtifact.kind !== 'pdf' &&
+      isMultiFileManifestArtifact(currentEditableContent, activeArtifact.language, activeArtifact.fileName)
   );
 
   const showManifestTabs = Boolean(
@@ -944,6 +951,22 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({
         return;
       }
 
+      if (isMultiFileApp) {
+        const exported = downloadMultiFileAppZip({
+          title: activeArtifact.title,
+          content: currentEditableContent,
+          language: activeArtifact.language,
+          fileName: activeArtifact.fileName,
+        });
+        if (exported) {
+          addToast(
+            `Downloaded ${exported.zipFileName} (${exported.fileCount} files)`,
+            'success'
+          );
+          return;
+        }
+      }
+
       const fallbackExt = defaultExtensionForArtifact(activeArtifact.kind, activeArtifact.language);
       const parsed = splitArtifactFileName(
         activeArtifact.fileName,
@@ -963,7 +986,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({
               : activeArtifact.kind === 'markdown'
                 ? 'text/markdown;charset=utf-8;'
                 : 'text/plain;charset=utf-8;');
-      const blob = new Blob([activeArtifact.content], { type: mimeType });
+      const blob = new Blob([currentEditableContent], { type: mimeType });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -975,7 +998,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({
     } catch (err) {
       console.error('Failed to download artifact:', err);
     }
-  }, [activeArtifact, pdfBlobUrl]);
+  }, [activeArtifact, pdfBlobUrl, isMultiFileApp, currentEditableContent, addToast]);
 
   if (!activeArtifact || !isPanelOpen) return null;
 
@@ -1109,6 +1132,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({
         isCopied={isCopied}
         onCopy={handleCopy}
         onDownload={handleDownload}
+        isMultiFileApp={isMultiFileApp}
         isMaximized={isMaximized}
         onToggleMaximize={() => setIsMaximized((prev) => !prev)}
         isMobileActionsOpen={isMobileActionsOpen}
@@ -1135,6 +1159,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({
           isWrapped={isWrapped}
           canExportPdf={canExportPdf}
           isCopied={isCopied}
+          isMultiFileApp={isMultiFileApp}
           isOverlayViewport={isOverlayViewport}
           isMaximized={isMaximized}
           onClose={() => setIsMobileActionsOpen(false)}

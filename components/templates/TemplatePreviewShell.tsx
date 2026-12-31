@@ -9,6 +9,7 @@ import {
   CopyPlus,
   Download,
   Eye,
+  FileArchive,
   GitFork,
   Globe,
   Loader2,
@@ -23,6 +24,7 @@ import {
   isTemplatePreviewable,
 } from '../../utils/templateFormatUtils';
 import type { LoadableTemplate } from '../../utils/templateItemUtils';
+import { isMultiFileManifestArtifact } from '../../utils/artifactZipUtils';
 import Tooltip from '../Tooltip';
 import WorkspaceViewShell from '../WorkspaceViewShell';
 
@@ -90,6 +92,11 @@ const TemplatePreviewShell: React.FC<TemplatePreviewShellProps> = ({
   const forkCount = template.forkCount ?? 0;
   const hasPreviewTab = isTemplatePreviewable(template);
   const formatLabel = getTemplateFormatLabel(template);
+  const isMultiFileApp = isMultiFileManifestArtifact(
+    template.content,
+    template.language,
+    template.fileName
+  );
   const visibleTags = (template.tags ?? []).slice(0, 5);
 
   const subtitleNode = (
@@ -196,8 +203,8 @@ const TemplatePreviewShell: React.FC<TemplatePreviewShellProps> = ({
         },
         {
           id: 'tpl-download',
-          label: 'Download file',
-          icon: Download,
+          label: isMultiFileApp ? 'Download project ZIP' : 'Download file',
+          icon: isMultiFileApp ? FileArchive : Download,
           onSelect: () => onDownload(template),
         },
         {
@@ -295,15 +302,15 @@ const TemplatePreviewShell: React.FC<TemplatePreviewShellProps> = ({
                   {!isCompact && <span>{isCopied ? 'Copied' : 'Copy'}</span>}
                 </button>
               </Tooltip>
-              <Tooltip content="Download file" side="bottom">
+              <Tooltip content={isMultiFileApp ? 'Download project ZIP' : 'Download file'} side="bottom">
                 <button
                   type="button"
                   onClick={() => onDownload(template)}
-                  aria-label="Download template"
+                  aria-label={isMultiFileApp ? 'Download project ZIP' : 'Download template'}
                   className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors"
                 >
-                  <Download size={13} />
-                  {!isCompact && <span>Download</span>}
+                  {isMultiFileApp ? <FileArchive size={13} /> : <Download size={13} />}
+                  {!isCompact && <span>{isMultiFileApp ? 'Download ZIP' : 'Download'}</span>}
                 </button>
               </Tooltip>
             </div>

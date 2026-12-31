@@ -50,77 +50,103 @@ function normalizeZipPath(rawPath: string): string {
   return cleaned;
 }
 
+const utf8Encoder = new TextEncoder();
+
 /**
- * Builds a standards-compliant uncompressed (Store, method 0) PKZIP archive.
- * Supports UTF-8 filenames and file contents with valid CRC32 checksums.
+ * Builds a standards-compliant uncompressed (Store, method 0) PKZIP archive as Uint8Array.
+ * Works identically in browser and Node.js runtimes without requiring Node Buffer globals.
  */
-export function buildZipArchive(entries: ZipEntryInput[]): Buffer {
-  const localParts: Buffer[] = [];
-  const centralParts: Buffer[] = [];
+export function buildZipBytes(entries: ZipEntryInput[]): Uint8Array {
+  const localParts: Uint8Array[] = [];
+  const centralParts: Uint8Array[] = [];
   let offset = 0;
 
   for (const entry of entries) {
     const safePath = normalizeZipPath(entry.path);
-    const nameBytes = Buffer.from(safePath, 'utf8');
+    const nameBytes = utf8Encoder.encode(safePath);
     const dataBytes =
       typeof entry.content === 'string'
-        ? Buffer.from(entry.content, 'utf8')
-        : Buffer.from(entry.content);
+        ? utf8Encoder.encode(entry.content)
+        : new Uint8Array(entry.content);
     const crc = computeCrc32(dataBytes);
     const { dosTime, dosDate } = toDosTimeDate(entry.mtime ?? new Date());
 
     // Local File Header (30 bytes + filename)
-    const localHeader = Buffer.alloc(30);
-    localHeader.writeUInt32LE(0x04034b50, 0); // Local file header signature
-    localHeader.writeUInt16LE(20, 4); // Version needed to extract (2.0)
-    localHeader.writeUInt16LE(0x0800, 6); // UTF-8 filename flag (bit 11)
-    localHeader.writeUInt16LE(0, 8); // Compression method 0 = Store
-    localHeader.writeUInt16LE(dosTime, 10);
-    localHeader.writeUInt16LE(dosDate, 12);
-    localHeader.writeUInt32LE(crc, 14);
-    localHeader.writeUInt32LE(dataBytes.length, 18); // Compressed size
-    localHeader.writeUInt32LE(dataBytes.length, 22); // Uncompressed size
-    localHeader.writeUInt16LE(nameBytes.length, 26);
-    localHeader.writeUInt16LE(0, 28); // Extra field length
+    const localHeader = new Uint8Array(30);
+    const localView = new DataView(localHeader.buffer);
+    localView.setUint32(0, 0x04034b50, true); // Local file header signature
+    localView.setUint16(4, 20, true); // Version needed to extract (2.0)
+    localView.setUint16(6, 0x0800, true); // UTF-8 filename flag (bit 11)
+    localView.setUint16(8, 0, true); // Compression method 0 = Store
+    localView.setUint16(10, dosTime, true);
+    localView.setUint16(12, dosDate, true);
+    localView.setUint32(14, crc, true);
+    localView.setUint32(18, dataBytes.length, true); // Compressed size
+    localView.setUint32(22, dataBytes.length, true); // Uncompressed size
+    localView.setUint16(26, nameBytes.length, true);
+    localView.setUint16(28, 0, true); // Extra field length
 
     localParts.push(localHeader, nameBytes, dataBytes);
 
     // Central Directory File Header (46 bytes + filename)
-    const centralHeader = Buffer.alloc(46);
-    centralHeader.writeUInt32LE(0x02014b50, 0); // Central directory signature
-    centralHeader.writeUInt16LE(0x0314, 4); // Version made by (Unix, 2.0)
-    centralHeader.writeUInt16LE(20, 6); // Version needed to extract
-    centralHeader.writeUInt16LE(0x0800, 8); // UTF-8 flag
-    centralHeader.writeUInt16LE(0, 10); // Method 0 = Store
-    centralHeader.writeUInt16LE(dosTime, 12);
-    centralHeader.writeUInt16LE(dosDate, 14);
-    centralHeader.writeUInt32LE(crc, 16);
-    centralHeader.writeUInt32LE(dataBytes.length, 20);
-    centralHeader.writeUInt32LE(dataBytes.length, 24);
-    centralHeader.writeUInt16LE(nameBytes.length, 28);
-    centralHeader.writeUInt16LE(0, 30); // Extra field length
-    centralHeader.writeUInt16LE(0, 32); // File comment length
-    centralHeader.writeUInt16LE(0, 34); // Disk number start
-    centralHeader.writeUInt16LE(0, 36); // Internal file attributes
-    centralHeader.writeUInt32LE((0o100644 << 16) >>> 0, 38); // External file attributes (-rw-r--r--)
-    centralHeader.writeUInt32LE(offset, 42); // Relative offset of local header
+    const centralHeader = new Uint8Array(46);
+    const centralView = new DataView(centralHeader.buffer);
+    centralView.setUint32(0, 0x02014b50, true); // Central directory signature
+    centralView.setUint16(4, 0x0314, true); // Version made by (Unix, 2.0)
+    centralView.setUint16(6, 20, true); // Version needed to extract
+    centralView.setUint16(8, 0x0800, true); // UTF-8 flag
+    centralView.setUint16(10, 0, true); // Method 0 = Store
+    centralView.setUint16(12, dosTime, true);
+    centralView.setUint16(14, dosDate, true);
+    centralView.setUint32(16, crc, true);
+    centralView.setUint32(20, dataBytes.length, true);
+    centralView.setUint32(24, dataBytes.length, true);
+    centralView.setUint16(28, nameBytes.length, true);
+    centralView.setUint16(30, 0, true); // Extra field length
+    centralView.setUint16(32, 0, true); // File comment length
+    centralView.setUint16(34, 0, true); // Disk number start
+    centralView.setUint16(36, 0, true); // Internal file attributes
+    centralView.setUint32(38, (0o100644 << 16) >>> 0, true); // External file attributes (-rw-r--r--)
+    centralView.setUint32(42, offset, true); // Relative offset of local header
 
     centralParts.push(centralHeader, nameBytes);
     offset += localHeader.length + nameBytes.length + dataBytes.length;
   }
 
-  const centralDirectory = Buffer.concat(centralParts);
-  const endOfCentralDir = Buffer.alloc(22);
-  endOfCentralDir.writeUInt32LE(0x06054b50, 0); // EOCD signature
-  endOfCentralDir.writeUInt16LE(0, 4); // Disk number
-  endOfCentralDir.writeUInt16LE(0, 6); // Start disk
-  endOfCentralDir.writeUInt16LE(entries.length, 8); // Entries on disk
-  endOfCentralDir.writeUInt16LE(entries.length, 10); // Total entries
-  endOfCentralDir.writeUInt32LE(centralDirectory.length, 12);
-  endOfCentralDir.writeUInt32LE(offset, 16); // Offset of central directory
-  endOfCentralDir.writeUInt16LE(0, 20); // Comment length
+  let centralDirLength = 0;
+  for (const part of centralParts) centralDirLength += part.length;
 
-  return Buffer.concat([...localParts, centralDirectory, endOfCentralDir]);
+  const endOfCentralDir = new Uint8Array(22);
+  const eocdView = new DataView(endOfCentralDir.buffer);
+  eocdView.setUint32(0, 0x06054b50, true); // EOCD signature
+  eocdView.setUint16(4, 0, true); // Disk number
+  eocdView.setUint16(6, 0, true); // Start disk
+  eocdView.setUint16(8, entries.length, true); // Entries on disk
+  eocdView.setUint16(10, entries.length, true); // Total entries
+  eocdView.setUint32(12, centralDirLength, true); // Central directory size
+  eocdView.setUint32(16, offset, true); // Offset of central directory
+  eocdView.setUint16(20, 0, true); // Comment length
+
+  let totalLength = offset + centralDirLength + endOfCentralDir.length;
+  const archive = new Uint8Array(totalLength);
+  let cursor = 0;
+  for (const part of localParts) {
+    archive.set(part, cursor);
+    cursor += part.length;
+  }
+  for (const part of centralParts) {
+    archive.set(part, cursor);
+    cursor += part.length;
+  }
+  archive.set(endOfCentralDir, cursor);
+  return archive;
+}
+
+/**
+ * Builds a standards-compliant uncompressed (Store, method 0) PKZIP archive as Node Buffer.
+ */
+export function buildZipArchive(entries: ZipEntryInput[]): Buffer {
+  return Buffer.from(buildZipBytes(entries));
 }
 
 /**

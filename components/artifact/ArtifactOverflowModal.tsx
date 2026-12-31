@@ -4,6 +4,7 @@ import {
   Check,
   Copy,
   Download,
+  FileArchive,
   FileCode,
   History,
   LayoutTemplate,
@@ -38,6 +39,7 @@ interface ArtifactOverflowModalProps {
   isWrapped: boolean;
   canExportPdf: boolean;
   isCopied: boolean;
+  isMultiFileApp?: boolean;
   isOverlayViewport: boolean;
   isMaximized: boolean;
   onClose: () => void;
@@ -74,6 +76,7 @@ const ArtifactOverflowModal = React.forwardRef<HTMLDivElement, ArtifactOverflowM
       isWrapped,
       canExportPdf,
       isCopied,
+      isMultiFileApp = false,
       isOverlayViewport,
       isMaximized,
       onClose,
@@ -388,14 +391,16 @@ const ArtifactOverflowModal = React.forwardRef<HTMLDivElement, ArtifactOverflowM
               className="w-full min-h-[44px] flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium text-left text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/5 active:bg-zinc-200 dark:active:bg-white/10 transition-colors"
             >
               <div className="p-2 rounded-lg bg-zinc-100 dark:bg-white/5 text-zinc-600 dark:text-zinc-300 shrink-0">
-                <Download size={16} />
+                {isMultiFileApp ? <FileArchive size={16} /> : <Download size={16} />}
               </div>
               <div className="min-w-0 flex-1">
                 <div className="font-semibold text-zinc-900 dark:text-white truncate">
-                  Download File
+                  {isMultiFileApp ? 'Download Project ZIP' : 'Download File'}
                 </div>
                 <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
-                  Save to your local device
+                  {isMultiFileApp
+                    ? 'Export runnable multi-file React app (.zip)'
+                    : 'Save to your local device'}
                 </div>
               </div>
             </button>

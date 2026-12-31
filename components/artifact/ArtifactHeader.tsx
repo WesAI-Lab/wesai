@@ -6,6 +6,7 @@ import {
   Copy,
   Download,
   Eye,
+  FileArchive,
   FileCode,
   FileSpreadsheet,
   FileText,
@@ -83,6 +84,7 @@ interface ArtifactHeaderProps {
   isCopied: boolean;
   onCopy: () => void;
   onDownload: () => void;
+  isMultiFileApp?: boolean;
   isMaximized: boolean;
   onToggleMaximize: () => void;
   isMobileActionsOpen: boolean;
@@ -142,6 +144,7 @@ const ArtifactHeader: React.FC<ArtifactHeaderProps> = ({
   isCopied,
   onCopy,
   onDownload,
+  isMultiFileApp = false,
   isMaximized,
   onToggleMaximize,
   isMobileActionsOpen,
@@ -541,14 +544,14 @@ const ArtifactHeader: React.FC<ArtifactHeaderProps> = ({
               </Tooltip>
             )}
 
-            <Tooltip content="Download" side="bottom">
+            <Tooltip content={isMultiFileApp ? 'Download ZIP' : 'Download'} side="bottom">
               <button
                 type="button"
                 onClick={onDownload}
                 className="p-1.5 flex items-center justify-center rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-colors shrink-0"
-                aria-label="Download file"
+                aria-label={isMultiFileApp ? 'Download project ZIP' : 'Download file'}
               >
-                <Download size={15} />
+                {isMultiFileApp ? <FileArchive size={15} /> : <Download size={15} />}
               </button>
             </Tooltip>
 
