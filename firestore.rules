@@ -233,7 +233,7 @@ service cloud.firestore {
 
     function isValidPrivateArtifact(data, userId, artifactId) {
       return data.keys().hasAll(['id', 'userId', 'artifactKey', 'title', 'fileName', 'kind', 'language', 'content', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['id', 'userId', 'artifactKey', 'title', 'fileName', 'kind', 'language', 'content', 'note', 'sourceSessionId', 'sourceSessionTitle', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'artifactKey', 'title', 'fileName', 'kind', 'language', 'content', 'note', 'sourceSessionId', 'sourceSessionTitle', 'publishedTemplateId', 'createdAt', 'updatedAt'])
         && data.id is string && data.id == artifactId && isValidId(data.id)
         && data.userId is string && data.userId == userId && data.userId == request.auth.uid && isValidId(data.userId)
         && data.artifactKey is string && isValidId(data.artifactKey)
@@ -245,6 +245,7 @@ service cloud.firestore {
         && (!('note' in data) || (data.note is string && data.note.size() <= 240))
         && (!('sourceSessionId' in data) || (data.sourceSessionId is string && data.sourceSessionId.size() <= 128 && (data.sourceSessionId == '' || isValidId(data.sourceSessionId))))
         && (!('sourceSessionTitle' in data) || (data.sourceSessionTitle is string && data.sourceSessionTitle.size() <= 120))
+        && (!('publishedTemplateId' in data) || (data.publishedTemplateId is string && data.publishedTemplateId.size() <= 128 && (data.publishedTemplateId == '' || isValidId(data.publishedTemplateId))))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -293,7 +294,7 @@ service cloud.firestore {
 
     function isValidUserTemplate(data, userId, templateId) {
       return data.keys().hasAll(['id', 'userId', 'title', 'summary', 'followUpHint', 'category', 'kind', 'language', 'fileName', 'content', 'visibility', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['id', 'userId', 'title', 'summary', 'followUpHint', 'category', 'kind', 'language', 'fileName', 'content', 'visibility', 'publicTemplateId', 'forkedFromId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'title', 'summary', 'followUpHint', 'category', 'kind', 'language', 'fileName', 'content', 'tags', 'visibility', 'publicTemplateId', 'forkedFromId', 'createdAt', 'updatedAt'])
         && data.id is string && data.id == templateId && isValidId(data.id)
         && data.userId is string && data.userId == userId && data.userId == request.auth.uid && isValidId(data.userId)
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
@@ -304,6 +305,11 @@ service cloud.firestore {
         && data.language is string && data.language.size() >= 1 && data.language.size() <= 32
         && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 160
         && data.content is string && data.content.size() >= 1 && data.content.size() <= 100000
+        && (!('tags' in data) || (
+          data.tags is list
+          && data.tags.size() <= 5
+          && (data.tags.size() == 0 || (data.tags[0] is string && data.tags[0].size() >= 1 && data.tags[0].size() <= 24))
+        ))
         && isValidTemplateVisibility(data.visibility)
         && (!('publicTemplateId' in data) || (data.publicTemplateId is string && data.publicTemplateId.size() <= 128 && (data.publicTemplateId == '' || isValidId(data.publicTemplateId))))
         && (!('forkedFromId' in data) || (data.forkedFromId is string && data.forkedFromId.size() <= 128 && (data.forkedFromId == '' || isValidId(data.forkedFromId))))
@@ -319,7 +325,7 @@ service cloud.firestore {
 
     function isValidPublicTemplate(data, templateId) {
       return data.keys().hasAll(['id', 'ownerId', 'title', 'summary', 'followUpHint', 'category', 'kind', 'language', 'fileName', 'content', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['id', 'ownerId', 'title', 'summary', 'followUpHint', 'category', 'kind', 'language', 'fileName', 'content', 'creatorName', 'starCount', 'forkCount', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'title', 'summary', 'followUpHint', 'category', 'kind', 'language', 'fileName', 'content', 'tags', 'creatorName', 'starCount', 'forkCount', 'createdAt', 'updatedAt'])
         && data.id is string && data.id == templateId && isValidId(data.id)
         && data.ownerId is string && data.ownerId == request.auth.uid && isValidId(data.ownerId)
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
@@ -330,6 +336,11 @@ service cloud.firestore {
         && data.language is string && data.language.size() >= 1 && data.language.size() <= 32
         && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 160
         && data.content is string && data.content.size() >= 1 && data.content.size() <= 100000
+        && (!('tags' in data) || (
+          data.tags is list
+          && data.tags.size() <= 5
+          && (data.tags.size() == 0 || (data.tags[0] is string && data.tags[0].size() >= 1 && data.tags[0].size() <= 24))
+        ))
         && (!('creatorName' in data) || isValidCreatorName(data.creatorName))
         && (!('starCount' in data) || isBoundedNonNegInt(data.starCount, 1000000))
         && (!('forkCount' in data) || isBoundedNonNegInt(data.forkCount, 1000000))
@@ -598,7 +609,7 @@ service cloud.firestore {
             && incoming().ownerId == existing().ownerId
             && incoming().createdAt == existing().createdAt
             && incoming().updatedAt == request.time
-            && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'summary', 'followUpHint', 'category', 'kind', 'language', 'fileName', 'content', 'creatorName', 'updatedAt'])
+            && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'summary', 'followUpHint', 'category', 'kind', 'language', 'fileName', 'content', 'tags', 'creatorName', 'updatedAt'])
           )
           || isValidPublicTemplateStarUpdate(existing(), incoming(), templateId)
           || isValidPublicTemplateForkUpdate(existing(), incoming(), templateId)
@@ -726,7 +737,7 @@ service cloud.firestore {
           && incoming().artifactKey == existing().artifactKey
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
-          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'fileName', 'kind', 'language', 'content', 'note', 'updatedAt']);
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'fileName', 'kind', 'language', 'content', 'note', 'publishedTemplateId', 'updatedAt']);
 
         allow delete: if isValidId(userId) && isValidId(artifactId)
           && isVerifiedOwner(userId)
@@ -778,7 +789,7 @@ service cloud.firestore {
           && incoming().userId == existing().userId
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
-          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'summary', 'followUpHint', 'category', 'kind', 'language', 'fileName', 'content', 'visibility', 'publicTemplateId', 'updatedAt']);
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'summary', 'followUpHint', 'category', 'kind', 'language', 'fileName', 'content', 'tags', 'visibility', 'publicTemplateId', 'updatedAt']);
 
         allow delete: if isValidId(userId) && isValidId(templateId)
           && isVerifiedOwner(userId)

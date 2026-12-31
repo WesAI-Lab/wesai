@@ -15,6 +15,9 @@ import { v4 as uuidv4 } from 'uuid';
 import { auth, db, handleFirestoreError, OperationType, trackFirestoreOps } from './firebase';
 import type { ArtifactKind } from '../contexts/ArtifactContext';
 import type { TemplateCategory } from '../data/artifactTemplates';
+import { normalizeTemplateTags } from '../utils/templatePublishUtils';
+
+export const USER_TEMPLATES_CHANGE_EVENT = 'wesai-user-templates-changed';
 
 export type ExtendedTemplateCategory = TemplateCategory | 'documents' | 'code' | 'other';
 export type TemplateVisibility = 'private' | 'public';
@@ -31,6 +34,7 @@ export interface UserTemplateRecord {
   language: string;
   fileName: string;
   content: string;
+  tags?: string[];
   visibility: TemplateVisibility;
   publicTemplateId?: string;
   forkedFromId?: string;
@@ -49,6 +53,7 @@ export interface PublicTemplateRecord {
   language: string;
   fileName: string;
   content: string;
+  tags?: string[];
   creatorName?: string;
   starCount: number;
   forkCount: number;
@@ -161,6 +166,7 @@ function writeUserCache(uid: string, items: UserTemplateRecord[]) {
   if (typeof window === 'undefined') return;
   try {
     localStorage.setItem(`${LS_USER_PREFIX}${uid}`, JSON.stringify(items.slice(0, MAX_FETCH_TEMPLATES)));
+    window.dispatchEvent(new CustomEvent(USER_TEMPLATES_CHANGE_EVENT));
   } catch {
     // Ignore storage quota errors
   }
@@ -271,6 +277,7 @@ export async function loadUserTemplates(userId?: string): Promise<UserTemplateRe
 
     const items: UserTemplateRecord[] = snap.docs.map((docSnap) => {
       const d = docSnap.data();
+      const tags = normalizeTemplateTags(Array.isArray(d.tags) ? d.tags : undefined);
       return {
         id: docSnap.id,
         userId: String(d.userId || uid),
@@ -282,6 +289,7 @@ export async function loadUserTemplates(userId?: string): Promise<UserTemplateRe
         language: String(d.language || 'text').slice(0, TEMPLATE_MAX_LANGUAGE_LEN),
         fileName: String(d.fileName || 'template.txt').slice(0, TEMPLATE_MAX_FILENAME_LEN),
         content: typeof d.content === 'string' ? d.content : '',
+        ...(tags.length ? { tags } : {}),
         visibility: d.visibility === 'public' ? 'public' : 'private',
         ...(typeof d.publicTemplateId === 'string' && d.publicTemplateId ? { publicTemplateId: d.publicTemplateId } : {}),
         ...(typeof d.forkedFromId === 'string' && d.forkedFromId ? { forkedFromId: d.forkedFromId } : {}),
@@ -312,6 +320,7 @@ export async function loadPublicTemplates(): Promise<PublicTemplateRecord[]> {
     const items: PublicTemplateRecord[] = snap.docs.map((docSnap) => {
       const d = docSnap.data();
       const creatorName = sanitizePublicCreatorName(typeof d.creatorName === 'string' ? d.creatorName : '');
+      const tags = normalizeTemplateTags(Array.isArray(d.tags) ? d.tags : undefined);
       return {
         id: docSnap.id,
         ownerId: String(d.ownerId || ''),
@@ -323,6 +332,7 @@ export async function loadPublicTemplates(): Promise<PublicTemplateRecord[]> {
         language: String(d.language || 'text').slice(0, TEMPLATE_MAX_LANGUAGE_LEN),
         fileName: String(d.fileName || 'template.txt').slice(0, TEMPLATE_MAX_FILENAME_LEN),
         content: typeof d.content === 'string' ? d.content : '',
+        ...(tags.length ? { tags } : {}),
         ...(creatorName ? { creatorName } : {}),
         starCount: normalizeTemplateCount(d.starCount),
         forkCount: normalizeTemplateCount(d.forkCount),
@@ -409,6 +419,7 @@ export interface PublishTemplateInput {
   language: string;
   fileName: string;
   content: string;
+  tags?: string[];
   visibility: TemplateVisibility;
   /** Optional public display name when visibility is public (empty string = anonymous). */
   creatorName?: string;
@@ -445,6 +456,7 @@ export async function publishArtifactTemplate(input: PublishTemplateInput): Prom
     input.forkedFromId && ID_REGEX.test(input.forkedFromId) && input.forkedFromId.length <= 128
       ? input.forkedFromId
       : undefined;
+  const cleanTags = normalizeTemplateTags(input.tags);
 
   const now = Date.now();
   const id = safeId('tpl');
@@ -460,6 +472,7 @@ export async function publishArtifactTemplate(input: PublishTemplateInput): Prom
     language: (input.language.trim() || 'text').slice(0, TEMPLATE_MAX_LANGUAGE_LEN),
     fileName: cleanFileName,
     content: cleanContent,
+    ...(cleanTags.length ? { tags: cleanTags } : {}),
     visibility: input.visibility,
     ...(publicTemplateId ? { publicTemplateId } : {}),
     ...(cleanForkedFromId ? { forkedFromId: cleanForkedFromId } : {}),
@@ -493,6 +506,7 @@ export async function publishArtifactTemplate(input: PublishTemplateInput): Prom
       language: record.language,
       fileName: record.fileName,
       content: record.content,
+      ...(cleanTags.length ? { tags: cleanTags } : {}),
       ...(cleanCreatorName ? { creatorName: cleanCreatorName } : {}),
       starCount: 0,
       forkCount: 0,
@@ -530,6 +544,7 @@ export async function publishArtifactTemplate(input: PublishTemplateInput): Prom
         language: record.language,
         fileName: record.fileName,
         content: record.content,
+        ...(cleanTags.length ? { tags: cleanTags } : {}),
         creatorName: cleanCreatorName,
         starCount: 0,
         forkCount: 0,
@@ -550,6 +565,7 @@ export async function publishArtifactTemplate(input: PublishTemplateInput): Prom
       language: record.language,
       fileName: record.fileName,
       content: record.content,
+      ...(cleanTags.length ? { tags: cleanTags } : {}),
       visibility: record.visibility,
       ...(publicTemplateId ? { publicTemplateId } : {}),
       ...(cleanForkedFromId ? { forkedFromId: cleanForkedFromId } : {}),
@@ -601,6 +617,7 @@ export async function toggleTemplateVisibility(
   const cleanCreatorName = nextVisibility === 'public'
     ? sanitizePublicCreatorName(creatorName ?? auth.currentUser?.displayName ?? '')
     : '';
+  const cleanTags = normalizeTemplateTags(template.tags);
 
   const updated: UserTemplateRecord = {
     ...template,
@@ -625,6 +642,7 @@ export async function toggleTemplateVisibility(
       language: updated.language,
       fileName: updated.fileName,
       content: updated.content,
+      ...(cleanTags.length ? { tags: cleanTags } : {}),
       ...(cleanCreatorName ? { creatorName: cleanCreatorName } : {}),
       starCount: 0,
       forkCount: 0,
@@ -657,6 +675,7 @@ export async function toggleTemplateVisibility(
         language: updated.language,
         fileName: updated.fileName,
         content: updated.content,
+        ...(cleanTags.length ? { tags: cleanTags } : {}),
         creatorName: cleanCreatorName,
         starCount: 0,
         forkCount: 0,
@@ -696,6 +715,7 @@ export interface UpdateTemplateInput {
   language: string;
   fileName: string;
   content: string;
+  tags?: string[];
   /** Optional public creator display name (empty string hides attribution). */
   creatorName?: string;
 }
@@ -727,6 +747,10 @@ export async function updateUserTemplate(
     throw new Error('Use a display name or handle instead of an email address.');
   }
   const cleanCreatorName = shouldUpdateCreator ? sanitizePublicCreatorName(rawCreator) : '';
+  const hasTagsUpdate = input.tags !== undefined;
+  const nextTags = hasTagsUpdate
+    ? normalizeTemplateTags(input.tags)
+    : normalizeTemplateTags(template.tags);
 
   const now = Date.now();
   const updated: UserTemplateRecord = {
@@ -739,8 +763,12 @@ export async function updateUserTemplate(
     language: (input.language.trim() || 'text').slice(0, TEMPLATE_MAX_LANGUAGE_LEN),
     fileName: cleanFileName,
     content: cleanContent,
+    ...(nextTags.length ? { tags: nextTags } : {}),
     updatedAt: now,
   };
+  if (hasTagsUpdate && nextTags.length === 0) {
+    delete updated.tags;
+  }
 
   // Write-through local cache immediately
   const prevUser = readUserCache(uid);
@@ -763,6 +791,7 @@ export async function updateUserTemplate(
       language: updated.language,
       fileName: updated.fileName,
       content: updated.content,
+      ...(nextTags.length ? { tags: nextTags } : {}),
       ...(nextCreator ? { creatorName: nextCreator } : {}),
       starCount: normalizeTemplateCount(existingPub?.starCount),
       forkCount: normalizeTemplateCount(existingPub?.forkCount),
@@ -791,6 +820,7 @@ export async function updateUserTemplate(
         language: updated.language,
         fileName: updated.fileName,
         content: updated.content,
+        ...(hasTagsUpdate ? { tags: nextTags } : {}),
         ...(shouldUpdateCreator ? { creatorName: cleanCreatorName } : {}),
         updatedAt: serverTimestamp(),
       });
@@ -806,6 +836,7 @@ export async function updateUserTemplate(
       language: updated.language,
       fileName: updated.fileName,
       content: updated.content,
+      ...(hasTagsUpdate ? { tags: nextTags } : {}),
       updatedAt: serverTimestamp(),
     });
 

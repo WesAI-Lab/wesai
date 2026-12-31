@@ -32,6 +32,8 @@ interface TemplateCardProps {
   onFork: (template: LoadableTemplate) => void;
   onToggleVisibility: (template: LoadableTemplate) => void;
   onDelete: (template: LoadableTemplate) => void;
+  onSelectTag?: (tag: string) => void;
+  onSelectCreator?: (template: LoadableTemplate) => void;
 }
 
 const TemplateCard: React.FC<TemplateCardProps> = React.memo(
@@ -47,6 +49,8 @@ const TemplateCard: React.FC<TemplateCardProps> = React.memo(
     onFork,
     onToggleVisibility,
     onDelete,
+    onSelectTag,
+    onSelectCreator,
   }) => {
     const canManage = Boolean(template.isOwnedByCurrentUser && template.userTemplateRecord);
     const isPublic = template.visibility === 'public';
@@ -54,6 +58,7 @@ const TemplateCard: React.FC<TemplateCardProps> = React.memo(
     const isPublicListing = Boolean(template.publicTemplateId);
     const starCount = template.starCount ?? 0;
     const forkCount = template.forkCount ?? 0;
+    const visibleTags = (template.tags ?? []).slice(0, 3);
 
     return (
       <article className="group min-w-0 flex flex-col rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-white/10 hover:border-zinc-300 dark:hover:border-white/20 overflow-hidden transition-colors">
@@ -98,9 +103,20 @@ const TemplateCard: React.FC<TemplateCardProps> = React.memo(
                 {isPublicListing && template.creatorName && (
                   <>
                     <span aria-hidden="true"> · </span>
-                    <span className="text-zinc-600 dark:text-zinc-300">
-                      by {template.creatorName}
-                    </span>
+                    {onSelectCreator ? (
+                      <button
+                        type="button"
+                        onClick={() => onSelectCreator(template)}
+                        title={`View public templates by ${template.creatorName}`}
+                        className="text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:underline transition-colors focus:outline-none focus-visible:underline"
+                      >
+                        by {template.creatorName}
+                      </button>
+                    ) : (
+                      <span className="text-zinc-600 dark:text-zinc-300">
+                        by {template.creatorName}
+                      </span>
+                    )}
                   </>
                 )}
               </p>
@@ -145,6 +161,27 @@ const TemplateCard: React.FC<TemplateCardProps> = React.memo(
           <p className="text-[13px] text-zinc-600 dark:text-zinc-300 leading-relaxed line-clamp-2">
             {template.summary}
           </p>
+
+          {visibleTags.length > 0 && (
+            <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-zinc-500 dark:text-zinc-400">
+              {visibleTags.map((tag, idx) => (
+                <React.Fragment key={tag}>
+                  {idx > 0 && <span aria-hidden="true">·</span>}
+                  {onSelectTag ? (
+                    <button
+                      type="button"
+                      onClick={() => onSelectTag(tag)}
+                      className="hover:text-zinc-900 dark:hover:text-zinc-100 hover:underline transition-colors focus:outline-none focus-visible:underline"
+                    >
+                      #{tag}
+                    </button>
+                  ) : (
+                    <span>#{tag}</span>
+                  )}
+                </React.Fragment>
+              ))}
+            </div>
+          )}
 
           <div className="mt-auto pt-3 border-t border-zinc-200/70 dark:border-white/[0.06] flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-0.5">

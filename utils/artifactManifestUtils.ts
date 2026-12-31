@@ -258,6 +258,60 @@ export function updateManifestFileContent(
   };
 }
 
+export function setManifestEntry(
+  manifest: ArtifactManifest,
+  entryPath: string
+): ArtifactManifest {
+  const normalized = normalizeManifestPath(entryPath);
+  if (!normalized || !manifest.files.some((f) => f.path === normalized)) {
+    return manifest;
+  }
+  return {
+    entry: normalized,
+    files: manifest.files,
+  };
+}
+
+export function addManifestFile(
+  manifest: ArtifactManifest,
+  rawPath: string,
+  initialContent = ''
+): { manifest: ArtifactManifest; addedPath: string } | null {
+  const normalized = normalizeManifestPath(rawPath);
+  if (!normalized) return null;
+  if (manifest.files.some((f) => f.path === normalized)) return null;
+  const language = inferLanguageFromPath(normalized);
+  return {
+    addedPath: normalized,
+    manifest: {
+      entry: manifest.entry,
+      files: [
+        ...manifest.files,
+        { path: normalized, content: initialContent, language },
+      ],
+    },
+  };
+}
+
+export function removeManifestFile(
+  manifest: ArtifactManifest,
+  filePath: string
+): ArtifactManifest | null {
+  if (manifest.files.length <= 1) return null;
+  const normalized = normalizeManifestPath(filePath);
+  if (!normalized) return null;
+  const nextFiles = manifest.files.filter((f) => f.path !== normalized);
+  if (nextFiles.length === manifest.files.length || nextFiles.length === 0) return null;
+  const nextEntry =
+    manifest.entry === normalized
+      ? pickDefaultEntry(nextFiles)
+      : manifest.entry;
+  return {
+    entry: nextEntry,
+    files: nextFiles,
+  };
+}
+
 export function serializeArtifactManifest(manifest: ArtifactManifest): string {
   return JSON.stringify(
     {
@@ -271,3 +325,4 @@ export function serializeArtifactManifest(manifest: ArtifactManifest): string {
     2
   );
 }
+

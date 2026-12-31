@@ -18,6 +18,7 @@ export interface PrivateArtifactRecord {
   note?: string;
   sourceSessionId?: string;
   sourceSessionTitle?: string;
+  publishedTemplateId?: string;
   createdAt: number;
   updatedAt: number;
 }
@@ -69,6 +70,7 @@ export interface SanitizedPrivateArtifactPayload {
   note?: string;
   sourceSessionId?: string;
   sourceSessionTitle?: string;
+  publishedTemplateId?: string;
 }
 
 export function sanitizePrivateArtifactInput(input: {
@@ -80,6 +82,7 @@ export function sanitizePrivateArtifactInput(input: {
   note?: string | null;
   sourceSessionId?: string | null;
   sourceSessionTitle?: string | null;
+  publishedTemplateId?: string | null;
 }): SanitizedPrivateArtifactPayload {
   const cleanContent = (input.content ?? '').slice(0, PRIVATE_ARTIFACT_MAX_CONTENT_LEN);
   if (!cleanContent.trim()) {
@@ -117,6 +120,10 @@ export function sanitizePrivateArtifactInput(input: {
   const sourceSessionTitle = (input.sourceSessionTitle ?? '')
     .trim()
     .slice(0, PRIVATE_ARTIFACT_MAX_SOURCE_SESSION_TITLE_LEN);
+  const rawPublishedTemplateId = (input.publishedTemplateId ?? '').trim();
+  const publishedTemplateId = isValidPrivateArtifactId(rawPublishedTemplateId)
+    ? rawPublishedTemplateId
+    : undefined;
 
   return {
     title,
@@ -127,6 +134,7 @@ export function sanitizePrivateArtifactInput(input: {
     ...(note ? { note } : {}),
     ...(sourceSessionId ? { sourceSessionId } : {}),
     ...(sourceSessionTitle ? { sourceSessionTitle } : {}),
+    ...(publishedTemplateId ? { publishedTemplateId } : {}),
   };
 }
 
@@ -136,6 +144,7 @@ export function privateArtifactToArtifactItem(
   return {
     id: `private:${record.id}`,
     privateArtifactId: record.id,
+    publishedTemplateId: record.publishedTemplateId,
     artifactKey: record.artifactKey,
     title: record.title || record.fileName,
     language: record.language || 'text',
@@ -152,6 +161,7 @@ export function privateArtifactToArtifactItem(
 
 export interface LibraryDisplayArtifactItem extends LibraryArtifactItem {
   privateArtifactId?: string;
+  publishedTemplateId?: string;
   artifactKey?: string;
   note?: string;
   isPrivateSaved?: boolean;
@@ -163,6 +173,7 @@ export function privateArtifactToLibraryItem(
   return {
     id: `private:${record.id}`,
     privateArtifactId: record.id,
+    publishedTemplateId: record.publishedTemplateId,
     artifactKey: record.artifactKey,
     isPrivateSaved: true,
     note: record.note,

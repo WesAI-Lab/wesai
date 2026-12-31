@@ -403,6 +403,7 @@ export function useWorkspaceArtifactSync({
       updateActiveArtifactContent(newContent);
       updateActiveArtifactMeta({
         privateArtifactId: savedPrivate.id,
+        publishedTemplateId: savedPrivate.publishedTemplateId,
         artifactKey: savedPrivate.artifactKey,
         title: savedPrivate.title,
         fileName: savedPrivate.fileName,

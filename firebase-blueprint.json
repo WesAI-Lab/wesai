@@ -500,6 +500,12 @@
           "maxLength": 120,
           "description": "Optional originating session title."
         },
+        "publishedTemplateId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]*$",
+          "description": "Optional linked UserTemplate ID published from this private artifact."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -773,6 +779,10 @@
           "maxLength": 100000,
           "description": "Template source content."
         },
+        "tags": {
+          "type": "array",
+          "description": "Optional bounded list (max 5) of normalized lowercase discovery tags (1 to 24 chars each)."
+        },
         "visibility": {
           "type": "string",
           "enum": ["private", "public"],
@@ -865,6 +875,10 @@
           "minLength": 1,
           "maxLength": 100000,
           "description": "Template source content."
+        },
+        "tags": {
+          "type": "array",
+          "description": "Optional bounded list (max 5) of normalized lowercase discovery tags (1 to 24 chars each)."
         },
         "creatorName": {
           "type": "string",

@@ -241,11 +241,13 @@ export const CommandPaletteBridge: React.FC<{
           }
           const displayItem = item as typeof item & {
             privateArtifactId?: string;
+            publishedTemplateId?: string;
             artifactKey?: string;
           };
           openArtifact({
             id: item.id,
             privateArtifactId: displayItem.privateArtifactId,
+            publishedTemplateId: displayItem.publishedTemplateId,
             artifactKey: displayItem.artifactKey,
             title: item.title,
             language: item.language,

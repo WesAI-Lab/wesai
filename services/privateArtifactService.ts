@@ -148,6 +148,9 @@ export async function loadPrivateArtifacts(userId?: string): Promise<PrivateArti
               ),
             }
           : {}),
+        ...(isValidPrivateArtifactId(d.publishedTemplateId)
+          ? { publishedTemplateId: d.publishedTemplateId }
+          : {}),
         createdAt: toMillis(d.createdAt),
         updatedAt: toMillis(d.updatedAt),
       };
@@ -174,6 +177,7 @@ export interface SavePrivateArtifactInput {
   note?: string | null;
   sourceSessionId?: string | null;
   sourceSessionTitle?: string | null;
+  publishedTemplateId?: string | null;
 }
 
 export async function savePrivateArtifact(
@@ -196,6 +200,11 @@ export async function savePrivateArtifact(
   const artifactKey = isUpdate && existingMatch
     ? existingMatch.artifactKey
     : safeId('pa_key', input.artifactKey);
+
+  const resolvedPublishedTemplateId =
+    input.publishedTemplateId !== undefined
+      ? sanitized.publishedTemplateId
+      : existingMatch?.publishedTemplateId;
 
   const now = Date.now();
   const record: PrivateArtifactRecord = {
@@ -222,6 +231,7 @@ export async function savePrivateArtifact(
       : isUpdate && existingMatch?.sourceSessionTitle
         ? { sourceSessionTitle: existingMatch.sourceSessionTitle }
         : {}),
+    ...(resolvedPublishedTemplateId ? { publishedTemplateId: resolvedPublishedTemplateId } : {}),
     createdAt: existingMatch?.createdAt ?? now,
     updatedAt: now,
   };
@@ -243,6 +253,9 @@ export async function savePrivateArtifact(
         language: record.language,
         content: record.content,
         note: record.note ?? '',
+        ...(input.publishedTemplateId !== undefined
+          ? { publishedTemplateId: resolvedPublishedTemplateId ?? '' }
+          : {}),
         updatedAt: serverTimestamp(),
       });
     } else {
@@ -258,6 +271,7 @@ export async function savePrivateArtifact(
         ...(record.note ? { note: record.note } : {}),
         ...(record.sourceSessionId ? { sourceSessionId: record.sourceSessionId } : {}),
         ...(record.sourceSessionTitle ? { sourceSessionTitle: record.sourceSessionTitle } : {}),
+        ...(record.publishedTemplateId ? { publishedTemplateId: record.publishedTemplateId } : {}),
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
@@ -271,6 +285,47 @@ export async function savePrivateArtifact(
   }
 
   return record;
+}
+
+export async function linkPrivateArtifactToTemplate(
+  userId: string | undefined,
+  artifactId: string,
+  templateId: string
+): Promise<PrivateArtifactRecord | null> {
+  const uid = auth.currentUser?.uid || userId;
+  if (!uid || !isValidPrivateArtifactId(artifactId)) return null;
+  const cleanTemplateId =
+    templateId && isValidPrivateArtifactId(templateId) ? templateId : '';
+
+  const existingLocal = readLocalCache(uid);
+  const existing = existingLocal.find((item) => item.id === artifactId);
+  if (!existing) return null;
+
+  const updated: PrivateArtifactRecord = {
+    ...existing,
+    publishedTemplateId: cleanTemplateId || undefined,
+    updatedAt: Date.now(),
+  };
+  writeLocalCache(uid, upsertPrivateArtifactList(existingLocal, updated, MAX_FETCH_PRIVATE_ARTIFACTS));
+
+  if (!auth.currentUser || !auth.currentUser.emailVerified) {
+    return updated;
+  }
+
+  const docPath = `users/${uid}/artifacts/${artifactId}`;
+  try {
+    await updateDoc(doc(db, 'users', uid, 'artifacts', artifactId), {
+      publishedTemplateId: cleanTemplateId,
+      updatedAt: serverTimestamp(),
+    });
+    trackFirestoreOps('write', 1);
+  } catch (err) {
+    writeLocalCache(uid, existingLocal);
+    trackFirestoreOps('error', 1);
+    handleFirestoreError(err, OperationType.UPDATE, docPath);
+  }
+
+  return updated;
 }
 
 export async function deletePrivateArtifact(
@@ -298,3 +353,4 @@ export async function deletePrivateArtifact(
     handleFirestoreError(err, OperationType.DELETE, docPath);
   }
 }
+

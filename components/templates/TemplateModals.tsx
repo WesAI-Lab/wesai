@@ -43,6 +43,7 @@ const TemplateModals: React.FC<TemplateModalsProps> = ({
         }
         initialTitle={editingTemplate.title}
         initialFileName={editingTemplate.fileName}
+        initialTags={editingTemplate.tags}
         kind={editingTemplate.kind}
         language={editingTemplate.language}
         content={editingTemplate.content}
@@ -70,6 +71,7 @@ const TemplateModals: React.FC<TemplateModalsProps> = ({
         initialSummary={forkTemplate.summary}
         initialFollowUpHint={forkTemplate.followUpHint}
         initialCategory={forkTemplate.category}
+        initialTags={forkTemplate.tags}
         kind={forkTemplate.kind}
         language={forkTemplate.language}
         content={forkTemplate.content}

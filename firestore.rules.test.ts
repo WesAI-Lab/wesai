@@ -52,4 +52,7 @@ export const DIRTY_DOZEN_SCENARIOS = [
   { name: '45. Cross-User Read/List/Write on PrivateArtifact', expected: 'PERMISSION_DENIED', path: 'users/bob/artifacts/pa_1', op: 'get' },
   { name: '46. Immutable artifactKey Tampering on PrivateArtifact Update', expected: 'PERMISSION_DENIED', path: 'users/alice/artifacts/pa_1', op: 'update' },
   { name: '47. Oversized Content or Invalid Kind on PrivateArtifact Create', expected: 'PERMISSION_DENIED', path: 'users/alice/artifacts/pa_1', op: 'create' },
+  { name: '48. Invalid publishedTemplateId on PrivateArtifact Update', expected: 'PERMISSION_DENIED', path: 'users/alice/artifacts/pa_1', op: 'update' },
+  { name: '49. Unbounded or Oversized Tags on UserTemplate Write', expected: 'PERMISSION_DENIED', path: 'users/alice/templates/tpl_1', op: 'update' },
+  { name: '50. Unbounded or Oversized Tags on PublicTemplate Write', expected: 'PERMISSION_DENIED', path: 'publicTemplates/ptpl_1', op: 'update' },
 ] as const;

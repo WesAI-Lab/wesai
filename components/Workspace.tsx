@@ -823,15 +823,7 @@ const WorkspaceInner: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAcc
                 userId={user.id}
                 reservedSidebarWidth={reservedSidebarWidth}
                 onSaveToLibrary={handleSaveArtifactToLibrary}
-                onTemplatePublished={() => {
-                  addToast('Template published!', 'success', {
-                    duration: 6000,
-                    action: {
-                      label: 'View Templates',
-                      onClick: () => setActiveView('templates'),
-                    },
-                  });
-                }}
+                onTemplatePublished={() => setActiveView('templates')}
               />
             )}
 

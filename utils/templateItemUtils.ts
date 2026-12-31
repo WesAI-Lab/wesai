@@ -7,6 +7,7 @@ import {
   type TemplateVisibility,
   type UserTemplateRecord,
 } from '../services/templateService';
+import { getEffectiveTemplateTags } from './templatePublishUtils';
 
 export type TemplateScope = 'all' | 'favorites' | 'builtin' | 'mine' | 'community';
 
@@ -21,9 +22,11 @@ export interface LoadableTemplate {
   kind: TemplateArtifactKind;
   language: string;
   content: string;
+  tags?: string[];
   source: 'builtin' | 'mine' | 'community';
   visibility?: TemplateVisibility;
   publicTemplateId?: string;
+  ownerId?: string;
   creatorName?: string;
   starCount?: number;
   forkCount?: number;
@@ -56,20 +59,32 @@ export function buildUserByPublicIdMap(
 }
 
 export function buildBuiltInTemplateItems(templates: ArtifactTemplate[]): LoadableTemplate[] {
-  return templates.map((t) => ({
-    id: t.id,
-    title: t.title,
-    category: t.category,
-    categoryLabel: t.categoryLabel,
-    fileName: t.fileName,
-    summary: t.summary,
-    followUpHint: t.followUpHint,
-    kind: t.kind || 'html',
-    language: t.language || (t.kind === 'code' ? 'json' : 'html'),
-    content: t.html,
-    source: 'builtin',
-    isOwnedByCurrentUser: false,
-  }));
+  return templates.map((t) => {
+    const kind = t.kind || 'html';
+    const language = t.language || (t.kind === 'code' ? 'json' : 'html');
+    return {
+      id: t.id,
+      title: t.title,
+      category: t.category,
+      categoryLabel: t.categoryLabel,
+      fileName: t.fileName,
+      summary: t.summary,
+      followUpHint: t.followUpHint,
+      kind,
+      language,
+      content: t.html,
+      tags: getEffectiveTemplateTags({
+        kind,
+        language,
+        fileName: t.fileName,
+        title: t.title,
+        content: t.html,
+        category: t.category,
+      }),
+      source: 'builtin',
+      isOwnedByCurrentUser: false,
+    };
+  });
 }
 
 export function buildUserTemplateItems(
@@ -90,9 +105,19 @@ export function buildUserTemplateItems(
       kind: t.kind,
       language: t.language,
       content: t.content,
+      tags: getEffectiveTemplateTags({
+        tags: t.tags,
+        kind: t.kind,
+        language: t.language,
+        fileName: t.fileName,
+        title: t.title,
+        content: t.content,
+        category: t.category,
+      }),
       source: 'mine',
       visibility: t.visibility,
       publicTemplateId: isPublic ? t.publicTemplateId : undefined,
+      ownerId: isPublic ? (pub?.ownerId ?? t.userId) : t.userId,
       creatorName: isPublic ? pub?.creatorName : undefined,
       starCount: isPublic ? (pub?.starCount ?? 0) : undefined,
       forkCount: isPublic ? (pub?.forkCount ?? 0) : undefined,
@@ -127,9 +152,19 @@ export function buildCommunityTemplateItems(
       kind: t.kind,
       language: t.language,
       content: t.content,
+      tags: getEffectiveTemplateTags({
+        tags: t.tags,
+        kind: t.kind,
+        language: t.language,
+        fileName: t.fileName,
+        title: t.title,
+        content: t.content,
+        category: t.category,
+      }),
       source: 'community',
       visibility: 'public',
       publicTemplateId: t.id,
+      ownerId: t.ownerId,
       creatorName: t.creatorName,
       starCount: t.starCount,
       forkCount: t.forkCount,

@@ -48,7 +48,15 @@ import WorkspaceViewShell from './WorkspaceViewShell';
 import IconTabBar from './IconTabBar';
 import { useDialogFocus } from '../hooks/useDialogFocus';
 import PublishTemplateModal from './PublishTemplateModal';
-import type { TemplateArtifactKind } from '../services/templateService';
+import {
+  USER_TEMPLATES_CHANGE_EVENT,
+  getCachedUserTemplates,
+  loadUserTemplates,
+  updateUserTemplate,
+  type TemplateArtifactKind,
+  type UserTemplateRecord,
+} from '../services/templateService';
+import { hasPrivateArtifactTemplateDrift } from '../utils/templatePublishUtils';
 import {
   LIBRARY_SORT_OPTIONS,
   loadLibraryFavorites,
@@ -205,6 +213,10 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
   const [copiedLinkId, setCopiedLinkId] = useState<string | null>(null);
   const [revokingId, setRevokingId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [userTemplates, setUserTemplates] = useState<UserTemplateRecord[]>(() =>
+    getCachedUserTemplates(userId)
+  );
+  const [updatingTemplateArtifactId, setUpdatingTemplateArtifactId] = useState<string | null>(null);
   const [isSynthesisOpen, setIsSynthesisOpen] = useState(false);
   const synthesisDialogRef = useRef<HTMLDivElement>(null);
   const synthesisCloseRef = useRef<HTMLButtonElement>(null);
@@ -217,6 +229,16 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
     setSharedLinks([]);
     setSharedLinksLoaded(false);
     setSharedLinksError(null);
+    const cached = getCachedUserTemplates(userId);
+    setUserTemplates(cached);
+    if (userId && cached.length === 0) {
+      void loadUserTemplates(userId)
+        .then((loaded) => setUserTemplates(loaded))
+        .catch(() => {});
+    }
+    const handleTemplatesChanged = () => setUserTemplates(getCachedUserTemplates(userId));
+    window.addEventListener(USER_TEMPLATES_CHANGE_EVENT, handleTemplatesChanged);
+    return () => window.removeEventListener(USER_TEMPLATES_CHANGE_EVENT, handleTemplatesChanged);
   }, [userId]);
 
   const loadSharedLinks = useCallback(async () => {
@@ -267,6 +289,10 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
     }
     return map;
   }, [privateRecords]);
+  const userTemplateById = useMemo(
+    () => new Map(userTemplates.map((tpl) => [tpl.id, tpl])),
+    [userTemplates]
+  );
   const sessionIdSet = useMemo(() => new Set(sessions.map((s) => s.id)), [sessions]);
 
   const savedItems = useMemo<LibraryDisplayArtifactItem[]>(
@@ -558,6 +584,50 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
       }
     },
     [onSavePrivateArtifact, privateByArtifactKey, userId, addToast]
+  );
+
+  const handleOneClickUpdateTemplate = useCallback(
+    async (
+      privateRecord: PrivateArtifactRecord,
+      linkedTemplate: UserTemplateRecord,
+      e: React.MouseEvent
+    ) => {
+      e.stopPropagation();
+      setUpdatingTemplateArtifactId(privateRecord.id);
+      try {
+        const updated = await updateUserTemplate(linkedTemplate, {
+          title: privateRecord.title,
+          summary: linkedTemplate.summary,
+          followUpHint: linkedTemplate.followUpHint,
+          category: linkedTemplate.category,
+          kind: privateRecord.kind,
+          language: privateRecord.language,
+          fileName: privateRecord.fileName,
+          content: privateRecord.content,
+          tags: linkedTemplate.tags,
+        });
+        addToast(
+          `Updated linked template "${updated.title}".`,
+          'success',
+          onOpenTemplates
+            ? {
+                action: {
+                  label: 'View Templates',
+                  onClick: onOpenTemplates,
+                },
+              }
+            : undefined
+        );
+      } catch (err) {
+        addToast(
+          err instanceof Error ? err.message : 'Could not update linked template.',
+          'error'
+        );
+      } finally {
+        setUpdatingTemplateArtifactId((prev) => (prev === privateRecord.id ? null : prev));
+      }
+    },
+    [addToast, onOpenTemplates]
   );
 
   const handleDeleteArtifact = useCallback(
@@ -1155,6 +1225,15 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
                 const isSelected =
                   activeArtifact?.id === item.id ||
                   (Boolean(privateRecord) && activeArtifact?.privateArtifactId === privateRecord?.id);
+                const linkedTemplate =
+                  privateRecord?.publishedTemplateId
+                    ? userTemplateById.get(privateRecord.publishedTemplateId)
+                    : undefined;
+                const hasTemplateDrift = Boolean(
+                  privateRecord &&
+                    linkedTemplate &&
+                    hasPrivateArtifactTemplateDrift(privateRecord, linkedTemplate)
+                );
                 const kindLabel = item.kind === 'code' ? (item.language || 'Code') : meta.label;
                 const canJumpToSourceSession = Boolean(item.sessionId && sessionIdSet.has(item.sessionId));
 
@@ -1188,6 +1267,14 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
                             <span>{kindLabel}</span>
                             <span aria-hidden="true"> · </span>
                             <span>{formatRelativeDate(item.timestamp)}</span>
+                            {linkedTemplate && (
+                              <>
+                                <span aria-hidden="true"> · </span>
+                                <span className="text-accent-ink font-medium">
+                                  Linked ({linkedTemplate.visibility === 'public' ? 'Public' : 'Private'})
+                                </span>
+                              </>
+                            )}
                             {item.note && (
                               <>
                                 <span aria-hidden="true"> · </span>
@@ -1259,6 +1346,29 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
                         )}
 
                         <div className="flex items-center gap-0.5 shrink-0">
+                          {hasTemplateDrift && privateRecord && linkedTemplate && (
+                            <Tooltip
+                              content={`Push edits to linked template "${linkedTemplate.title}"`}
+                              side="top"
+                            >
+                              <button
+                                type="button"
+                                disabled={updatingTemplateArtifactId === privateRecord.id}
+                                onClick={(e) =>
+                                  void handleOneClickUpdateTemplate(privateRecord, linkedTemplate, e)
+                                }
+                                className="inline-flex items-center gap-1 min-h-[34px] sm:min-h-[28px] px-2 py-1 mr-0.5 rounded-md text-[11px] font-semibold bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/30 hover:bg-amber-500/20 disabled:opacity-50 transition-colors whitespace-nowrap"
+                                aria-label={`Update linked template ${linkedTemplate.title}`}
+                              >
+                                {updatingTemplateArtifactId === privateRecord.id ? (
+                                  <Loader2 size={11} className="animate-spin" aria-hidden="true" />
+                                ) : (
+                                  <RefreshCw size={11} aria-hidden="true" />
+                                )}
+                                <span>Update Template</span>
+                              </button>
+                            </Tooltip>
+                          )}
                           {!item.isPrivateSaved &&
                             item.kind !== 'image' &&
                             item.kind !== 'pdf' &&
@@ -1594,9 +1704,35 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
           kind={templateTarget.kind as TemplateArtifactKind}
           language={templateTarget.language}
           content={templateTarget.content}
+          sourcePrivateArtifactId={templateTarget.privateArtifactId}
+          linkedTemplate={
+            templateTarget.publishedTemplateId
+              ? (userTemplateById.get(templateTarget.publishedTemplateId) ?? null)
+              : null
+          }
           onPublished={(record) => {
+            if (templateTarget.privateArtifactId) {
+              void onReloadPrivateArtifacts?.();
+            }
             addToast(
               `Saved "${record.title}" to Templates.`,
+              'success',
+              onOpenTemplates
+                ? {
+                    action: {
+                      label: 'View Templates',
+                      onClick: onOpenTemplates,
+                    },
+                  }
+                : undefined
+            );
+          }}
+          onLinkedTemplateUpdated={(updated) => {
+            if (templateTarget.privateArtifactId) {
+              void onReloadPrivateArtifacts?.();
+            }
+            addToast(
+              `Updated linked template "${updated.title}".`,
               'success',
               onOpenTemplates
                 ? {

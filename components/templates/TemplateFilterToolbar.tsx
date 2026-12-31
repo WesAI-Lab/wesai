@@ -8,6 +8,7 @@ import {
   FileText,
   Folder,
   Globe,
+  Hash,
   LayoutGrid,
   Lock,
   Search,
@@ -60,11 +61,15 @@ interface TemplateFilterToolbarProps {
   communityCount: number;
   categoryCounts: Map<string, number>;
   formatCounts: Map<TemplateFormatFilter, number>;
+  availableTags: Array<{ tag: string; count: number }>;
+  selectedTag: string | null;
   onScopeChange: (scope: TemplateScope) => void;
   onCategoryChange: (category: 'all' | ExtendedTemplateCategory) => void;
   onFormatChange: (format: TemplateFormatFilter) => void;
   onSearchChange: (value: string) => void;
   onSortChange: (mode: LibrarySortMode) => void;
+  onToggleTag: (tag: string) => void;
+  onClearTag: () => void;
 }
 
 const TemplateFilterToolbar: React.FC<TemplateFilterToolbarProps> = React.memo(
@@ -83,11 +88,15 @@ const TemplateFilterToolbar: React.FC<TemplateFilterToolbarProps> = React.memo(
     communityCount,
     categoryCounts,
     formatCounts,
+    availableTags,
+    selectedTag,
     onScopeChange,
     onCategoryChange,
     onFormatChange,
     onSearchChange,
     onSortChange,
+    onToggleTag,
+    onClearTag,
   }) => {
     const scopeOptions = useMemo(
       () => [
@@ -207,6 +216,56 @@ const TemplateFilterToolbar: React.FC<TemplateFilterToolbarProps> = React.memo(
             })}
           </div>
         </div>
+
+        {availableTags.length > 0 && (
+          <div
+            role="group"
+            aria-label="Filter templates by tag"
+            className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 min-w-0"
+          >
+            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-500 dark:text-zinc-400 shrink-0 mr-0.5">
+              <Hash size={11} aria-hidden="true" />
+              <span>Tags</span>
+            </span>
+            {availableTags.map(({ tag, count }) => {
+              const isActive = selectedTag === tag;
+              return (
+                <button
+                  key={tag}
+                  type="button"
+                  aria-pressed={isActive}
+                  onClick={() => onToggleTag(tag)}
+                  className={clsx(
+                    'inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium whitespace-nowrap shrink-0 border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary',
+                    isActive
+                      ? 'bg-accent-solid border-transparent'
+                      : 'bg-white dark:bg-white/[0.04] border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-300 hover:border-zinc-300 dark:hover:border-white/20 hover:text-zinc-900 dark:hover:text-white'
+                  )}
+                >
+                  <span>#{tag}</span>
+                  <span
+                    className={clsx(
+                      'font-mono tabular-nums text-[10px]',
+                      isActive ? 'opacity-85' : 'text-zinc-400 dark:text-zinc-500'
+                    )}
+                  >
+                    {count}
+                  </span>
+                </button>
+              );
+            })}
+            {selectedTag && (
+              <button
+                type="button"
+                onClick={onClearTag}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200 whitespace-nowrap shrink-0"
+              >
+                <X size={11} aria-hidden="true" />
+                <span>Clear</span>
+              </button>
+            )}
+          </div>
+        )}
       </div>
     );
   }

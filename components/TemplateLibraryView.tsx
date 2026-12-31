@@ -1,6 +1,6 @@
 import React, { useCallback } from 'react';
 import clsx from 'clsx';
-import { RefreshCw } from 'lucide-react';
+import { GitFork, RefreshCw, Star, User, X } from 'lucide-react';
 import { EXTENDED_TEMPLATE_CATEGORIES } from '../services/templateService';
 import type { LoadableTemplate, TemplateScope } from '../utils/templateItemUtils';
 import { useClipboard } from '../hooks/useClipboard';
@@ -86,6 +86,14 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
           onFork={state.handleOpenFork}
           onToggleVisibility={state.handleToggleVisibility}
           onDelete={state.handleDeleteTemplate}
+          onSelectTag={(tag) => {
+            state.handleToggleTag(tag);
+            state.closePreview();
+          }}
+          onSelectCreator={(tpl) => {
+            state.handleSelectCreator(tpl);
+            state.closePreview();
+          }}
         />
         {modals}
       </>
@@ -143,11 +151,15 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
           communityCount={state.communityItems.length}
           categoryCounts={state.categoryCounts}
           formatCounts={state.formatCounts}
+          availableTags={state.availableTags}
+          selectedTag={state.selectedTag}
           onScopeChange={state.setScope}
           onCategoryChange={state.setCategory}
           onFormatChange={state.setFormatFilter}
           onSearchChange={state.setSearchQuery}
           onSortChange={state.setSortMode}
+          onToggleTag={state.handleToggleTag}
+          onClearTag={() => state.setSelectedTag(null)}
         />
       }
     >
@@ -161,24 +173,78 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
         <span role="status" aria-live="polite" aria-atomic="true" className="sr-only">
           {`Showing ${state.filteredTemplates.length} ${state.filteredTemplates.length === 1 ? 'template' : 'templates'}${state.searchQuery.trim() ? ` for ${state.searchQuery.trim()}` : ''}`}
         </span>
+
+        {state.selectedCreator && state.creatorSummary && (
+          <div className="mb-4 p-3.5 sm:px-4 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-9 h-9 rounded-lg bg-zinc-100 dark:bg-white/[0.06] border border-zinc-200/80 dark:border-white/10 flex items-center justify-center text-zinc-700 dark:text-zinc-200 shrink-0">
+                <User size={16} aria-hidden="true" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-[11px] font-medium uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                  Creator Spotlight
+                </p>
+                <p className="text-sm font-semibold text-zinc-950 dark:text-[#f3f4f7] truncate">
+                  {state.creatorSummary.creatorName}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3 text-xs text-zinc-600 dark:text-zinc-300 tabular-nums">
+              <span>
+                <strong className="font-semibold text-zinc-900 dark:text-white">
+                  {state.creatorSummary.templateCount.toLocaleString()}
+                </strong>{' '}
+                {state.creatorSummary.templateCount === 1 ? 'template' : 'templates'}
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <Star size={13} className="text-amber-500" aria-hidden="true" />
+                <strong className="font-semibold text-zinc-900 dark:text-white">
+                  {state.creatorSummary.totalStars.toLocaleString()}
+                </strong>
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <GitFork size={13} className="text-zinc-400" aria-hidden="true" />
+                <strong className="font-semibold text-zinc-900 dark:text-white">
+                  {state.creatorSummary.totalForks.toLocaleString()}
+                </strong>
+              </span>
+              <button
+                type="button"
+                onClick={state.clearCreator}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors"
+              >
+                <X size={12} aria-hidden="true" />
+                <span>All creators</span>
+              </button>
+            </div>
+          </div>
+        )}
+
         {state.filteredTemplates.length === 0 ? (
           <div className="flex flex-col items-center justify-center text-center py-20 px-4">
             <p className="text-sm font-medium text-zinc-800 dark:text-zinc-200">
               {state.searchQuery.trim()
                 ? `No templates match "${state.searchQuery.trim()}"`
-                : state.scope === 'mine'
-                  ? 'You have not published any personal templates yet.'
-                  : state.scope === 'community'
-                    ? 'No community templates have been shared yet.'
-                    : 'No templates in this category.'}
+                : state.selectedTag
+                  ? `No templates tagged #${state.selectedTag} here.`
+                  : state.selectedCreator
+                    ? `No matching templates by ${state.selectedCreator.creatorName}.`
+                    : state.scope === 'mine'
+                      ? 'You have not published any personal templates yet.'
+                      : state.scope === 'community'
+                        ? 'No community templates have been shared yet.'
+                        : 'No templates in this category.'}
             </p>
             <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1.5 max-w-sm">
-              {state.scope === 'mine' && !state.searchQuery.trim()
+              {state.scope === 'mine' && !state.searchQuery.trim() && !state.selectedTag
                 ? 'Open any editable artifact in chat and click Template to save it privately or share it publicly.'
-                : 'Try adjusting your source filter, category, or search term.'}
+                : 'Try adjusting your source filter, category, tag, or search term.'}
             </p>
             {(state.category !== 'all' ||
               state.formatFilter !== 'all' ||
+              state.selectedTag !== null ||
+              state.selectedCreator !== null ||
               state.searchQuery.trim() ||
               state.scope !== 'all') && (
               <button
@@ -219,6 +285,8 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
                 onFork={state.handleOpenFork}
                 onToggleVisibility={state.handleToggleVisibility}
                 onDelete={state.handleDeleteTemplate}
+                onSelectTag={state.handleToggleTag}
+                onSelectCreator={state.handleSelectCreator}
               />
             ))}
           </div>

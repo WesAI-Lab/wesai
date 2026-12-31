@@ -7,7 +7,7 @@ import MobileActionMenu, { type MobileMenuActionItem } from './MobileActionMenu'
 
 interface WorkspaceViewShellProps {
   title: string;
-  subtitle?: string;
+  subtitle?: React.ReactNode;
   headerActions?: React.ReactNode;
   mobileActions?: MobileMenuActionItem[];
   headerSubBar?: React.ReactNode;
@@ -162,7 +162,7 @@ const WorkspaceViewShell: React.FC<WorkspaceViewShellProps> = ({
                   {title}
                 </h1>
                 {subtitle && !isCompact && (
-                  <p
+                  <div
                     className={clsx(
                       'hidden sm:block text-zinc-600 dark:text-zinc-400 truncate sm:whitespace-normal',
                       isShortViewport
@@ -171,7 +171,7 @@ const WorkspaceViewShell: React.FC<WorkspaceViewShellProps> = ({
                     )}
                   >
                     {subtitle}
-                  </p>
+                  </div>
                 )}
               </div>
 

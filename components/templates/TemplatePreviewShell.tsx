@@ -52,6 +52,8 @@ interface TemplatePreviewShellProps {
   onFork: (template: LoadableTemplate) => void;
   onToggleVisibility: (template: LoadableTemplate) => void;
   onDelete: (template: LoadableTemplate) => void;
+  onSelectTag?: (tag: string) => void;
+  onSelectCreator?: (template: LoadableTemplate) => void;
 }
 
 const TemplatePreviewShell: React.FC<TemplatePreviewShellProps> = ({
@@ -78,6 +80,8 @@ const TemplatePreviewShell: React.FC<TemplatePreviewShellProps> = ({
   onFork,
   onToggleVisibility,
   onDelete,
+  onSelectTag,
+  onSelectCreator,
 }) => {
   const canManage = Boolean(template.isOwnedByCurrentUser && template.userTemplateRecord);
   const isPublic = template.visibility === 'public';
@@ -86,20 +90,67 @@ const TemplatePreviewShell: React.FC<TemplatePreviewShellProps> = ({
   const forkCount = template.forkCount ?? 0;
   const hasPreviewTab = isTemplatePreviewable(template);
   const formatLabel = getTemplateFormatLabel(template);
-  const subtitleParts = [
-    template.categoryLabel,
-    formatLabel,
-    template.fileName,
-    ...(isPublicListing && template.creatorName ? [`by ${template.creatorName}`] : []),
-    ...(canManage && isPublicListing
-      ? [`${forkCount.toLocaleString()} ${forkCount === 1 ? 'fork' : 'forks'}`]
-      : []),
-  ];
+  const visibleTags = (template.tags ?? []).slice(0, 5);
+
+  const subtitleNode = (
+    <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5 tabular-nums">
+      <span>{template.categoryLabel}</span>
+      <span aria-hidden="true">·</span>
+      <span>{formatLabel}</span>
+      <span aria-hidden="true">·</span>
+      <span>{template.fileName}</span>
+      {isPublicListing && template.creatorName && (
+        <>
+          <span aria-hidden="true">·</span>
+          {onSelectCreator ? (
+            <button
+              type="button"
+              onClick={() => onSelectCreator(template)}
+              className="text-zinc-700 dark:text-zinc-200 hover:underline focus:outline-none focus-visible:underline"
+            >
+              by {template.creatorName}
+            </button>
+          ) : (
+            <span>by {template.creatorName}</span>
+          )}
+        </>
+      )}
+      {canManage && isPublicListing && (
+        <>
+          <span aria-hidden="true">·</span>
+          <span>
+            {forkCount.toLocaleString()} {forkCount === 1 ? 'fork' : 'forks'}
+          </span>
+        </>
+      )}
+      {visibleTags.length > 0 && (
+        <>
+          <span aria-hidden="true">·</span>
+          {visibleTags.map((tag, idx) => (
+            <React.Fragment key={tag}>
+              {idx > 0 && <span aria-hidden="true">·</span>}
+              {onSelectTag ? (
+                <button
+                  type="button"
+                  onClick={() => onSelectTag(tag)}
+                  className="hover:text-zinc-950 dark:hover:text-white hover:underline focus:outline-none focus-visible:underline"
+                >
+                  #{tag}
+                </button>
+              ) : (
+                <span>#{tag}</span>
+              )}
+            </React.Fragment>
+          ))}
+        </>
+      )}
+    </span>
+  );
 
   return (
     <WorkspaceViewShell
       title={template.title}
-      subtitle={subtitleParts.join(' · ')}
+      subtitle={subtitleNode}
       isSidebarCollapsed={isSidebarCollapsed}
       fullBleedBody
       fixedHeightBodyOnMobile

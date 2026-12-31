@@ -49,6 +49,13 @@ import {
 } from '../utils/artifactManifestUtils';
 import { useArtifactAutoRepair } from '../hooks/useArtifactAutoRepair';
 import { useArtifactShareAndVersions } from '../hooks/useArtifactShareAndVersions';
+import {
+  USER_TEMPLATES_CHANGE_EVENT,
+  getCachedUserTemplates,
+  loadUserTemplates,
+  type UserTemplateRecord,
+} from '../services/templateService';
+import { getCachedPrivateArtifacts } from '../services/privateArtifactService';
 
 const MIN_WIDTH = ARTIFACT_MIN_WIDTH_PX;
 
@@ -128,6 +135,9 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({
   const [isConsoleOpen, setIsConsoleOpen] = useState(false);
   const [isMobileActionsOpen, setIsMobileActionsOpen] = useState(false);
   const [activeManifestPath, setActiveManifestPath] = useState<string | null>(null);
+  const [userTemplates, setUserTemplates] = useState<UserTemplateRecord[]>(() =>
+    getCachedUserTemplates(userId)
+  );
 
   const renameInputRef = useRef<HTMLInputElement>(null);
   const mobileActionsButtonRef = useRef<HTMLButtonElement>(null);
@@ -149,6 +159,35 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({
   useEffect(() => {
     setIsConsoleOpen(false);
   }, [activeArtifact?.id]);
+
+  useEffect(() => {
+    setUserTemplates(getCachedUserTemplates(userId));
+    const handleChanged = () => setUserTemplates(getCachedUserTemplates(userId));
+    window.addEventListener(USER_TEMPLATES_CHANGE_EVENT, handleChanged);
+    return () => window.removeEventListener(USER_TEMPLATES_CHANGE_EVENT, handleChanged);
+  }, [userId]);
+
+  useEffect(() => {
+    if (!userId || !isPublishModalOpen) return;
+    if (getCachedUserTemplates(userId).length === 0) {
+      void loadUserTemplates(userId)
+        .then((loaded) => setUserTemplates(loaded))
+        .catch(() => {});
+    }
+  }, [userId, isPublishModalOpen]);
+
+  const linkedTemplateId = useMemo(() => {
+    if (!activeArtifact?.privateArtifactId) return undefined;
+    if (activeArtifact.publishedTemplateId) return activeArtifact.publishedTemplateId;
+    return getCachedPrivateArtifacts(userId).find(
+      (record) => record.id === activeArtifact.privateArtifactId
+    )?.publishedTemplateId;
+  }, [activeArtifact?.privateArtifactId, activeArtifact?.publishedTemplateId, userId]);
+
+  const linkedTemplate = useMemo(
+    () => (linkedTemplateId ? userTemplates.find((t) => t.id === linkedTemplateId) ?? null : null),
+    [linkedTemplateId, userTemplates]
+  );
 
   const handleConsoleLogEntry = useCallback(
     (entry: { level: 'log' | 'warn' | 'error'; message: string; timestamp: number }) => {
@@ -1280,14 +1319,45 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({
             kind={activeArtifact.kind}
             language={activeArtifact.language || 'text'}
             content={isEditing ? draftContent : activeArtifact.content}
+            sourcePrivateArtifactId={activeArtifact.privateArtifactId}
+            linkedTemplate={linkedTemplate}
             onPublished={(tpl) => {
+              if (activeArtifact.privateArtifactId) {
+                updateActiveArtifactMeta({ publishedTemplateId: tpl.id });
+              }
               addToast(
                 tpl.visibility === 'public'
                   ? `Published "${tpl.title}" to Community & My Templates`
                   : `Saved "${tpl.title}" to My Templates`,
-                'success'
+                'success',
+                onTemplatePublished
+                  ? {
+                      duration: 6000,
+                      action: {
+                        label: 'View Templates',
+                        onClick: onTemplatePublished,
+                      },
+                    }
+                  : undefined
               );
-              onTemplatePublished?.();
+            }}
+            onLinkedTemplateUpdated={(updated) => {
+              if (activeArtifact.privateArtifactId) {
+                updateActiveArtifactMeta({ publishedTemplateId: updated.id });
+              }
+              addToast(
+                `Updated linked template "${updated.title}"`,
+                'success',
+                onTemplatePublished
+                  ? {
+                      duration: 6000,
+                      action: {
+                        label: 'View Templates',
+                        onClick: onTemplatePublished,
+                      },
+                    }
+                  : undefined
+              );
             }}
           />
         </>

@@ -2,6 +2,7 @@ import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { ARTIFACT_TEMPLATES } from '../../data/artifactTemplates';
 import {
   TEMPLATE_MAX_COUNTER,
+  USER_TEMPLATES_CHANGE_EVENT,
   deleteUserTemplate,
   getCachedForkedTemplateIds,
   getCachedPublicTemplates,
@@ -46,6 +47,34 @@ import {
   type LoadableTemplate,
   type TemplateScope,
 } from '../../utils/templateItemUtils';
+import { getEffectiveTemplateTags } from '../../utils/templatePublishUtils';
+
+export interface SelectedTemplateCreator {
+  ownerId?: string;
+  creatorName: string;
+}
+
+export interface CreatorSpotlightSummary {
+  creatorName: string;
+  templateCount: number;
+  totalStars: number;
+  totalForks: number;
+}
+
+function matchesTemplateCreator(
+  item: LoadableTemplate,
+  creator: SelectedTemplateCreator | null
+): boolean {
+  if (!creator) return true;
+  if (item.source === 'builtin') return false;
+  if (creator.ownerId && item.ownerId) {
+    return item.ownerId === creator.ownerId;
+  }
+  return Boolean(
+    item.creatorName &&
+      item.creatorName.trim().toLowerCase() === creator.creatorName.trim().toLowerCase()
+  );
+}
 
 export function useTemplateLibraryState(userId?: string) {
   const { addToast } = useToast();
@@ -54,6 +83,8 @@ export function useTemplateLibraryState(userId?: string) {
   const [scope, setScope] = useState<TemplateScope>('all');
   const [formatFilter, setFormatFilter] = useState<TemplateFormatFilter>('all');
   const [category, setCategory] = useState<'all' | ExtendedTemplateCategory>('all');
+  const [selectedTag, setSelectedTag] = useState<string | null>(null);
+  const [selectedCreator, setSelectedCreator] = useState<SelectedTemplateCreator | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [sortMode, setSortMode] = useState<LibrarySortMode>('newest');
   const [favoriteIds, setFavoriteIds] = useState<Set<string>>(() =>
@@ -259,6 +290,16 @@ export function useTemplateLibraryState(userId?: string) {
     void refreshTemplates();
   }, [userId, refreshTemplates]);
 
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const syncFromCache = () => {
+      setUserTemplates(getCachedUserTemplates(userId));
+      setPublicTemplates(getCachedPublicTemplates());
+    };
+    window.addEventListener(USER_TEMPLATES_CHANGE_EVENT, syncFromCache);
+    return () => window.removeEventListener(USER_TEMPLATES_CHANGE_EVENT, syncFromCache);
+  }, [userId]);
+
   const builtInItems = useMemo<LoadableTemplate[]>(
     () => buildBuiltInTemplateItems(ARTIFACT_TEMPLATES),
     []
@@ -341,19 +382,67 @@ export function useTemplateLibraryState(userId?: string) {
     [scopedTemplates, formatFilter]
   );
 
+  const creatorScopedTemplates = useMemo(() => {
+    if (!selectedCreator) return formatScopedTemplates;
+    return formatScopedTemplates.filter((item) => matchesTemplateCreator(item, selectedCreator));
+  }, [formatScopedTemplates, selectedCreator]);
+
   const categoryCounts = useMemo(() => {
     const counts = new Map<string, number>();
-    counts.set('all', formatScopedTemplates.length);
-    for (const item of formatScopedTemplates) {
+    counts.set('all', creatorScopedTemplates.length);
+    for (const item of creatorScopedTemplates) {
       counts.set(item.category, (counts.get(item.category) ?? 0) + 1);
     }
     return counts;
-  }, [formatScopedTemplates]);
+  }, [creatorScopedTemplates]);
+
+  const creatorAndCategoryTemplates = useMemo(() => {
+    if (category === 'all') return creatorScopedTemplates;
+    return creatorScopedTemplates.filter((item) => item.category === category);
+  }, [creatorScopedTemplates, category]);
+
+  const availableTags = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const item of creatorAndCategoryTemplates) {
+      for (const tag of item.tags ?? []) {
+        counts.set(tag, (counts.get(tag) ?? 0) + 1);
+      }
+    }
+    const sorted = Array.from(counts.entries())
+      .sort((a, b) => (b[1] !== a[1] ? b[1] - a[1] : a[0].localeCompare(b[0])))
+      .slice(0, 14)
+      .map(([tag, count]) => ({ tag, count }));
+
+    if (selectedTag && !sorted.some((entry) => entry.tag === selectedTag)) {
+      sorted.push({ tag: selectedTag, count: counts.get(selectedTag) ?? 0 });
+    }
+    return sorted;
+  }, [creatorAndCategoryTemplates, selectedTag]);
+
+  const creatorSummary = useMemo<CreatorSpotlightSummary | null>(() => {
+    if (!selectedCreator) return null;
+    const creatorPublicItems = communityItems.filter((item) =>
+      matchesTemplateCreator(item, selectedCreator)
+    );
+    const items = creatorPublicItems.length > 0 ? creatorPublicItems : creatorScopedTemplates;
+    let totalStars = 0;
+    let totalForks = 0;
+    for (const item of items) {
+      totalStars += item.starCount ?? 0;
+      totalForks += item.forkCount ?? 0;
+    }
+    return {
+      creatorName: items[0]?.creatorName || selectedCreator.creatorName,
+      templateCount: items.length,
+      totalStars,
+      totalForks,
+    };
+  }, [selectedCreator, communityItems, creatorScopedTemplates]);
 
   const filteredTemplates = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    const matched = formatScopedTemplates.filter((item) => {
-      if (category !== 'all' && item.category !== category) return false;
+    const matched = creatorAndCategoryTemplates.filter((item) => {
+      if (selectedTag && !(item.tags ?? []).includes(selectedTag)) return false;
       if (!q) return true;
       return (
         item.title.toLowerCase().includes(q) ||
@@ -362,6 +451,7 @@ export function useTemplateLibraryState(userId?: string) {
         item.fileName.toLowerCase().includes(q) ||
         item.language.toLowerCase().includes(q) ||
         item.kind.toLowerCase().includes(q) ||
+        (item.tags ? item.tags.some((tag) => tag.toLowerCase().includes(q)) : false) ||
         (item.creatorName ? item.creatorName.toLowerCase().includes(q) : false) ||
         getTemplateFormatLabel(item).toLowerCase().includes(q)
       );
@@ -376,7 +466,7 @@ export function useTemplateLibraryState(userId?: string) {
       sortMode,
       combinedFavoriteItemIds
     );
-  }, [formatScopedTemplates, category, searchQuery, sortMode, combinedFavoriteItemIds]);
+  }, [creatorAndCategoryTemplates, selectedTag, searchQuery, sortMode, combinedFavoriteItemIds]);
 
   const handleToggleVisibility = useCallback(
     async (template: LoadableTemplate) => {
@@ -401,6 +491,15 @@ export function useTemplateLibraryState(userId?: string) {
             creatorName: updated.visibility === 'public' ? pub?.creatorName : undefined,
             starCount: updated.visibility === 'public' ? (pub?.starCount ?? 0) : undefined,
             forkCount: updated.visibility === 'public' ? (pub?.forkCount ?? 0) : undefined,
+            tags: getEffectiveTemplateTags({
+              tags: updated.tags,
+              kind: updated.kind,
+              language: updated.language,
+              fileName: updated.fileName,
+              title: updated.title,
+              content: updated.content,
+              category: updated.category,
+            }),
             userTemplateRecord: updated,
           });
         }
@@ -469,6 +568,15 @@ export function useTemplateLibraryState(userId?: string) {
           kind: updated.kind,
           language: updated.language,
           content: updated.content,
+          tags: getEffectiveTemplateTags({
+            tags: updated.tags,
+            kind: updated.kind,
+            language: updated.language,
+            fileName: updated.fileName,
+            title: updated.title,
+            content: updated.content,
+            category: updated.category,
+          }),
           creatorName:
             nextCreatorName !== undefined
               ? nextCreatorName || undefined
@@ -505,10 +613,31 @@ export function useTemplateLibraryState(userId?: string) {
     [userId, addToast]
   );
 
+  const handleToggleTag = useCallback((tag: string) => {
+    setSelectedTag((prev) => (prev === tag ? null : tag));
+  }, []);
+
+  const handleSelectCreator = useCallback((template: LoadableTemplate) => {
+    if (!template.creatorName && !template.ownerId) return;
+    setSelectedCreator({
+      ownerId: template.ownerId,
+      creatorName: template.creatorName || 'Creator',
+    });
+    setScope((prev) => (prev === 'community' ? prev : 'community'));
+    setCategory('all');
+    setSelectedTag(null);
+  }, []);
+
+  const clearCreator = useCallback(() => {
+    setSelectedCreator(null);
+  }, []);
+
   const resetFilters = useCallback(() => {
     setScope('all');
     setFormatFilter('all');
     setCategory('all');
+    setSelectedTag(null);
+    setSelectedCreator(null);
     setSearchQuery('');
   }, []);
 
@@ -519,6 +648,10 @@ export function useTemplateLibraryState(userId?: string) {
     setFormatFilter,
     category,
     setCategory,
+    selectedTag,
+    setSelectedTag,
+    selectedCreator,
+    creatorSummary,
     searchQuery,
     setSearchQuery,
     sortMode,
@@ -544,6 +677,7 @@ export function useTemplateLibraryState(userId?: string) {
     favoriteItems,
     categoryCounts,
     formatCounts,
+    availableTags,
     filteredTemplates,
     isTemplateStarred,
     openPreview,
@@ -556,6 +690,9 @@ export function useTemplateLibraryState(userId?: string) {
     handleDeleteTemplate,
     handleTemplateUpdated,
     handleTemplateForked,
+    handleToggleTag,
+    handleSelectCreator,
+    clearCreator,
     refreshTemplates,
     resetFilters,
   };
