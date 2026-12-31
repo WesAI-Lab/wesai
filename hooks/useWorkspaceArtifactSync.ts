@@ -136,6 +136,7 @@ export function useWorkspaceArtifactSync({
         computeArtifactKey({
           id: artifact.id,
           sessionId: artifact.sessionId,
+          messageId: artifact.messageId,
           fileName: artifact.fileName,
           title: artifact.title,
         });
@@ -351,6 +352,7 @@ export function useWorkspaceArtifactSync({
         computeArtifactKey({
           id: artifact.id,
           sessionId: artifact.sessionId || targetSessionId || undefined,
+          messageId: artifact.messageId,
           fileName: artifact.fileName,
           title: artifact.title,
         });

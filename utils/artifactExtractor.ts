@@ -1,5 +1,8 @@
 import { Session, Role, MessageType } from '../types';
 import { ArtifactItem, ArtifactKind } from '../contexts/ArtifactContext';
+import { hashArtifactContent } from './artifactVersionUtils';
+import { isArtifactManifest } from './artifactManifestUtils';
+import { isReactRunnableCode } from './reactSandboxUtils';
 
 export type LibraryItemKind = ArtifactKind | 'image';
 
@@ -158,7 +161,7 @@ export function extractArtifactsFromSessions(sessions: Session[]): LibraryArtifa
 
         foundLibraryFence = true;
         const normalizedLang = language || (kind === 'code' ? 'text' : kind);
-        const id = `${kind}:${fileName || normalizedLang}:${rawBody.length}:${rawBody.slice(0, 64)}`;
+        const id = `${kind}:${fileName || normalizedLang}:${msg.id}:${blockIdx}:${rawBody.length}:${hashArtifactContent(rawBody)}`;
 
         if (!seenIds.has(id)) {
           seenIds.add(id);
@@ -210,8 +213,8 @@ export function extractArtifactsFromSessions(sessions: Session[]): LibraryArtifa
 }
 
 /**
- * Extracts the primary previewable HTML or SVG artifact from a single assistant response
- * for auto-opening the live preview side panel when streaming completes.
+ * Extracts the primary previewable/runnable artifact (React manifest, HTML, runnable React TSX/JSX, or SVG)
+ * from a single assistant response for auto-opening the live preview side panel when streaming completes.
  */
 export function extractPrimaryPreviewableArtifact(
   markdownContent: string,
@@ -221,7 +224,9 @@ export function extractPrimaryPreviewableArtifact(
 
   FENCE_REGEX.lastIndex = 0;
   let match: RegExpExecArray | null;
+  let lastManifest: ArtifactItem | null = null;
   let lastHtml: ArtifactItem | null = null;
+  let lastReact: ArtifactItem | null = null;
   let lastSvg: ArtifactItem | null = null;
   let blockIdx = 0;
 
@@ -243,9 +248,12 @@ export function extractPrimaryPreviewableArtifact(
     }
 
     const kind = resolveCodeKind(language, fileName);
+    const msgKey = meta?.messageId || 'msg';
+    const fingerprint = hashArtifactContent(rawBody);
+
     if (kind === 'html' || kind === 'svg') {
       const item: ArtifactItem = {
-        id: `auto:${kind}:${fileName || language}:${rawBody.length}:${blockIdx}`,
+        id: `auto:${kind}:${fileName || language}:${msgKey}:${rawBody.length}:${blockIdx}:${fingerprint}`,
         title: fileName || defaultTitleForKind(kind, language || kind),
         language: language || kind,
         kind,
@@ -262,11 +270,43 @@ export function extractPrimaryPreviewableArtifact(
       } else {
         lastSvg = item;
       }
+    } else if (kind === 'code') {
+      const resolvedFileName = fileName || (isArtifactManifest(rawBody, language, fileName) ? 'app.manifest.json' : null);
+      if (isArtifactManifest(rawBody, language, fileName)) {
+        lastManifest = {
+          id: `auto:manifest:${resolvedFileName || 'app.manifest.json'}:${msgKey}:${rawBody.length}:${blockIdx}:${fingerprint}`,
+          title: resolvedFileName || 'React App',
+          language: language || 'json',
+          kind: 'code',
+          content: rawBody,
+          fileName: resolvedFileName,
+          initialView: 'preview',
+          sessionId: meta?.sessionId,
+          sessionTitle: meta?.sessionTitle,
+          messageId: meta?.messageId,
+          timestamp: meta?.timestamp,
+        };
+      } else if (isReactRunnableCode(rawBody, language, fileName)) {
+        const resolvedLang = language || (fileName?.toLowerCase().endsWith('.jsx') ? 'jsx' : 'tsx');
+        lastReact = {
+          id: `auto:react:${fileName || resolvedLang}:${msgKey}:${rawBody.length}:${blockIdx}:${fingerprint}`,
+          title: fileName || 'React App Preview',
+          language: resolvedLang,
+          kind: 'code',
+          content: rawBody,
+          fileName,
+          initialView: 'preview',
+          sessionId: meta?.sessionId,
+          sessionTitle: meta?.sessionTitle,
+          messageId: meta?.messageId,
+          timestamp: meta?.timestamp,
+        };
+      }
     }
     blockIdx++;
   }
 
-  return lastHtml || lastSvg;
+  return lastManifest || lastHtml || lastReact || lastSvg;
 }
 
 /**

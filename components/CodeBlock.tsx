@@ -4,7 +4,9 @@ import CodeToolbar from './CodeToolbar';
 import ArtifactPreview from './ArtifactPreview';
 import { useCodeBlock } from '../hooks/useCodeBlock';
 import { useArtifact, ArtifactKind } from '../contexts/ArtifactContext';
-import { isArtifactManifest, isRunnableLanguage } from '../utils/sandboxUtils';
+import { useMessageProvenance } from '../contexts/MessageProvenanceContext';
+import { hashArtifactContent } from '../utils/artifactVersionUtils';
+import { isArtifactManifest, isPreviewableArtifact, isRunnableLanguage } from '../utils/sandboxUtils';
 
 interface CodeBlockProps {
     className?: string;
@@ -38,6 +40,7 @@ const CodeBlock: React.FC<CodeBlockProps> = ({ className, children, ...props }) 
     const hasAutoCollapsedRef = useRef(false);
     const contentId = `code-block-${useId().replace(/:/g, '')}`;
     const { activeArtifact, openArtifact } = useArtifact();
+    const { sessionId, messageId } = useMessageProvenance();
 
     const textContent = useMemo(() => String(children).replace(/\n$/, ''), [children]);
 
@@ -101,9 +104,15 @@ const CodeBlock: React.FC<CodeBlockProps> = ({ className, children, ...props }) 
         isRunnable ||
         (!isShellOrText && (nonEmptyLines >= 8 || textContent.length >= 300 || (Boolean(fileName) && nonEmptyLines >= 4)));
 
+    const isPanelPreviewDefault = useMemo(
+        () => isPreviewable || isPreviewableArtifact(textContent, language, fileName, artifactKind),
+        [isPreviewable, textContent, language, fileName, artifactKind]
+    );
+
     const artifactId = useMemo(
-        () => `${artifactKind}:${fileName || language}:${textContent.length}:${textContent.slice(0, 64)}`,
-        [artifactKind, fileName, language, textContent]
+        () =>
+            `${artifactKind}:${fileName || language}:${messageId || 'msg'}:${textContent.length}:${hashArtifactContent(textContent)}`,
+        [artifactKind, fileName, language, messageId, textContent]
     );
 
     const isActiveInPanel = activeArtifact?.id === artifactId;
@@ -129,9 +138,11 @@ const CodeBlock: React.FC<CodeBlockProps> = ({ className, children, ...props }) 
                 content: textContent,
                 fileName,
                 initialView: mode,
+                sessionId,
+                messageId,
             });
         },
-        [artifactId, artifactKind, fileName, language, openArtifact, textContent]
+        [artifactId, artifactKind, fileName, language, messageId, openArtifact, sessionId, textContent]
     );
 
     const {
@@ -182,6 +193,7 @@ const CodeBlock: React.FC<CodeBlockProps> = ({ className, children, ...props }) 
                 isCompact={isCompact}
                 canOpenPanel={canOpenPanel}
                 viewMode={viewMode}
+                panelDefaultMode={isPanelPreviewDefault ? 'preview' : 'code'}
                 onViewChange={handleViewChange}
                 onOpenPanel={handleOpenPanel}
                 onRun={isRunnable ? () => handleOpenPanel('preview') : undefined}

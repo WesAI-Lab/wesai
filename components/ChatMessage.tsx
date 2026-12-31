@@ -9,6 +9,7 @@ import GenerationErrorCard from './GenerationErrorCard';
 import MessageActions from './MessageActions';
 import WesAIIcon from './WesAIIcon';
 import MessageContent from './MessageContent';
+import { MessageProvenanceProvider } from '../contexts/MessageProvenanceContext';
 import { useMessageItem } from '../hooks/useMessageItem';
 import { formatTextStats, shouldCollapseUserMessage } from '../utils/pastedTextUtils';
 import { isAutoSkillMode } from '../utils/skillUtils';
@@ -128,15 +129,17 @@ const ChatMessage: React.FC<ChatMessageProps> = ({
                         : "w-full text-zinc-800 dark:text-zinc-100 pl-1 py-1 min-w-0"
                     )}>
                             <div className={clsx(isCollapsibleUserMessage && !isExpanded && "relative max-h-[210px] overflow-hidden")}>
-                                <MessageContent 
-                                    isImage={isImage}
-                                    content={message.content}
-                                    displayedContent={displayedContent}
-                                    isStreaming={isStreaming}
-                                    groundingMetadata={message.groundingMetadata}
-                                    onPreviewImage={onPreviewImage}
-                                    onOpenNinjaGame={onOpenNinjaGame}
-                                />
+                                <MessageProvenanceProvider sessionId={sessionId} messageId={message.id}>
+                                    <MessageContent 
+                                        isImage={isImage}
+                                        content={message.content}
+                                        displayedContent={displayedContent}
+                                        isStreaming={isStreaming}
+                                        groundingMetadata={message.groundingMetadata}
+                                        onPreviewImage={onPreviewImage}
+                                        onOpenNinjaGame={onOpenNinjaGame}
+                                    />
+                                </MessageProvenanceProvider>
                                 {isCollapsibleUserMessage && !isExpanded && (
                                     <div
                                         aria-hidden="true"

@@ -2,6 +2,7 @@ import type { ArtifactItem, ArtifactKind } from '../contexts/ArtifactContext';
 import type { LibraryArtifactItem, LibraryItemKind } from './artifactExtractor';
 import type { LoadableTemplate } from './templateItemUtils';
 import type { ExtendedTemplateCategory } from '../services/templateService';
+import { isPreviewableArtifact } from './sandboxUtils';
 
 export type PrivateArtifactKind = Exclude<ArtifactKind, 'pdf'>;
 
@@ -141,7 +142,9 @@ export function privateArtifactToArtifactItem(
     kind: record.kind,
     content: record.content,
     fileName: record.fileName,
-    initialView: record.kind === 'code' ? 'code' : 'preview',
+    initialView: isPreviewableArtifact(record.content, record.language, record.fileName, record.kind)
+      ? 'preview'
+      : 'code',
     sessionTitle: record.sourceSessionTitle || 'Saved Private Artifact',
     timestamp: record.updatedAt,
   };

@@ -9,7 +9,7 @@ import {
   saveArtifactVersion,
   type ArtifactVersion,
 } from '../services/artifactVersionService';
-import { hasVersionContentChanged } from '../utils/artifactVersionUtils';
+import { hasVersionContentChanged, selectMatchedArtifactVersions } from '../utils/artifactVersionUtils';
 import {
   getCachedSharePointer,
   publishSharedArtifact,
@@ -142,12 +142,16 @@ export function useArtifactShareAndVersions({
   // Refresh local version badge list whenever a chat update sets a new diff baseline
   useEffect(() => {
     if (!activeArtifact || !isEditableArtifact || !artifactKey || !diffBaseline) return;
-    const cached = getCachedArtifactVersions(userId, artifactKey);
-    if (cached.length > 0) {
-      setVersions(cached);
-      setActiveVersionId(cached[0].id);
+    const baselineSource = activeArtifact.content || originalContentRef.current;
+    const matched = selectMatchedArtifactVersions(
+      getCachedArtifactVersions(userId, artifactKey),
+      baselineSource
+    );
+    if (matched.length > 0) {
+      setVersions(matched);
+      setActiveVersionId(matched[0].id);
     }
-  }, [activeArtifact, isEditableArtifact, artifactKey, diffBaseline, userId]);
+  }, [activeArtifact, isEditableArtifact, artifactKey, diffBaseline, originalContentRef, userId]);
 
   const canShareArtifact = Boolean(activeArtifact && isShareableArtifactKind(activeArtifact.kind));
 
@@ -180,7 +184,11 @@ export function useArtifactShareAndVersions({
     if (hydratedArtifactKeyRef.current === artifactKey) return;
     hydratedArtifactKeyRef.current = artifactKey;
 
-    const cached = getCachedArtifactVersions(userId, artifactKey);
+    const openedSourceContent = activeArtifact.content;
+    const cached = selectMatchedArtifactVersions(
+      getCachedArtifactVersions(userId, artifactKey),
+      openedSourceContent
+    );
     if (cached.length > 0) {
       setVersions(cached);
       const latest = cached[0];
@@ -196,13 +204,16 @@ export function useArtifactShareAndVersions({
     loadArtifactVersions(userId, artifactKey)
       .then((remote) => {
         if (cancelled) return;
-        setVersions(remote);
-        if (remote.length > 0) {
-          const latest = remote[0];
+        const matchedRemote = selectMatchedArtifactVersions(remote, openedSourceContent);
+        setVersions(matchedRemote);
+        if (matchedRemote.length > 0) {
+          const latest = matchedRemote[0];
           setActiveVersionId(latest.id);
           setDraftContent(latest.content);
           updateActiveArtifactContent(latest.content);
           bumpRefreshKey();
+        } else {
+          setActiveVersionId(null);
         }
       })
       .catch(() => {});

@@ -6,6 +6,7 @@ import type { Project, ProjectDraftInput, Session, Skill } from '../../types';
 import type { BackgroundJobRecord } from '../../services/backgroundJobService';
 import type { BackgroundJobPreset } from '../../utils/backgroundJobUtils';
 import type { LibraryArtifactItem } from '../../utils/artifactExtractor';
+import { isPreviewableArtifact } from '../../utils/sandboxUtils';
 
 const ArtifactPanel = React.lazy(() => import('../ArtifactPanel'));
 const TemplateLibraryView = React.lazy(() => import('../TemplateLibraryView'));
@@ -133,7 +134,7 @@ export const ProjectsBridge: React.FC<{
         kind: item.kind,
         content: item.content,
         fileName: item.fileName,
-        initialView: item.kind === 'code' ? 'code' : 'preview',
+        initialView: isPreviewableArtifact(item.content, item.language, item.fileName, item.kind) ? 'preview' : 'code',
         sessionId: item.sessionId,
         sessionTitle: item.sessionTitle,
         messageId: item.messageId,
@@ -251,7 +252,7 @@ export const CommandPaletteBridge: React.FC<{
             kind: item.kind,
             content: item.content,
             fileName: item.fileName,
-            initialView: item.kind === 'code' ? 'code' : 'preview',
+            initialView: isPreviewableArtifact(item.content, item.language, item.fileName, item.kind) ? 'preview' : 'code',
             sessionId: displayItem.privateArtifactId ? undefined : item.sessionId,
             sessionTitle: item.sessionTitle,
             messageId: item.messageId,

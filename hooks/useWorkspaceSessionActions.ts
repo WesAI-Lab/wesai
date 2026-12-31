@@ -7,7 +7,7 @@ import type { BackgroundJobRecord } from '../services/backgroundJobService';
 import { createMessage } from '../utils/appUtils';
 import { getInitialGreeting } from '../utils/promptUtils';
 import { hasPairedModelReply } from '../utils/messageUtils';
-import { isArtifactManifest, isReactRunnableCode } from '../utils/sandboxUtils';
+import { isArtifactManifest, isPreviewableArtifact, isReactRunnableCode } from '../utils/sandboxUtils';
 import { AUTO_SKILL_ID, isAutoSkillMode, resolveSkillById } from '../utils/skillUtils';
 import { setWorkspaceRecallEnabled } from '../utils/workspaceRecallUtils';
 import { computeMissingPresetTags } from '../utils/projectUtils';
@@ -581,7 +581,9 @@ export function useWorkspaceSessionActions({
         kind: shared.kind,
         content: shared.content,
         fileName: displayFileName,
-        initialView: shared.kind === 'code' ? 'code' : 'preview',
+        initialView: isPreviewableArtifact(shared.content, fenceLang, displayFileName, shared.kind)
+          ? 'preview'
+          : 'code',
         sessionId: targetSessionId,
         messageId: modelMsg.id,
       };

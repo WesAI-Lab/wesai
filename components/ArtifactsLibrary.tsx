@@ -41,6 +41,7 @@ import {
   LibraryItemKind,
 } from '../utils/artifactExtractor';
 import { getFileExtensionForLanguage } from '../utils/fileUtils';
+import { isPreviewableArtifact } from '../utils/sandboxUtils';
 import Tooltip from './Tooltip';
 import ArtifactCardPreview from './ArtifactCardPreview';
 import WorkspaceViewShell from './WorkspaceViewShell';
@@ -322,7 +323,7 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
         kind: link.kind,
         content: link.content,
         fileName: link.fileName,
-        initialView: link.kind === 'code' ? 'code' : 'preview',
+        initialView: isPreviewableArtifact(link.content, link.language, link.fileName, link.kind) ? 'preview' : 'code',
         timestamp: link.updatedAt,
       });
     },
@@ -447,6 +448,7 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
         artifactKey: computeArtifactKey({
           id: item.id,
           sessionId: item.sessionId,
+          messageId: item.messageId,
           fileName: item.fileName,
           title: item.title,
         }),
@@ -455,7 +457,7 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
         kind: item.kind,
         content: item.content,
         fileName: item.fileName,
-        initialView: item.kind === 'code' ? 'code' : 'preview',
+        initialView: isPreviewableArtifact(item.content, item.language, item.fileName, item.kind) ? 'preview' : 'code',
         sessionId: item.sessionId,
         sessionTitle: item.sessionTitle,
         messageId: item.messageId,
@@ -515,6 +517,7 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
       const key = computeArtifactKey({
         id: item.id,
         sessionId: item.sessionId,
+        messageId: item.messageId,
         fileName: item.fileName,
         title: item.title,
       });
@@ -1143,6 +1146,7 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
                         computeArtifactKey({
                           id: item.id,
                           sessionId: item.sessionId,
+                          messageId: item.messageId,
                           fileName: item.fileName,
                           title: item.title,
                         })

@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 import {
   computeArtifactKey,
   getNextVersionNumber,
+  hashArtifactContent,
   normalizeVersionContent,
   hasVersionContentChanged,
+  selectMatchedArtifactVersions,
 } from './artifactVersionUtils.ts';
 
 describe('artifactVersionUtils', () => {
@@ -66,5 +68,66 @@ describe('artifactVersionUtils', () => {
 
     assert.equal(hasVersionContentChanged(sameWithNoise, v1), false);
     assert.equal(hasVersionContentChanged(changed, v1), true);
+  });
+
+  it('isolates identically named app.manifest.json artifacts across messages and instances', () => {
+    const manifestA = JSON.stringify({
+      entry: 'App.tsx',
+      files: [{ path: 'App.tsx', content: 'export default function App(){return <div>Ninja Game</div>;}' }],
+    });
+    const manifestB = JSON.stringify({
+      entry: 'App.tsx',
+      files: [{ path: 'App.tsx', content: 'export default function App(){return <div>Budget Tracker</div>;}' }],
+    });
+
+    // Different messages within the same chat session
+    const sameSessionMsg1 = computeArtifactKey({
+      id: `code:app.manifest.json:m1:${manifestA.length}:${hashArtifactContent(manifestA)}`,
+      sessionId: 'sess-chat-1',
+      messageId: 'msg-1',
+      fileName: 'app.manifest.json',
+      title: 'app.manifest.json',
+    });
+    const sameSessionMsg2 = computeArtifactKey({
+      id: `code:app.manifest.json:m2:${manifestB.length}:${hashArtifactContent(manifestB)}`,
+      sessionId: 'sess-chat-1',
+      messageId: 'msg-2',
+      fileName: 'app.manifest.json',
+      title: 'app.manifest.json',
+    });
+
+    // Without sessionId or messageId (e.g. standalone preview blocks)
+    const noProvA = computeArtifactKey({
+      id: `code:app.manifest.json:msg:${manifestA.length}:${hashArtifactContent(manifestA)}`,
+      fileName: 'app.manifest.json',
+      title: 'app.manifest.json',
+    });
+    const noProvB = computeArtifactKey({
+      id: `code:app.manifest.json:msg:${manifestB.length}:${hashArtifactContent(manifestB)}`,
+      fileName: 'app.manifest.json',
+      title: 'app.manifest.json',
+    });
+
+    assert.notEqual(sameSessionMsg1, sameSessionMsg2);
+    assert.notEqual(noProvA, noProvB);
+    assert.notEqual(sameSessionMsg1, noProvA);
+  });
+
+  it('ignores mismatched legacy versions while preserving matching chat edit and Private Artifact histories', () => {
+    const ninjaOriginal = '{"entry":"App.tsx","files":[{"path":"App.tsx","content":"Ninja v1"}]}';
+    const ninjaEdited = '{"entry":"App.tsx","files":[{"path":"App.tsx","content":"Ninja v2"}]}';
+    const newReactApp = '{"entry":"App.tsx","files":[{"path":"App.tsx","content":"Invoice App"}]}';
+
+    const ninjaVersions = [
+      { id: 'v2', versionNumber: 2, content: ninjaEdited },
+      { id: 'v1', versionNumber: 1, content: ninjaOriginal },
+    ];
+
+    // Opening an unrelated React app rejects mismatched legacy Ninja versions
+    assert.deepEqual(selectMatchedArtifactVersions(ninjaVersions, newReactApp), []);
+
+    // Reopening the Ninja chat message (source === v1) or saved Private Artifact (source === v2) preserves history
+    assert.equal(selectMatchedArtifactVersions(ninjaVersions, ninjaOriginal).length, 2);
+    assert.equal(selectMatchedArtifactVersions(ninjaVersions, `${ninjaEdited}\r\n`).length, 2);
   });
 });

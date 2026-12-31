@@ -74,6 +74,23 @@ export function isRunnableLanguage(language?: string | null, fileName?: string |
 }
 
 /**
+ * Returns true when an artifact should default to Live Preview mode when opened
+ * (HTML, SVG, CSV, Markdown, PDF, multi-file React manifests, or runnable React code).
+ */
+export function isPreviewableArtifact(
+  code: string,
+  language?: string | null,
+  fileName?: string | null,
+  kind?: string | null
+): boolean {
+  if (kind && kind !== 'code') return true;
+  if (isHtmlRunnableLanguage(language, fileName) || isSvgRunnableLanguage(language, fileName)) {
+    return true;
+  }
+  return isArtifactManifest(code, language, fileName) || isReactRunnableCode(code, language, fileName);
+}
+
+/**
  * Escapes closing </script> sequences so embedded JS/TS source cannot break out
  * of the sandbox iframe's inline <script> wrapper.
  */

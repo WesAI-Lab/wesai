@@ -16,6 +16,7 @@ interface CodeToolbarProps {
     isCompact?: boolean;
     canOpenPanel?: boolean;
     viewMode?: 'code' | 'preview';
+    panelDefaultMode?: 'code' | 'preview';
     onViewChange?: (mode: 'code' | 'preview') => void;
     onOpenPanel?: (mode: 'code' | 'preview') => void;
     onRun?: () => void;
@@ -48,6 +49,7 @@ const CodeToolbar: React.FC<CodeToolbarProps> = ({
     isCompact = false,
     canOpenPanel = true,
     viewMode = 'code',
+    panelDefaultMode,
     onViewChange,
     onOpenPanel,
     onRun,
@@ -134,7 +136,7 @@ const CodeToolbar: React.FC<CodeToolbarProps> = ({
                 <Tooltip content={isActiveInPanel ? "Viewing in panel" : "Open in side panel"} side="left">
                     <button
                         type="button"
-                        onClick={() => onOpenPanel(isPreviewable ? 'preview' : 'code')}
+                        onClick={() => onOpenPanel(panelDefaultMode || (isPreviewable ? 'preview' : 'code'))}
                         className={clsx(
                             "flex items-center gap-1 p-1.5 rounded-lg transition-colors",
                             FOCUS_RING_CLASSES,

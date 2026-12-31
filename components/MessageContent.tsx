@@ -6,6 +6,7 @@ import MemoizedMarkdown from './MemoizedMarkdown';
 import ThinkingIndicator from './ThinkingIndicator';
 import GroundingSources from './GroundingSources';
 import { useArtifact } from '../contexts/ArtifactContext';
+import { useMessageProvenance } from '../contexts/MessageProvenanceContext';
 import { extractPrimaryPreviewableArtifact } from '../utils/artifactExtractor';
 
 interface MessageContentProps {
@@ -28,6 +29,7 @@ const MessageContent: React.FC<MessageContentProps> = ({
     onOpenNinjaGame,
 }) => {
     const { openArtifact, autoOpenArtifacts } = useArtifact();
+    const { sessionId, messageId } = useMessageProvenance();
     const wasStreamingRef = useRef(isStreaming);
 
     useEffect(() => {
@@ -38,13 +40,16 @@ const MessageContent: React.FC<MessageContentProps> = ({
         if (wasStreamingRef.current) {
             wasStreamingRef.current = false;
             if (autoOpenArtifacts && !isImage && content) {
-                const artifact = extractPrimaryPreviewableArtifact(content);
+                const artifact = extractPrimaryPreviewableArtifact(content, {
+                    sessionId,
+                    messageId,
+                });
                 if (artifact) {
                     openArtifact(artifact);
                 }
             }
         }
-    }, [isStreaming, autoOpenArtifacts, isImage, content, openArtifact]);
+    }, [isStreaming, autoOpenArtifacts, isImage, content, openArtifact, sessionId, messageId]);
     
     if (isImage) {
         return (
