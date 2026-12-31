@@ -151,6 +151,7 @@ export async function loadPrivateArtifacts(userId?: string): Promise<PrivateArti
         ...(isValidPrivateArtifactId(d.publishedTemplateId)
           ? { publishedTemplateId: d.publishedTemplateId }
           : {}),
+        ...(isValidPrivateArtifactId(d.projectId) ? { projectId: d.projectId } : {}),
         createdAt: toMillis(d.createdAt),
         updatedAt: toMillis(d.updatedAt),
       };
@@ -178,6 +179,7 @@ export interface SavePrivateArtifactInput {
   sourceSessionId?: string | null;
   sourceSessionTitle?: string | null;
   publishedTemplateId?: string | null;
+  projectId?: string | null;
 }
 
 export async function savePrivateArtifact(
@@ -206,6 +208,9 @@ export async function savePrivateArtifact(
       ? sanitized.publishedTemplateId
       : existingMatch?.publishedTemplateId;
 
+  const resolvedProjectId =
+    input.projectId !== undefined ? sanitized.projectId : existingMatch?.projectId;
+
   const now = Date.now();
   const record: PrivateArtifactRecord = {
     id,
@@ -232,6 +237,7 @@ export async function savePrivateArtifact(
         ? { sourceSessionTitle: existingMatch.sourceSessionTitle }
         : {}),
     ...(resolvedPublishedTemplateId ? { publishedTemplateId: resolvedPublishedTemplateId } : {}),
+    ...(resolvedProjectId ? { projectId: resolvedProjectId } : {}),
     createdAt: existingMatch?.createdAt ?? now,
     updatedAt: now,
   };
@@ -256,6 +262,9 @@ export async function savePrivateArtifact(
         ...(input.publishedTemplateId !== undefined
           ? { publishedTemplateId: resolvedPublishedTemplateId ?? '' }
           : {}),
+        ...(input.projectId !== undefined
+          ? { projectId: resolvedProjectId ?? '' }
+          : {}),
         updatedAt: serverTimestamp(),
       });
     } else {
@@ -272,6 +281,7 @@ export async function savePrivateArtifact(
         ...(record.sourceSessionId ? { sourceSessionId: record.sourceSessionId } : {}),
         ...(record.sourceSessionTitle ? { sourceSessionTitle: record.sourceSessionTitle } : {}),
         ...(record.publishedTemplateId ? { publishedTemplateId: record.publishedTemplateId } : {}),
+        ...(record.projectId ? { projectId: record.projectId } : {}),
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
@@ -326,6 +336,93 @@ export async function linkPrivateArtifactToTemplate(
   }
 
   return updated;
+}
+
+export async function assignPrivateArtifactToProject(
+  userId: string | undefined,
+  artifactId: string,
+  projectId: string | null
+): Promise<PrivateArtifactRecord | null> {
+  const uid = auth.currentUser?.uid || userId;
+  if (!uid || !isValidPrivateArtifactId(artifactId)) return null;
+  const trimmedProjectId = (projectId ?? '').trim();
+  const cleanProjectId =
+    trimmedProjectId && isValidPrivateArtifactId(trimmedProjectId) ? trimmedProjectId : '';
+
+  const existingLocal = readLocalCache(uid);
+  const existing = existingLocal.find((item) => item.id === artifactId);
+  if (!existing) return null;
+
+  const updated: PrivateArtifactRecord = {
+    ...existing,
+    ...(cleanProjectId ? { projectId: cleanProjectId } : { projectId: undefined }),
+    updatedAt: Date.now(),
+  };
+  if (!cleanProjectId) {
+    delete updated.projectId;
+  }
+
+  writeLocalCache(
+    uid,
+    upsertPrivateArtifactList(existingLocal, updated, MAX_FETCH_PRIVATE_ARTIFACTS)
+  );
+
+  if (!auth.currentUser || !auth.currentUser.emailVerified) {
+    return updated;
+  }
+
+  const docPath = `users/${uid}/artifacts/${artifactId}`;
+  try {
+    await updateDoc(doc(db, 'users', uid, 'artifacts', artifactId), {
+      projectId: cleanProjectId,
+      updatedAt: serverTimestamp(),
+    });
+    trackFirestoreOps('write', 1);
+  } catch (err) {
+    writeLocalCache(uid, existingLocal);
+    trackFirestoreOps('error', 1);
+    handleFirestoreError(err, OperationType.UPDATE, docPath);
+  }
+
+  return updated;
+}
+
+export async function detachProjectFromPrivateArtifacts(
+  userId: string | undefined,
+  projectId: string
+): Promise<void> {
+  const uid = auth.currentUser?.uid || userId;
+  const cleanProjectId = (projectId ?? '').trim();
+  if (!uid || !isValidPrivateArtifactId(cleanProjectId)) return;
+
+  const existingLocal = readLocalCache(uid);
+  const affected = existingLocal.filter((item) => item.projectId === cleanProjectId);
+  if (affected.length === 0) return;
+
+  const nextList = existingLocal.map((item) => {
+    if (item.projectId !== cleanProjectId) return item;
+    const copy = { ...item };
+    delete copy.projectId;
+    return copy;
+  });
+  writeLocalCache(uid, nextList);
+
+  if (!auth.currentUser || !auth.currentUser.emailVerified) return;
+
+  await Promise.all(
+    affected.map(async (item) => {
+      try {
+        await updateDoc(doc(db, 'users', uid, 'artifacts', item.id), {
+          projectId: '',
+          updatedAt: serverTimestamp(),
+        });
+        trackFirestoreOps('write', 1);
+      } catch (err) {
+        trackFirestoreOps('error', 1);
+        console.warn(`Could not detach project ${cleanProjectId} from private artifact ${item.id}:`, err);
+      }
+    })
+  );
 }
 
 export async function deletePrivateArtifact(

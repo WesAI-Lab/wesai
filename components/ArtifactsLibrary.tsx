@@ -29,8 +29,10 @@ import {
   BookmarkPlus,
   BookmarkCheck,
   Wand2,
+  FolderKanban,
 } from 'lucide-react';
-import { Session, Message, MessageType } from '../types';
+import { Session, Message, MessageType, Project } from '../types';
+import { PROJECT_COLOR_META } from '../utils/projectUtils';
 import { useArtifact } from '../contexts/ArtifactContext';
 import { useWorkspaceLayout } from '../contexts/WorkspaceLayoutContext';
 import { useConfirm } from '../contexts/ConfirmationContext';
@@ -93,6 +95,7 @@ import { computeArtifactKey } from '../services/artifactVersionService';
 interface ArtifactsLibraryProps {
   userId?: string;
   sessions: Session[];
+  projects?: Project[];
   sessionActions: {
     setSessionMessages: (sessionId: string, messages: Message[]) => Promise<void>;
   };
@@ -100,9 +103,14 @@ interface ArtifactsLibraryProps {
   isPrivateArtifactsLoading?: boolean;
   onReloadPrivateArtifacts?: () => Promise<PrivateArtifactRecord[]>;
   onSavePrivateArtifact?: (input: SavePrivateArtifactInput) => Promise<PrivateArtifactRecord>;
+  onAssignPrivateArtifactToProject?: (
+    artifactId: string,
+    projectId: string | null
+  ) => Promise<PrivateArtifactRecord | null>;
   onDeletePrivateArtifact?: (artifactId: string) => Promise<void>;
   onUsePrivateArtifactInChat?: (record: PrivateArtifactRecord) => void;
   onJumpToSession: (sessionId: string) => void;
+  onOpenProject?: (projectId: string) => void;
   onPreviewImage: (src: string) => void;
   onNewSession: () => void;
   onOpenTemplates?: () => void;
@@ -177,14 +185,17 @@ function formatRelativeDate(ts: number): string {
 const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
   userId,
   sessions,
+  projects = [],
   sessionActions,
   privateArtifacts,
   isPrivateArtifactsLoading = false,
   onReloadPrivateArtifacts,
   onSavePrivateArtifact,
+  onAssignPrivateArtifactToProject,
   onDeletePrivateArtifact,
   onUsePrivateArtifactInChat,
   onJumpToSession,
+  onOpenProject,
   onPreviewImage,
   onNewSession,
   onOpenTemplates,
@@ -195,6 +206,7 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
   const confirm = useConfirm();
   const { addToast } = useToast();
   const [filter, setFilter] = useState<FilterKey>('all');
+  const [projectFilter, setProjectFilter] = useState<string>('all');
   const [search, setSearch] = useState('');
   const [sortMode, setSortMode] = useState<LibrarySortMode>('newest');
   const [favoritesOnly, setFavoritesOnly] = useState(false);
@@ -312,6 +324,17 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
     [userTemplates]
   );
   const sessionIdSet = useMemo(() => new Set(sessions.map((s) => s.id)), [sessions]);
+  const projectById = useMemo(
+    () => new Map(projects.map((p) => [p.id, p])),
+    [projects]
+  );
+  const sessionProjectById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const s of sessions) {
+      if (s.projectId) map.set(s.id, s.projectId);
+    }
+    return map;
+  }, [sessions]);
 
   const savedItems = useMemo<LibraryDisplayArtifactItem[]>(
     () => privateRecords.map(privateArtifactToLibraryItem),
@@ -462,6 +485,15 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
     const matches = activeCollection.filter((item) => {
       if (filter !== 'all' && item.kind !== filter) return false;
       if (favoritesOnly && !favoriteIds.has(item.id)) return false;
+      if (projectFilter !== 'all') {
+        const itemProjectId =
+          item.projectId || (item.sessionId ? sessionProjectById.get(item.sessionId) || '' : '');
+        if (projectFilter === 'unassigned') {
+          if (itemProjectId) return false;
+        } else if (itemProjectId !== projectFilter) {
+          return false;
+        }
+      }
       if (!q) return true;
       return (
         item.title.toLowerCase().includes(q) ||
@@ -472,7 +504,7 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
       );
     });
     return sortLibraryItems(matches, sortMode, favoriteIds);
-  }, [activeCollection, filter, favoritesOnly, favoriteIds, search, sortMode]);
+  }, [activeCollection, filter, projectFilter, sessionProjectById, favoritesOnly, favoriteIds, search, sortMode]);
 
   const handleOpenItem = useCallback(
     (item: LibraryDisplayArtifactItem) => {
@@ -487,6 +519,8 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
           return;
         }
       }
+      const fallbackProjectId =
+        item.projectId || (item.sessionId ? sessionProjectById.get(item.sessionId) : undefined);
       openArtifact({
         id: item.id,
         artifactKey: computeArtifactKey({
@@ -496,6 +530,7 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
           fileName: item.fileName,
           title: item.title,
         }),
+        ...(fallbackProjectId ? { projectId: fallbackProjectId } : {}),
         title: item.title,
         language: item.language,
         kind: item.kind,
@@ -508,7 +543,7 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
         timestamp: item.timestamp,
       });
     },
-    [onPreviewImage, privateRecordById, openArtifact]
+    [onPreviewImage, privateRecordById, sessionProjectById, openArtifact]
   );
 
   const handleCopy = useCallback(async (item: LibraryArtifactItem, e: React.MouseEvent) => {
@@ -621,6 +656,9 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
         title: item.title,
       });
       const existingPrivate = key ? privateByArtifactKey.get(key) : undefined;
+      const inheritedProjectId = item.sessionId
+        ? sessionProjectById.get(item.sessionId) ?? null
+        : null;
       setSavingPrivateId(item.id);
       try {
         const saved = await onSavePrivateArtifact({
@@ -634,6 +672,7 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
           content: item.content,
           sourceSessionId: item.sessionId,
           sourceSessionTitle: item.sessionTitle,
+          ...(inheritedProjectId && !existingPrivate ? { projectId: inheritedProjectId } : {}),
         });
         addToast(
           existingPrivate
@@ -656,7 +695,29 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
         setSavingPrivateId((prev) => (prev === item.id ? null : prev));
       }
     },
-    [onSavePrivateArtifact, privateByArtifactKey, userId, addToast]
+    [onSavePrivateArtifact, privateByArtifactKey, sessionProjectById, userId, addToast]
+  );
+
+  const handleAssignProjectOnCard = useCallback(
+    async (record: PrivateArtifactRecord, nextProjectId: string | null) => {
+      if (!onAssignPrivateArtifactToProject) return;
+      try {
+        await onAssignPrivateArtifactToProject(record.id, nextProjectId);
+        const targetProj = nextProjectId ? projectById.get(nextProjectId) : undefined;
+        addToast(
+          targetProj
+            ? `Assigned "${record.title}" to "${targetProj.name}"`
+            : `Removed "${record.title}" from project folder`,
+          targetProj ? 'success' : 'info'
+        );
+      } catch (err) {
+        addToast(
+          err instanceof Error ? err.message : 'Could not update project assignment.',
+          'error'
+        );
+      }
+    },
+    [onAssignPrivateArtifactToProject, projectById, addToast]
   );
 
   const handleOneClickUpdateTemplate = useCallback(
@@ -1057,6 +1118,22 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
                 )}
               </button>
             </Tooltip>
+            {projects.length > 0 && (
+              <select
+                value={projectFilter}
+                onChange={(e) => setProjectFilter(e.target.value)}
+                aria-label="Filter artifacts by project"
+                className="min-h-[40px] sm:min-h-0 max-w-[150px] bg-zinc-100 dark:bg-white/5 border border-zinc-200 dark:border-white/10 focus:bg-white dark:focus:bg-[#121215] focus:border-primary rounded-xl px-2.5 py-2 sm:py-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-200 focus:outline-none transition-colors shrink-0 truncate"
+              >
+                <option value="all">All projects</option>
+                <option value="unassigned">No project</option>
+                {projects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            )}
             <select
               value={sortMode}
               onChange={(e) => setSortMode(e.target.value as LibrarySortMode)}
@@ -1071,7 +1148,7 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
             </select>
           </div>
           <span role="status" aria-live="polite" aria-atomic="true" className="sr-only">
-            {search.trim() || filter !== 'all' || favoritesOnly
+            {search.trim() || filter !== 'all' || projectFilter !== 'all' || favoritesOnly
               ? `Showing ${filteredItems.length} ${filteredItems.length === 1 ? 'artifact' : 'artifacts'}`
               : ''}
           </span>
@@ -1348,6 +1425,15 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
                 );
                 const kindLabel = item.kind === 'code' ? (item.language || 'Code') : meta.label;
                 const canJumpToSourceSession = Boolean(item.sessionId && sessionIdSet.has(item.sessionId));
+                const cardProjectId = item.isPrivateSaved
+                  ? privateRecord?.projectId
+                  : item.sessionId
+                    ? sessionProjectById.get(item.sessionId)
+                    : undefined;
+                const assignedProject = cardProjectId ? projectById.get(cardProjectId) : undefined;
+                const projectColorMeta = assignedProject
+                  ? PROJECT_COLOR_META[assignedProject.color] || PROJECT_COLOR_META.indigo
+                  : null;
 
                 return (
                   <article
@@ -1423,6 +1509,71 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
                           </button>
                         </Tooltip>
                       </div>
+
+                      {projects.length > 0 && (item.isPrivateSaved && privateRecord && onAssignPrivateArtifactToProject ? (
+                        <div
+                          className="flex items-center justify-between gap-2 text-[11px] min-w-0"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            {assignedProject && projectColorMeta ? (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onOpenProject?.(assignedProject.id);
+                                }}
+                                className="inline-flex items-center gap-1.5 font-medium text-zinc-700 dark:text-zinc-200 hover:text-accent-ink truncate"
+                                title={`Open project "${assignedProject.name}"`}
+                              >
+                                <span
+                                  className={clsx('w-2 h-2 rounded-full shrink-0', projectColorMeta.dotClass)}
+                                  aria-hidden="true"
+                                />
+                                <span className="truncate">{assignedProject.name}</span>
+                              </button>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 text-zinc-400 dark:text-zinc-500 truncate">
+                                <FolderKanban size={11} aria-hidden="true" />
+                                <span>No project</span>
+                              </span>
+                            )}
+                          </div>
+                          <select
+                            value={privateRecord.projectId || ''}
+                            onChange={(e) => {
+                              e.stopPropagation();
+                              void handleAssignProjectOnCard(privateRecord, e.target.value || null);
+                            }}
+                            aria-label={`Assign ${item.title} to a project`}
+                            className="max-w-[130px] rounded-lg border border-zinc-200/80 dark:border-white/10 bg-zinc-50 dark:bg-[#0d0d10] px-2 py-0.5 text-[11px] text-zinc-700 dark:text-zinc-200 focus:outline-none focus:border-primary truncate"
+                          >
+                            <option value="">Move to folder…</option>
+                            {projects.map((p) => (
+                              <option key={p.id} value={p.id}>
+                                {p.name}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      ) : assignedProject && projectColorMeta ? (
+                        <div className="flex items-center gap-1.5 text-[11px] min-w-0">
+                          <span
+                            className={clsx('w-2 h-2 rounded-full shrink-0', projectColorMeta.dotClass)}
+                            aria-hidden="true"
+                          />
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onOpenProject?.(assignedProject.id);
+                            }}
+                            className="font-medium text-zinc-600 dark:text-zinc-300 hover:text-accent-ink truncate"
+                          >
+                            {assignedProject.name}
+                          </button>
+                        </div>
+                      ) : null)}
 
                       <div className="mt-auto pt-2.5 border-t border-zinc-100 dark:border-white/5 flex items-center justify-between gap-2">
                         {item.isPrivateSaved && privateRecord && onUsePrivateArtifactInChat ? (

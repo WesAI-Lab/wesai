@@ -57,6 +57,7 @@ import {
 } from '../services/templateService';
 import { getCachedPrivateArtifacts } from '../services/privateArtifactService';
 import { downloadMultiFileAppZip, isMultiFileManifestArtifact } from '../utils/artifactZipUtils';
+import type { Project } from '../types';
 
 const MIN_WIDTH = ARTIFACT_MIN_WIDTH_PX;
 
@@ -71,6 +72,8 @@ function escapeHtml(text: string): string {
 interface ArtifactPanelProps {
   userId?: string;
   reservedSidebarWidth?: number;
+  projects?: Project[];
+  currentProjectId?: string | null;
   onSaveToLibrary?: (
     artifact: ArtifactItem,
     newContent: string,
@@ -79,6 +82,7 @@ interface ArtifactPanelProps {
       newLanguage?: string;
       newKind?: Exclude<ArtifactItem['kind'], 'pdf'>;
       versionNote?: string;
+      projectId?: string | null;
     }
   ) => Promise<void>;
   onTemplatePublished?: () => void;
@@ -87,6 +91,8 @@ interface ArtifactPanelProps {
 const ArtifactPanel: React.FC<ArtifactPanelProps> = ({
   userId,
   reservedSidebarWidth = 0,
+  projects = [],
+  currentProjectId = null,
   onSaveToLibrary,
   onTemplatePublished,
 }) => {
@@ -638,7 +644,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({
   }, [activeArtifact, isEditableArtifact, isSavingToLibrary]);
 
   const handleConfirmSaveToLibrary = useCallback(
-    async (info: ResolvedArtifactFileInfo, note: string) => {
+    async (info: ResolvedArtifactFileInfo, note: string, projectId: string | null) => {
       if (!activeArtifact || !isEditableArtifact || isSavingToLibrary) return;
       const contentToSave = isEditing ? draftContent : activeArtifact.content;
 
@@ -650,6 +656,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({
             newLanguage: info.language,
             newKind: info.kind,
             versionNote: note || undefined,
+            projectId,
           });
         }
         originalContentRef.current = contentToSave;
@@ -659,6 +666,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({
           language: info.language,
           kind: info.kind,
           content: contentToSave,
+          projectId: projectId || undefined,
         });
         setDraftContent(contentToSave);
         setVersionNote('');
@@ -1331,6 +1339,11 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({
             kind={activeArtifact.kind}
             language={activeArtifact.language || 'text'}
             initialVersionNote={versionNote}
+            projects={projects}
+            initialProjectId={
+              activeArtifact.projectId ??
+              (activeArtifact.privateArtifactId ? null : currentProjectId)
+            }
             isSaving={isSavingToLibrary}
             isUpdatingPrivate={Boolean(activeArtifact.privateArtifactId)}
             onConfirmSave={handleConfirmSaveToLibrary}

@@ -166,14 +166,32 @@ export function useWorkspaceSessionActions({
   );
 
   const handleLoadTemplate = useCallback(
-    async (template: LoadableTemplate, openPanelArtifact: (item: ArtifactItem) => void) => {
+    async (
+      template: LoadableTemplate,
+      openPanelArtifact: (item: ArtifactItem) => void,
+      options?: { projectId?: string | null; toastMessage?: string }
+    ) => {
       setActiveViewChat();
       closeMobileSidebar();
 
+      const targetProj = options?.projectId
+        ? projects.find((p) => p.id === options.projectId)
+        : undefined;
+      const targetProjId = targetProj?.id || '';
+      const currentProjId = currentSession?.projectId || '';
+
       let targetSessionId = currentSessionId;
-      const needsNewChatSession = !targetSessionId || currentMode === AppMode.LIVE;
+      const needsNewChatSession =
+        !targetSessionId ||
+        currentMode === AppMode.LIVE ||
+        (Boolean(targetProjId) && currentProjId !== targetProjId);
       if (needsNewChatSession) {
-        const { session } = await sessionActions.openOrReuseEmptySession(userName, AppMode.CHAT);
+        const { session } = await sessionActions.openOrReuseEmptySession(
+          userName,
+          AppMode.CHAT,
+          targetProjId || undefined,
+          targetProj?.presetTags
+        );
         targetSessionId = session.id;
       }
       if (!targetSessionId) return;
@@ -211,15 +229,31 @@ export function useWorkspaceSessionActions({
         initialView: isAutoPreview ? 'preview' : 'code',
         sessionId: targetSessionId,
         messageId: modelMsg.id,
+        ...(targetProjId ? { projectId: targetProjId } : {}),
       };
       if (needsNewChatSession) {
         requestAnimationFrame(() => openPanelArtifact(artifactItem));
       } else {
         openPanelArtifact(artifactItem);
       }
-      addToast(`Loaded ${template.title}`, 'success');
+      addToast(
+        options?.toastMessage ||
+          (targetProj ? `Loaded ${template.title} in "${targetProj.name}"` : `Loaded ${template.title}`),
+        'success'
+      );
     },
-    [currentSessionId, currentMode, userName, sessionActions, closeMobileSidebar, setActiveViewChat, isAtBottomRef, addToast]
+    [
+      currentSessionId,
+      currentSession?.projectId,
+      currentMode,
+      projects,
+      userName,
+      sessionActions,
+      closeMobileSidebar,
+      setActiveViewChat,
+      isAtBottomRef,
+      addToast,
+    ]
   );
 
   const handleInsertDecisionSummary = useCallback(

@@ -19,6 +19,7 @@ export interface PrivateArtifactRecord {
   sourceSessionId?: string;
   sourceSessionTitle?: string;
   publishedTemplateId?: string;
+  projectId?: string;
   createdAt: number;
   updatedAt: number;
 }
@@ -71,6 +72,7 @@ export interface SanitizedPrivateArtifactPayload {
   sourceSessionId?: string;
   sourceSessionTitle?: string;
   publishedTemplateId?: string;
+  projectId?: string;
 }
 
 export function sanitizePrivateArtifactInput(input: {
@@ -83,6 +85,7 @@ export function sanitizePrivateArtifactInput(input: {
   sourceSessionId?: string | null;
   sourceSessionTitle?: string | null;
   publishedTemplateId?: string | null;
+  projectId?: string | null;
 }): SanitizedPrivateArtifactPayload {
   const cleanContent = (input.content ?? '').slice(0, PRIVATE_ARTIFACT_MAX_CONTENT_LEN);
   if (!cleanContent.trim()) {
@@ -124,6 +127,8 @@ export function sanitizePrivateArtifactInput(input: {
   const publishedTemplateId = isValidPrivateArtifactId(rawPublishedTemplateId)
     ? rawPublishedTemplateId
     : undefined;
+  const rawProjectId = (input.projectId ?? '').trim();
+  const projectId = isValidPrivateArtifactId(rawProjectId) ? rawProjectId : undefined;
 
   return {
     title,
@@ -135,6 +140,7 @@ export function sanitizePrivateArtifactInput(input: {
     ...(sourceSessionId ? { sourceSessionId } : {}),
     ...(sourceSessionTitle ? { sourceSessionTitle } : {}),
     ...(publishedTemplateId ? { publishedTemplateId } : {}),
+    ...(projectId ? { projectId } : {}),
   };
 }
 
@@ -145,6 +151,7 @@ export function privateArtifactToArtifactItem(
     id: `private:${record.id}`,
     privateArtifactId: record.id,
     publishedTemplateId: record.publishedTemplateId,
+    ...(record.projectId ? { projectId: record.projectId } : {}),
     artifactKey: record.artifactKey,
     title: record.title || record.fileName,
     language: record.language || 'text',
@@ -162,6 +169,7 @@ export function privateArtifactToArtifactItem(
 export interface LibraryDisplayArtifactItem extends LibraryArtifactItem {
   privateArtifactId?: string;
   publishedTemplateId?: string;
+  projectId?: string;
   artifactKey?: string;
   note?: string;
   isPrivateSaved?: boolean;
@@ -174,6 +182,7 @@ export function privateArtifactToLibraryItem(
     id: `private:${record.id}`,
     privateArtifactId: record.id,
     publishedTemplateId: record.publishedTemplateId,
+    ...(record.projectId ? { projectId: record.projectId } : {}),
     artifactKey: record.artifactKey,
     isPrivateSaved: true,
     note: record.note,
@@ -235,4 +244,29 @@ export function buildCombinedSearchArtifacts(
   return [...savedItems, ...sessionArtifacts].sort(
     (a, b) => (b.timestamp || 0) - (a.timestamp || 0)
   );
+}
+
+export function countPrivateArtifactsByProject(
+  privateArtifacts: readonly PrivateArtifactRecord[]
+): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const record of privateArtifacts) {
+    if (record.projectId) {
+      counts.set(record.projectId, (counts.get(record.projectId) ?? 0) + 1);
+    }
+  }
+  return counts;
+}
+
+export function filterPrivateArtifactsByProject(
+  privateArtifacts: readonly PrivateArtifactRecord[],
+  projectFilter: string
+): PrivateArtifactRecord[] {
+  if (!projectFilter || projectFilter === 'all') {
+    return [...privateArtifacts];
+  }
+  if (projectFilter === 'unassigned') {
+    return privateArtifacts.filter((item) => !item.projectId);
+  }
+  return privateArtifacts.filter((item) => item.projectId === projectFilter);
 }

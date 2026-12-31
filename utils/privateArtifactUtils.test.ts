@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildCombinedSearchArtifacts,
+  countPrivateArtifactsByProject,
+  filterPrivateArtifactsByProject,
   isValidPrivateArtifactId,
   normalizePrivateArtifactKind,
   PRIVATE_ARTIFACT_MAX_CONTENT_LEN,
@@ -156,4 +158,43 @@ test('buildCombinedSearchArtifacts merges saved private artifacts with chat arti
   assert.equal(merged.length, 2);
   assert.equal(merged[0].id, 'chat-art-1');
   assert.equal(merged[1].privateArtifactId, 'pa_123456');
+});
+
+test('projectId is validated, propagated to panel/library items, counted, and filtered accurately', () => {
+  const sanitizedValid = sanitizePrivateArtifactInput({
+    title: 'Project App',
+    content: '<div>ok</div>',
+    kind: 'html',
+    projectId: 'proj_launch-2026',
+  });
+  assert.equal(sanitizedValid.projectId, 'proj_launch-2026');
+
+  const sanitizedInvalid = sanitizePrivateArtifactInput({
+    title: 'Bad Project',
+    content: '<div>ok</div>',
+    projectId: 'bad/proj$id',
+  });
+  assert.equal(sanitizedInvalid.projectId, undefined);
+
+  const inProjA: PrivateArtifactRecord = { ...SAMPLE_RECORD, id: 'pa_a', projectId: 'proj_a' };
+  const inProjA2: PrivateArtifactRecord = { ...SAMPLE_RECORD, id: 'pa_a2', projectId: 'proj_a' };
+  const unassigned: PrivateArtifactRecord = { ...SAMPLE_RECORD, id: 'pa_none' };
+
+  assert.equal(privateArtifactToArtifactItem(inProjA).projectId, 'proj_a');
+  assert.equal(privateArtifactToLibraryItem(inProjA).projectId, 'proj_a');
+  assert.equal(privateArtifactToLibraryItem(unassigned).projectId, undefined);
+
+  const counts = countPrivateArtifactsByProject([inProjA, inProjA2, unassigned]);
+  assert.equal(counts.get('proj_a'), 2);
+  assert.equal(counts.size, 1);
+
+  assert.equal(filterPrivateArtifactsByProject([inProjA, inProjA2, unassigned], 'all').length, 3);
+  assert.deepEqual(
+    filterPrivateArtifactsByProject([inProjA, inProjA2, unassigned], 'unassigned').map((i) => i.id),
+    ['pa_none']
+  );
+  assert.deepEqual(
+    filterPrivateArtifactsByProject([inProjA, inProjA2, unassigned], 'proj_a').map((i) => i.id),
+    ['pa_a', 'pa_a2']
+  );
 });

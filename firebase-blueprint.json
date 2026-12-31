@@ -506,6 +506,12 @@
           "pattern": "^[a-zA-Z0-9_\\-]*$",
           "description": "Optional linked UserTemplate ID published from this private artifact."
         },
+        "projectId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]*$",
+          "description": "Optional project folder ID organizing this saved private artifact."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",

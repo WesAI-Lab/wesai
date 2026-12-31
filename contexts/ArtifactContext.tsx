@@ -8,6 +8,7 @@ export interface ArtifactItem {
   id: string;
   privateArtifactId?: string;
   publishedTemplateId?: string;
+  projectId?: string;
   title: string;
   language: string;
   kind: ArtifactKind;
@@ -47,7 +48,7 @@ interface ArtifactContextValue {
   minimizeArtifact: () => void;
   reopenArtifact: () => void;
   updateActiveArtifactContent: (content: string) => void;
-  updateActiveArtifactMeta: (meta: Partial<Pick<ArtifactItem, 'privateArtifactId' | 'publishedTemplateId' | 'artifactKey' | 'title' | 'fileName' | 'language' | 'kind' | 'content' | 'sessionId' | 'sessionTitle' | 'messageId'>>) => void;
+  updateActiveArtifactMeta: (meta: Partial<Pick<ArtifactItem, 'privateArtifactId' | 'publishedTemplateId' | 'projectId' | 'artifactKey' | 'title' | 'fileName' | 'language' | 'kind' | 'content' | 'sessionId' | 'sessionTitle' | 'messageId'>>) => void;
   closeArtifact: () => void;
   autoOpenArtifacts: boolean;
   setAutoOpenArtifacts: (enabled: boolean) => void;
@@ -118,7 +119,7 @@ export const ArtifactProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   }, []);
 
   const updateActiveArtifactMeta = useCallback(
-    (meta: Partial<Pick<ArtifactItem, 'privateArtifactId' | 'publishedTemplateId' | 'artifactKey' | 'title' | 'fileName' | 'language' | 'kind' | 'content' | 'sessionId' | 'sessionTitle' | 'messageId'>>) => {
+    (meta: Partial<Pick<ArtifactItem, 'privateArtifactId' | 'publishedTemplateId' | 'projectId' | 'artifactKey' | 'title' | 'fileName' | 'language' | 'kind' | 'content' | 'sessionId' | 'sessionTitle' | 'messageId'>>) => {
       setActiveArtifact((prev) => (prev ? { ...prev, ...meta } : prev));
     },
     []

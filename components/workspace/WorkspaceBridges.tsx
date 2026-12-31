@@ -7,6 +7,10 @@ import type { BackgroundJobRecord } from '../../services/backgroundJobService';
 import type { BackgroundJobPreset } from '../../utils/backgroundJobUtils';
 import type { LibraryArtifactItem } from '../../utils/artifactExtractor';
 import { isPreviewableArtifact } from '../../utils/sandboxUtils';
+import {
+  privateArtifactToArtifactItem,
+  type PrivateArtifactRecord,
+} from '../../utils/privateArtifactUtils';
 
 const ArtifactPanel = React.lazy(() => import('../ArtifactPanel'));
 const TemplateLibraryView = React.lazy(() => import('../TemplateLibraryView'));
@@ -25,6 +29,8 @@ export const ArtifactSessionSync: React.FC<{ sessionId: string | null }> = ({ se
 export const LazyArtifactPanel: React.FC<{
   userId: string;
   reservedSidebarWidth: number;
+  projects?: Project[];
+  currentProjectId?: string | null;
   onSaveToLibrary?: (
     artifact: ArtifactItem,
     newContent: string,
@@ -33,10 +39,11 @@ export const LazyArtifactPanel: React.FC<{
       newLanguage?: string;
       newKind?: Exclude<ArtifactItem['kind'], 'pdf'>;
       versionNote?: string;
+      projectId?: string | null;
     }
   ) => Promise<void>;
   onTemplatePublished?: () => void;
-}> = ({ userId, reservedSidebarWidth, onSaveToLibrary, onTemplatePublished }) => {
+}> = ({ userId, reservedSidebarWidth, projects, currentProjectId, onSaveToLibrary, onTemplatePublished }) => {
   const { activeArtifact } = useArtifact();
   const [hasEverOpened, setHasEverOpened] = useState(() => Boolean(activeArtifact));
 
@@ -55,6 +62,8 @@ export const LazyArtifactPanel: React.FC<{
       <ArtifactPanel
         userId={userId}
         reservedSidebarWidth={reservedSidebarWidth}
+        projects={projects}
+        currentProjectId={currentProjectId}
         onSaveToLibrary={onSaveToLibrary}
         onTemplatePublished={onTemplatePublished}
       />
@@ -83,6 +92,7 @@ export const ProjectsBridge: React.FC<{
   userId: string;
   projects: Project[];
   sessions: Session[];
+  privateArtifacts?: PrivateArtifactRecord[];
   isLoading: boolean;
   initialProjectId: string | null;
   workspaceRecallEnabled: boolean;
@@ -91,6 +101,12 @@ export const ProjectsBridge: React.FC<{
   onEditProject: (id: string, draft: ProjectDraftInput) => Promise<Project>;
   onRemoveProject: (id: string) => Promise<void>;
   onDetachProjectFromSessions: (projectId: string) => Promise<void>;
+  onDetachProjectFromPrivateArtifacts?: (projectId: string) => Promise<void>;
+  onAssignPrivateArtifactToProject?: (
+    artifactId: string,
+    projectId: string | null
+  ) => Promise<PrivateArtifactRecord | null>;
+  onUsePrivateArtifactInChat?: (record: PrivateArtifactRecord, projectId?: string) => void;
   onStartChatInProject: (projectId: string) => void;
   onOpenSession: (sessionId: string) => void;
   onAssignSessionToProject: (sessionId: string, projectId: string | null) => Promise<string>;
@@ -103,6 +119,7 @@ export const ProjectsBridge: React.FC<{
   userId,
   projects,
   sessions,
+  privateArtifacts = [],
   isLoading,
   initialProjectId,
   workspaceRecallEnabled,
@@ -111,6 +128,9 @@ export const ProjectsBridge: React.FC<{
   onEditProject,
   onRemoveProject,
   onDetachProjectFromSessions,
+  onDetachProjectFromPrivateArtifacts,
+  onAssignPrivateArtifactToProject,
+  onUsePrivateArtifactInChat,
   onStartChatInProject,
   onOpenSession,
   onAssignSessionToProject,
@@ -143,12 +163,19 @@ export const ProjectsBridge: React.FC<{
     },
     [onPreviewImage, openArtifact]
   );
+  const handleOpenPrivateArtifact = useCallback(
+    (record: PrivateArtifactRecord) => {
+      openArtifact(privateArtifactToArtifactItem(record));
+    },
+    [openArtifact]
+  );
   return (
     <Suspense fallback={<LoadingScreen status="Loading Projects Workspace..." />}>
       <ProjectsView
         userId={userId}
         projects={projects}
         sessions={sessions}
+        privateArtifacts={privateArtifacts}
         isLoading={isLoading}
         initialProjectId={initialProjectId}
         workspaceRecallEnabled={workspaceRecallEnabled}
@@ -157,6 +184,10 @@ export const ProjectsBridge: React.FC<{
         onEditProject={onEditProject}
         onRemoveProject={onRemoveProject}
         onDetachProjectFromSessions={onDetachProjectFromSessions}
+        onDetachProjectFromPrivateArtifacts={onDetachProjectFromPrivateArtifacts}
+        onAssignPrivateArtifactToProject={onAssignPrivateArtifactToProject}
+        onUsePrivateArtifactInChat={onUsePrivateArtifactInChat}
+        onOpenPrivateArtifact={handleOpenPrivateArtifact}
         onStartChatInProject={onStartChatInProject}
         onOpenSession={onOpenSession}
         onAssignSessionToProject={onAssignSessionToProject}
@@ -242,12 +273,14 @@ export const CommandPaletteBridge: React.FC<{
           const displayItem = item as typeof item & {
             privateArtifactId?: string;
             publishedTemplateId?: string;
+            projectId?: string;
             artifactKey?: string;
           };
           openArtifact({
             id: item.id,
             privateArtifactId: displayItem.privateArtifactId,
             publishedTemplateId: displayItem.publishedTemplateId,
+            projectId: displayItem.projectId,
             artifactKey: displayItem.artifactKey,
             title: item.title,
             language: item.language,

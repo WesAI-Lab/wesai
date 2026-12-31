@@ -275,6 +275,7 @@ export function useWorkspaceArtifactSync({
         newLanguage?: string;
         newKind?: Exclude<ArtifactItem['kind'], 'pdf'>;
         versionNote?: string;
+        projectId?: string | null;
       }
     ) => {
       const nextFileName = options?.newFileName ?? artifact.fileName;
@@ -357,6 +358,13 @@ export function useWorkspaceArtifactSync({
           title: artifact.title,
         });
 
+      const resolvedProjectId =
+        options?.projectId !== undefined
+          ? options.projectId
+          : artifact.projectId !== undefined
+            ? artifact.projectId
+            : (session?.projectId ?? null);
+
       const savedPrivate = await savePrivateArtifact({
         userId,
         existingId: artifact.privateArtifactId,
@@ -369,6 +377,7 @@ export function useWorkspaceArtifactSync({
         note: options?.versionNote?.trim(),
         sourceSessionId: session?.id || artifact.sessionId,
         sourceSessionTitle: session?.title || artifact.sessionTitle,
+        projectId: resolvedProjectId,
       });
 
       try {
@@ -404,6 +413,7 @@ export function useWorkspaceArtifactSync({
       updateActiveArtifactMeta({
         privateArtifactId: savedPrivate.id,
         publishedTemplateId: savedPrivate.publishedTemplateId,
+        projectId: savedPrivate.projectId,
         artifactKey: savedPrivate.artifactKey,
         title: savedPrivate.title,
         fileName: savedPrivate.fileName,

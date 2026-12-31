@@ -233,7 +233,7 @@ service cloud.firestore {
 
     function isValidPrivateArtifact(data, userId, artifactId) {
       return data.keys().hasAll(['id', 'userId', 'artifactKey', 'title', 'fileName', 'kind', 'language', 'content', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['id', 'userId', 'artifactKey', 'title', 'fileName', 'kind', 'language', 'content', 'note', 'sourceSessionId', 'sourceSessionTitle', 'publishedTemplateId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'artifactKey', 'title', 'fileName', 'kind', 'language', 'content', 'note', 'sourceSessionId', 'sourceSessionTitle', 'publishedTemplateId', 'projectId', 'createdAt', 'updatedAt'])
         && data.id is string && data.id == artifactId && isValidId(data.id)
         && data.userId is string && data.userId == userId && data.userId == request.auth.uid && isValidId(data.userId)
         && data.artifactKey is string && isValidId(data.artifactKey)
@@ -246,6 +246,7 @@ service cloud.firestore {
         && (!('sourceSessionId' in data) || (data.sourceSessionId is string && data.sourceSessionId.size() <= 128 && (data.sourceSessionId == '' || isValidId(data.sourceSessionId))))
         && (!('sourceSessionTitle' in data) || (data.sourceSessionTitle is string && data.sourceSessionTitle.size() <= 120))
         && (!('publishedTemplateId' in data) || (data.publishedTemplateId is string && data.publishedTemplateId.size() <= 128 && (data.publishedTemplateId == '' || isValidId(data.publishedTemplateId))))
+        && (!('projectId' in data) || (data.projectId is string && data.projectId.size() <= 128 && (data.projectId == '' || isValidId(data.projectId))))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -737,7 +738,7 @@ service cloud.firestore {
           && incoming().artifactKey == existing().artifactKey
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
-          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'fileName', 'kind', 'language', 'content', 'note', 'publishedTemplateId', 'updatedAt']);
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'fileName', 'kind', 'language', 'content', 'note', 'publishedTemplateId', 'projectId', 'updatedAt']);
 
         allow delete: if isValidId(userId) && isValidId(artifactId)
           && isVerifiedOwner(userId)

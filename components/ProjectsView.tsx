@@ -25,6 +25,8 @@ import {
   Globe,
   Shapes,
   Image as ImageIcon,
+  BookmarkCheck,
+  Wand2,
 } from 'lucide-react';
 import clsx from 'clsx';
 import WorkspaceViewShell from './WorkspaceViewShell';
@@ -49,6 +51,11 @@ import {
   extractArtifactsFromSessions,
   type LibraryArtifactItem,
 } from '../utils/artifactExtractor';
+import {
+  countPrivateArtifactsByProject,
+  privateArtifactToLibraryItem,
+  type PrivateArtifactRecord,
+} from '../utils/privateArtifactUtils';
 import { getCachedMemories, MEMORIES_CHANGE_EVENT } from '../services/memoryService';
 import { filterProjectsForList, findProjectMemories } from '../utils/projectInsights';
 import { MAX_TAG_LENGTH } from '../utils/sessionUtils';
@@ -60,6 +67,7 @@ interface ProjectsViewProps {
   userId?: string;
   projects: Project[];
   sessions: Session[];
+  privateArtifacts?: PrivateArtifactRecord[];
   isLoading: boolean;
   initialProjectId?: string | null;
   workspaceRecallEnabled: boolean;
@@ -68,6 +76,13 @@ interface ProjectsViewProps {
   onEditProject: (id: string, draft: ProjectDraftInput) => Promise<Project>;
   onRemoveProject: (id: string) => Promise<void>;
   onDetachProjectFromSessions: (projectId: string) => Promise<void>;
+  onDetachProjectFromPrivateArtifacts?: (projectId: string) => Promise<void>;
+  onAssignPrivateArtifactToProject?: (
+    artifactId: string,
+    projectId: string | null
+  ) => Promise<PrivateArtifactRecord | null>;
+  onUsePrivateArtifactInChat?: (record: PrivateArtifactRecord, projectId?: string) => void;
+  onOpenPrivateArtifact?: (record: PrivateArtifactRecord) => void;
   onStartChatInProject: (projectId: string) => void;
   onOpenSession: (sessionId: string) => void;
   onAssignSessionToProject: (sessionId: string, projectId: string | null) => Promise<string>;
@@ -96,6 +111,7 @@ const ProjectsView: React.FC<ProjectsViewProps> = ({
   userId,
   projects,
   sessions,
+  privateArtifacts = [],
   isLoading,
   initialProjectId = null,
   workspaceRecallEnabled,
@@ -104,6 +120,10 @@ const ProjectsView: React.FC<ProjectsViewProps> = ({
   onEditProject,
   onRemoveProject,
   onDetachProjectFromSessions,
+  onDetachProjectFromPrivateArtifacts,
+  onAssignPrivateArtifactToProject,
+  onUsePrivateArtifactInChat,
+  onOpenPrivateArtifact,
   onStartChatInProject,
   onOpenSession,
   onAssignSessionToProject,
@@ -131,6 +151,8 @@ const ProjectsView: React.FC<ProjectsViewProps> = ({
   const [expandedTemplateIds, setExpandedTemplateIds] = useState<Record<string, boolean>>({});
   const [attachSessionId, setAttachSessionId] = useState('');
   const [isAttachDropdownOpen, setIsAttachDropdownOpen] = useState(false);
+  const [attachArtifactId, setAttachArtifactId] = useState('');
+  const [isAttachArtifactDropdownOpen, setIsAttachArtifactDropdownOpen] = useState(false);
   const [pendingTagOffer, setPendingTagOffer] = useState<PendingPresetTagOffer | null>(null);
   const editorRef = useRef<HTMLElement>(null);
 
@@ -199,12 +221,31 @@ const ProjectsView: React.FC<ProjectsViewProps> = ({
     return map;
   }, [sessions]);
 
+  const projectPrivateArtifactCounts = useMemo(
+    () => countPrivateArtifactsByProject(privateArtifacts),
+    [privateArtifacts]
+  );
+
   const projectSessions = useMemo(() => {
     if (!selectedProject || isCreating) return [];
     return sessions
       .filter((s) => s.projectId === selectedProject.id && !s.archived)
       .sort((a, b) => b.updatedAt - a.updatedAt);
   }, [sessions, selectedProject, isCreating]);
+
+  const projectPrivateArtifacts = useMemo(() => {
+    if (!selectedProject || isCreating) return [];
+    return privateArtifacts
+      .filter((a) => a.projectId === selectedProject.id)
+      .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  }, [privateArtifacts, selectedProject, isCreating]);
+
+  const unassignedPrivateArtifacts = useMemo(() => {
+    if (!selectedProject || isCreating) return [];
+    return privateArtifacts
+      .filter((a) => a.projectId !== selectedProject.id)
+      .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  }, [privateArtifacts, selectedProject, isCreating]);
 
   const projectArtifacts = useMemo(() => {
     if (!selectedProject || isCreating || projectSessions.length === 0) return [];
@@ -254,6 +295,10 @@ const ProjectsView: React.FC<ProjectsViewProps> = ({
     setSelectedProjectId(null);
     setDraft(EMPTY_DRAFT);
     setTagInput('');
+    setAttachSessionId('');
+    setIsAttachDropdownOpen(false);
+    setAttachArtifactId('');
+    setIsAttachArtifactDropdownOpen(false);
     setPendingTagOffer(null);
     scrollToEditorOnCompact();
   };
@@ -263,6 +308,9 @@ const ProjectsView: React.FC<ProjectsViewProps> = ({
     setIsCreating(false);
     setSelectedProjectId(project.id);
     setAttachSessionId('');
+    setIsAttachDropdownOpen(false);
+    setAttachArtifactId('');
+    setIsAttachArtifactDropdownOpen(false);
     setTagInput('');
     setPendingTagOffer(null);
     scrollToEditorOnCompact();
@@ -360,12 +408,13 @@ const ProjectsView: React.FC<ProjectsViewProps> = ({
   const handleRequestDeleteProject = (target: Project) => {
     void confirm({
       title: 'Delete Project Folder?',
-      message: `Delete "${target.name}"? Your chats will stay in your history and simply become uncategorized.`,
+      message: `Delete "${target.name}"? Your chats and saved Private Artifacts will stay safe and simply become uncategorized.`,
       confirmLabel: 'Delete Project',
       variant: 'danger',
       onConfirm: async () => {
         try {
           await onDetachProjectFromSessions(target.id);
+          await onDetachProjectFromPrivateArtifacts?.(target.id);
           await onRemoveProject(target.id);
           const next = projects.find((p) => p.id !== target.id);
           setSelectedProjectId(next?.id ?? null);
@@ -410,6 +459,24 @@ const ProjectsView: React.FC<ProjectsViewProps> = ({
         added.length > 0 ? { sessionId: targetSession.id, projectId: selectedProject.id } : null
       );
     }
+  };
+
+  const handleAttachExistingArtifact = async () => {
+    if (!selectedProject || !attachArtifactId || !onAssignPrivateArtifactToProject) return;
+    const targetArtifact = privateArtifacts.find((a) => a.id === attachArtifactId);
+    const idToAttach = attachArtifactId;
+    setAttachArtifactId('');
+    setIsAttachArtifactDropdownOpen(false);
+    await onAssignPrivateArtifactToProject(idToAttach, selectedProject.id);
+    if (targetArtifact) {
+      addToast(`Moved "${targetArtifact.title}" into "${selectedProject.name}"`, 'success');
+    }
+  };
+
+  const handleRemovePrivateArtifactFromProject = async (record: PrivateArtifactRecord) => {
+    if (!selectedProject || !onAssignPrivateArtifactToProject) return;
+    await onAssignPrivateArtifactToProject(record.id, null);
+    addToast(`Removed "${record.title}" from "${selectedProject.name}"`, 'info');
   };
 
   const handleAcceptPendingTagOffer = async () => {
@@ -719,12 +786,18 @@ const ProjectsView: React.FC<ProjectsViewProps> = ({
                       const isSelected = !isCreating && selectedProject?.id === project.id;
                       const colorMeta = PROJECT_COLOR_META[project.color] || PROJECT_COLOR_META.indigo;
                       const chatCount = projectChatCounts.get(project.id) ?? 0;
+                      const artifactCount = projectPrivateArtifactCounts.get(project.id) ?? 0;
                       const presetTags = normalizeProjectPresetTags(project.presetTags);
                       return (
                         <button
                           key={project.id}
                           type="button"
                           onClick={() => handleSelectProject(project)}
+                          title={
+                            artifactCount > 0
+                              ? `${chatCount} chats · ${artifactCount} saved artifacts`
+                              : `${chatCount} chats`
+                          }
                           className={clsx(
                             'w-full min-h-[48px] flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl text-left transition-colors',
                             isSelected
@@ -752,6 +825,7 @@ const ProjectsView: React.FC<ProjectsViewProps> = ({
                           </div>
                           <span className="text-[11px] font-mono tabular-nums text-zinc-400 dark:text-zinc-500 shrink-0">
                             {chatCount}
+                            {artifactCount > 0 ? ` · ${artifactCount}` : ''}
                           </span>
                         </button>
                       );
@@ -1209,87 +1283,295 @@ const ProjectsView: React.FC<ProjectsViewProps> = ({
             )}
 
             {!isCreating && selectedProject && (
-              <div className="rounded-2xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] p-4 sm:p-5 space-y-3">
-                <div className="flex items-center justify-between gap-2">
+              <div className="rounded-2xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111114] p-4 sm:p-5 space-y-4">
+                <div className={clsx('flex justify-between gap-3', isWide ? 'flex-row items-center' : 'flex-col')}>
                   <div>
-                    <h3 className="text-sm font-semibold text-zinc-900 dark:text-white flex items-center gap-2">
+                    <h3 className="text-sm font-semibold text-zinc-900 dark:text-white flex items-center gap-2 tabular-nums">
                       <FolderOpen size={15} className="text-accent-ink" aria-hidden="true" />
-                      <span>Project Artifacts ({projectArtifacts.length})</span>
+                      <span>
+                        Project Artifacts ({projectPrivateArtifacts.length + projectArtifacts.length})
+                      </span>
                     </h3>
                     <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                      Code, documents, tables, and visuals generated across chats in this folder.
+                      Saved Private Artifacts and generated outputs ready to preview or iterate in chat with this project&apos;s instructions.
                     </p>
                   </div>
+
+                  {unassignedPrivateArtifacts.length > 0 && onAssignPrivateArtifactToProject && (
+                    <div className={clsx('flex items-stretch gap-2 min-w-0', isCompact ? 'flex-col w-full' : 'flex-row items-center w-auto')}>
+                      <div className={clsx('relative', isCompact ? 'w-full' : 'w-60')}>
+                        <button
+                          type="button"
+                          onClick={() => setIsAttachArtifactDropdownOpen((prev) => !prev)}
+                          aria-haspopup="listbox"
+                          aria-expanded={isAttachArtifactDropdownOpen}
+                          aria-label="Select saved private artifact to move into project"
+                          className="w-full flex items-center justify-between gap-2 min-h-[44px] px-3 py-2 rounded-lg border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-[#0b0b0e] text-xs text-zinc-800 dark:text-zinc-200 focus:outline-none focus:border-primary truncate"
+                        >
+                          <span className="truncate">
+                            {unassignedPrivateArtifacts.find((a) => a.id === attachArtifactId)?.title ||
+                              'Move saved artifact…'}
+                          </span>
+                          <ChevronDown size={14} className="shrink-0 text-zinc-400" />
+                        </button>
+
+                        {isAttachArtifactDropdownOpen && (
+                          <div
+                            role="listbox"
+                            aria-label="Unassigned private artifacts"
+                            className="absolute left-0 right-0 top-full mt-1.5 z-40 max-h-60 overflow-y-auto rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#18181b] shadow-xl p-1 space-y-0.5 custom-scrollbar"
+                          >
+                            <button
+                              type="button"
+                              role="option"
+                              aria-selected={!attachArtifactId}
+                              onClick={() => {
+                                setAttachArtifactId('');
+                                setIsAttachArtifactDropdownOpen(false);
+                              }}
+                              className="w-full text-left px-2.5 py-2 rounded-lg text-xs font-medium text-zinc-500 hover:bg-zinc-100 dark:hover:bg-white/5 truncate"
+                            >
+                              Move saved artifact…
+                            </button>
+                            {unassignedPrivateArtifacts.slice(0, 40).map((art) => {
+                              const isSelected = art.id === attachArtifactId;
+                              return (
+                                <button
+                                  key={art.id}
+                                  type="button"
+                                  role="option"
+                                  aria-selected={isSelected}
+                                  onClick={() => {
+                                    setAttachArtifactId(art.id);
+                                    setIsAttachArtifactDropdownOpen(false);
+                                  }}
+                                  className={clsx(
+                                    'w-full text-left px-2.5 py-2 rounded-lg text-xs font-medium truncate transition-colors',
+                                    isSelected
+                                      ? 'bg-primary/10 text-accent-ink'
+                                      : 'text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/5'
+                                  )}
+                                >
+                                  {art.title}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={handleAttachExistingArtifact}
+                        disabled={!attachArtifactId}
+                        aria-label="Add selected artifact to project"
+                        className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 py-2.5 sm:py-2 rounded-lg bg-zinc-900 dark:bg-white text-white dark:text-zinc-950 text-xs font-medium disabled:opacity-40 w-full sm:w-auto shrink-0"
+                      >
+                        <Plus size={14} />
+                        <span>Add</span>
+                      </button>
+                    </div>
+                  )}
                 </div>
 
-                {projectArtifacts.length === 0 ? (
+                {projectPrivateArtifacts.length === 0 && projectArtifacts.length === 0 ? (
                   <div className="py-5 text-center text-xs text-zinc-500 dark:text-zinc-400 border border-dashed border-zinc-200 dark:border-white/10 rounded-xl">
-                    No saved outputs in this project yet.
+                    No saved Private Artifacts or chat outputs in this project yet.
                   </div>
                 ) : (
-                  <div className={clsx('grid gap-2.5', isCompact ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-2')}>
-                    {projectArtifacts.slice(0, 8).map((item) => {
-                      const KindIcon =
-                        item.kind === 'html'
-                          ? Globe
-                          : item.kind === 'svg'
-                          ? Shapes
-                          : item.kind === 'csv'
-                          ? FileSpreadsheet
-                          : item.kind === 'markdown'
-                          ? FileText
-                          : item.kind === 'image'
-                          ? ImageIcon
-                          : FileCode;
-                      const isJustCopied = copiedArtifactId === item.id;
-                      return (
-                        <div
-                          key={item.id}
-                          className="flex items-center justify-between gap-2 p-3 rounded-xl border border-zinc-200/80 dark:border-white/10 bg-zinc-50/70 dark:bg-[#0b0b0e] hover:border-zinc-300 dark:hover:border-white/20 transition-colors min-w-0"
-                        >
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (onOpenArtifact) {
-                                onOpenArtifact(item);
-                              } else {
-                                onOpenSession(item.sessionId);
-                              }
-                            }}
-                            className="flex items-center gap-2.5 min-w-0 flex-1 text-left group"
-                          >
-                            <div className="w-8 h-8 rounded-lg bg-primary/10 text-accent-ink flex items-center justify-center shrink-0">
-                              <KindIcon size={15} aria-hidden="true" />
-                            </div>
-                            <div className="min-w-0">
-                              <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 group-hover:text-accent-ink truncate">
-                                {item.title}
-                              </div>
-                              <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
-                                {item.kind.toUpperCase()} · {item.sessionTitle}
-                              </div>
-                            </div>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              try {
-                                await navigator.clipboard.writeText(item.content);
-                                setCopiedArtifactId(item.id);
-                                addToast(`Copied "${item.title}"`, 'success');
-                                setTimeout(() => setCopiedArtifactId((prev) => (prev === item.id ? null : prev)), 1800);
-                              } catch {
-                                addToast('Could not copy artifact content', 'error');
-                              }
-                            }}
-                            aria-label={`Copy ${item.title}`}
-                            className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-100 hover:bg-zinc-200/60 dark:hover:bg-white/10 transition-colors shrink-0"
-                          >
-                            {isJustCopied ? <Check size={14} className="text-emerald-500" /> : <Copy size={14} />}
-                          </button>
+                  <div className="space-y-4">
+                    {projectPrivateArtifacts.length > 0 && (
+                      <div className="space-y-2">
+                        <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                          <BookmarkCheck size={12} className="text-accent-ink" aria-hidden="true" />
+                          <span>Saved Private Artifacts ({projectPrivateArtifacts.length})</span>
                         </div>
-                      );
-                    })}
+                        <div className={clsx('grid gap-2.5', isCompact ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-2')}>
+                          {projectPrivateArtifacts.map((record) => {
+                            const KindIcon =
+                              record.kind === 'html'
+                                ? Globe
+                                : record.kind === 'svg'
+                                ? Shapes
+                                : record.kind === 'csv'
+                                ? FileSpreadsheet
+                                : record.kind === 'markdown'
+                                ? FileText
+                                : FileCode;
+                            const isJustCopied = copiedArtifactId === record.id;
+                            return (
+                              <div
+                                key={record.id}
+                                className="flex flex-col gap-2.5 p-3 rounded-xl border border-zinc-200/80 dark:border-white/10 bg-zinc-50/70 dark:bg-[#0b0b0e] hover:border-zinc-300 dark:hover:border-white/20 transition-colors min-w-0"
+                              >
+                                <div className="flex items-start justify-between gap-2 min-w-0">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      if (onOpenPrivateArtifact) {
+                                        onOpenPrivateArtifact(record);
+                                      } else if (onOpenArtifact) {
+                                        onOpenArtifact(privateArtifactToLibraryItem(record));
+                                      }
+                                    }}
+                                    className="flex items-center gap-2.5 min-w-0 flex-1 text-left group"
+                                  >
+                                    <div className="w-8 h-8 rounded-lg bg-primary/10 text-accent-ink flex items-center justify-center shrink-0">
+                                      <KindIcon size={15} aria-hidden="true" />
+                                    </div>
+                                    <div className="min-w-0">
+                                      <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 group-hover:text-accent-ink truncate">
+                                        {record.title}
+                                      </div>
+                                      <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                                        {record.kind.toUpperCase()} · {record.fileName}
+                                        {record.note ? ` · ${record.note}` : ''}
+                                      </div>
+                                    </div>
+                                  </button>
+
+                                  {onAssignPrivateArtifactToProject && (
+                                    <Tooltip content={`Remove "${record.title}" from folder`} side="top">
+                                      <button
+                                        type="button"
+                                        onClick={() => void handleRemovePrivateArtifactFromProject(record)}
+                                        aria-label={`Remove ${record.title} from ${selectedProject.name}`}
+                                        className="min-h-[36px] min-w-[36px] sm:min-h-[28px] sm:min-w-[28px] flex items-center justify-center rounded-md text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-100 hover:bg-zinc-200/60 dark:hover:bg-white/10 transition-colors shrink-0"
+                                      >
+                                        <X size={13} aria-hidden="true" />
+                                      </button>
+                                    </Tooltip>
+                                  )}
+                                </div>
+
+                                <div className="flex items-center justify-between gap-2 pt-2 border-t border-zinc-200/70 dark:border-white/[0.06]">
+                                  {onUsePrivateArtifactInChat ? (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        onUsePrivateArtifactInChat(record, selectedProject.id)
+                                      }
+                                      className="inline-flex items-center gap-1.5 min-h-[36px] sm:min-h-[28px] px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-primary/10 text-accent-ink border border-primary/20 hover:bg-primary/20 transition-colors whitespace-nowrap"
+                                    >
+                                      <Wand2 size={12} aria-hidden="true" />
+                                      <span>Iterate in Chat</span>
+                                    </button>
+                                  ) : (
+                                    <span />
+                                  )}
+
+                                  <div className="flex items-center gap-1 shrink-0">
+                                    <Tooltip content={isJustCopied ? 'Copied' : 'Copy content'} side="top">
+                                      <button
+                                        type="button"
+                                        onClick={async () => {
+                                          try {
+                                            await navigator.clipboard.writeText(record.content);
+                                            setCopiedArtifactId(record.id);
+                                            addToast(`Copied "${record.title}"`, 'success');
+                                            setTimeout(
+                                              () =>
+                                                setCopiedArtifactId((prev) =>
+                                                  prev === record.id ? null : prev
+                                                ),
+                                              1800
+                                            );
+                                          } catch {
+                                            addToast('Could not copy artifact content', 'error');
+                                          }
+                                        }}
+                                        aria-label={`Copy ${record.title}`}
+                                        className="min-h-[36px] min-w-[36px] sm:min-h-[28px] sm:min-w-[28px] flex items-center justify-center rounded-lg text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-100 hover:bg-zinc-200/60 dark:hover:bg-white/10 transition-colors"
+                                      >
+                                        {isJustCopied ? (
+                                          <Check size={13} className="text-emerald-500" />
+                                        ) : (
+                                          <Copy size={13} />
+                                        )}
+                                      </button>
+                                    </Tooltip>
+                                  </div>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    {projectArtifacts.length > 0 && (
+                      <div className="space-y-2">
+                        {projectPrivateArtifacts.length > 0 && (
+                          <div className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                            Generated in Project Chats ({projectArtifacts.length})
+                          </div>
+                        )}
+                        <div className={clsx('grid gap-2.5', isCompact ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-2')}>
+                          {projectArtifacts.slice(0, 8).map((item) => {
+                            const KindIcon =
+                              item.kind === 'html'
+                                ? Globe
+                                : item.kind === 'svg'
+                                ? Shapes
+                                : item.kind === 'csv'
+                                ? FileSpreadsheet
+                                : item.kind === 'markdown'
+                                ? FileText
+                                : item.kind === 'image'
+                                ? ImageIcon
+                                : FileCode;
+                            const isJustCopied = copiedArtifactId === item.id;
+                            return (
+                              <div
+                                key={item.id}
+                                className="flex items-center justify-between gap-2 p-3 rounded-xl border border-zinc-200/80 dark:border-white/10 bg-zinc-50/70 dark:bg-[#0b0b0e] hover:border-zinc-300 dark:hover:border-white/20 transition-colors min-w-0"
+                              >
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (onOpenArtifact) {
+                                      onOpenArtifact(item);
+                                    } else {
+                                      onOpenSession(item.sessionId);
+                                    }
+                                  }}
+                                  className="flex items-center gap-2.5 min-w-0 flex-1 text-left group"
+                                >
+                                  <div className="w-8 h-8 rounded-lg bg-primary/10 text-accent-ink flex items-center justify-center shrink-0">
+                                    <KindIcon size={15} aria-hidden="true" />
+                                  </div>
+                                  <div className="min-w-0">
+                                    <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 group-hover:text-accent-ink truncate">
+                                      {item.title}
+                                    </div>
+                                    <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                                      {item.kind.toUpperCase()} · {item.sessionTitle}
+                                    </div>
+                                  </div>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    try {
+                                      await navigator.clipboard.writeText(item.content);
+                                      setCopiedArtifactId(item.id);
+                                      addToast(`Copied "${item.title}"`, 'success');
+                                      setTimeout(() => setCopiedArtifactId((prev) => (prev === item.id ? null : prev)), 1800);
+                                    } catch {
+                                      addToast('Could not copy artifact content', 'error');
+                                    }
+                                  }}
+                                  aria-label={`Copy ${item.title}`}
+                                  className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-100 hover:bg-zinc-200/60 dark:hover:bg-white/10 transition-colors shrink-0"
+                                >
+                                  {isJustCopied ? <Check size={14} className="text-emerald-500" /> : <Copy size={14} />}
+                                </button>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>

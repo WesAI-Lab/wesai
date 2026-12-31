@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, type ChildProcess } from 'node:child_process';
+import { copyFileSync, existsSync, mkdirSync, rmSync } from 'node:fs';
+import path from 'node:path';
 
 const PORT = 4317;
 const baseUrl = `http://127.0.0.1:${PORT}`;
@@ -43,6 +45,26 @@ async function waitForHealth(child: ChildProcess): Promise<Response> {
 }
 
 test('production server exposes healthz, structured request IDs, validation, and SSE guards', async (t) => {
+  const distDir = path.join(process.cwd(), 'dist');
+  const distIndexPath = path.join(distDir, 'index.html');
+  const rootIndexPath = path.join(process.cwd(), 'index.html');
+  const hadDistDir = existsSync(distDir);
+  const hadDistIndex = existsSync(distIndexPath);
+
+  if (!hadDistIndex && existsSync(rootIndexPath)) {
+    if (!hadDistDir) {
+      mkdirSync(distDir, { recursive: true });
+    }
+    copyFileSync(rootIndexPath, distIndexPath);
+    t.after(() => {
+      if (!hadDistDir) {
+        rmSync(distDir, { recursive: true, force: true });
+      } else {
+        rmSync(distIndexPath, { force: true });
+      }
+    });
+  }
+
   const logs: string[] = [];
   const child = startServer(logs);
   t.after(() => child.kill());

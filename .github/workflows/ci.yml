@@ -34,8 +34,8 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
-      - name: Run smoke tests
-        run: npm test
-
       - name: Build production bundle
         run: npm run build
+
+      - name: Run smoke tests
+        run: npm test

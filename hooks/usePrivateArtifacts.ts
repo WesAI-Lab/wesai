@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
+  assignPrivateArtifactToProject,
   deletePrivateArtifact,
+  detachProjectFromPrivateArtifacts,
   getCachedPrivateArtifacts,
   loadPrivateArtifacts,
   PRIVATE_ARTIFACTS_CHANGE_EVENT,
@@ -52,6 +54,23 @@ export function usePrivateArtifacts(userId?: string) {
     [userId]
   );
 
+  const assignPrivateArtifactProject = useCallback(
+    async (artifactId: string, projectId: string | null) => {
+      const updated = await assignPrivateArtifactToProject(userId, artifactId, projectId);
+      setPrivateArtifacts(getCachedPrivateArtifacts(userId));
+      return updated;
+    },
+    [userId]
+  );
+
+  const detachProjectFromPrivateArtifactList = useCallback(
+    async (projectId: string) => {
+      await detachProjectFromPrivateArtifacts(userId, projectId);
+      setPrivateArtifacts(getCachedPrivateArtifacts(userId));
+    },
+    [userId]
+  );
+
   const removePrivateArtifactItem = useCallback(
     async (artifactId: string) => {
       await deletePrivateArtifact(userId, artifactId);
@@ -65,6 +84,8 @@ export function usePrivateArtifacts(userId?: string) {
     isLoading,
     reloadPrivateArtifacts,
     savePrivateArtifactItem,
+    assignPrivateArtifactProject,
+    detachProjectFromPrivateArtifacts: detachProjectFromPrivateArtifactList,
     removePrivateArtifactItem,
   };
 }

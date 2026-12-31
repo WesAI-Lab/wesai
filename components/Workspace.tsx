@@ -194,6 +194,8 @@ const WorkspaceInner: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAcc
     isLoading: isPrivateArtifactsLoading,
     reloadPrivateArtifacts,
     savePrivateArtifactItem,
+    assignPrivateArtifactProject,
+    detachProjectFromPrivateArtifacts,
     removePrivateArtifactItem,
   } = usePrivateArtifacts(user?.id);
 
@@ -440,10 +442,20 @@ const WorkspaceInner: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAcc
 
   const handleChatAction = useCallback((prompt: string) => sendMessage(prompt, []), [sendMessage]);
   const handleUsePrivateArtifactInChat = useCallback(
-    (record: PrivateArtifactRecord) => {
-      void handleLoadTemplate(privateArtifactToLoadableTemplate(record), openArtifact);
+    (record: PrivateArtifactRecord, overrideProjectId?: string | null) => {
+      const targetProjectId =
+        overrideProjectId !== undefined ? overrideProjectId : (record.projectId ?? null);
+      const targetProj = targetProjectId
+        ? projects.find((p) => p.id === targetProjectId)
+        : undefined;
+      void handleLoadTemplate(privateArtifactToLoadableTemplate(record), openArtifact, {
+        projectId: targetProj?.id ?? null,
+        toastMessage: targetProj
+          ? `Opened "${record.title}" in project "${targetProj.name}" (instructions loaded)`
+          : undefined,
+      });
     },
-    [handleLoadTemplate, openArtifact]
+    [handleLoadTemplate, openArtifact, projects]
   );
   const handleOpenTemplates = useCallback(() => setActiveView('templates'), []);
   const handleOpenDecisions = useCallback(() => setActiveView('decisions'), []);
@@ -668,6 +680,7 @@ const WorkspaceInner: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAcc
                     userId={user.id}
                     projects={projects}
                     sessions={sessions}
+                    privateArtifacts={privateArtifacts}
                     isLoading={isProjectsLoading}
                     initialProjectId={selectedProjectViewId}
                     workspaceRecallEnabled={workspaceRecallEnabled}
@@ -676,6 +689,9 @@ const WorkspaceInner: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAcc
                     onEditProject={editProject}
                     onRemoveProject={removeProject}
                     onDetachProjectFromSessions={sessionActions.detachProjectFromSessions}
+                    onDetachProjectFromPrivateArtifacts={detachProjectFromPrivateArtifacts}
+                    onAssignPrivateArtifactToProject={assignPrivateArtifactProject}
+                    onUsePrivateArtifactInChat={handleUsePrivateArtifactInChat}
                     onStartChatInProject={handleStartChatInProject}
                     onOpenSession={(sessionId) => {
                       setActiveView('chat');
@@ -719,16 +735,23 @@ const WorkspaceInner: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAcc
                     <ArtifactsLibrary
                       userId={user.id}
                       sessions={sessions}
+                      projects={projects}
                       sessionActions={sessionActions}
                       privateArtifacts={privateArtifacts}
                       isPrivateArtifactsLoading={isPrivateArtifactsLoading}
                       onReloadPrivateArtifacts={reloadPrivateArtifacts}
                       onSavePrivateArtifact={savePrivateArtifactItem}
+                      onAssignPrivateArtifactToProject={assignPrivateArtifactProject}
                       onDeletePrivateArtifact={removePrivateArtifactItem}
-                      onUsePrivateArtifactInChat={handleUsePrivateArtifactInChat}
+                      onUsePrivateArtifactInChat={(record) => handleUsePrivateArtifactInChat(record)}
                       onJumpToSession={(sessionId) => {
                         setActiveView('chat');
                         controller.handleSelectSession(sessionId);
+                      }}
+                      onOpenProject={(projectId) => {
+                        setSelectedProjectViewId(projectId);
+                        setActiveView('projects');
+                        ui.closeMobileSidebar();
                       }}
                       onPreviewImage={ui.setPreviewImage}
                       onNewSession={() => {
@@ -824,6 +847,8 @@ const WorkspaceInner: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAcc
               <LazyArtifactPanel
                 userId={user.id}
                 reservedSidebarWidth={reservedSidebarWidth}
+                projects={projects}
+                currentProjectId={currentSession?.projectId ?? null}
                 onSaveToLibrary={handleSaveArtifactToLibrary}
                 onTemplatePublished={() => setActiveView('templates')}
               />

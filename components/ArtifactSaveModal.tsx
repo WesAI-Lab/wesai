@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { X, Save, FileCode2, AlertCircle } from 'lucide-react';
+import { X, Save, FileCode2, AlertCircle, FolderKanban } from 'lucide-react';
 import {
   COMMON_ARTIFACT_EXTENSIONS,
   buildArtifactFileInfo,
@@ -7,6 +7,7 @@ import {
   type ResolvedArtifactFileInfo,
 } from '../utils/artifactFileUtils';
 import type { ArtifactKind } from '../contexts/ArtifactContext';
+import type { Project } from '../types';
 import { useDialogFocus } from '../hooks/useDialogFocus';
 
 interface ArtifactSaveModalProps {
@@ -17,9 +18,15 @@ interface ArtifactSaveModalProps {
   kind: Exclude<ArtifactKind, 'pdf'>;
   language: string;
   initialVersionNote?: string;
+  projects?: Project[];
+  initialProjectId?: string | null;
   isSaving?: boolean;
   isUpdatingPrivate?: boolean;
-  onConfirmSave: (info: ResolvedArtifactFileInfo, versionNote: string) => Promise<void>;
+  onConfirmSave: (
+    info: ResolvedArtifactFileInfo,
+    versionNote: string,
+    projectId: string | null
+  ) => Promise<void>;
 }
 
 const ArtifactSaveModal: React.FC<ArtifactSaveModalProps> = ({
@@ -30,6 +37,8 @@ const ArtifactSaveModal: React.FC<ArtifactSaveModalProps> = ({
   kind,
   language,
   initialVersionNote = '',
+  projects = [],
+  initialProjectId = null,
   isSaving = false,
   isUpdatingPrivate = false,
   onConfirmSave,
@@ -37,6 +46,7 @@ const ArtifactSaveModal: React.FC<ArtifactSaveModalProps> = ({
   const [baseName, setBaseName] = useState('');
   const [ext, setExt] = useState('');
   const [versionNote, setVersionNote] = useState('');
+  const [projectId, setProjectId] = useState<string>('');
   const [error, setError] = useState<string | null>(null);
 
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -48,12 +58,15 @@ const ArtifactSaveModal: React.FC<ArtifactSaveModalProps> = ({
     setBaseName(parsed.baseName);
     setExt(parsed.ext);
     setVersionNote(initialVersionNote);
+    const validInitialProject =
+      initialProjectId && projects.some((p) => p.id === initialProjectId) ? initialProjectId : '';
+    setProjectId(validInitialProject);
     setError(null);
     requestAnimationFrame(() => {
       nameInputRef.current?.focus();
       nameInputRef.current?.select();
     });
-  }, [isOpen, initialFileName, initialTitle, kind, language, initialVersionNote]);
+  }, [isOpen, initialFileName, initialTitle, kind, language, initialVersionNote, initialProjectId, projects]);
 
   useDialogFocus(isOpen, dialogRef, onClose);
 
@@ -73,7 +86,7 @@ const ArtifactSaveModal: React.FC<ArtifactSaveModalProps> = ({
       return;
     }
     setError(null);
-    await onConfirmSave(preview, versionNote.trim());
+    await onConfirmSave(preview, versionNote.trim(), projectId || null);
   };
 
   return (
@@ -202,6 +215,32 @@ const ArtifactSaveModal: React.FC<ArtifactSaveModalProps> = ({
               className="w-full px-3 py-2 rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-[#0d0d0f] text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:border-primary"
             />
           </div>
+
+          {projects.length > 0 && (
+            <div>
+              <label
+                htmlFor="artifact-save-project"
+                className="flex items-center gap-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5"
+              >
+                <FolderKanban size={13} className="text-accent-ink" aria-hidden="true" />
+                <span>Project folder</span>
+                <span className="font-normal text-zinc-400">(optional)</span>
+              </label>
+              <select
+                id="artifact-save-project"
+                value={projectId}
+                onChange={(e) => setProjectId(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-[#0d0d0f] text-sm text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-primary"
+              >
+                <option value="">No project (Private Library only)</option>
+                {projects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
           {error && (
             <div className="flex items-center gap-2 text-xs text-red-600 dark:text-red-400" role="alert">
