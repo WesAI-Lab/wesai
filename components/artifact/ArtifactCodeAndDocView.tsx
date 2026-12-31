@@ -1,9 +1,9 @@
-import React, { type RefObject } from 'react';
+import React, { useEffect, useRef, useState, type RefObject } from 'react';
 import clsx from 'clsx';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import type { ArtifactItem } from '../../contexts/ArtifactContext';
-import type { ArtifactManifest } from '../../utils/artifactManifestUtils';
+import { Check, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { isScriptManifestFile, type ArtifactManifest } from '../../utils/artifactManifestUtils';
 
 interface CsvPreviewProps {
   csvHeaders: string[];
@@ -182,71 +182,369 @@ export const ArtifactMarkdownPreview: React.FC<MarkdownPreviewProps> = ({
   </div>
 );
 
+export type ManifestFileActionResult =
+  | { ok: true; path: string }
+  | { ok: false; error: string };
+
 interface ManifestTabBarProps {
   parsedManifest: ArtifactManifest | null;
   resolvedManifestPath: string | null;
   isManifestArtifact: boolean;
+  canManageFiles?: boolean;
   onSelectManifestPath: (path: string) => void;
+  onAddManifestFile?: (rawPath: string) => ManifestFileActionResult;
+  onRenameManifestFile?: (oldPath: string, nextRawPath: string) => ManifestFileActionResult;
+  onDeleteManifestFile?: (targetPath: string) => void | Promise<void>;
+  onSetManifestEntry?: (entryPath: string) => void;
 }
 
 const ManifestTabBar: React.FC<ManifestTabBarProps> = ({
   parsedManifest,
   resolvedManifestPath,
   isManifestArtifact,
+  canManageFiles = false,
   onSelectManifestPath,
-}) => (
-  <div
-    role="tablist"
-    aria-label="Manifest files"
-    className="shrink-0 flex items-center gap-0.5 overflow-x-auto bg-[#1b1b1f] border-b border-white/10 px-2 custom-scrollbar"
-  >
-    {parsedManifest?.files.map((file) => {
-      const isActive = resolvedManifestPath === file.path;
-      const isEntry = file.path === parsedManifest.entry;
-      return (
+  onAddManifestFile,
+  onRenameManifestFile,
+  onDeleteManifestFile,
+  onSetManifestEntry,
+}) => {
+  const [isAddingFile, setIsAddingFile] = useState(false);
+  const [newFilePath, setNewFilePath] = useState('');
+  const [renamingPath, setRenamingPath] = useState<string | null>(null);
+  const [renameDraftPath, setRenameDraftPath] = useState('');
+  const [actionError, setActionError] = useState<string | null>(null);
+  const addInputRef = useRef<HTMLInputElement>(null);
+  const renameInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!parsedManifest || !canManageFiles) {
+      setIsAddingFile(false);
+      setRenamingPath(null);
+      setActionError(null);
+    }
+  }, [parsedManifest, canManageFiles]);
+
+  useEffect(() => {
+    if (isAddingFile) {
+      requestAnimationFrame(() => addInputRef.current?.focus());
+    }
+  }, [isAddingFile]);
+
+  useEffect(() => {
+    if (renamingPath) {
+      requestAnimationFrame(() => {
+        renameInputRef.current?.focus();
+        renameInputRef.current?.select();
+      });
+    }
+  }, [renamingPath]);
+
+  const activeFile = useMemoCheck(parsedManifest, resolvedManifestPath);
+
+  const startAdding = () => {
+    setRenamingPath(null);
+    setActionError(null);
+    setNewFilePath('');
+    setIsAddingFile(true);
+  };
+
+  const startRename = (targetPath: string) => {
+    setIsAddingFile(false);
+    setActionError(null);
+    setRenamingPath(targetPath);
+    setRenameDraftPath(targetPath);
+  };
+
+  const handleSubmitAdd = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onAddManifestFile) return;
+    const res = onAddManifestFile(newFilePath);
+    if (!res.ok) {
+      setActionError(res.error);
+      return;
+    }
+    setIsAddingFile(false);
+    setNewFilePath('');
+    setActionError(null);
+  };
+
+  const handleSubmitRename = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onRenameManifestFile || !renamingPath) return;
+    const res = onRenameManifestFile(renamingPath, renameDraftPath);
+    if (!res.ok) {
+      setActionError(res.error);
+      return;
+    }
+    setRenamingPath(null);
+    setRenameDraftPath('');
+    setActionError(null);
+  };
+
+  const canSetEntry = Boolean(
+    canManageFiles &&
+      onSetManifestEntry &&
+      parsedManifest &&
+      activeFile &&
+      activeFile.path !== parsedManifest.entry &&
+      isScriptManifestFile(activeFile.path)
+  );
+
+  return (
+    <div className="shrink-0 flex flex-col bg-[#1b1b1f] border-b border-white/10">
+      <div
+        role="tablist"
+        aria-label="Manifest files"
+        className="flex items-center gap-0.5 overflow-x-auto px-2 custom-scrollbar"
+      >
+        {parsedManifest?.files.map((file) => {
+          const isActive = resolvedManifestPath === file.path;
+          const isEntry = file.path === parsedManifest.entry;
+          return (
+            <div
+              key={file.path}
+              className={clsx(
+                'inline-flex items-center border-b-2 transition-colors shrink-0',
+                isActive
+                  ? 'border-primary bg-primary/15 text-white'
+                  : 'border-transparent text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.05]'
+              )}
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                onClick={() => {
+                  onSelectManifestPath(file.path);
+                  if (renamingPath && renamingPath !== file.path) {
+                    setRenamingPath(null);
+                    setActionError(null);
+                  }
+                }}
+                onDoubleClick={() => {
+                  if (canManageFiles && onRenameManifestFile) {
+                    startRename(file.path);
+                  }
+                }}
+                title={isEntry ? `${file.path} (entry)` : file.path}
+                className={clsx(
+                  'min-h-[44px] sm:min-h-[36px] px-2.5 inline-flex items-center gap-1.5 text-xs font-mono whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary',
+                  isActive && 'font-medium'
+                )}
+              >
+                <span>{file.path}</span>
+                {isEntry && (
+                  <span className="text-[10px] font-sans uppercase tracking-wider text-accent-ink">
+                    entry
+                  </span>
+                )}
+              </button>
+
+              {canManageFiles && isActive && (onRenameManifestFile || (onDeleteManifestFile && parsedManifest.files.length > 1)) && (
+                <div className="inline-flex items-center pr-1.5 gap-0.5">
+                  {onRenameManifestFile && (
+                    <button
+                      type="button"
+                      onClick={() => startRename(file.path)}
+                      aria-label={`Rename ${file.path}`}
+                      title={`Rename ${file.path}`}
+                      className="min-h-[32px] min-w-[28px] sm:min-h-[26px] sm:min-w-[26px] flex items-center justify-center rounded text-zinc-400 hover:text-white hover:bg-white/10 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                    >
+                      <Pencil size={12} aria-hidden="true" />
+                    </button>
+                  )}
+                  {onDeleteManifestFile && parsedManifest.files.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void onDeleteManifestFile(file.path);
+                      }}
+                      aria-label={`Delete ${file.path}`}
+                      title={`Delete ${file.path}`}
+                      className="min-h-[32px] min-w-[28px] sm:min-h-[26px] sm:min-w-[26px] flex items-center justify-center rounded text-zinc-400 hover:text-rose-400 hover:bg-rose-500/10 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                    >
+                      <Trash2 size={12} aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        })}
+
+        {canManageFiles && onAddManifestFile && parsedManifest && (
+          <button
+            type="button"
+            onClick={startAdding}
+            aria-label="Add new file to React app"
+            title="Add new file"
+            className="min-h-[44px] sm:min-h-[36px] px-2.5 inline-flex items-center gap-1 text-[11px] font-medium text-zinc-300 hover:text-white hover:bg-white/[0.06] whitespace-nowrap shrink-0 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
+          >
+            <Plus size={12} aria-hidden="true" />
+            <span>New file</span>
+          </button>
+        )}
+
         <button
-          key={file.path}
           type="button"
           role="tab"
-          aria-selected={isActive}
-          onClick={() => onSelectManifestPath(file.path)}
-          title={isEntry ? `${file.path} (entry)` : file.path}
+          aria-selected={resolvedManifestPath === '__raw__'}
+          onClick={() => {
+            setIsAddingFile(false);
+            setRenamingPath(null);
+            setActionError(null);
+            onSelectManifestPath('__raw__');
+          }}
           className={clsx(
             'min-h-[44px] sm:min-h-[36px] px-3 inline-flex items-center gap-1.5 text-xs font-mono whitespace-nowrap shrink-0 border-b-2 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary',
-            isActive
+            resolvedManifestPath === '__raw__'
               ? 'border-primary bg-primary/15 text-white font-medium'
               : 'border-transparent text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.05]'
           )}
         >
-          {isEntry && (
-            <span className="w-1.5 h-1.5 rounded-full bg-primary shrink-0" aria-hidden="true" />
-          )}
-          <span>{file.path}</span>
-          {isEntry && <span className="sr-only"> (entry)</span>}
+          Raw JSON
         </button>
-      );
-    })}
-    <button
-      type="button"
-      role="tab"
-      aria-selected={resolvedManifestPath === '__raw__'}
-      onClick={() => onSelectManifestPath('__raw__')}
-      className={clsx(
-        'min-h-[44px] sm:min-h-[36px] px-3 inline-flex items-center gap-1.5 text-xs font-mono whitespace-nowrap shrink-0 border-b-2 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary',
-        resolvedManifestPath === '__raw__'
-          ? 'border-primary bg-primary/15 text-white font-medium'
-          : 'border-transparent text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.05]'
+
+        {canSetEntry && activeFile && onSetManifestEntry && (
+          <button
+            type="button"
+            onClick={() => onSetManifestEntry(activeFile.path)}
+            className="ml-auto pl-3 pr-2 min-h-[36px] text-[11px] font-medium text-accent-ink hover:underline whitespace-nowrap shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          >
+            Set as entry
+          </button>
+        )}
+
+        {!parsedManifest && isManifestArtifact && (
+          <span className="ml-auto pl-3 pr-1 text-[11px] font-mono text-amber-400 whitespace-nowrap shrink-0">
+            Invalid JSON
+          </span>
+        )}
+      </div>
+
+      {isAddingFile && parsedManifest && (
+        <form
+          onSubmit={handleSubmitAdd}
+          className="px-3 py-2 bg-[#16171b] border-t border-white/[0.08] flex flex-wrap items-center gap-2"
+        >
+          <label htmlFor="manifest-new-file-path" className="text-[11px] text-zinc-400 whitespace-nowrap shrink-0">
+            New file
+          </label>
+          <input
+            ref={addInputRef}
+            id="manifest-new-file-path"
+            type="text"
+            value={newFilePath}
+            onChange={(e) => {
+              setNewFilePath(e.target.value);
+              if (actionError) setActionError(null);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                e.stopPropagation();
+                setIsAddingFile(false);
+                setActionError(null);
+              }
+            }}
+            placeholder="components/Widget.tsx"
+            className="flex-1 min-w-[180px] px-2.5 py-1 rounded-md border border-white/15 bg-[#0f1014] text-xs font-mono text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-primary"
+          />
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="submit"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-accent-solid text-[11px] font-semibold hover:opacity-90 whitespace-nowrap"
+            >
+              <Check size={12} aria-hidden="true" />
+              <span>Create</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setIsAddingFile(false);
+                setActionError(null);
+              }}
+              aria-label="Cancel adding file"
+              className="p-1 rounded-md text-zinc-400 hover:text-white hover:bg-white/10 transition-colors"
+            >
+              <X size={13} aria-hidden="true" />
+            </button>
+          </div>
+          {actionError && (
+            <p className="w-full text-[11px] text-rose-400" role="alert">
+              {actionError}
+            </p>
+          )}
+        </form>
       )}
-    >
-      Raw JSON
-    </button>
-    {!parsedManifest && isManifestArtifact && (
-      <span className="ml-auto pl-3 pr-1 text-[11px] font-mono text-amber-400 whitespace-nowrap shrink-0">
-        Invalid JSON
-      </span>
-    )}
-  </div>
-);
+
+      {renamingPath && parsedManifest && (
+        <form
+          onSubmit={handleSubmitRename}
+          className="px-3 py-2 bg-[#16171b] border-t border-white/[0.08] flex flex-wrap items-center gap-2"
+        >
+          <label htmlFor="manifest-rename-file-path" className="text-[11px] text-zinc-400 whitespace-nowrap shrink-0">
+            Rename
+          </label>
+          <input
+            ref={renameInputRef}
+            id="manifest-rename-file-path"
+            type="text"
+            value={renameDraftPath}
+            onChange={(e) => {
+              setRenameDraftPath(e.target.value);
+              if (actionError) setActionError(null);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                e.stopPropagation();
+                setRenamingPath(null);
+                setActionError(null);
+              }
+            }}
+            placeholder="components/Widget.tsx"
+            className="flex-1 min-w-[180px] px-2.5 py-1 rounded-md border border-white/15 bg-[#0f1014] text-xs font-mono text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-primary"
+          />
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="submit"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-accent-solid text-[11px] font-semibold hover:opacity-90 whitespace-nowrap"
+            >
+              <Check size={12} aria-hidden="true" />
+              <span>Save</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setRenamingPath(null);
+                setActionError(null);
+              }}
+              aria-label="Cancel renaming file"
+              className="p-1 rounded-md text-zinc-400 hover:text-white hover:bg-white/10 transition-colors"
+            >
+              <X size={13} aria-hidden="true" />
+            </button>
+          </div>
+          {actionError && (
+            <p className="w-full text-[11px] text-rose-400" role="alert">
+              {actionError}
+            </p>
+          )}
+        </form>
+      )}
+    </div>
+  );
+};
+
+function useMemoCheck(
+  parsedManifest: ArtifactManifest | null,
+  resolvedManifestPath: string | null
+) {
+  if (!parsedManifest || !resolvedManifestPath || resolvedManifestPath === '__raw__') {
+    return null;
+  }
+  return parsedManifest.files.find((f) => f.path === resolvedManifestPath) || null;
+}
 
 interface ArtifactCodeViewProps {
   isEditing: boolean;
@@ -264,6 +562,10 @@ interface ArtifactCodeViewProps {
   codeRef: RefObject<HTMLElement | null>;
   onSelectManifestPath: (path: string) => void;
   onActiveCodeChange: (nextValue: string) => void;
+  onAddManifestFile?: (rawPath: string) => ManifestFileActionResult;
+  onRenameManifestFile?: (oldPath: string, nextRawPath: string) => ManifestFileActionResult;
+  onDeleteManifestFile?: (targetPath: string) => void | Promise<void>;
+  onSetManifestEntry?: (entryPath: string) => void;
 }
 
 export const ArtifactCodeView: React.FC<ArtifactCodeViewProps> = ({
@@ -282,6 +584,10 @@ export const ArtifactCodeView: React.FC<ArtifactCodeViewProps> = ({
   codeRef,
   onSelectManifestPath,
   onActiveCodeChange,
+  onAddManifestFile,
+  onRenameManifestFile,
+  onDeleteManifestFile,
+  onSetManifestEntry,
 }) => {
   if (isEditableArtifact && isEditing && viewMode === 'code') {
     return (
@@ -291,7 +597,12 @@ export const ArtifactCodeView: React.FC<ArtifactCodeViewProps> = ({
             parsedManifest={parsedManifest}
             resolvedManifestPath={resolvedManifestPath}
             isManifestArtifact={isManifestArtifact}
+            canManageFiles={isEditableArtifact}
             onSelectManifestPath={onSelectManifestPath}
+            onAddManifestFile={onAddManifestFile}
+            onRenameManifestFile={onRenameManifestFile}
+            onDeleteManifestFile={onDeleteManifestFile}
+            onSetManifestEntry={onSetManifestEntry}
           />
         )}
         <textarea
@@ -332,7 +643,12 @@ export const ArtifactCodeView: React.FC<ArtifactCodeViewProps> = ({
           parsedManifest={parsedManifest}
           resolvedManifestPath={resolvedManifestPath}
           isManifestArtifact={isManifestArtifact}
+          canManageFiles={isEditableArtifact}
           onSelectManifestPath={onSelectManifestPath}
+          onAddManifestFile={onAddManifestFile}
+          onRenameManifestFile={onRenameManifestFile}
+          onDeleteManifestFile={onDeleteManifestFile}
+          onSetManifestEntry={onSetManifestEntry}
         />
       )}
       <div className="flex-1 min-h-0 w-full overflow-auto custom-scrollbar">

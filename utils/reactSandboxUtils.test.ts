@@ -58,11 +58,25 @@ describe('reactSandboxUtils', () => {
   });
 
   it('builds import maps pinned to React 19 and esm.sh for bare packages', () => {
-    const map = buildReactImportMap(['react', 'lucide-react', 'recharts', './local', 'fs']);
+    const map = buildReactImportMap([
+      'react',
+      'lucide-react',
+      'recharts',
+      'date-fns',
+      'date-fns/locale',
+      'framer-motion',
+      'zod',
+      './local',
+      'fs',
+    ]);
     assert.ok(map.react.includes('esm.sh/react@19'));
     assert.ok(map['react-dom/client'].includes('esm.sh/react-dom@19'));
     assert.ok(map['lucide-react'].includes('esm.sh/lucide-react@0.555.0?external=react,react-dom'));
-    assert.ok(map.recharts.includes('esm.sh/recharts?external=react,react-dom'));
+    assert.ok(map.recharts.includes('esm.sh/recharts@2.15.3?external=react,react-dom'));
+    assert.ok(map['date-fns'].includes('esm.sh/date-fns@4.1.0?external=react,react-dom'));
+    assert.ok(map['date-fns/locale'].includes('esm.sh/date-fns@4.1.0/locale?external=react,react-dom'));
+    assert.ok(map['framer-motion'].includes('esm.sh/framer-motion@12.15.0?external=react,react-dom'));
+    assert.ok(map.zod.includes('esm.sh/zod?external=react,react-dom'));
     assert.equal('./local' in map, false);
     assert.equal('fs' in map, false);
   });

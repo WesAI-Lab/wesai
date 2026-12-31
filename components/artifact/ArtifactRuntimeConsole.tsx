@@ -24,6 +24,8 @@ interface ArtifactRuntimeConsoleProps {
   repairNote: string | null;
   autoRepairEnabled: boolean;
   hasSavedAppData: boolean;
+  showAutoRepair?: boolean;
+  showFixWithWesAI?: boolean;
   onToggleConsole: () => void;
   onToggleAutoRepair: () => void;
   onResetAppData: () => void;
@@ -41,6 +43,8 @@ const ArtifactRuntimeConsole: React.FC<ArtifactRuntimeConsoleProps> = ({
   repairNote,
   autoRepairEnabled,
   hasSavedAppData,
+  showAutoRepair = true,
+  showFixWithWesAI = true,
   onToggleConsole,
   onToggleAutoRepair,
   onResetAppData,
@@ -89,40 +93,44 @@ const ArtifactRuntimeConsole: React.FC<ArtifactRuntimeConsoleProps> = ({
         </button>
 
         <div className="flex items-center gap-1.5 shrink-0">
-          {repairStatus === 'repairing' ? (
-            <span
-              role="status"
-              className="inline-flex items-center gap-1.5 px-2 min-h-[28px] text-[11px] font-medium text-accent-ink whitespace-nowrap"
-            >
-              <RotateCw size={12} className="animate-spin shrink-0" aria-hidden="true" />
-              <span>
-                Repairing {repairAttemptCount}/{MAX_AUTO_REPAIR_ATTEMPTS}
-              </span>
-            </span>
-          ) : repairStatus === 'repaired' && errorCount === 0 ? (
-            <span
-              title={repairNote || 'Auto-repaired successfully'}
-              className="inline-flex items-center gap-1 px-2 min-h-[28px] text-[11px] font-medium text-emerald-600 dark:text-emerald-400 whitespace-nowrap"
-            >
-              <Check size={12} aria-hidden="true" />
-              <span className="hidden sm:inline">Auto-repaired</span>
-            </span>
-          ) : null}
+          {showAutoRepair && (
+            <>
+              {repairStatus === 'repairing' ? (
+                <span
+                  role="status"
+                  className="inline-flex items-center gap-1.5 px-2 min-h-[28px] text-[11px] font-medium text-accent-ink whitespace-nowrap"
+                >
+                  <RotateCw size={12} className="animate-spin shrink-0" aria-hidden="true" />
+                  <span>
+                    Repairing {repairAttemptCount}/{MAX_AUTO_REPAIR_ATTEMPTS}
+                  </span>
+                </span>
+              ) : repairStatus === 'repaired' && errorCount === 0 ? (
+                <span
+                  title={repairNote || 'Auto-repaired successfully'}
+                  className="inline-flex items-center gap-1 px-2 min-h-[28px] text-[11px] font-medium text-emerald-600 dark:text-emerald-400 whitespace-nowrap"
+                >
+                  <Check size={12} aria-hidden="true" />
+                  <span className="hidden sm:inline">Auto-repaired</span>
+                </span>
+              ) : null}
 
-          <button
-            type="button"
-            onClick={onToggleAutoRepair}
-            aria-pressed={autoRepairEnabled}
-            title={autoRepairEnabled ? 'Auto-repair is on (max 2 retries)' : 'Auto-repair is off'}
-            className={clsx(
-              'hidden sm:inline-flex items-center gap-1 px-2 min-h-[28px] rounded-md text-[11px] font-medium transition-colors whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-primary',
-              autoRepairEnabled
-                ? 'text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200/70 dark:hover:bg-white/10'
-                : 'text-zinc-400 dark:text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300'
-            )}
-          >
-            <span>Auto-repair {autoRepairEnabled ? 'on' : 'off'}</span>
-          </button>
+              <button
+                type="button"
+                onClick={onToggleAutoRepair}
+                aria-pressed={autoRepairEnabled}
+                title={autoRepairEnabled ? 'Auto-repair is on (max 2 retries)' : 'Auto-repair is off'}
+                className={clsx(
+                  'hidden sm:inline-flex items-center gap-1 px-2 min-h-[28px] rounded-md text-[11px] font-medium transition-colors whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-primary',
+                  autoRepairEnabled
+                    ? 'text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200/70 dark:hover:bg-white/10'
+                    : 'text-zinc-400 dark:text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300'
+                )}
+              >
+                <span>Auto-repair {autoRepairEnabled ? 'on' : 'off'}</span>
+              </button>
+            </>
+          )}
 
           {hasSavedAppData && (
             <button
@@ -136,7 +144,7 @@ const ArtifactRuntimeConsole: React.FC<ArtifactRuntimeConsoleProps> = ({
             </button>
           )}
 
-          {errorCount > 0 && repairStatus !== 'repairing' && (
+          {showFixWithWesAI && errorCount > 0 && repairStatus !== 'repairing' && (
             <button
               type="button"
               onClick={onFixWithWesAI}

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import clsx from 'clsx';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -20,21 +20,26 @@ import {
   Link2Off,
   Shapes,
 } from 'lucide-react';
-import ArtifactPreview from './ArtifactPreview';
+import ArtifactPreview, { type ConsoleLogEntry } from './ArtifactPreview';
 import LoadingScreen from './LoadingScreen';
 import PublicHeader from './PublicHeader';
 import PublicFooter from './PublicFooter';
 import WesAILogo from './WesAILogo';
+import PreviewViewportBar from './artifact/PreviewViewportBar';
+import ArtifactRuntimeConsole from './artifact/ArtifactRuntimeConsole';
 import { MarkdownRenderers } from './MarkdownRenderers';
 import { ArtifactProvider } from '../contexts/ArtifactContext';
 import { getSharedArtifact, type SharedArtifact } from '../services/sharedArtifactService';
 import { getFileExtensionForLanguage } from '../utils/fileUtils';
 import { parseCSV } from '../utils/textUtils';
 import { useClipboard } from '../hooks/useClipboard';
+import { useIsShortViewport } from '../hooks/useIsMobile';
 import { navigateToLocalPath } from '../utils/redirectUtils';
 import { parseArtifactManifest } from '../utils/artifactManifestUtils';
 import { isPreviewableArtifact, isRunnableLanguage } from '../utils/sandboxUtils';
 import { downloadMultiFileAppZip } from '../utils/artifactZipUtils';
+import type { PreviewViewportMode } from '../utils/previewViewportUtils';
+import type { ArtifactConsoleEntry } from '../utils/artifactContextUtils';
 
 interface SharedArtifactViewProps {
   shareId: string;
@@ -46,13 +51,39 @@ const SharedArtifactView: React.FC<SharedArtifactViewProps> = ({ shareId }) => {
   const [error, setError] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<'preview' | 'code'>('preview');
   const [activeManifestPath, setActiveManifestPath] = useState<string | null>(null);
+  const [viewportMode, setViewportMode] = useState<PreviewViewportMode>('desktop');
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [consoleLogs, setConsoleLogs] = useState<ArtifactConsoleEntry[]>([]);
+  const [isConsoleOpen, setIsConsoleOpen] = useState(false);
   const { isCopied, copyToClipboard } = useClipboard();
+  const isShortViewport = useIsShortViewport();
   const codeRef = useRef<HTMLElement>(null);
+
+  const handleConsoleLogEntry = useCallback((entry: ConsoleLogEntry) => {
+    setConsoleLogs((prev) => [...prev.slice(-199), entry]);
+    if (entry.level === 'error') {
+      setIsConsoleOpen(true);
+    }
+  }, []);
+
+  const handleReloadPreview = useCallback(() => {
+    setConsoleLogs([]);
+    setRefreshKey((prev) => prev + 1);
+  }, []);
+
+  const errorCount = useMemo(
+    () => consoleLogs.filter((entry) => entry.level === 'error').length,
+    [consoleLogs]
+  );
 
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
     setError(null);
+    setViewportMode('desktop');
+    setConsoleLogs([]);
+    setIsConsoleOpen(false);
+    setRefreshKey(0);
 
     getSharedArtifact(shareId)
       .then((docData) => {
@@ -373,12 +404,42 @@ const SharedArtifactView: React.FC<SharedArtifactViewProps> = ({ shareId }) => {
 
       <main id="main" tabIndex={-1} className="flex-1 min-h-0 overflow-hidden bg-white dark:bg-[#0d0d0d]">
         {viewMode === 'preview' && isRunnable ? (
-          <ArtifactPreview
-            code={artifact.content}
-            language={artifact.kind === 'svg' ? 'svg' : artifact.language}
-            fileName={artifact.fileName}
-            fullHeight
-          />
+          <div className="w-full h-full flex flex-col overflow-hidden">
+            <PreviewViewportBar
+              viewportMode={viewportMode}
+              onChangeViewportMode={setViewportMode}
+              onReload={handleReloadPreview}
+            />
+            <div className="flex-1 min-h-0">
+              <ArtifactPreview
+                key={`${artifact.id}-${refreshKey}`}
+                code={artifact.content}
+                language={artifact.kind === 'svg' ? 'svg' : artifact.language}
+                fileName={artifact.fileName}
+                viewportMode={viewportMode}
+                fullHeight
+                onLogEntry={handleConsoleLogEntry}
+              />
+            </div>
+            <ArtifactRuntimeConsole
+              consoleLogs={consoleLogs}
+              errorCount={errorCount}
+              isConsoleOpen={isConsoleOpen}
+              isShortViewport={isShortViewport}
+              repairStatus="idle"
+              repairAttemptCount={0}
+              repairNote={null}
+              autoRepairEnabled={false}
+              hasSavedAppData={false}
+              showAutoRepair={false}
+              showFixWithWesAI={false}
+              onToggleConsole={() => setIsConsoleOpen((prev) => !prev)}
+              onToggleAutoRepair={() => {}}
+              onResetAppData={() => {}}
+              onFixWithWesAI={() => {}}
+              onClearConsoleLogs={() => setConsoleLogs([])}
+            />
+          </div>
         ) : viewMode === 'preview' && artifact.kind === 'csv' ? (
           <div className="w-full h-full overflow-auto custom-scrollbar" role="region" aria-label="Shared CSV table" tabIndex={0}>
             <table className="min-w-full text-left text-sm whitespace-nowrap">

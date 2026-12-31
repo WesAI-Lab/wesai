@@ -7,6 +7,11 @@ import {
   readArtifactStorageSnapshot,
 } from '../utils/artifactStorageBridge';
 
+import {
+  getPreviewViewportPreset,
+  type PreviewViewportMode,
+} from '../utils/previewViewportUtils';
+
 export interface ConsoleLogEntry {
   level: 'log' | 'warn' | 'error';
   message: string;
@@ -18,6 +23,7 @@ interface ArtifactPreviewProps {
   language: string;
   fileName?: string | null;
   fullHeight?: boolean;
+  viewportMode?: PreviewViewportMode;
   /** Stable artifact key enabling isolated per-artifact localStorage persistence across edits and reloads. */
   storageKey?: string | null;
   userId?: string | null;
@@ -49,6 +55,7 @@ const ArtifactPreview: React.FC<ArtifactPreviewProps> = ({
   language,
   fileName,
   fullHeight = false,
+  viewportMode = 'desktop',
   storageKey = null,
   userId = null,
   onStorageChange,
@@ -56,6 +63,8 @@ const ArtifactPreview: React.FC<ArtifactPreviewProps> = ({
 }) => {
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const theme = useDocumentTheme();
+  const viewportPreset = getPreviewViewportPreset(viewportMode);
+  const isFramedViewport = viewportPreset.widthPx !== null;
 
   useEffect(() => {
     if (!onLogEntry && !storageKey) return;
@@ -102,26 +111,43 @@ const ArtifactPreview: React.FC<ArtifactPreviewProps> = ({
     <div
       className={
         fullHeight
-          ? 'w-full h-full bg-white dark:bg-[#121212] overflow-hidden relative group'
-          : 'w-full h-[400px] bg-white dark:bg-[#121212] rounded-b-xl overflow-hidden border-t border-zinc-200 dark:border-white/5 relative group'
+          ? 'w-full h-full bg-zinc-100/90 dark:bg-[#09090c] overflow-hidden relative group'
+          : 'w-full h-[400px] bg-zinc-100/90 dark:bg-[#09090c] rounded-b-xl overflow-hidden border-t border-zinc-200 dark:border-white/5 relative group'
       }
     >
       {/* Background Grid Pattern for Transparency visualization */}
       <div
-        className="absolute inset-0 z-0 opacity-10 pointer-events-none"
+        className="absolute inset-0 z-0 opacity-15 pointer-events-none"
         style={{
           backgroundImage: 'radial-gradient(#888 1px, transparent 1px)',
           backgroundSize: '20px 20px',
         }}
       />
 
-      <iframe
-        ref={iframeRef}
-        srcDoc={srcDoc}
-        className="w-full h-full border-0 relative z-10"
-        sandbox="allow-scripts allow-forms allow-popups allow-modals allow-downloads"
-        title="Artifact Preview"
-      />
+      {isFramedViewport ? (
+        <div className="relative z-10 w-full h-full overflow-auto p-3 sm:p-5 flex justify-center items-stretch custom-scrollbar">
+          <div
+            style={{ width: `${viewportPreset.widthPx}px` }}
+            className="shrink-0 h-full min-h-[440px] rounded-xl border border-zinc-300 dark:border-white/15 bg-white dark:bg-[#121212] shadow-lg overflow-hidden"
+          >
+            <iframe
+              ref={iframeRef}
+              srcDoc={srcDoc}
+              className="w-full h-full border-0"
+              sandbox="allow-scripts allow-forms allow-popups allow-modals allow-downloads"
+              title={`Artifact Preview (${viewportPreset.label} ${viewportPreset.widthLabel})`}
+            />
+          </div>
+        </div>
+      ) : (
+        <iframe
+          ref={iframeRef}
+          srcDoc={srcDoc}
+          className="w-full h-full border-0 relative z-10 bg-white dark:bg-[#121212]"
+          sandbox="allow-scripts allow-forms allow-popups allow-modals allow-downloads"
+          title="Artifact Preview"
+        />
+      )}
     </div>
   );
 };

@@ -1,10 +1,14 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  addManifestFile,
+  createManifestStarterContent,
   isArtifactManifest,
   isManifestLanguageOrName,
   normalizeManifestPath,
   parseArtifactManifest,
+  removeManifestFile,
+  renameManifestFile,
   resolveRelativeModulePath,
   serializeArtifactManifest,
   updateManifestFileContent,
@@ -211,5 +215,52 @@ export default function App() {
     assert.ok(raw);
     assert.equal(raw.initialView, 'preview');
     assert.equal(raw.fileName, 'app.manifest.json');
+  });
+
+  it('adds, renames (preserving entry and rejecting collisions), and removes manifest files cleanly', () => {
+    const base = parseArtifactManifest(
+      JSON.stringify({
+        entry: 'App.tsx',
+        files: [
+          { path: 'App.tsx', content: 'export default function App() { return null; }' },
+          { path: 'styles.css', content: 'body {}' },
+        ],
+      }),
+      'json',
+      'app.manifest.json'
+    );
+    assert.ok(base);
+
+    const starter = createManifestStarterContent('components/stat-card.tsx');
+    assert.ok(starter.includes('export function StatCard'));
+
+    const added = addManifestFile(base, './components/stat-card.tsx', starter);
+    assert.ok(added);
+    assert.equal(added.addedPath, 'components/stat-card.tsx');
+    assert.equal(added.manifest.files.length, 3);
+    assert.equal(addManifestFile(added.manifest, 'components/stat-card.tsx', ''), null);
+
+    // Renaming a non-entry file updates path + inferred language
+    const renamedHelper = renameManifestFile(added.manifest, 'styles.css', 'styles/main.css');
+    assert.ok(renamedHelper);
+    assert.equal(renamedHelper.renamedPath, 'styles/main.css');
+    assert.equal(renamedHelper.manifest.entry, 'App.tsx');
+
+    // Renaming the entry file updates entry pointer cleanly
+    const renamedEntry = renameManifestFile(renamedHelper.manifest, 'App.tsx', 'src/MainApp.tsx');
+    assert.ok(renamedEntry);
+    assert.equal(renamedEntry.manifest.entry, 'src/MainApp.tsx');
+
+    // Reject renaming into an existing sibling path or traversal path
+    assert.equal(renameManifestFile(renamedEntry.manifest, 'src/MainApp.tsx', 'styles/main.css'), null);
+    assert.equal(renameManifestFile(renamedEntry.manifest, 'src/MainApp.tsx', '../evil.tsx'), null);
+
+    // Removing the entry file selects a sensible replacement entry, and refuses removing the final file
+    const afterRemoveEntry = removeManifestFile(renamedEntry.manifest, 'src/MainApp.tsx');
+    assert.ok(afterRemoveEntry);
+    assert.equal(afterRemoveEntry.entry, 'components/stat-card.tsx');
+    const downToOne = removeManifestFile(afterRemoveEntry, 'styles/main.css');
+    assert.ok(downToOne);
+    assert.equal(removeManifestFile(downToOne, 'components/stat-card.tsx'), null);
   });
 });

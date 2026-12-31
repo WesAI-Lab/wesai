@@ -272,6 +272,41 @@ export function setManifestEntry(
   };
 }
 
+export function createManifestStarterContent(filePath: string): string {
+  const normalized = normalizeManifestPath(filePath) || filePath;
+  const lower = normalized.toLowerCase();
+  if (lower.endsWith('.css')) {
+    return '/* Custom styles */\n';
+  }
+  if (lower.endsWith('.json')) {
+    return '{}\n';
+  }
+  if (lower.endsWith('.tsx') || lower.endsWith('.jsx')) {
+    const fileBase = normalized.split('/').pop()?.replace(/\.[^.]+$/, '') || 'Component';
+    const pascal =
+      fileBase
+        .replace(/[^a-zA-Z0-9]+/g, ' ')
+        .trim()
+        .split(/\s+/)
+        .filter(Boolean)
+        .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+        .join('') || 'Component';
+    const safeName = /^[A-Za-z_$]/.test(pascal) ? pascal : `Component${pascal}`;
+    return `import React from 'react';\n\nexport function ${safeName}() {\n  return null;\n}\n\nexport default ${safeName};\n`;
+  }
+  if (
+    lower.endsWith('.ts') ||
+    lower.endsWith('.mts') ||
+    lower.endsWith('.cts') ||
+    lower.endsWith('.js') ||
+    lower.endsWith('.mjs') ||
+    lower.endsWith('.cjs')
+  ) {
+    return 'export {};\n';
+  }
+  return '';
+}
+
 export function addManifestFile(
   manifest: ArtifactManifest,
   rawPath: string,
@@ -289,6 +324,32 @@ export function addManifestFile(
         ...manifest.files,
         { path: normalized, content: initialContent, language },
       ],
+    },
+  };
+}
+
+export function renameManifestFile(
+  manifest: ArtifactManifest,
+  oldPath: string,
+  nextRawPath: string
+): { manifest: ArtifactManifest; renamedPath: string } | null {
+  const normalizedOld = normalizeManifestPath(oldPath);
+  const normalizedNext = normalizeManifestPath(nextRawPath);
+  if (!normalizedOld || !normalizedNext) return null;
+  if (!manifest.files.some((f) => f.path === normalizedOld)) return null;
+  if (normalizedOld !== normalizedNext && manifest.files.some((f) => f.path === normalizedNext)) {
+    return null;
+  }
+  const nextLanguage = inferLanguageFromPath(normalizedNext);
+  return {
+    renamedPath: normalizedNext,
+    manifest: {
+      entry: manifest.entry === normalizedOld ? normalizedNext : manifest.entry,
+      files: manifest.files.map((file) =>
+        file.path === normalizedOld
+          ? { ...file, path: normalizedNext, language: nextLanguage }
+          : file
+      ),
     },
   };
 }

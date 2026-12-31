@@ -13,10 +13,12 @@ import ArtifactShareDrawer from './artifact/ArtifactShareDrawer';
 import ArtifactVersionsDrawer from './artifact/ArtifactVersionsDrawer';
 import ArtifactVersionBar from './artifact/ArtifactVersionBar';
 import ArtifactRuntimeConsole from './artifact/ArtifactRuntimeConsole';
+import PreviewViewportBar from './artifact/PreviewViewportBar';
 import {
   ArtifactCodeView,
   ArtifactCsvPreview,
   ArtifactMarkdownPreview,
+  type ManifestFileActionResult,
 } from './artifact/ArtifactCodeAndDocView';
 import { useClipboard } from '../hooks/useClipboard';
 import {
@@ -42,11 +44,19 @@ import { isAiEditableArtifactKind } from '../utils/artifactEditUtils';
 import { buildFixErrorChatPrompt } from '../utils/artifactContextUtils';
 import { isScriptRunnableLanguage } from '../utils/sandboxUtils';
 import {
+  addManifestFile,
+  createManifestStarterContent,
   isManifestLanguageOrName,
+  normalizeManifestPath,
   parseArtifactManifest,
+  removeManifestFile,
+  renameManifestFile,
   serializeArtifactManifest,
+  setManifestEntry,
   updateManifestFileContent,
+  type ArtifactManifest,
 } from '../utils/artifactManifestUtils';
+import type { PreviewViewportMode } from '../utils/previewViewportUtils';
 import { useArtifactAutoRepair } from '../hooks/useArtifactAutoRepair';
 import { useArtifactShareAndVersions } from '../hooks/useArtifactShareAndVersions';
 import {
@@ -142,6 +152,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({
   const [isConsoleOpen, setIsConsoleOpen] = useState(false);
   const [isMobileActionsOpen, setIsMobileActionsOpen] = useState(false);
   const [activeManifestPath, setActiveManifestPath] = useState<string | null>(null);
+  const [previewViewport, setPreviewViewport] = useState<PreviewViewportMode>('desktop');
   const [userTemplates, setUserTemplates] = useState<UserTemplateRecord[]>(() =>
     getCachedUserTemplates(userId)
   );
@@ -400,6 +411,104 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({
     [parsedManifest, activeManifestFile]
   );
 
+  const applyManifestMutation = useCallback(
+    (nextManifest: ArtifactManifest, options?: { selectPath?: string; enterEdit?: boolean }) => {
+      const serialized = serializeArtifactManifest(nextManifest);
+      setDraftContent(serialized);
+      if (!isEditing) {
+        updateActiveArtifactContent(serialized);
+      }
+      if (options?.selectPath) {
+        setActiveManifestPath(options.selectPath);
+      }
+      if (options?.enterEdit && !isEditing && isEditableArtifact) {
+        setIsEditing(true);
+        requestAnimationFrame(() => editorRef.current?.focus());
+      }
+      bumpRefreshKey();
+    },
+    [isEditing, isEditableArtifact, updateActiveArtifactContent, bumpRefreshKey]
+  );
+
+  const handleAddManifestFile = useCallback(
+    (rawPath: string): ManifestFileActionResult => {
+      if (!parsedManifest) {
+        return { ok: false, error: 'Fix manifest JSON errors before adding a file.' };
+      }
+      const normalized = normalizeManifestPath(rawPath);
+      if (!normalized) {
+        return { ok: false, error: 'Enter a relative file path like components/Widget.tsx' };
+      }
+      const starter = createManifestStarterContent(normalized);
+      const res = addManifestFile(parsedManifest, normalized, starter);
+      if (!res) {
+        return { ok: false, error: `"${normalized}" already exists in this app.` };
+      }
+      applyManifestMutation(res.manifest, { selectPath: res.addedPath, enterEdit: true });
+      addToast(`Created ${res.addedPath}`, 'success');
+      return { ok: true, path: res.addedPath };
+    },
+    [parsedManifest, applyManifestMutation, addToast]
+  );
+
+  const handleRenameManifestFile = useCallback(
+    (oldPath: string, nextRawPath: string): ManifestFileActionResult => {
+      if (!parsedManifest) {
+        return { ok: false, error: 'Fix manifest JSON errors before renaming.' };
+      }
+      const normalizedNext = normalizeManifestPath(nextRawPath);
+      if (!normalizedNext) {
+        return { ok: false, error: 'Enter a valid relative path without ".."' };
+      }
+      if (normalizedNext === oldPath) {
+        return { ok: true, path: oldPath };
+      }
+      const res = renameManifestFile(parsedManifest, oldPath, normalizedNext);
+      if (!res) {
+        return { ok: false, error: `"${normalizedNext}" already exists in this app.` };
+      }
+      const nextActive = resolvedManifestPath === oldPath ? res.renamedPath : undefined;
+      applyManifestMutation(res.manifest, { selectPath: nextActive });
+      addToast(`Renamed ${oldPath} → ${res.renamedPath}`, 'success');
+      return { ok: true, path: res.renamedPath };
+    },
+    [parsedManifest, resolvedManifestPath, applyManifestMutation, addToast]
+  );
+
+  const handleDeleteManifestFile = useCallback(
+    async (targetPath: string) => {
+      if (!parsedManifest || parsedManifest.files.length <= 1) return;
+      const targetFile = parsedManifest.files.find((f) => f.path === targetPath);
+      if (!targetFile) return;
+      if (targetFile.content.trim().length > 0) {
+        const confirmed = await confirm({
+          title: 'Delete file?',
+          message: `Remove "${targetPath}" from this React app?`,
+          confirmLabel: 'Delete file',
+          variant: 'danger',
+        });
+        if (!confirmed) return;
+      }
+      const next = removeManifestFile(parsedManifest, targetPath);
+      if (!next) return;
+      const nextSelected = resolvedManifestPath === targetPath ? next.entry : undefined;
+      applyManifestMutation(next, { selectPath: nextSelected });
+      addToast(`Removed ${targetPath}`, 'info');
+    },
+    [parsedManifest, confirm, resolvedManifestPath, applyManifestMutation, addToast]
+  );
+
+  const handleSetManifestEntry = useCallback(
+    (entryPath: string) => {
+      if (!parsedManifest) return;
+      const next = setManifestEntry(parsedManifest, entryPath);
+      if (next.entry === parsedManifest.entry) return;
+      applyManifestMutation(next);
+      addToast(`Entry file set to ${next.entry}`, 'success');
+    },
+    [parsedManifest, applyManifestMutation, addToast]
+  );
+
   const isRunnableScriptArtifact =
     activeArtifact?.kind === 'code' &&
     isScriptRunnableLanguage(activeArtifact.language, activeArtifact.fileName);
@@ -483,6 +592,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({
     setIsShareOpen(false);
     setShareCopied(false);
     setVersionNote('');
+    setPreviewViewport('desktop');
     setDraftContent(activeArtifact.content);
     originalContentRef.current = activeArtifact.content;
     resetRepairState();
@@ -1270,12 +1380,18 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({
           />
         ) : viewMode === 'preview' && isRunnablePreviewArtifact ? (
           <div className="w-full h-full flex flex-col overflow-hidden">
+            <PreviewViewportBar
+              viewportMode={previewViewport}
+              onChangeViewportMode={setPreviewViewport}
+              onReload={!isFullHeader ? handleReloadPreview : undefined}
+            />
             <div className="flex-1 min-h-0">
               <ArtifactPreview
                 key={refreshKey}
                 code={isEditing ? draftContent : activeArtifact.content}
                 language={activeArtifact.kind === 'svg' ? 'svg' : activeArtifact.language}
                 fileName={activeArtifact.fileName}
+                viewportMode={previewViewport}
                 storageKey={artifactKey}
                 userId={userId}
                 onStorageChange={setHasSavedAppData}
@@ -1325,6 +1441,10 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({
             codeRef={codeRef}
             onSelectManifestPath={setActiveManifestPath}
             onActiveCodeChange={handleActiveCodeChange}
+            onAddManifestFile={handleAddManifestFile}
+            onRenameManifestFile={handleRenameManifestFile}
+            onDeleteManifestFile={handleDeleteManifestFile}
+            onSetManifestEntry={handleSetManifestEntry}
           />
         )}
       </div>

@@ -14,7 +14,14 @@ const PINNED_PACKAGE_VERSIONS: Record<string, string> = {
   'lucide-react': '0.555.0',
   clsx: '2.1.1',
   uuid: '13.0.0',
+  recharts: '2.15.3',
+  'date-fns': '4.1.0',
+  'framer-motion': '12.15.0',
 };
+
+export function getPinnedSandboxPackageVersions(): Readonly<Record<string, string>> {
+  return PINNED_PACKAGE_VERSIONS;
+}
 
 const NODE_BUILTIN_MODULES = new Set([
   'fs',
