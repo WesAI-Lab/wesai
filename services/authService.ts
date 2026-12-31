@@ -19,19 +19,41 @@ const MAX_DISPLAY_NAME = 120;
 const MAX_EMAIL = 320;
 const MAX_PHOTO_URL = 2048;
 
+export interface CachedUserProfileFields {
+  customInstruction?: string;
+  defaultSkillId?: string;
+  memoryEnabled?: boolean;
+  memorySummary?: string;
+}
+
 // Deduplicate concurrent profile sync calls (e.g. onAuthStateChanged + signInWithPopup)
 const inFlightProfileSync = new Map<string, Promise<void>>();
 const syncedProfileUids = new Set<string>();
+const cachedProfileFields = new Map<string, CachedUserProfileFields>();
 let lastObservedUid: string | null = null;
+
+export function getCachedUserProfileFields(uid: string): CachedUserProfileFields | null {
+  return cachedProfileFields.get(uid) ?? null;
+}
+
+export function patchCachedUserProfileFields(
+  uid: string,
+  patch: Partial<CachedUserProfileFields>
+): void {
+  const existing = cachedProfileFields.get(uid) ?? {};
+  cachedProfileFields.set(uid, { ...existing, ...patch });
+}
 
 function clearAccountLocalState(uid?: string | null): void {
   resetTracking();
   if (uid) {
     syncedProfileUids.delete(uid);
     inFlightProfileSync.delete(uid);
+    cachedProfileFields.delete(uid);
   } else {
     syncedProfileUids.clear();
     inFlightProfileSync.clear();
+    cachedProfileFields.clear();
   }
   if (typeof window !== 'undefined') {
     localStorage.removeItem(LS_CACHE_KEY);
@@ -102,6 +124,7 @@ export async function ensureUserProfileDoc(fbUser: User): Promise<void> {
     try {
       let cachedInstruction: string | null = null;
       let cachedDefaultSkillId: string | null = null;
+      const profileSnapshot: CachedUserProfileFields = {};
       await runTransaction(db, async (transaction) => {
         opType = OperationType.GET;
         const snap = await transaction.get(userRef);
@@ -120,9 +143,17 @@ export async function ensureUserProfileDoc(fbUser: User): Promise<void> {
           const data = snap.data();
           if (typeof data.customInstruction === 'string' && data.customInstruction.trim()) {
             cachedInstruction = data.customInstruction.trim();
+            profileSnapshot.customInstruction = cachedInstruction;
           }
           if (typeof data.defaultSkillId === 'string') {
             cachedDefaultSkillId = data.defaultSkillId.trim();
+            profileSnapshot.defaultSkillId = cachedDefaultSkillId;
+          }
+          if (typeof data.memoryEnabled === 'boolean') {
+            profileSnapshot.memoryEnabled = data.memoryEnabled;
+          }
+          if (typeof data.memorySummary === 'string') {
+            profileSnapshot.memorySummary = data.memorySummary;
           }
           const needsUpdate =
             data.displayName !== displayName ||
@@ -138,6 +169,7 @@ export async function ensureUserProfileDoc(fbUser: User): Promise<void> {
         }
       });
 
+      cachedProfileFields.set(fbUser.uid, profileSnapshot);
       if (cachedInstruction && typeof window !== 'undefined') {
         localStorage.setItem(LS_CUSTOM_INSTRUCTION_KEY, cachedInstruction);
       }
@@ -171,6 +203,7 @@ export async function saveCustomInstructionToCloud(instruction: string | null): 
       customInstruction: trimmed,
       updatedAt: serverTimestamp(),
     });
+    patchCachedUserProfileFields(fbUser.uid, { customInstruction: trimmed });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, userPath);
   }

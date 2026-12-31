@@ -18,7 +18,12 @@ import {
 } from 'firebase/firestore';
 import { v4 as uuidv4 } from 'uuid';
 import { auth, db, OperationType, handleFirestoreError, trackFirestoreOps } from './firebase';
-import { ensureUserProfileDoc, getCurrentUserIdToken } from './authService';
+import {
+  ensureUserProfileDoc,
+  getCachedUserProfileFields,
+  getCurrentUserIdToken,
+  patchCachedUserProfileFields,
+} from './authService';
 import { getStoredGeminiModelSelection } from '../utils/geminiModelRouting';
 import {
   completeLocalLlamaPrompt,
@@ -272,7 +277,7 @@ export function parseImportedMemories(rawText: string): string[] {
 /**
  * Loads user memory preferences and a bounded page of recent memories.
  */
-export async function loadMemoryState(): Promise<{
+export async function loadMemoryState(options?: { forceRefresh?: boolean }): Promise<{
   memories: MemoryEntry[];
   enabled: boolean;
   summary: string;
@@ -291,25 +296,39 @@ export async function loadMemoryState(): Promise<{
   let enabled = getCachedMemoryEnabled(uid);
   let summary = getCachedMemorySummary(uid);
 
-  // Fetch user preferences (memoryEnabled, memorySummary)
-  const userPath = `users/${uid}`;
-  try {
-    trackFirestoreOps('read', 1);
-    const userSnap = await getDoc(doc(db, 'users', uid));
-    if (userSnap.exists()) {
-      const data = userSnap.data();
-      if (typeof data.memoryEnabled === 'boolean') {
-        enabled = data.memoryEnabled;
-        persistMemoryEnabledCache(enabled, uid);
-      }
-      if (typeof data.memorySummary === 'string') {
-        summary = data.memorySummary;
-        persistMemorySummaryCache(summary, uid);
-      }
+  const cachedProfile = !options?.forceRefresh ? getCachedUserProfileFields(uid) : null;
+  if (cachedProfile) {
+    if (typeof cachedProfile.memoryEnabled === 'boolean') {
+      enabled = cachedProfile.memoryEnabled;
+      persistMemoryEnabledCache(enabled, uid);
     }
-  } catch (err) {
-    trackFirestoreOps('error', 1);
-    handleFirestoreError(err, OperationType.GET, userPath);
+    if (typeof cachedProfile.memorySummary === 'string') {
+      summary = cachedProfile.memorySummary;
+      persistMemorySummaryCache(summary, uid);
+    }
+  } else {
+    // Fetch user preferences (memoryEnabled, memorySummary) only when not already hydrated
+    const userPath = `users/${uid}`;
+    try {
+      trackFirestoreOps('read', 1);
+      const userSnap = await getDoc(doc(db, 'users', uid));
+      if (userSnap.exists()) {
+        const data = userSnap.data();
+        if (typeof data.memoryEnabled === 'boolean') {
+          enabled = data.memoryEnabled;
+          persistMemoryEnabledCache(enabled, uid);
+          patchCachedUserProfileFields(uid, { memoryEnabled: enabled });
+        }
+        if (typeof data.memorySummary === 'string') {
+          summary = data.memorySummary;
+          persistMemorySummaryCache(summary, uid);
+          patchCachedUserProfileFields(uid, { memorySummary: summary });
+        }
+      }
+    } catch (err) {
+      trackFirestoreOps('error', 1);
+      handleFirestoreError(err, OperationType.GET, userPath);
+    }
   }
 
   // Fetch bounded page of memories subcollection
@@ -419,6 +438,7 @@ export async function setMemoryEnabled(enabled: boolean): Promise<void> {
       memoryEnabled: enabled,
       updatedAt: serverTimestamp(),
     });
+    patchCachedUserProfileFields(fbUser.uid, { memoryEnabled: enabled });
   } catch (err) {
     trackFirestoreOps('error', 1);
     handleFirestoreError(err, OperationType.UPDATE, userPath);
@@ -439,6 +459,7 @@ export async function saveMemorySummary(summary: string): Promise<string> {
       memorySummary: trimmed,
       updatedAt: serverTimestamp(),
     });
+    patchCachedUserProfileFields(fbUser.uid, { memorySummary: trimmed });
   } catch (err) {
     trackFirestoreOps('error', 1);
     handleFirestoreError(err, OperationType.UPDATE, userPath);
@@ -694,29 +715,39 @@ export async function clearAllMemories(): Promise<void> {
   if (!fbUser || !fbUser.emailVerified) return;
 
   const memoriesPath = `users/${fbUser.uid}/memories`;
+  const DELETE_CHUNK_SIZE = 450;
   try {
-    const snap = await getDocs(
-      query(
-        collection(db, 'users', fbUser.uid, 'memories'),
-        where('userId', '==', fbUser.uid),
-        limit(MAX_MEMORIES)
-      )
-    );
-    trackFirestoreOps('read', Math.max(1, snap.size));
-
     await ensureUserProfileDoc(fbUser);
 
-    const batch = writeBatch(db);
-    snap.docs.forEach((mDoc) => batch.delete(mDoc.ref));
-    // Atomic batch includes user profile memorySummary reset
-    batch.update(doc(db, 'users', fbUser.uid), {
-      memorySummary: '',
-      updatedAt: serverTimestamp(),
-    });
+    while (true) {
+      const snap = await getDocs(
+        query(
+          collection(db, 'users', fbUser.uid, 'memories'),
+          where('userId', '==', fbUser.uid),
+          limit(DELETE_CHUNK_SIZE)
+        )
+      );
+      trackFirestoreOps('read', Math.max(1, snap.size));
 
-    await batch.commit();
-    trackFirestoreOps('delete', snap.size);
-    trackFirestoreOps('write', 1);
+      const isFinalChunk = snap.size < DELETE_CHUNK_SIZE;
+      const batch = writeBatch(db);
+      snap.docs.forEach((mDoc) => batch.delete(mDoc.ref));
+      if (isFinalChunk) {
+        // Atomic batch includes user profile memorySummary reset
+        batch.update(doc(db, 'users', fbUser.uid), {
+          memorySummary: '',
+          updatedAt: serverTimestamp(),
+        });
+      }
+
+      await batch.commit();
+      if (snap.size > 0) trackFirestoreOps('delete', snap.size);
+      if (isFinalChunk) {
+        trackFirestoreOps('write', 1);
+        patchCachedUserProfileFields(fbUser.uid, { memorySummary: '' });
+        break;
+      }
+    }
   } catch (err) {
     trackFirestoreOps('error', 1);
     handleFirestoreError(err, OperationType.DELETE, memoriesPath);

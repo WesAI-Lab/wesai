@@ -223,7 +223,7 @@ service cloud.firestore {
         && data.artifactKey is string && isValidId(data.artifactKey)
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
         && data.language is string && data.language.size() >= 1 && data.language.size() <= 32
-        && data.versionNumber is number && data.versionNumber >= 1 && data.versionNumber <= 10000
+        && data.versionNumber is int && data.versionNumber >= 1 && data.versionNumber <= 10000
         && (!('label' in data) || (data.label is string && data.label.size() <= 120))
         && data.content is string && data.content.size() <= 100000
         && data.createdAt is timestamp
@@ -274,7 +274,7 @@ service cloud.firestore {
 
     function isValidUserTemplate(data, userId, templateId) {
       return data.keys().hasAll(['id', 'userId', 'title', 'summary', 'followUpHint', 'category', 'kind', 'language', 'fileName', 'content', 'visibility', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['id', 'userId', 'title', 'summary', 'followUpHint', 'category', 'kind', 'language', 'fileName', 'content', 'visibility', 'publicTemplateId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'title', 'summary', 'followUpHint', 'category', 'kind', 'language', 'fileName', 'content', 'visibility', 'publicTemplateId', 'forkedFromId', 'createdAt', 'updatedAt'])
         && data.id is string && data.id == templateId && isValidId(data.id)
         && data.userId is string && data.userId == userId && data.userId == request.auth.uid && isValidId(data.userId)
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
@@ -287,13 +287,20 @@ service cloud.firestore {
         && data.content is string && data.content.size() >= 1 && data.content.size() <= 100000
         && isValidTemplateVisibility(data.visibility)
         && (!('publicTemplateId' in data) || (data.publicTemplateId is string && data.publicTemplateId.size() <= 128 && (data.publicTemplateId == '' || isValidId(data.publicTemplateId))))
+        && (!('forkedFromId' in data) || (data.forkedFromId is string && data.forkedFromId.size() <= 128 && (data.forkedFromId == '' || isValidId(data.forkedFromId))))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
 
+    function isValidCreatorName(name) {
+      return name is string
+        && name.size() <= 60
+        && !name.matches('.*[^\\s@]+@[^\\s@]+\\.[^\\s@]+.*');
+    }
+
     function isValidPublicTemplate(data, templateId) {
       return data.keys().hasAll(['id', 'ownerId', 'title', 'summary', 'followUpHint', 'category', 'kind', 'language', 'fileName', 'content', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['id', 'ownerId', 'title', 'summary', 'followUpHint', 'category', 'kind', 'language', 'fileName', 'content', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'title', 'summary', 'followUpHint', 'category', 'kind', 'language', 'fileName', 'content', 'creatorName', 'starCount', 'forkCount', 'createdAt', 'updatedAt'])
         && data.id is string && data.id == templateId && isValidId(data.id)
         && data.ownerId is string && data.ownerId == request.auth.uid && isValidId(data.ownerId)
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
@@ -304,8 +311,51 @@ service cloud.firestore {
         && data.language is string && data.language.size() >= 1 && data.language.size() <= 32
         && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 160
         && data.content is string && data.content.size() >= 1 && data.content.size() <= 100000
+        && (!('creatorName' in data) || isValidCreatorName(data.creatorName))
+        && (!('starCount' in data) || isBoundedNonNegInt(data.starCount, 1000000))
+        && (!('forkCount' in data) || isBoundedNonNegInt(data.forkCount, 1000000))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
+    }
+
+    function isValidTemplateStarReceipt(data, userId, templateId) {
+      return data.keys().hasAll(['templateId', 'userId', 'createdAt'])
+        && data.keys().hasOnly(['templateId', 'userId', 'createdAt'])
+        && data.templateId is string && data.templateId == templateId && isValidId(data.templateId)
+        && data.userId is string && data.userId == userId && data.userId == request.auth.uid && isValidId(data.userId)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidTemplateForkReceipt(data, userId, templateId) {
+      return data.keys().hasAll(['templateId', 'userId', 'forkTemplateId', 'createdAt'])
+        && data.keys().hasOnly(['templateId', 'userId', 'forkTemplateId', 'createdAt'])
+        && data.templateId is string && data.templateId == templateId && isValidId(data.templateId)
+        && data.userId is string && data.userId == userId && data.userId == request.auth.uid && isValidId(data.userId)
+        && data.forkTemplateId is string && isValidId(data.forkTemplateId)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPublicTemplateStarUpdate(prevData, nextData, templateId) {
+      let starPath = /databases/$(database)/documents/users/$(request.auth.uid)/starredTemplates/$(templateId);
+      let prevStars = ('starCount' in prevData ? prevData.starCount : 0);
+      return nextData.diff(prevData).affectedKeys().hasOnly(['starCount'])
+        && prevStars is int && prevStars >= 0
+        && isBoundedNonNegInt(nextData.starCount, 1000000)
+        && (
+          (nextData.starCount == prevStars + 1 && !exists(starPath) && existsAfter(starPath))
+          || (prevStars >= 1 && nextData.starCount == prevStars - 1 && exists(starPath) && !existsAfter(starPath))
+        );
+    }
+
+    function isValidPublicTemplateForkUpdate(prevData, nextData, templateId) {
+      let forkPath = /databases/$(database)/documents/users/$(request.auth.uid)/forkedTemplates/$(templateId);
+      let prevForks = ('forkCount' in prevData ? prevData.forkCount : 0);
+      return nextData.diff(prevData).affectedKeys().hasOnly(['forkCount'])
+        && prevForks is int && prevForks >= 0
+        && isBoundedNonNegInt(nextData.forkCount, 1000000)
+        && nextData.forkCount == prevForks + 1
+        && !exists(forkPath)
+        && existsAfter(forkPath);
     }
 
     function isValidAdminAllowlist(data, configId) {
@@ -425,13 +475,12 @@ service cloud.firestore {
       allow list: if isAdmin() && isValidDateKey(resource.data.dateKey);
 
       allow create: if isValidDateKey(dateKey)
-        && isAdmin()
         && isValidAdminDailyMetric(incoming(), dateKey)
         && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
+        && incoming().updatedAt == request.time
+        && isAdmin();
 
       allow update: if isValidDateKey(dateKey)
-        && isAdmin()
         && isValidAdminDailyMetric(incoming(), dateKey)
         && incoming().dateKey == existing().dateKey
         && incoming().createdAt == existing().createdAt
@@ -444,7 +493,8 @@ service cloud.firestore {
           'lastServerQuotaErrors', 'lastServerOtherErrors',
           'lastServerInputTokens', 'lastServerOutputTokens', 'lastServerTokens',
           'modelSummary', 'updatedByUid', 'updatedAt'
-        ]);
+        ])
+        && isAdmin();
 
       allow delete: if false;
     }
@@ -455,14 +505,15 @@ service cloud.firestore {
       allow list: if isAdmin();
 
       allow create: if isValidId(keyId)
-        && isAdmin()
+        && isVerified()
         && isValidAdminApiKey(incoming(), keyId)
         && incoming().revokedAt == null
+        && 'email' in request.auth.token && request.auth.token.email is string
         && incoming().createdByEmail == request.auth.token.email.lower()
-        && incoming().updatedAt == request.time;
+        && incoming().updatedAt == request.time
+        && isAdmin();
 
       allow update: if isValidId(keyId)
-        && isAdmin()
         && isValidAdminApiKey(incoming(), keyId)
         && incoming().id == existing().id
         && incoming().label == existing().label
@@ -473,7 +524,8 @@ service cloud.firestore {
         && incoming().expiresAt == existing().expiresAt
         && incoming().createdByEmail == existing().createdByEmail
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['revokedAt', 'lastUsedAt', 'updatedAt']);
+        && incoming().diff(existing()).affectedKeys().hasOnly(['revokedAt', 'lastUsedAt', 'updatedAt'])
+        && isAdmin();
 
       allow delete: if false;
     }
@@ -504,7 +556,7 @@ service cloud.firestore {
         && existing().ownerId == request.auth.uid;
     }
 
-    // Public community artifact templates (zero PII stored; publicly readable; verified owner write/delete)
+    // Public community artifact templates (zero PII stored; publicly readable; verified owner metadata writes + receipt-gated atomic counters)
     match /publicTemplates/{templateId} {
       allow get: if isValidId(templateId);
       allow list: if true;
@@ -512,18 +564,26 @@ service cloud.firestore {
       allow create: if isValidId(templateId)
         && isVerified()
         && isValidPublicTemplate(incoming(), templateId)
+        && (!('starCount' in incoming()) || incoming().starCount == 0)
+        && (!('forkCount' in incoming()) || incoming().forkCount == 0)
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
 
       allow update: if isValidId(templateId)
         && isVerified()
-        && isValidPublicTemplate(incoming(), templateId)
-        && existing().ownerId == request.auth.uid
-        && incoming().id == existing().id
-        && incoming().ownerId == existing().ownerId
-        && incoming().createdAt == existing().createdAt
-        && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'summary', 'followUpHint', 'category', 'kind', 'language', 'fileName', 'content', 'updatedAt']);
+        && (
+          (
+            isValidPublicTemplate(incoming(), templateId)
+            && existing().ownerId == request.auth.uid
+            && incoming().id == existing().id
+            && incoming().ownerId == existing().ownerId
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'summary', 'followUpHint', 'category', 'kind', 'language', 'fileName', 'content', 'creatorName', 'updatedAt'])
+          )
+          || isValidPublicTemplateStarUpdate(existing(), incoming(), templateId)
+          || isValidPublicTemplateForkUpdate(existing(), incoming(), templateId)
+        );
 
       allow delete: if isValidId(templateId)
         && isVerified()
@@ -553,7 +613,7 @@ service cloud.firestore {
 
       // User-owned Personal Intelligence memories
       match /memories/{memoryId} {
-        allow get: if isValidId(userId) && isValidId(memoryId) && isOwner(userId) && existing().userId == request.auth.uid;
+        allow get: if isValidId(userId) && isValidId(memoryId) && isOwner(userId) && (resource == null || resource.data.userId == request.auth.uid);
         allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
 
         allow create: if isValidId(userId) && isValidId(memoryId)
@@ -578,7 +638,7 @@ service cloud.firestore {
 
       // User-owned custom reusable skills
       match /skills/{skillId} {
-        allow get: if isValidId(userId) && isValidId(skillId) && isOwner(userId) && existing().userId == request.auth.uid;
+        allow get: if isValidId(userId) && isValidId(skillId) && isOwner(userId) && (resource == null || resource.data.userId == request.auth.uid);
         allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
 
         allow create: if isValidId(userId) && isValidId(skillId)
@@ -603,7 +663,7 @@ service cloud.firestore {
 
       // User-owned artifact edit versions (HTML, SVG, CSV, Markdown, and code)
       match /artifactVersions/{versionId} {
-        allow get: if isValidId(userId) && isValidId(versionId) && isOwner(userId) && existing().userId == request.auth.uid;
+        allow get: if isValidId(userId) && isValidId(versionId) && isOwner(userId) && (resource == null || resource.data.userId == request.auth.uid);
         allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
 
         allow create: if isValidId(userId) && isValidId(versionId)
@@ -629,7 +689,7 @@ service cloud.firestore {
 
       // User-owned daily quota counters
       match /dailyQuotas/{dateKey} {
-        allow get: if isValidId(userId) && isValidDateKey(dateKey) && isOwner(userId) && existing().userId == request.auth.uid;
+        allow get: if isValidId(userId) && isValidDateKey(dateKey) && isOwner(userId) && (resource == null || resource.data.userId == request.auth.uid);
         allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
 
         allow create: if isValidId(userId) && isValidDateKey(dateKey)
@@ -656,7 +716,7 @@ service cloud.firestore {
 
       // User-owned reusable artifact templates (private by default, optionally mirrored to publicTemplates)
       match /templates/{templateId} {
-        allow get: if isValidId(userId) && isValidId(templateId) && isOwner(userId) && existing().userId == request.auth.uid;
+        allow get: if isValidId(userId) && isValidId(templateId) && isOwner(userId) && (resource == null || resource.data.userId == request.auth.uid);
         allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
 
         allow create: if isValidId(userId) && isValidId(templateId)
@@ -679,9 +739,45 @@ service cloud.firestore {
           && existing().userId == request.auth.uid;
       }
 
+      // Private receipts for public community templates starred by the user
+      match /starredTemplates/{templateId} {
+        allow get: if isValidId(userId) && isValidId(templateId) && isOwner(userId) && (resource == null || resource.data.userId == request.auth.uid);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+
+        allow create: if isValidId(userId) && isValidId(templateId)
+          && isVerifiedOwner(userId)
+          && isValidTemplateStarReceipt(incoming(), userId, templateId)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/publicTemplates/$(templateId));
+
+        allow update: if false;
+
+        allow delete: if isValidId(userId) && isValidId(templateId)
+          && isVerifiedOwner(userId)
+          && existing().userId == request.auth.uid;
+      }
+
+      // Non-deletable private receipts ensuring each user increments forkCount at most once per public template
+      match /forkedTemplates/{templateId} {
+        allow get: if isValidId(userId) && isValidId(templateId) && isOwner(userId) && (resource == null || resource.data.userId == request.auth.uid);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+
+        allow create: if isValidId(userId) && isValidId(templateId)
+          && isVerifiedOwner(userId)
+          && isValidTemplateForkReceipt(incoming(), userId, templateId)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/publicTemplates/$(templateId))
+          && existsAfter(/databases/$(database)/documents/users/$(userId)/templates/$(incoming().forkTemplateId))
+          && getAfter(/databases/$(database)/documents/users/$(userId)/templates/$(incoming().forkTemplateId)).data.forkedFromId == templateId
+          && getAfter(/databases/$(database)/documents/users/$(userId)/templates/$(incoming().forkTemplateId)).data.userId == userId;
+
+        allow update: if false;
+        allow delete: if false;
+      }
+
       // User-owned workspace projects
       match /projects/{projectId} {
-        allow get: if isValidId(userId) && isValidId(projectId) && isOwner(userId) && existing().userId == request.auth.uid;
+        allow get: if isValidId(userId) && isValidId(projectId) && isOwner(userId) && (resource == null || resource.data.userId == request.auth.uid);
         allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
 
         allow create: if isValidId(userId) && isValidId(projectId)
@@ -706,7 +802,7 @@ service cloud.firestore {
 
       // User-owned conversation sessions
       match /sessions/{sessionId} {
-        allow get: if isValidId(userId) && isValidId(sessionId) && isOwner(userId) && existing().userId == request.auth.uid;
+        allow get: if isValidId(userId) && isValidId(sessionId) && isOwner(userId) && (resource == null || resource.data.userId == request.auth.uid);
         allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
 
         allow create: if isValidId(userId) && isValidId(sessionId)
@@ -732,7 +828,7 @@ service cloud.firestore {
         match /messages/{messageId} {
           allow get: if isValidId(userId) && isValidId(sessionId) && isValidId(messageId)
             && isOwner(userId)
-            && existing().userId == request.auth.uid;
+            && (resource == null || resource.data.userId == request.auth.uid);
           allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
 
           allow create: if isValidId(userId) && isValidId(sessionId) && isValidId(messageId)

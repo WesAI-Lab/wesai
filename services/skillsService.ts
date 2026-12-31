@@ -8,7 +8,9 @@ import {
   deleteDoc,
   query,
   where,
+  orderBy,
   limit,
+  writeBatch,
   serverTimestamp,
   Timestamp,
 } from 'firebase/firestore';
@@ -24,7 +26,11 @@ import {
   sanitizeSkillDraft,
   sanitizeSkillId,
 } from '../utils/skillUtils';
-import { ensureUserProfileDoc } from './authService';
+import {
+  ensureUserProfileDoc,
+  getCachedUserProfileFields,
+  patchCachedUserProfileFields,
+} from './authService';
 import { auth, db, OperationType, handleFirestoreError, trackFirestoreOps } from './firebase';
 
 const LS_CUSTOM_SKILLS_KEY = 'wesai_custom_skills_cache';
@@ -146,7 +152,7 @@ function mapSkillDoc(id: string, data: Record<string, any>): Skill {
   };
 }
 
-export async function loadSkillsState(): Promise<{
+export async function loadSkillsState(options?: { forceRefresh?: boolean }): Promise<{
   customSkills: Skill[];
   defaultSkillId: string;
 }> {
@@ -162,20 +168,27 @@ export async function loadSkillsState(): Promise<{
   const uid = fbUser.uid;
   let defaultSkillId = getCachedDefaultSkillId(uid);
 
-  const userPath = `users/${uid}`;
-  try {
-    trackFirestoreOps('read', 1);
-    const userSnap = await getDoc(doc(db, 'users', uid));
-    if (userSnap.exists()) {
-      const data = userSnap.data();
-      if (typeof data.defaultSkillId === 'string') {
-        defaultSkillId = sanitizeSkillId(data.defaultSkillId);
-        persistDefaultSkillCache(defaultSkillId, uid);
+  const cachedProfile = !options?.forceRefresh ? getCachedUserProfileFields(uid) : null;
+  if (cachedProfile && typeof cachedProfile.defaultSkillId === 'string') {
+    defaultSkillId = sanitizeSkillId(cachedProfile.defaultSkillId);
+    persistDefaultSkillCache(defaultSkillId, uid);
+  } else if (!cachedProfile) {
+    const userPath = `users/${uid}`;
+    try {
+      trackFirestoreOps('read', 1);
+      const userSnap = await getDoc(doc(db, 'users', uid));
+      if (userSnap.exists()) {
+        const data = userSnap.data();
+        if (typeof data.defaultSkillId === 'string') {
+          defaultSkillId = sanitizeSkillId(data.defaultSkillId);
+          persistDefaultSkillCache(defaultSkillId, uid);
+          patchCachedUserProfileFields(uid, { defaultSkillId });
+        }
       }
+    } catch (err) {
+      trackFirestoreOps('error', 1);
+      handleFirestoreError(err, OperationType.GET, userPath);
     }
-  } catch (err) {
-    trackFirestoreOps('error', 1);
-    handleFirestoreError(err, OperationType.GET, userPath);
   }
 
   const skillsPath = `users/${uid}/skills`;
@@ -183,14 +196,13 @@ export async function loadSkillsState(): Promise<{
     const q = query(
       collection(db, 'users', uid, 'skills'),
       where('userId', '==', uid),
+      orderBy('updatedAt', 'desc'),
       limit(MAX_CUSTOM_SKILLS)
     );
     const snap = await getDocs(q);
     trackFirestoreOps('read', Math.max(1, snap.size));
 
-    const customSkills = snap.docs
-      .map((sDoc) => mapSkillDoc(sDoc.id, sDoc.data()))
-      .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
+    const customSkills = snap.docs.map((sDoc) => mapSkillDoc(sDoc.id, sDoc.data()));
 
     persistCustomSkillsCache(customSkills, uid);
     return { customSkills, defaultSkillId };
@@ -215,6 +227,7 @@ export async function setDefaultSkillId(skillId: string | null): Promise<string>
       defaultSkillId: cleanId,
       updatedAt: serverTimestamp(),
     });
+    patchCachedUserProfileFields(fbUser.uid, { defaultSkillId: cleanId });
   } catch (err) {
     trackFirestoreOps('error', 1);
     handleFirestoreError(err, OperationType.UPDATE, userPath);
@@ -340,14 +353,19 @@ export async function deleteCustomSkill(id: string): Promise<void> {
 
   const skillPath = `users/${fbUser.uid}/skills/${cleanId}`;
   try {
-    trackFirestoreOps('delete', 1);
-    await deleteDoc(doc(db, 'users', fbUser.uid, 'skills', cleanId));
+    const batch = writeBatch(db);
+    batch.delete(doc(db, 'users', fbUser.uid, 'skills', cleanId));
     if (wasDefault) {
-      trackFirestoreOps('write', 1);
-      await updateDoc(doc(db, 'users', fbUser.uid), {
+      batch.update(doc(db, 'users', fbUser.uid), {
         defaultSkillId: '',
         updatedAt: serverTimestamp(),
       });
+    }
+    await batch.commit();
+    trackFirestoreOps('delete', 1);
+    if (wasDefault) {
+      trackFirestoreOps('write', 1);
+      patchCachedUserProfileFields(fbUser.uid, { defaultSkillId: '' });
     }
   } catch (err) {
     trackFirestoreOps('error', 1);

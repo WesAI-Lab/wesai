@@ -207,11 +207,11 @@ export const loadSessionMessages = async (
   try {
     const queryConstraints: QueryConstraint[] = [
       where('userId', '==', uid),
-      orderBy('timestamp', 'asc'),
+      orderBy('timestamp', 'desc'),
     ];
 
     if (typeof options?.beforeTimestamp === 'number') {
-      // For paging older messages backwards
+      // Page the N messages immediately preceding the oldest loaded message
       queryConstraints.push(where('timestamp', '<', options.beforeTimestamp));
     }
 
@@ -226,23 +226,26 @@ export const loadSessionMessages = async (
     trackFirestoreOps('read', Math.max(1, msgSnap.docs.length));
 
     const msgMap = knownMessages.get(cleanSessionId) ?? new Map<string, { content: string; groundingHash: string }>();
-    const messages: Message[] = msgSnap.docs.map((mDoc) => {
-      const md = mDoc.data();
-      const role = (ALLOWED_ROLES.has(md.role) ? md.role : Role.MODEL) as Role;
-      const type = (ALLOWED_TYPES.has(md.type) ? md.type : MessageType.TEXT) as MessageType;
-      const grounding = sanitizeGrounding(md.groundingMetadata);
-      const content = typeof md.content === 'string' ? md.content : '';
-      msgMap.set(mDoc.id, { content, groundingHash: groundingFingerprint(grounding) });
+    const messages: Message[] = msgSnap.docs
+      .slice()
+      .reverse()
+      .map((mDoc) => {
+        const md = mDoc.data();
+        const role = (ALLOWED_ROLES.has(md.role) ? md.role : Role.MODEL) as Role;
+        const type = (ALLOWED_TYPES.has(md.type) ? md.type : MessageType.TEXT) as MessageType;
+        const grounding = sanitizeGrounding(md.groundingMetadata);
+        const content = typeof md.content === 'string' ? md.content : '';
+        msgMap.set(mDoc.id, { content, groundingHash: groundingFingerprint(grounding) });
 
-      return {
-        id: mDoc.id,
-        role,
-        type,
-        content,
-        timestamp: typeof md.timestamp === 'number' ? md.timestamp : toMillis(md.createdAt),
-        ...(grounding ? { groundingMetadata: grounding } : {}),
-      };
-    });
+        return {
+          id: mDoc.id,
+          role,
+          type,
+          content,
+          timestamp: typeof md.timestamp === 'number' ? md.timestamp : toMillis(md.createdAt),
+          ...(grounding ? { groundingMetadata: grounding } : {}),
+        };
+      });
 
     knownMessages.set(cleanSessionId, msgMap);
     loadedSessionMessages.add(cleanSessionId);
@@ -545,16 +548,10 @@ async function lookupExistingSessionMeta(
   sessionId: string
 ): Promise<KnownSessionMeta | null> {
   try {
-    const q = query(
-      collection(db, 'users', uid, 'sessions'),
-      where('userId', '==', uid),
-      where('id', '==', sessionId),
-      limit(1)
-    );
-    const snap = await getDocs(q);
+    const snap = await getDoc(doc(db, 'users', uid, 'sessions', sessionId));
     trackFirestoreOps('read', 1);
-    if (snap.empty) return null;
-    const data = snap.docs[0].data();
+    if (!snap.exists()) return null;
+    const data = snap.data();
     const meta: KnownSessionMeta = {
       title: sanitizeTitle(String(data.title || 'New Conversation')),
       mode: sanitizeMode(String(data.mode || 'chat')),
@@ -809,24 +806,32 @@ export const deleteSession = async (id: string): Promise<void> => {
 
   const sessionId = sanitizeId(id);
   const sessionPath = `users/${uid}/sessions/${sessionId}`;
+  const DELETE_CHUNK_SIZE = 450;
 
   try {
-    // Read messages subcollection to stage batch deletions
-    const msgQuery = query(
-      collection(db, 'users', uid, 'sessions', sessionId, 'messages'),
-      where('userId', '==', uid),
-      limit(MAX_CLOUD_MESSAGES)
-    );
-    const msgSnap = await getDocs(msgQuery);
-    trackFirestoreOps('read', Math.max(1, msgSnap.docs.length));
+    // Delete messages in bounded batches until none remain so large threads never orphan docs
+    while (true) {
+      const msgQuery = query(
+        collection(db, 'users', uid, 'sessions', sessionId, 'messages'),
+        where('userId', '==', uid),
+        limit(DELETE_CHUNK_SIZE)
+      );
+      const msgSnap = await getDocs(msgQuery);
+      trackFirestoreOps('read', Math.max(1, msgSnap.docs.length));
 
-    // Batch message deletions and session deletion into a single atomic writeBatch
-    const batch = writeBatch(db);
-    msgSnap.docs.forEach((mDoc) => batch.delete(mDoc.ref));
-    batch.delete(doc(db, 'users', uid, 'sessions', sessionId));
+      const batch = writeBatch(db);
+      msgSnap.docs.forEach((mDoc) => batch.delete(mDoc.ref));
 
-    await batch.commit();
-    trackFirestoreOps('delete', msgSnap.docs.length + 1);
+      const isFinalChunk = msgSnap.docs.length < DELETE_CHUNK_SIZE;
+      if (isFinalChunk) {
+        batch.delete(doc(db, 'users', uid, 'sessions', sessionId));
+      }
+
+      await batch.commit();
+      trackFirestoreOps('delete', msgSnap.docs.length + (isFinalChunk ? 1 : 0));
+
+      if (isFinalChunk) break;
+    }
 
     knownSessions.delete(sessionId);
     knownMessages.delete(sessionId);
@@ -838,7 +843,7 @@ export const deleteSession = async (id: string): Promise<void> => {
 };
 
 /**
- * Deletes all sessions and their messages, batching deletions efficiently.
+ * Deletes all sessions and their messages in bounded loops so >50 sessions are fully removed.
  */
 export const deleteAllSessions = async (): Promise<void> => {
   const uid = getAuthenticatedUid();
@@ -852,12 +857,24 @@ export const deleteAllSessions = async (): Promise<void> => {
 
   const sessionsPath = `users/${uid}/sessions`;
   try {
-    const snap = await getDocs(
-      query(collection(db, 'users', uid, 'sessions'), where('userId', '==', uid), limit(MAX_CLOUD_SESSIONS))
-    );
-    const ids = Array.from(new Set([...cachedIds, ...snap.docs.map((d) => d.id)]));
-    for (const id of ids) {
-      await deleteSession(id);
+    const deletedIds = new Set<string>();
+    for (const cachedId of cachedIds) {
+      deletedIds.add(cachedId);
+      await deleteSession(cachedId);
+    }
+
+    while (true) {
+      const snap = await getDocs(
+        query(collection(db, 'users', uid, 'sessions'), where('userId', '==', uid), limit(MAX_CLOUD_SESSIONS))
+      );
+      trackFirestoreOps('read', Math.max(1, snap.docs.length));
+      const remainingIds = snap.docs.map((d) => d.id).filter((id) => !deletedIds.has(id));
+      if (remainingIds.length === 0) break;
+      for (const id of remainingIds) {
+        deletedIds.add(id);
+        await deleteSession(id);
+      }
+      if (snap.docs.length < MAX_CLOUD_SESSIONS) break;
     }
     resetTracking();
   } catch (err) {

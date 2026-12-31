@@ -7,6 +7,7 @@ import {
   deleteDoc,
   query,
   where,
+  orderBy,
   limit,
   serverTimestamp,
   Timestamp,
@@ -131,14 +132,13 @@ export async function loadProjects(): Promise<Project[]> {
     const q = query(
       collection(db, 'users', uid, 'projects'),
       where('userId', '==', uid),
+      orderBy('updatedAt', 'desc'),
       limit(MAX_PROJECTS)
     );
     const snap = await getDocs(q);
     trackFirestoreOps('read', Math.max(1, snap.size));
 
-    const projects = snap.docs
-      .map((pDoc) => mapProjectDoc(pDoc.id, pDoc.data()))
-      .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
+    const projects = snap.docs.map((pDoc) => mapProjectDoc(pDoc.id, pDoc.data()));
 
     persistProjectsCache(projects, uid);
     return projects;

@@ -1,7 +1,16 @@
-export type LibrarySortMode = 'newest' | 'oldest' | 'name' | 'kind';
+export type LibrarySortMode = 'newest' | 'oldest' | 'name' | 'kind' | 'most-starred' | 'most-forked';
 
 export const LIBRARY_SORT_OPTIONS: ReadonlyArray<{ id: LibrarySortMode; label: string }> = [
   { id: 'newest', label: 'Newest' },
+  { id: 'oldest', label: 'Oldest' },
+  { id: 'name', label: 'Name A–Z' },
+  { id: 'kind', label: 'Type' },
+];
+
+export const TEMPLATE_SORT_OPTIONS: ReadonlyArray<{ id: LibrarySortMode; label: string }> = [
+  { id: 'newest', label: 'Newest' },
+  { id: 'most-starred', label: 'Most Starred' },
+  { id: 'most-forked', label: 'Most Forked' },
   { id: 'oldest', label: 'Oldest' },
   { id: 'name', label: 'Name A–Z' },
   { id: 'kind', label: 'Type' },
@@ -12,6 +21,8 @@ export interface SortableLibraryEntry {
   title: string;
   kind: string;
   timestamp?: number;
+  starCount?: number;
+  forkCount?: number;
 }
 
 export function sortLibraryItems<T extends SortableLibraryEntry>(
@@ -20,14 +31,29 @@ export function sortLibraryItems<T extends SortableLibraryEntry>(
   favoriteIds?: ReadonlySet<string>
 ): T[] {
   const copy = [...items];
+  const pinFavorites = mode !== 'most-starred' && mode !== 'most-forked';
   copy.sort((a, b) => {
-    if (favoriteIds && favoriteIds.size > 0) {
+    if (pinFavorites && favoriteIds && favoriteIds.size > 0) {
       const aFav = favoriteIds.has(a.id) ? 1 : 0;
       const bFav = favoriteIds.has(b.id) ? 1 : 0;
       if (aFav !== bFav) return bFav - aFav;
     }
 
     switch (mode) {
+      case 'most-starred':
+        return (
+          (b.starCount ?? 0) - (a.starCount ?? 0) ||
+          (b.forkCount ?? 0) - (a.forkCount ?? 0) ||
+          (b.timestamp ?? 0) - (a.timestamp ?? 0) ||
+          a.title.localeCompare(b.title)
+        );
+      case 'most-forked':
+        return (
+          (b.forkCount ?? 0) - (a.forkCount ?? 0) ||
+          (b.starCount ?? 0) - (a.starCount ?? 0) ||
+          (b.timestamp ?? 0) - (a.timestamp ?? 0) ||
+          a.title.localeCompare(b.title)
+        );
       case 'oldest':
         return (a.timestamp ?? 0) - (b.timestamp ?? 0) || a.title.localeCompare(b.title);
       case 'name':

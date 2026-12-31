@@ -40,4 +40,11 @@ export const DIRTY_DOZEN_SCENARIOS = [
   { name: '33. Counter Rollback on UserDailyQuota Update', expected: 'PERMISSION_DENIED', path: 'users/alice/dailyQuotas/2026-12-30', op: 'update' },
   { name: '34. Float or Overflow Value on UserDailyQuota Create', expected: 'PERMISSION_DENIED', path: 'users/alice/dailyQuotas/2026-12-30', op: 'create' },
   { name: '35. Cross-User Read/Write on UserDailyQuota', expected: 'PERMISSION_DENIED', path: 'users/bob/dailyQuotas/2026-12-30', op: 'get' },
+  { name: '36. Email Address in PublicTemplate creatorName', expected: 'PERMISSION_DENIED', path: 'publicTemplates/ptpl_1', op: 'create' },
+  { name: '37. Owner Direct Counter Tampering on PublicTemplate', expected: 'PERMISSION_DENIED', path: 'publicTemplates/ptpl_1', op: 'update' },
+  { name: '38. Unreceipted or Double Star Increment on PublicTemplate', expected: 'PERMISSION_DENIED', path: 'publicTemplates/ptpl_1', op: 'update' },
+  { name: '39. Fork Count Inflation Without Forked User Template', expected: 'PERMISSION_DENIED', path: 'publicTemplates/ptpl_1', op: 'update' },
+  { name: '40. Delete ForkedTemplate Receipt to Re-Farm Fork Count', expected: 'PERMISSION_DENIED', path: 'users/alice/forkedTemplates/ptpl_1', op: 'delete' },
+  { name: '41. Cross-User Read/List on StarredTemplates', expected: 'PERMISSION_DENIED', path: 'users/bob/starredTemplates', op: 'list' },
+  { name: '42. Cross-User Read/List on ForkedTemplates', expected: 'PERMISSION_DENIED', path: 'users/bob/forkedTemplates', op: 'list' },
 ] as const;

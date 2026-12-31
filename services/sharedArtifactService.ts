@@ -5,6 +5,7 @@ import {
   getDoc,
   getDocs,
   limit,
+  orderBy,
   query,
   serverTimestamp,
   setDoc,
@@ -276,6 +277,7 @@ export async function listUserSharedArtifacts(
   const q = query(
     collection(db, 'sharedArtifacts'),
     where('ownerId', '==', uid),
+    orderBy('updatedAt', 'desc'),
     limit(boundedLimit)
   );
 

@@ -10,16 +10,20 @@ import {
 import {
   EXTENDED_TEMPLATE_CATEGORIES,
   TEMPLATE_MAX_CONTENT_LEN,
+  TEMPLATE_MAX_CREATOR_NAME_LEN,
   TEMPLATE_MAX_HINT_LEN,
   TEMPLATE_MAX_SUMMARY_LEN,
   TEMPLATE_MAX_TITLE_LEN,
+  looksLikeEmail,
   publishArtifactTemplate,
+  sanitizePublicCreatorName,
   updateUserTemplate,
   type ExtendedTemplateCategory,
   type TemplateArtifactKind,
   type TemplateVisibility,
   type UserTemplateRecord,
 } from '../services/templateService';
+import { auth } from '../services/firebase';
 import { useDialogFocus } from '../hooks/useDialogFocus';
 
 interface PublishTemplateModalProps {
@@ -35,9 +39,12 @@ interface PublishTemplateModalProps {
   language: string;
   content: string;
   editingTemplate?: UserTemplateRecord | null;
+  editingCreatorName?: string;
+  forkedFromId?: string;
+  alreadyForked?: boolean;
   modeLabel?: string;
   onPublished?: (record: UserTemplateRecord) => void;
-  onUpdated?: (record: UserTemplateRecord) => void;
+  onUpdated?: (record: UserTemplateRecord, nextCreatorName?: string) => void;
 }
 
 function suggestCategory(kind: TemplateArtifactKind): ExtendedTemplateCategory {
@@ -61,6 +68,9 @@ const PublishTemplateModal: React.FC<PublishTemplateModalProps> = ({
   language,
   content,
   editingTemplate = null,
+  editingCreatorName,
+  forkedFromId,
+  alreadyForked = false,
   modeLabel,
   onPublished,
   onUpdated,
@@ -74,6 +84,8 @@ const PublishTemplateModal: React.FC<PublishTemplateModalProps> = ({
   const [ext, setExt] = useState('');
   const [draftContent, setDraftContent] = useState('');
   const [visibility, setVisibility] = useState<TemplateVisibility>('private');
+  const [showCreator, setShowCreator] = useState(false);
+  const [creatorName, setCreatorName] = useState('');
   const [isPublishing, setIsPublishing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -99,11 +111,21 @@ const PublishTemplateModal: React.FC<PublishTemplateModalProps> = ({
     setCategory(editingTemplate ? editingTemplate.category : (initialCategory || suggestCategory(sourceKind)));
     setDraftContent(editingTemplate ? editingTemplate.content : content);
     setVisibility(editingTemplate ? editingTemplate.visibility : 'private');
+    if (editingTemplate) {
+      const existingCreator = sanitizePublicCreatorName(editingCreatorName);
+      setShowCreator(Boolean(existingCreator));
+      setCreatorName(existingCreator);
+    } else {
+      const defaultCreator = sanitizePublicCreatorName(auth.currentUser?.displayName);
+      setShowCreator(Boolean(defaultCreator));
+      setCreatorName(defaultCreator);
+    }
     setError(null);
     requestAnimationFrame(() => titleInputRef.current?.focus());
   }, [
     isOpen,
     editingTemplate,
+    editingCreatorName,
     initialFileName,
     initialTitle,
     initialSummary,
@@ -142,6 +164,16 @@ const PublishTemplateModal: React.FC<PublishTemplateModalProps> = ({
       return;
     }
 
+    const isPublicTarget = isEditMode
+      ? editingTemplate?.visibility === 'public'
+      : visibility === 'public';
+    const trimmedCreator = showCreator ? creatorName.trim() : '';
+    if (isPublicTarget && trimmedCreator && looksLikeEmail(trimmedCreator)) {
+      setError('Use a display name or handle instead of an email address.');
+      return;
+    }
+    const nextCreatorName = isPublicTarget ? trimmedCreator : '';
+
     setError(null);
     setIsPublishing(true);
     try {
@@ -155,8 +187,9 @@ const PublishTemplateModal: React.FC<PublishTemplateModalProps> = ({
           language: fileInfo.language,
           fileName: fileInfo.fileName,
           content: contentToSave,
+          ...(isPublicTarget ? { creatorName: nextCreatorName } : {}),
         });
-        onUpdated?.(updated);
+        onUpdated?.(updated, isPublicTarget ? nextCreatorName : undefined);
       } else {
         const record = await publishArtifactTemplate({
           userId,
@@ -169,6 +202,8 @@ const PublishTemplateModal: React.FC<PublishTemplateModalProps> = ({
           fileName: fileInfo.fileName,
           content: contentToSave,
           visibility,
+          creatorName: nextCreatorName,
+          ...(forkedFromId ? { forkedFromId, alreadyForked } : {}),
         });
         onPublished?.(record);
       }
@@ -418,6 +453,77 @@ const PublishTemplateModal: React.FC<PublishTemplateModalProps> = ({
                   </div>
                 </button>
               </div>
+            </div>
+          )}
+
+          {((!isEditMode && visibility === 'public') || (isEditMode && editingTemplate?.visibility === 'public')) && (
+            <div className="rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-50/70 dark:bg-white/[0.02] p-3 space-y-2.5">
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="text-xs font-medium text-zinc-800 dark:text-zinc-200">
+                    Show my display name
+                  </div>
+                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                    Optional public credit — email addresses are never shown
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={showCreator}
+                  aria-label="Show my display name on this public template"
+                  onClick={() => {
+                    const next = !showCreator;
+                    setShowCreator(next);
+                    if (next && !creatorName.trim()) {
+                      setCreatorName(sanitizePublicCreatorName(auth.currentUser?.displayName));
+                    }
+                    if (error) setError(null);
+                  }}
+                  className={clsx(
+                    'relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary',
+                    showCreator
+                      ? 'bg-accent-solid border-transparent'
+                      : 'bg-zinc-200 dark:bg-white/10 border-zinc-300 dark:border-white/15'
+                  )}
+                >
+                  <span
+                    className={clsx(
+                      'inline-block h-3.5 w-3.5 rounded-full bg-white shadow-sm transition-transform',
+                      showCreator ? 'translate-x-4' : 'translate-x-0.5'
+                    )}
+                  />
+                </button>
+              </div>
+              {showCreator && (
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label htmlFor="tpl-creator-name" className="text-[11px] font-medium text-zinc-600 dark:text-zinc-400">
+                      Public display name
+                    </label>
+                    <span className="text-[10px] font-mono tabular-nums text-zinc-400">
+                      {creatorName.length} / {TEMPLATE_MAX_CREATOR_NAME_LEN}
+                    </span>
+                  </div>
+                  <input
+                    id="tpl-creator-name"
+                    type="text"
+                    value={creatorName}
+                    onChange={(e) => {
+                      setCreatorName(e.target.value);
+                      if (error) setError(null);
+                    }}
+                    placeholder="e.g. Alex Rivera"
+                    maxLength={TEMPLATE_MAX_CREATOR_NAME_LEN}
+                    className="w-full px-3 py-1.5 rounded-lg border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#0d0d0f] text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:border-primary"
+                  />
+                  {looksLikeEmail(creatorName) && (
+                    <p className="mt-1 text-[11px] text-red-600 dark:text-red-400">
+                      Use a display name or handle, not an email address.
+                    </p>
+                  )}
+                </div>
+              )}
             </div>
           )}
 

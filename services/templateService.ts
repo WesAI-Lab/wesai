@@ -1,16 +1,15 @@
 import {
   collection,
-  deleteDoc,
   doc,
   getDocs,
+  increment,
   limit,
   orderBy,
   query,
   serverTimestamp,
-  setDoc,
   Timestamp,
-  updateDoc,
   where,
+  writeBatch,
 } from 'firebase/firestore';
 import { v4 as uuidv4 } from 'uuid';
 import { auth, db, handleFirestoreError, OperationType, trackFirestoreOps } from './firebase';
@@ -34,6 +33,7 @@ export interface UserTemplateRecord {
   content: string;
   visibility: TemplateVisibility;
   publicTemplateId?: string;
+  forkedFromId?: string;
   createdAt: number;
   updatedAt: number;
 }
@@ -49,6 +49,9 @@ export interface PublicTemplateRecord {
   language: string;
   fileName: string;
   content: string;
+  creatorName?: string;
+  starCount: number;
+  forkCount: number;
   createdAt: number;
   updatedAt: number;
 }
@@ -59,11 +62,32 @@ export const TEMPLATE_MAX_HINT_LEN = 400;
 export const TEMPLATE_MAX_FILENAME_LEN = 160;
 export const TEMPLATE_MAX_LANGUAGE_LEN = 32;
 export const TEMPLATE_MAX_CONTENT_LEN = 100000;
+export const TEMPLATE_MAX_CREATOR_NAME_LEN = 60;
+export const TEMPLATE_MAX_COUNTER = 1_000_000;
+export const TEMPLATE_EMAIL_PATTERN = /[^\s@]+@[^\s@]+\.[^\s@]+/;
 const MAX_FETCH_TEMPLATES = 50;
+const MAX_FETCH_RECEIPTS = 200;
 
 const LS_USER_PREFIX = 'wesai_user_templates_';
 const LS_PUBLIC_KEY = 'wesai_public_templates_cache';
+const LS_STARRED_PREFIX = 'wesai_starred_templates_';
+const LS_FORKED_PREFIX = 'wesai_forked_templates_';
 const ID_REGEX = /^[a-zA-Z0-9_\-]+$/;
+
+export function looksLikeEmail(value: string): boolean {
+  return TEMPLATE_EMAIL_PATTERN.test(value.trim());
+}
+
+export function sanitizePublicCreatorName(raw?: string | null): string {
+  const cleaned = (raw ?? '').trim().replace(/\s+/g, ' ').slice(0, TEMPLATE_MAX_CREATOR_NAME_LEN);
+  if (!cleaned || looksLikeEmail(cleaned)) return '';
+  return cleaned;
+}
+
+export function normalizeTemplateCount(raw: unknown): number {
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) return 0;
+  return Math.min(TEMPLATE_MAX_COUNTER, Math.max(0, Math.floor(raw)));
+}
 
 const VALID_CATEGORIES = new Set<ExtendedTemplateCategory>([
   'dashboards',
@@ -164,6 +188,28 @@ function writePublicCache(items: PublicTemplateRecord[]) {
   }
 }
 
+function readIdSetCache(prefix: string, uid: string): Set<string> {
+  if (typeof window === 'undefined') return new Set();
+  try {
+    const raw = localStorage.getItem(`${prefix}${uid}`);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return new Set();
+    return new Set(parsed.filter((v): v is string => typeof v === 'string' && ID_REGEX.test(v)));
+  } catch {
+    return new Set();
+  }
+}
+
+function writeIdSetCache(prefix: string, uid: string, ids: ReadonlySet<string>) {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(`${prefix}${uid}`, JSON.stringify(Array.from(ids).slice(0, MAX_FETCH_RECEIPTS)));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
 export function getCachedUserTemplates(userId?: string): UserTemplateRecord[] {
   const uid = userId || auth.currentUser?.uid;
   if (!uid) return [];
@@ -172,6 +218,35 @@ export function getCachedUserTemplates(userId?: string): UserTemplateRecord[] {
 
 export function getCachedPublicTemplates(): PublicTemplateRecord[] {
   return readPublicCache();
+}
+
+export function getCachedStarredTemplateIds(userId?: string): Set<string> {
+  const uid = userId || auth.currentUser?.uid;
+  if (!uid) return new Set();
+  return readIdSetCache(LS_STARRED_PREFIX, uid);
+}
+
+export function getCachedForkedTemplateIds(userId?: string): Set<string> {
+  const uid = userId || auth.currentUser?.uid;
+  if (!uid) return new Set();
+  return readIdSetCache(LS_FORKED_PREFIX, uid);
+}
+
+function updateCachedPublicCounter(
+  publicTemplateId: string,
+  field: 'starCount' | 'forkCount',
+  delta: number
+): void {
+  const prev = readPublicCache();
+  let changed = false;
+  const next = prev.map((t) => {
+    if (t.id !== publicTemplateId) return t;
+    changed = true;
+    const current = normalizeTemplateCount(t[field]);
+    const updatedVal = Math.min(TEMPLATE_MAX_COUNTER, Math.max(0, current + delta));
+    return { ...t, [field]: updatedVal };
+  });
+  if (changed) writePublicCache(next);
 }
 
 export async function loadUserTemplates(userId?: string): Promise<UserTemplateRecord[]> {
@@ -209,6 +284,7 @@ export async function loadUserTemplates(userId?: string): Promise<UserTemplateRe
         content: typeof d.content === 'string' ? d.content : '',
         visibility: d.visibility === 'public' ? 'public' : 'private',
         ...(typeof d.publicTemplateId === 'string' && d.publicTemplateId ? { publicTemplateId: d.publicTemplateId } : {}),
+        ...(typeof d.forkedFromId === 'string' && d.forkedFromId ? { forkedFromId: d.forkedFromId } : {}),
         createdAt: toMillis(d.createdAt),
         updatedAt: toMillis(d.updatedAt),
       };
@@ -235,6 +311,7 @@ export async function loadPublicTemplates(): Promise<PublicTemplateRecord[]> {
 
     const items: PublicTemplateRecord[] = snap.docs.map((docSnap) => {
       const d = docSnap.data();
+      const creatorName = sanitizePublicCreatorName(typeof d.creatorName === 'string' ? d.creatorName : '');
       return {
         id: docSnap.id,
         ownerId: String(d.ownerId || ''),
@@ -246,6 +323,9 @@ export async function loadPublicTemplates(): Promise<PublicTemplateRecord[]> {
         language: String(d.language || 'text').slice(0, TEMPLATE_MAX_LANGUAGE_LEN),
         fileName: String(d.fileName || 'template.txt').slice(0, TEMPLATE_MAX_FILENAME_LEN),
         content: typeof d.content === 'string' ? d.content : '',
+        ...(creatorName ? { creatorName } : {}),
+        starCount: normalizeTemplateCount(d.starCount),
+        forkCount: normalizeTemplateCount(d.forkCount),
         createdAt: toMillis(d.createdAt),
         updatedAt: toMillis(d.updatedAt),
       };
@@ -255,6 +335,66 @@ export async function loadPublicTemplates(): Promise<PublicTemplateRecord[]> {
     return items;
   } catch (err) {
     console.warn('Could not load public templates, using cache:', err);
+    return cached;
+  }
+}
+
+export async function loadUserStarredTemplateIds(userId?: string): Promise<Set<string>> {
+  await auth.authStateReady();
+  const uid = auth.currentUser?.uid || userId;
+  if (!uid) return new Set();
+
+  const cached = readIdSetCache(LS_STARRED_PREFIX, uid);
+  if (!auth.currentUser || !auth.currentUser.emailVerified) {
+    return cached;
+  }
+
+  try {
+    const q = query(
+      collection(db, 'users', uid, 'starredTemplates'),
+      where('userId', '==', uid),
+      limit(MAX_FETCH_RECEIPTS)
+    );
+    const snap = await getDocs(q);
+    trackFirestoreOps('read', Math.max(1, snap.docs.length));
+    const ids = new Set<string>();
+    for (const docSnap of snap.docs) {
+      if (ID_REGEX.test(docSnap.id)) ids.add(docSnap.id);
+    }
+    writeIdSetCache(LS_STARRED_PREFIX, uid, ids);
+    return ids;
+  } catch (err) {
+    console.warn('Could not load starred templates, using cache:', err);
+    return cached;
+  }
+}
+
+export async function loadUserForkedTemplateIds(userId?: string): Promise<Set<string>> {
+  await auth.authStateReady();
+  const uid = auth.currentUser?.uid || userId;
+  if (!uid) return new Set();
+
+  const cached = readIdSetCache(LS_FORKED_PREFIX, uid);
+  if (!auth.currentUser || !auth.currentUser.emailVerified) {
+    return cached;
+  }
+
+  try {
+    const q = query(
+      collection(db, 'users', uid, 'forkedTemplates'),
+      where('userId', '==', uid),
+      limit(MAX_FETCH_RECEIPTS)
+    );
+    const snap = await getDocs(q);
+    trackFirestoreOps('read', Math.max(1, snap.docs.length));
+    const ids = new Set<string>();
+    for (const docSnap of snap.docs) {
+      if (ID_REGEX.test(docSnap.id)) ids.add(docSnap.id);
+    }
+    writeIdSetCache(LS_FORKED_PREFIX, uid, ids);
+    return ids;
+  } catch (err) {
+    console.warn('Could not load forked templates, using cache:', err);
     return cached;
   }
 }
@@ -270,6 +410,12 @@ export interface PublishTemplateInput {
   fileName: string;
   content: string;
   visibility: TemplateVisibility;
+  /** Optional public display name when visibility is public (empty string = anonymous). */
+  creatorName?: string;
+  /** Optional source publicTemplates ID when forking from the community catalog. */
+  forkedFromId?: string;
+  /** Set true if the user already recorded a fork receipt for forkedFromId. */
+  alreadyForked?: boolean;
 }
 
 export async function publishArtifactTemplate(input: PublishTemplateInput): Promise<UserTemplateRecord> {
@@ -290,6 +436,15 @@ export async function publishArtifactTemplate(input: PublishTemplateInput): Prom
   if (!cleanContent.trim()) {
     throw new Error('Cannot publish an empty artifact as a template.');
   }
+  const rawCreator = (input.creatorName ?? '').trim();
+  if (input.visibility === 'public' && rawCreator && looksLikeEmail(rawCreator)) {
+    throw new Error('Use a display name or handle instead of an email address.');
+  }
+  const cleanCreatorName = input.visibility === 'public' ? sanitizePublicCreatorName(rawCreator) : '';
+  const cleanForkedFromId =
+    input.forkedFromId && ID_REGEX.test(input.forkedFromId) && input.forkedFromId.length <= 128
+      ? input.forkedFromId
+      : undefined;
 
   const now = Date.now();
   const id = safeId('tpl');
@@ -307,12 +462,23 @@ export async function publishArtifactTemplate(input: PublishTemplateInput): Prom
     content: cleanContent,
     visibility: input.visibility,
     ...(publicTemplateId ? { publicTemplateId } : {}),
+    ...(cleanForkedFromId ? { forkedFromId: cleanForkedFromId } : {}),
     createdAt: now,
     updatedAt: now,
   };
 
-  // Write-through local cache immediately
+  const shouldRecordFork = Boolean(
+    cleanForkedFromId &&
+    !input.alreadyForked &&
+    auth.currentUser &&
+    auth.currentUser.emailVerified
+  );
+
+  // Snapshot caches for rollback if the atomic cloud commit fails
   const prevUser = readUserCache(uid);
+  const prevPub = readPublicCache();
+  const prevForked = readIdSetCache(LS_FORKED_PREFIX, uid);
+
   writeUserCache(uid, [record, ...prevUser.filter((t) => t.id !== record.id)]);
 
   if (publicTemplateId) {
@@ -327,10 +493,12 @@ export async function publishArtifactTemplate(input: PublishTemplateInput): Prom
       language: record.language,
       fileName: record.fileName,
       content: record.content,
+      ...(cleanCreatorName ? { creatorName: cleanCreatorName } : {}),
+      starCount: 0,
+      forkCount: 0,
       createdAt: now,
       updatedAt: now,
     };
-    const prevPub = readPublicCache();
     writePublicCache([publicRecord, ...prevPub.filter((t) => t.id !== publicTemplateId)]);
   }
 
@@ -338,10 +506,20 @@ export async function publishArtifactTemplate(input: PublishTemplateInput): Prom
     return record;
   }
 
-  if (publicTemplateId) {
-    const pubPath = `publicTemplates/${publicTemplateId}`;
-    try {
-      await setDoc(doc(db, 'publicTemplates', publicTemplateId), {
+  if (shouldRecordFork && cleanForkedFromId) {
+    const nextForked = new Set(prevForked);
+    nextForked.add(cleanForkedFromId);
+    writeIdSetCache(LS_FORKED_PREFIX, uid, nextForked);
+    updateCachedPublicCounter(cleanForkedFromId, 'forkCount', 1);
+  }
+
+  const userPath = `users/${uid}/templates/${record.id}`;
+  try {
+    const batch = writeBatch(db);
+    let ops = 0;
+
+    if (publicTemplateId) {
+      batch.set(doc(db, 'publicTemplates', publicTemplateId), {
         id: publicTemplateId,
         ownerId: uid,
         title: record.title,
@@ -352,19 +530,16 @@ export async function publishArtifactTemplate(input: PublishTemplateInput): Prom
         language: record.language,
         fileName: record.fileName,
         content: record.content,
+        creatorName: cleanCreatorName,
+        starCount: 0,
+        forkCount: 0,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
-      trackFirestoreOps('write', 1);
-    } catch (err) {
-      trackFirestoreOps('error', 1);
-      handleFirestoreError(err, OperationType.CREATE, pubPath);
+      ops++;
     }
-  }
 
-  const userPath = `users/${uid}/templates/${record.id}`;
-  try {
-    await setDoc(doc(db, 'users', uid, 'templates', record.id), {
+    batch.set(doc(db, 'users', uid, 'templates', record.id), {
       id: record.id,
       userId: uid,
       title: record.title,
@@ -377,13 +552,34 @@ export async function publishArtifactTemplate(input: PublishTemplateInput): Prom
       content: record.content,
       visibility: record.visibility,
       ...(publicTemplateId ? { publicTemplateId } : {}),
+      ...(cleanForkedFromId ? { forkedFromId: cleanForkedFromId } : {}),
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
-    trackFirestoreOps('write', 1);
+    ops++;
+
+    if (shouldRecordFork && cleanForkedFromId) {
+      batch.set(doc(db, 'users', uid, 'forkedTemplates', cleanForkedFromId), {
+        templateId: cleanForkedFromId,
+        userId: uid,
+        forkTemplateId: record.id,
+        createdAt: serverTimestamp(),
+      });
+      batch.update(doc(db, 'publicTemplates', cleanForkedFromId), {
+        forkCount: increment(1),
+      });
+      ops += 2;
+    }
+
+    await batch.commit();
+    trackFirestoreOps('write', ops);
   } catch (err) {
+    // Roll back optimistic cache updates on failure
+    writeUserCache(uid, prevUser);
+    writePublicCache(prevPub);
+    writeIdSetCache(LS_FORKED_PREFIX, uid, prevForked);
     trackFirestoreOps('error', 1);
-    handleFirestoreError(err, OperationType.CREATE, userPath);
+    handleFirestoreError(err, OperationType.WRITE, userPath);
   }
 
   return record;
@@ -391,15 +587,19 @@ export async function publishArtifactTemplate(input: PublishTemplateInput): Prom
 
 export async function toggleTemplateVisibility(
   template: UserTemplateRecord,
-  nextVisibility: TemplateVisibility
+  nextVisibility: TemplateVisibility,
+  creatorName?: string
 ): Promise<UserTemplateRecord> {
   const uid = auth.currentUser?.uid || template.userId;
   if (!uid) throw new Error('Sign in required to update template visibility.');
   if (template.visibility === nextVisibility) return template;
 
   const now = Date.now();
-  let nextPublicId: string | undefined = nextVisibility === 'public'
+  const nextPublicId: string | undefined = nextVisibility === 'public'
     ? (template.publicTemplateId || safeId('ptpl'))
+    : '';
+  const cleanCreatorName = nextVisibility === 'public'
+    ? sanitizePublicCreatorName(creatorName ?? auth.currentUser?.displayName ?? '')
     : '';
 
   const updated: UserTemplateRecord = {
@@ -410,6 +610,7 @@ export async function toggleTemplateVisibility(
   };
 
   const prevUser = readUserCache(uid);
+  const prevPub = readPublicCache();
   writeUserCache(uid, prevUser.map((t) => (t.id === template.id ? updated : t)));
 
   if (nextVisibility === 'public' && nextPublicId) {
@@ -424,23 +625,28 @@ export async function toggleTemplateVisibility(
       language: updated.language,
       fileName: updated.fileName,
       content: updated.content,
+      ...(cleanCreatorName ? { creatorName: cleanCreatorName } : {}),
+      starCount: 0,
+      forkCount: 0,
       createdAt: updated.createdAt,
       updatedAt: now,
     };
-    const prevPub = readPublicCache();
     writePublicCache([pubRecord, ...prevPub.filter((t) => t.id !== nextPublicId)]);
   } else if (template.publicTemplateId) {
-    writePublicCache(readPublicCache().filter((t) => t.id !== template.publicTemplateId));
+    writePublicCache(prevPub.filter((t) => t.id !== template.publicTemplateId));
   }
 
   if (!auth.currentUser || !auth.currentUser.emailVerified) {
     return updated;
   }
 
-  if (nextVisibility === 'public' && nextPublicId) {
-    const pubPath = `publicTemplates/${nextPublicId}`;
-    try {
-      await setDoc(doc(db, 'publicTemplates', nextPublicId), {
+  const userPath = `users/${uid}/templates/${template.id}`;
+  try {
+    const batch = writeBatch(db);
+    let deletes = 0;
+
+    if (nextVisibility === 'public' && nextPublicId) {
+      batch.set(doc(db, 'publicTemplates', nextPublicId), {
         id: nextPublicId,
         ownerId: uid,
         title: updated.title,
@@ -451,33 +657,29 @@ export async function toggleTemplateVisibility(
         language: updated.language,
         fileName: updated.fileName,
         content: updated.content,
+        creatorName: cleanCreatorName,
+        starCount: 0,
+        forkCount: 0,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
-      trackFirestoreOps('write', 1);
-    } catch (err) {
-      trackFirestoreOps('error', 1);
-      handleFirestoreError(err, OperationType.CREATE, pubPath);
+    } else if (template.publicTemplateId) {
+      batch.delete(doc(db, 'publicTemplates', template.publicTemplateId));
+      deletes = 1;
     }
-  } else if (template.publicTemplateId) {
-    const pubPath = `publicTemplates/${template.publicTemplateId}`;
-    try {
-      await deleteDoc(doc(db, 'publicTemplates', template.publicTemplateId));
-      trackFirestoreOps('delete', 1);
-    } catch (err) {
-      console.warn('Could not remove public template mirror:', pubPath, err);
-    }
-  }
 
-  const userPath = `users/${uid}/templates/${template.id}`;
-  try {
-    await updateDoc(doc(db, 'users', uid, 'templates', template.id), {
+    batch.update(doc(db, 'users', uid, 'templates', template.id), {
       visibility: nextVisibility,
       publicTemplateId: nextVisibility === 'public' ? nextPublicId : '',
       updatedAt: serverTimestamp(),
     });
-    trackFirestoreOps('write', 1);
+
+    await batch.commit();
+    trackFirestoreOps('write', nextVisibility === 'public' && nextPublicId ? 2 : 1);
+    if (deletes) trackFirestoreOps('delete', deletes);
   } catch (err) {
+    writeUserCache(uid, prevUser);
+    writePublicCache(prevPub);
     trackFirestoreOps('error', 1);
     handleFirestoreError(err, OperationType.UPDATE, userPath);
   }
@@ -494,6 +696,8 @@ export interface UpdateTemplateInput {
   language: string;
   fileName: string;
   content: string;
+  /** Optional public creator display name (empty string hides attribution). */
+  creatorName?: string;
 }
 
 export async function updateUserTemplate(
@@ -517,6 +721,12 @@ export async function updateUserTemplate(
   if (!cleanContent.trim()) {
     throw new Error('Template content cannot be empty.');
   }
+  const shouldUpdateCreator = template.visibility === 'public' && input.creatorName !== undefined;
+  const rawCreator = (input.creatorName ?? '').trim();
+  if (shouldUpdateCreator && rawCreator && looksLikeEmail(rawCreator)) {
+    throw new Error('Use a display name or handle instead of an email address.');
+  }
+  const cleanCreatorName = shouldUpdateCreator ? sanitizePublicCreatorName(rawCreator) : '';
 
   const now = Date.now();
   const updated: UserTemplateRecord = {
@@ -534,9 +744,14 @@ export async function updateUserTemplate(
 
   // Write-through local cache immediately
   const prevUser = readUserCache(uid);
+  const prevPub = readPublicCache();
   writeUserCache(uid, prevUser.map((t) => (t.id === template.id ? updated : t)));
 
   if (template.visibility === 'public' && template.publicTemplateId) {
+    const existingPub = prevPub.find((t) => t.id === template.publicTemplateId);
+    const nextCreator = shouldUpdateCreator
+      ? (cleanCreatorName || undefined)
+      : existingPub?.creatorName;
     const pubRecord: PublicTemplateRecord = {
       id: template.publicTemplateId,
       ownerId: uid,
@@ -548,10 +763,12 @@ export async function updateUserTemplate(
       language: updated.language,
       fileName: updated.fileName,
       content: updated.content,
+      ...(nextCreator ? { creatorName: nextCreator } : {}),
+      starCount: normalizeTemplateCount(existingPub?.starCount),
+      forkCount: normalizeTemplateCount(existingPub?.forkCount),
       createdAt: updated.createdAt,
       updatedAt: now,
     };
-    const prevPub = readPublicCache();
     writePublicCache([pubRecord, ...prevPub.filter((t) => t.id !== template.publicTemplateId)]);
   }
 
@@ -559,10 +776,13 @@ export async function updateUserTemplate(
     return updated;
   }
 
-  if (template.visibility === 'public' && template.publicTemplateId) {
-    const pubPath = `publicTemplates/${template.publicTemplateId}`;
-    try {
-      await updateDoc(doc(db, 'publicTemplates', template.publicTemplateId), {
+  const userPath = `users/${uid}/templates/${template.id}`;
+  try {
+    const batch = writeBatch(db);
+    let writes = 1;
+
+    if (template.visibility === 'public' && template.publicTemplateId) {
+      batch.update(doc(db, 'publicTemplates', template.publicTemplateId), {
         title: updated.title,
         summary: updated.summary,
         followUpHint: updated.followUpHint,
@@ -571,18 +791,13 @@ export async function updateUserTemplate(
         language: updated.language,
         fileName: updated.fileName,
         content: updated.content,
+        ...(shouldUpdateCreator ? { creatorName: cleanCreatorName } : {}),
         updatedAt: serverTimestamp(),
       });
-      trackFirestoreOps('write', 1);
-    } catch (err) {
-      trackFirestoreOps('error', 1);
-      handleFirestoreError(err, OperationType.UPDATE, pubPath);
+      writes = 2;
     }
-  }
 
-  const userPath = `users/${uid}/templates/${template.id}`;
-  try {
-    await updateDoc(doc(db, 'users', uid, 'templates', template.id), {
+    batch.update(doc(db, 'users', uid, 'templates', template.id), {
       title: updated.title,
       summary: updated.summary,
       followUpHint: updated.followUpHint,
@@ -593,13 +808,71 @@ export async function updateUserTemplate(
       content: updated.content,
       updatedAt: serverTimestamp(),
     });
-    trackFirestoreOps('write', 1);
+
+    await batch.commit();
+    trackFirestoreOps('write', writes);
   } catch (err) {
+    writeUserCache(uid, prevUser);
+    writePublicCache(prevPub);
     trackFirestoreOps('error', 1);
     handleFirestoreError(err, OperationType.UPDATE, userPath);
   }
 
   return updated;
+}
+
+export async function togglePublicTemplateStar(
+  publicTemplateId: string,
+  nextStarred: boolean,
+  userId?: string
+): Promise<void> {
+  if (!ID_REGEX.test(publicTemplateId)) {
+    throw new Error('Invalid template ID.');
+  }
+  const uid = auth.currentUser?.uid || userId;
+  if (!uid || !auth.currentUser || !auth.currentUser.emailVerified) {
+    throw new Error('Sign in with a verified account to star community templates.');
+  }
+
+  const prevStarred = readIdSetCache(LS_STARRED_PREFIX, uid);
+  const prevPub = readPublicCache();
+  const nextSet = new Set(prevStarred);
+  if (nextStarred) {
+    nextSet.add(publicTemplateId);
+  } else {
+    nextSet.delete(publicTemplateId);
+  }
+  writeIdSetCache(LS_STARRED_PREFIX, uid, nextSet);
+  updateCachedPublicCounter(publicTemplateId, 'starCount', nextStarred ? 1 : -1);
+
+  const starRef = doc(db, 'users', uid, 'starredTemplates', publicTemplateId);
+  const pubRef = doc(db, 'publicTemplates', publicTemplateId);
+  try {
+    const batch = writeBatch(db);
+    if (nextStarred) {
+      batch.set(starRef, {
+        templateId: publicTemplateId,
+        userId: uid,
+        createdAt: serverTimestamp(),
+      });
+      batch.update(pubRef, {
+        starCount: increment(1),
+      });
+    } else {
+      batch.delete(starRef);
+      batch.update(pubRef, {
+        starCount: increment(-1),
+      });
+    }
+    await batch.commit();
+    trackFirestoreOps('write', nextStarred ? 2 : 1);
+    if (!nextStarred) trackFirestoreOps('delete', 1);
+  } catch (err) {
+    writeIdSetCache(LS_STARRED_PREFIX, uid, prevStarred);
+    writePublicCache(prevPub);
+    trackFirestoreOps('error', 1);
+    handleFirestoreError(err, OperationType.WRITE, `publicTemplates/${publicTemplateId}`);
+  }
 }
 
 export async function deleteUserTemplate(template: UserTemplateRecord): Promise<void> {
@@ -613,19 +886,19 @@ export async function deleteUserTemplate(template: UserTemplateRecord): Promise<
 
   if (!auth.currentUser || !auth.currentUser.emailVerified) return;
 
-  if (template.publicTemplateId) {
-    try {
-      await deleteDoc(doc(db, 'publicTemplates', template.publicTemplateId));
-      trackFirestoreOps('delete', 1);
-    } catch (err) {
-      console.warn('Could not delete mirrored public template:', err);
-    }
-  }
-
   const userPath = `users/${uid}/templates/${template.id}`;
   try {
-    await deleteDoc(doc(db, 'users', uid, 'templates', template.id));
-    trackFirestoreOps('delete', 1);
+    const batch = writeBatch(db);
+    let deletes = 1;
+
+    if (template.publicTemplateId) {
+      batch.delete(doc(db, 'publicTemplates', template.publicTemplateId));
+      deletes = 2;
+    }
+
+    batch.delete(doc(db, 'users', uid, 'templates', template.id));
+    await batch.commit();
+    trackFirestoreOps('delete', deletes);
   } catch (err) {
     trackFirestoreOps('error', 1);
     handleFirestoreError(err, OperationType.DELETE, userPath);

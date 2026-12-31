@@ -694,6 +694,12 @@
           "pattern": "^[a-zA-Z0-9_\\-]*$",
           "description": "Optional mirrored document ID inside publicTemplates when visibility is public."
         },
+        "forkedFromId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]*$",
+          "description": "Optional source public template ID when this template was forked from the community catalog."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -770,6 +776,23 @@
           "maxLength": 100000,
           "description": "Template source content."
         },
+        "creatorName": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "Optional public display name chosen by the creator (email addresses are rejected to keep templates PII-free)."
+        },
+        "starCount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000,
+          "description": "Aggregate count of unique community stars (defaults to 0 on legacy records)."
+        },
+        "forkCount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000,
+          "description": "Aggregate count of unique community forks (defaults to 0 on legacy records)."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -782,6 +805,67 @@
         }
       },
       "required": ["id", "ownerId", "title", "summary", "followUpHint", "category", "kind", "language", "fileName", "content", "createdAt", "updatedAt"]
+    },
+    "TemplateStarReceipt": {
+      "title": "TemplateStarReceipt",
+      "description": "Private owner-only receipt indicating a user has starred a public community template.",
+      "type": "object",
+      "properties": {
+        "templateId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Target publicTemplates document ID."
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase Auth UID."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the user starred the template."
+        }
+      },
+      "required": ["templateId", "userId", "createdAt"]
+    },
+    "TemplateForkReceipt": {
+      "title": "TemplateForkReceipt",
+      "description": "Non-deletable owner-only receipt ensuring each user increments a public template's forkCount at most once.",
+      "type": "object",
+      "properties": {
+        "templateId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Source publicTemplates document ID."
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase Auth UID."
+        },
+        "forkTemplateId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "ID of the newly created private template document under users/{userId}/templates."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the user forked the template."
+        }
+      },
+      "required": ["templateId", "userId", "forkTemplateId", "createdAt"]
     },
     "AdminApiKey": {
       "title": "Admin API Key Metadata",
@@ -889,13 +973,25 @@
       "schema": {
         "$ref": "#/entities/UserTemplate"
       },
-      "description": "Owner-only reusable artifact templates saved by the user, with optional public publishing flag."
+      "description": "Owner-only reusable artifact templates saved by the user, with optional public publishing flag and fork lineage."
+    },
+    "/users/{userId}/starredTemplates/{templateId}": {
+      "schema": {
+        "$ref": "#/entities/TemplateStarReceipt"
+      },
+      "description": "Owner-only receipts for public community templates starred by the user."
+    },
+    "/users/{userId}/forkedTemplates/{templateId}": {
+      "schema": {
+        "$ref": "#/entities/TemplateForkReceipt"
+      },
+      "description": "Non-deletable owner-only receipts enforcing at most one forkCount increment per user per public template."
     },
     "/publicTemplates/{templateId}": {
       "schema": {
         "$ref": "#/entities/PublicTemplate"
       },
-      "description": "Publicly readable community artifact templates containing no user PII, writable only by the verified owner."
+      "description": "Publicly readable community artifact templates with optional non-PII creatorName and atomic starCount/forkCount counters."
     },
     "/users/{userId}/skills/{skillId}": {
       "schema": {

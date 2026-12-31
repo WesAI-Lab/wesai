@@ -158,6 +158,8 @@ async function runUserScopedQuery(params: {
   uid: string;
   idToken: string;
   limit: number;
+  orderByField?: string;
+  orderByDirection?: 'ASCENDING' | 'DESCENDING';
   fetchFn: typeof fetch;
 }): Promise<Array<{ id: string; data: Record<string, any> }>> {
   const parentPath = params.parentRelativePath
@@ -180,6 +182,16 @@ async function runUserScopedQuery(params: {
             value: { stringValue: params.uid },
           },
         },
+        ...(params.orderByField
+          ? {
+              orderBy: [
+                {
+                  field: { fieldPath: params.orderByField },
+                  direction: params.orderByDirection ?? 'DESCENDING',
+                },
+              ],
+            }
+          : {}),
         limit: params.limit,
       },
     }),
@@ -234,6 +246,8 @@ export async function listUserFirestoreSessions(params: {
     uid: params.uid,
     idToken: params.idToken,
     limit: 50,
+    orderByField: 'updatedAt',
+    orderByDirection: 'DESCENDING',
     fetchFn,
   });
 
@@ -281,6 +295,8 @@ export async function listUserFirestoreSessionMessages(params: {
     uid: params.uid,
     idToken: params.idToken,
     limit: maxMessages,
+    orderByField: 'timestamp',
+    orderByDirection: 'DESCENDING',
     fetchFn,
   });
 

@@ -561,6 +561,14 @@ export async function syncAdminDailyMetric(
       }
     });
 
+    if (cached.length > 0 && savedRecord) {
+      const merged = [savedRecord, ...cached.filter((r) => r.dateKey !== dateKey)]
+        .sort((a, b) => b.dateKey.localeCompare(a.dateKey))
+        .slice(0, 30);
+      writeCachedDailyMetrics(merged);
+      return merged;
+    }
+
     const refreshed = await loadAdminDailyMetrics(14);
     if (savedRecord && !refreshed.some((r) => r.dateKey === dateKey)) {
       const merged = [savedRecord, ...refreshed.filter((r) => r.dateKey !== dateKey)];

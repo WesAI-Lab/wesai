@@ -31,16 +31,23 @@ import {
   Pencil,
   Star,
   CopyPlus,
+  GitFork,
 } from 'lucide-react';
 import { ARTIFACT_TEMPLATES } from '../data/artifactTemplates';
 import {
   EXTENDED_TEMPLATE_CATEGORIES,
+  TEMPLATE_MAX_COUNTER,
   deleteUserTemplate,
+  getCachedForkedTemplateIds,
   getCachedPublicTemplates,
+  getCachedStarredTemplateIds,
   getCachedUserTemplates,
   getTemplateCategoryLabel,
   loadPublicTemplates,
+  loadUserForkedTemplateIds,
+  loadUserStarredTemplateIds,
   loadUserTemplates,
+  togglePublicTemplateStar,
   toggleTemplateVisibility,
   type ExtendedTemplateCategory,
   type PublicTemplateRecord,
@@ -48,9 +55,10 @@ import {
   type TemplateVisibility,
   type UserTemplateRecord,
 } from '../services/templateService';
+import { auth } from '../services/firebase';
 import { parseCSV } from '../utils/textUtils';
 import {
-  LIBRARY_SORT_OPTIONS,
+  TEMPLATE_SORT_OPTIONS,
   loadLibraryFavorites,
   saveLibraryFavorites,
   sortLibraryItems,
@@ -99,6 +107,11 @@ export interface LoadableTemplate {
   content: string;
   source: 'builtin' | 'mine' | 'community';
   visibility?: TemplateVisibility;
+  publicTemplateId?: string;
+  creatorName?: string;
+  starCount?: number;
+  forkCount?: number;
+  forkedFromId?: string;
   isOwnedByCurrentUser?: boolean;
   userTemplateRecord?: UserTemplateRecord;
   updatedAt?: number;
@@ -169,11 +182,20 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
   const [publicTemplates, setPublicTemplates] = useState<PublicTemplateRecord[]>(() =>
     getCachedPublicTemplates()
   );
+  const [starredPublicIds, setStarredPublicIds] = useState<Set<string>>(() =>
+    getCachedStarredTemplateIds(userId)
+  );
+  const [forkedPublicIds, setForkedPublicIds] = useState<Set<string>>(() =>
+    getCachedForkedTemplateIds(userId)
+  );
+  const [starringIds, setStarringIds] = useState<Set<string>>(() => new Set());
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [mutatingId, setMutatingId] = useState<string | null>(null);
 
   useEffect(() => {
     setFavoriteIds(loadLibraryFavorites('templates', userId));
+    setStarredPublicIds(getCachedStarredTemplateIds(userId));
+    setForkedPublicIds(getCachedForkedTemplateIds(userId));
   }, [userId]);
 
   const previewManifest = useMemo(() => {
@@ -214,15 +236,105 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
     setPreviewMode(isTemplatePreviewable(template) ? 'preview' : 'code');
   }, []);
 
-  const handleToggleFavorite = useCallback(
-    (id: string) => {
-      setFavoriteIds((prev) => {
-        const next = toggleFavoriteId(prev, id);
-        saveLibraryFavorites('templates', next, userId);
+  const isTemplateStarred = useCallback(
+    (tpl: LoadableTemplate): boolean => {
+      if (tpl.publicTemplateId) {
+        if (auth.currentUser && auth.currentUser.emailVerified) {
+          return starredPublicIds.has(tpl.publicTemplateId);
+        }
+        return favoriteIds.has(`pub:${tpl.publicTemplateId}`) || favoriteIds.has(tpl.id);
+      }
+      return favoriteIds.has(tpl.id);
+    },
+    [starredPublicIds, favoriteIds]
+  );
+
+  const handleToggleStar = useCallback(
+    (tpl: LoadableTemplate) => {
+      const pubId = tpl.publicTemplateId;
+      const canCloudStar = Boolean(pubId && auth.currentUser && auth.currentUser.emailVerified);
+
+      if (!pubId || !canCloudStar) {
+        const localKey = pubId ? `pub:${pubId}` : tpl.id;
+        setFavoriteIds((prev) => {
+          const next = toggleFavoriteId(prev, localKey);
+          saveLibraryFavorites('templates', next, userId);
+          return next;
+        });
+        if (pubId && !canCloudStar) {
+          addToast('Saved locally. Sign in with a verified account to add a public star.', 'info');
+        }
+        return;
+      }
+
+      if (starringIds.has(pubId)) return;
+
+      const wasStarred = starredPublicIds.has(pubId);
+      const nextStarred = !wasStarred;
+      const delta = nextStarred ? 1 : -1;
+
+      setStarringIds((prev) => {
+        const next = new Set(prev);
+        next.add(pubId);
         return next;
       });
+      setStarredPublicIds((prev) => {
+        const next = new Set(prev);
+        if (nextStarred) next.add(pubId);
+        else next.delete(pubId);
+        return next;
+      });
+      setPublicTemplates((prev) =>
+        prev.map((p) =>
+          p.id === pubId
+            ? { ...p, starCount: Math.min(TEMPLATE_MAX_COUNTER, Math.max(0, p.starCount + delta)) }
+            : p
+        )
+      );
+      setPreviewTemplate((prev) =>
+        prev && prev.publicTemplateId === pubId
+          ? {
+              ...prev,
+              starCount: Math.min(TEMPLATE_MAX_COUNTER, Math.max(0, (prev.starCount ?? 0) + delta)),
+            }
+          : prev
+      );
+
+      void togglePublicTemplateStar(pubId, nextStarred, userId)
+        .catch((err) => {
+          // Roll back optimistic state on error
+          setStarredPublicIds((prev) => {
+            const next = new Set(prev);
+            if (wasStarred) next.add(pubId);
+            else next.delete(pubId);
+            return next;
+          });
+          setPublicTemplates((prev) =>
+            prev.map((p) =>
+              p.id === pubId
+                ? { ...p, starCount: Math.min(TEMPLATE_MAX_COUNTER, Math.max(0, p.starCount - delta)) }
+                : p
+            )
+          );
+          setPreviewTemplate((prev) =>
+            prev && prev.publicTemplateId === pubId
+              ? {
+                  ...prev,
+                  starCount: Math.min(TEMPLATE_MAX_COUNTER, Math.max(0, (prev.starCount ?? 0) - delta)),
+                }
+              : prev
+          );
+          addToast(err instanceof Error ? err.message : 'Could not update star count.', 'error');
+        })
+        .finally(() => {
+          setStarringIds((prev) => {
+            const next = new Set(prev);
+            next.delete(pubId);
+            return next;
+          });
+        });
     },
-    [userId]
+    [userId, starringIds, starredPublicIds, addToast]
   );
 
   const handleDownloadTemplate = useCallback((tpl: LoadableTemplate) => {
@@ -240,12 +352,16 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
   const refreshTemplates = useCallback(async () => {
     setIsRefreshing(true);
     try {
-      const [mine, pub] = await Promise.all([
+      const [mine, pub, starred, forked] = await Promise.all([
         userId ? loadUserTemplates(userId) : Promise.resolve([]),
         loadPublicTemplates(),
+        userId ? loadUserStarredTemplateIds(userId) : Promise.resolve(new Set<string>()),
+        userId ? loadUserForkedTemplateIds(userId) : Promise.resolve(new Set<string>()),
       ]);
       setUserTemplates(mine);
       setPublicTemplates(pub);
+      setStarredPublicIds(starred);
+      setForkedPublicIds(forked);
     } finally {
       setIsRefreshing(false);
     }
@@ -254,6 +370,8 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
   useEffect(() => {
     setUserTemplates(getCachedUserTemplates(userId));
     setPublicTemplates(getCachedPublicTemplates());
+    setStarredPublicIds(getCachedStarredTemplateIds(userId));
+    setForkedPublicIds(getCachedForkedTemplateIds(userId));
     void refreshTemplates();
   }, [userId, refreshTemplates]);
 
@@ -276,26 +394,42 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
     []
   );
 
+  const publicById = useMemo(() => {
+    const map = new Map<string, PublicTemplateRecord>();
+    for (const pub of publicTemplates) {
+      map.set(pub.id, pub);
+    }
+    return map;
+  }, [publicTemplates]);
+
   const userItems = useMemo<LoadableTemplate[]>(
     () =>
-      userTemplates.map((t) => ({
-        id: t.id,
-        title: t.title,
-        category: t.category,
-        categoryLabel: getTemplateCategoryLabel(t.category),
-        fileName: t.fileName,
-        summary: t.summary || `Saved ${t.kind.toUpperCase()} template (${t.fileName}).`,
-        followUpHint: t.followUpHint || `Customize ${t.fileName} to match your needs.`,
-        kind: t.kind,
-        language: t.language,
-        content: t.content,
-        source: 'mine',
-        visibility: t.visibility,
-        isOwnedByCurrentUser: true,
-        userTemplateRecord: t,
-        updatedAt: t.updatedAt,
-      })),
-    [userTemplates]
+      userTemplates.map((t) => {
+        const pub = t.publicTemplateId ? publicById.get(t.publicTemplateId) : undefined;
+        return {
+          id: t.id,
+          title: t.title,
+          category: t.category,
+          categoryLabel: getTemplateCategoryLabel(t.category),
+          fileName: t.fileName,
+          summary: t.summary || `Saved ${t.kind.toUpperCase()} template (${t.fileName}).`,
+          followUpHint: t.followUpHint || `Customize ${t.fileName} to match your needs.`,
+          kind: t.kind,
+          language: t.language,
+          content: t.content,
+          source: 'mine',
+          visibility: t.visibility,
+          publicTemplateId: t.visibility === 'public' ? t.publicTemplateId : undefined,
+          creatorName: t.visibility === 'public' ? pub?.creatorName : undefined,
+          starCount: t.visibility === 'public' ? (pub?.starCount ?? 0) : undefined,
+          forkCount: t.visibility === 'public' ? (pub?.forkCount ?? 0) : undefined,
+          forkedFromId: t.forkedFromId,
+          isOwnedByCurrentUser: true,
+          userTemplateRecord: t,
+          updatedAt: t.updatedAt,
+        };
+      }),
+    [userTemplates, publicById]
   );
 
   const userByPublicId = useMemo(() => {
@@ -324,6 +458,10 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
           content: t.content,
           source: 'community',
           visibility: 'public',
+          publicTemplateId: t.id,
+          creatorName: t.creatorName,
+          starCount: t.starCount,
+          forkCount: t.forkCount,
           isOwnedByCurrentUser: isOwned,
           userTemplateRecord: ownedRecord,
           updatedAt: t.updatedAt,
@@ -343,9 +481,15 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
   }, [userItems, communityItems, builtInItems, userTemplates]);
 
   const favoriteItems = useMemo(
-    () => allUniqueItems.filter((item) => favoriteIds.has(item.id)),
-    [allUniqueItems, favoriteIds]
+    () => allUniqueItems.filter((item) => isTemplateStarred(item)),
+    [allUniqueItems, isTemplateStarred]
   );
+
+  const combinedFavoriteItemIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const item of favoriteItems) ids.add(item.id);
+    return ids;
+  }, [favoriteItems]);
 
   const scopedTemplates = useMemo(() => {
     if (scope === 'favorites') return favoriteItems;
@@ -372,15 +516,21 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
         item.fileName.toLowerCase().includes(q) ||
         item.language.toLowerCase().includes(q) ||
         item.kind.toLowerCase().includes(q) ||
+        (item.creatorName ? item.creatorName.toLowerCase().includes(q) : false) ||
         getTemplateFormatLabel(item).toLowerCase().includes(q)
       );
     });
     return sortLibraryItems(
-      matched.map((item) => ({ ...item, timestamp: item.updatedAt ?? 0 })),
+      matched.map((item) => ({
+        ...item,
+        timestamp: item.updatedAt ?? 0,
+        starCount: item.starCount ?? 0,
+        forkCount: item.forkCount ?? 0,
+      })),
       sortMode,
-      favoriteIds
+      combinedFavoriteItemIds
     );
-  }, [formatScopedTemplates, category, searchQuery, sortMode, favoriteIds]);
+  }, [formatScopedTemplates, category, searchQuery, sortMode, combinedFavoriteItemIds]);
 
   const handleToggleVisibility = useCallback(
     async (template: LoadableTemplate) => {
@@ -393,9 +543,14 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
         setUserTemplates((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
         setPublicTemplates(getCachedPublicTemplates());
         if (previewTemplate && previewTemplate.userTemplateRecord?.id === updated.id) {
+          const pub = updated.publicTemplateId ? getCachedPublicTemplates().find((p) => p.id === updated.publicTemplateId) : undefined;
           setPreviewTemplate({
             ...previewTemplate,
             visibility: updated.visibility,
+            publicTemplateId: updated.visibility === 'public' ? updated.publicTemplateId : undefined,
+            creatorName: updated.visibility === 'public' ? pub?.creatorName : undefined,
+            starCount: updated.visibility === 'public' ? (pub?.starCount ?? 0) : undefined,
+            forkCount: updated.visibility === 'public' ? (pub?.forkCount ?? 0) : undefined,
             userTemplateRecord: updated,
           });
         }
@@ -607,12 +762,17 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
           onClose={() => setEditingTemplate(null)}
           userId={userId}
           editingTemplate={editingTemplate}
+          editingCreatorName={
+            editingTemplate.publicTemplateId
+              ? publicById.get(editingTemplate.publicTemplateId)?.creatorName
+              : undefined
+          }
           initialTitle={editingTemplate.title}
           initialFileName={editingTemplate.fileName}
           kind={editingTemplate.kind}
           language={editingTemplate.language}
           content={editingTemplate.content}
-          onUpdated={(updated) => {
+          onUpdated={(updated, nextCreatorName) => {
             setUserTemplates((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
             setPublicTemplates(getCachedPublicTemplates());
             if (previewTemplate && previewTemplate.userTemplateRecord?.id === updated.id) {
@@ -627,6 +787,10 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
                 kind: updated.kind,
                 language: updated.language,
                 content: updated.content,
+                creatorName:
+                  nextCreatorName !== undefined
+                    ? (nextCreatorName || undefined)
+                    : previewTemplate.creatorName,
                 updatedAt: updated.updatedAt,
                 userTemplateRecord: updated,
               });
@@ -640,8 +804,14 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
           isOpen={Boolean(forkTemplate)}
           onClose={() => setForkTemplate(null)}
           userId={userId}
-          modeLabel="Duplicate to My Templates"
-          initialTitle={`${forkTemplate.title} Copy`}
+          forkedFromId={forkTemplate.publicTemplateId}
+          alreadyForked={
+            forkTemplate.publicTemplateId
+              ? forkedPublicIds.has(forkTemplate.publicTemplateId)
+              : false
+          }
+          modeLabel={forkTemplate.publicTemplateId ? 'Fork to My Templates' : 'Duplicate to My Templates'}
+          initialTitle={forkTemplate.publicTemplateId ? forkTemplate.title : `${forkTemplate.title} Copy`}
           initialFileName={forkTemplate.fileName}
           initialSummary={forkTemplate.summary}
           initialFollowUpHint={forkTemplate.followUpHint}
@@ -650,9 +820,23 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
           language={forkTemplate.language}
           content={forkTemplate.content}
           onPublished={(record) => {
+            const sourcePublicId = forkTemplate.publicTemplateId;
             setUserTemplates((prev) => [record, ...prev.filter((t) => t.id !== record.id)]);
-            setPublicTemplates(getCachedPublicTemplates());
-            addToast(`Saved "${record.title}" to My Templates`, 'success');
+            const nextPublic = getCachedPublicTemplates();
+            setPublicTemplates(nextPublic);
+            setForkedPublicIds(getCachedForkedTemplateIds(userId));
+            if (sourcePublicId && previewTemplate?.publicTemplateId === sourcePublicId) {
+              const refreshed = nextPublic.find((p) => p.id === sourcePublicId);
+              if (refreshed) {
+                setPreviewTemplate({ ...previewTemplate, forkCount: refreshed.forkCount });
+              }
+            }
+            addToast(
+              sourcePublicId
+                ? `Forked "${record.title}" to My Templates`
+                : `Saved "${record.title}" to My Templates`,
+              'success'
+            );
           }}
         />
       )}
@@ -662,16 +846,29 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
   if (previewTemplate) {
     const canManage = Boolean(previewTemplate.isOwnedByCurrentUser && previewTemplate.userTemplateRecord);
     const isPublic = previewTemplate.visibility === 'public';
+    const isPublicListing = Boolean(previewTemplate.publicTemplateId);
     const isBusy = mutatingId === previewTemplate.id;
-    const isFav = favoriteIds.has(previewTemplate.id);
+    const isStarring = previewTemplate.publicTemplateId
+      ? starringIds.has(previewTemplate.publicTemplateId)
+      : false;
+    const isFav = isTemplateStarred(previewTemplate);
+    const starCount = previewTemplate.starCount ?? 0;
+    const forkCount = previewTemplate.forkCount ?? 0;
     const hasPreviewTab = isTemplatePreviewable(previewTemplate);
     const formatLabel = getTemplateFormatLabel(previewTemplate);
+    const subtitleParts = [
+      previewTemplate.categoryLabel,
+      formatLabel,
+      previewTemplate.fileName,
+      ...(isPublicListing && previewTemplate.creatorName ? [`by ${previewTemplate.creatorName}`] : []),
+      ...(canManage && isPublicListing ? [`${forkCount.toLocaleString()} ${forkCount === 1 ? 'fork' : 'forks'}`] : []),
+    ];
 
     return (
       <>
       <WorkspaceViewShell
         title={previewTemplate.title}
-        subtitle={`${previewTemplate.categoryLabel} · ${formatLabel} · ${previewTemplate.fileName}`}
+        subtitle={subtitleParts.join(' · ')}
         isSidebarCollapsed={isSidebarCollapsed}
         fullBleedBody
         fixedHeightBodyOnMobile
@@ -723,10 +920,15 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
           },
           {
             id: 'tpl-fav',
-            label: isFav ? 'Remove favorite' : 'Favorite template',
+            label: isPublicListing
+              ? `${isFav ? 'Unstar' : 'Star'} (${starCount})`
+              : isFav
+                ? 'Remove favorite'
+                : 'Favorite template',
             icon: Star,
             checked: isFav,
-            onSelect: () => handleToggleFavorite(previewTemplate.id),
+            disabled: isStarring,
+            onSelect: () => handleToggleStar(previewTemplate),
           },
           ...(canManage
             ? [
@@ -756,8 +958,10 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
             : [
                 {
                   id: 'tpl-duplicate',
-                  label: 'Duplicate to My Templates',
-                  icon: CopyPlus,
+                  label: isPublicListing
+                    ? `Fork to My Templates (${forkCount})`
+                    : 'Duplicate to My Templates',
+                  icon: isPublicListing ? GitFork : CopyPlus,
                   dividerBefore: true,
                   onSelect: () => setForkTemplate(previewTemplate),
                 },
@@ -840,21 +1044,34 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
                 {!isCompact && <span>{isWide ? 'All templates' : 'Back'}</span>}
               </button>
             </Tooltip>
-            <Tooltip content={isFav ? 'Remove favorite' : 'Favorite template'} side="bottom">
+            <Tooltip
+              content={
+                isPublicListing
+                  ? isFav ? 'Unstar template' : 'Star template'
+                  : isFav ? 'Remove favorite' : 'Favorite template'
+              }
+              side="bottom"
+            >
               <button
                 type="button"
-                onClick={() => handleToggleFavorite(previewTemplate.id)}
-                aria-label={isFav ? 'Remove template from favorites' : 'Add template to favorites'}
+                disabled={isStarring}
+                onClick={() => handleToggleStar(previewTemplate)}
+                aria-label={
+                  isPublicListing
+                    ? `${isFav ? 'Unstar' : 'Star'} template, ${starCount} ${starCount === 1 ? 'star' : 'stars'}`
+                    : isFav ? 'Remove template from favorites' : 'Add template to favorites'
+                }
                 aria-pressed={isFav}
                 className={clsx(
-                  'inline-flex items-center justify-center min-w-[44px] min-h-[44px] px-2.5 py-1.5 rounded-lg border transition-colors shrink-0',
+                  'inline-flex items-center justify-center gap-1.5 min-w-[44px] min-h-[44px] px-2.5 py-1.5 rounded-lg border text-xs font-medium tabular-nums transition-colors whitespace-nowrap shrink-0 disabled:opacity-60',
                   !isCompact && 'lg:min-w-0 lg:min-h-0',
                   isFav
-                    ? 'border-amber-400/40 bg-amber-500/10 text-amber-500'
-                    : 'border-zinc-200 dark:border-white/10 text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-white/[0.06]'
+                    ? 'border-amber-400/40 bg-amber-500/10 text-amber-600 dark:text-amber-400'
+                    : 'border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.06]'
                 )}
               >
                 <Star size={14} className={clsx(isFav && 'fill-current')} aria-hidden="true" />
+                {isPublicListing && <span>{starCount.toLocaleString()}</span>}
               </button>
             </Tooltip>
             {canManage ? (
@@ -904,18 +1121,23 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
                 </Tooltip>
               </>
             ) : (
-              <Tooltip content="Duplicate to My Templates" side="bottom">
+              <Tooltip content={isPublicListing ? 'Fork to My Templates' : 'Duplicate to My Templates'} side="bottom">
                 <button
                   type="button"
                   onClick={() => setForkTemplate(previewTemplate)}
-                  aria-label="Duplicate template to My Templates"
+                  aria-label={
+                    isPublicListing
+                      ? `Fork template to My Templates, ${forkCount} ${forkCount === 1 ? 'fork' : 'forks'}`
+                      : 'Duplicate template to My Templates'
+                  }
                   className={clsx(
-                    'inline-flex items-center justify-center gap-1.5 min-w-[44px] min-h-[44px] rounded-lg text-xs font-medium text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0',
+                    'inline-flex items-center justify-center gap-1.5 min-w-[44px] min-h-[44px] rounded-lg text-xs font-medium tabular-nums text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0',
                     isWide ? 'lg:min-w-0 lg:min-h-0 px-3 py-1.5' : 'lg:min-w-0 lg:min-h-0 px-2.5 py-1.5'
                   )}
                 >
-                  <CopyPlus size={14} aria-hidden="true" />
-                  {isWide && <span>Duplicate</span>}
+                  {isPublicListing ? <GitFork size={14} aria-hidden="true" /> : <CopyPlus size={14} aria-hidden="true" />}
+                  {isWide && <span>{isPublicListing ? 'Fork' : 'Duplicate'}</span>}
+                  {isPublicListing && <span className="text-zinc-500 dark:text-zinc-400">{forkCount.toLocaleString()}</span>}
                 </button>
               </Tooltip>
             )}
@@ -1054,7 +1276,7 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
                 aria-label="Sort templates"
                 className="min-h-[40px] sm:min-h-0 bg-zinc-100 dark:bg-white/5 border border-zinc-200 dark:border-white/10 rounded-xl px-2.5 py-2 sm:py-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-200 focus:outline-none focus:border-primary shrink-0"
               >
-                {LIBRARY_SORT_OPTIONS.map((opt) => (
+                {TEMPLATE_SORT_OPTIONS.map((opt) => (
                   <option key={opt.id} value={opt.id}>
                     {opt.label}
                   </option>
@@ -1178,7 +1400,13 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
                     ? 'Public'
                     : 'Private';
 
-              const isFav = favoriteIds.has(template.id);
+              const isPublicListing = Boolean(template.publicTemplateId);
+              const isStarring = template.publicTemplateId
+                ? starringIds.has(template.publicTemplateId)
+                : false;
+              const isFav = isTemplateStarred(template);
+              const starCount = template.starCount ?? 0;
+              const forkCount = template.forkCount ?? 0;
               return (
                 <article
                   key={template.id}
@@ -1222,22 +1450,43 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
                           >
                             {visibilityLabel}
                           </span>
+                          {isPublicListing && template.creatorName && (
+                            <>
+                              <span aria-hidden="true"> · </span>
+                              <span className="text-zinc-600 dark:text-zinc-300">
+                                by {template.creatorName}
+                              </span>
+                            </>
+                          )}
                         </p>
                       </div>
-                      <Tooltip content={isFav ? 'Remove favorite' : 'Favorite'} side="top">
+                      <Tooltip
+                        content={
+                          isPublicListing
+                            ? isFav ? 'Unstar' : 'Star'
+                            : isFav ? 'Remove favorite' : 'Favorite'
+                        }
+                        side="top"
+                      >
                         <button
                           type="button"
-                          onClick={() => handleToggleFavorite(template.id)}
-                          aria-label={isFav ? `Remove ${template.title} from favorites` : `Favorite ${template.title}`}
+                          disabled={isStarring}
+                          onClick={() => handleToggleStar(template)}
+                          aria-label={
+                            isPublicListing
+                              ? `${isFav ? 'Unstar' : 'Star'} ${template.title}, ${starCount} ${starCount === 1 ? 'star' : 'stars'}`
+                              : isFav ? `Remove ${template.title} from favorites` : `Favorite ${template.title}`
+                          }
                           aria-pressed={isFav}
                           className={clsx(
-                            'inline-flex items-center justify-center min-w-[30px] min-h-[30px] rounded-lg transition-colors shrink-0',
+                            'inline-flex items-center justify-center gap-1 min-w-[30px] min-h-[30px] px-1.5 rounded-lg text-xs font-medium tabular-nums transition-colors whitespace-nowrap shrink-0 disabled:opacity-60',
                             isFav
-                              ? 'text-amber-500 hover:bg-amber-500/10'
-                              : 'text-zinc-400 hover:text-amber-500 hover:bg-zinc-100 dark:hover:bg-white/[0.06]'
+                              ? 'text-amber-600 dark:text-amber-400 hover:bg-amber-500/10'
+                              : 'text-zinc-500 dark:text-zinc-400 hover:text-amber-600 dark:hover:text-amber-400 hover:bg-zinc-100 dark:hover:bg-white/[0.06]'
                           )}
                         >
-                          <Star size={14} className={clsx(isFav && 'fill-current')} />
+                          <Star size={14} className={clsx(isFav && 'fill-current')} aria-hidden="true" />
+                          {isPublicListing && <span>{starCount.toLocaleString()}</span>}
                         </button>
                       </Tooltip>
                     </div>
@@ -1282,16 +1531,32 @@ const TemplateLibraryView: React.FC<TemplateLibraryViewProps> = ({
                                 <Trash2 size={14} />
                               </button>
                             </Tooltip>
+                            {isPublicListing && (
+                              <Tooltip content={`${forkCount.toLocaleString()} ${forkCount === 1 ? 'fork' : 'forks'}`} side="top">
+                                <span
+                                  aria-label={`${forkCount} ${forkCount === 1 ? 'fork' : 'forks'}`}
+                                  className="inline-flex items-center gap-1 px-1.5 min-h-[32px] text-xs font-medium tabular-nums text-zinc-500 dark:text-zinc-400 whitespace-nowrap shrink-0"
+                                >
+                                  <GitFork size={13} aria-hidden="true" />
+                                  <span>{forkCount.toLocaleString()}</span>
+                                </span>
+                              </Tooltip>
+                            )}
                           </>
                         ) : (
-                          <Tooltip content="Duplicate to My Templates" side="top">
+                          <Tooltip content={isPublicListing ? 'Fork to My Templates' : 'Duplicate to My Templates'} side="top">
                             <button
                               type="button"
                               onClick={() => setForkTemplate(template)}
-                              aria-label={`Duplicate ${template.title} to My Templates`}
-                              className="inline-flex items-center justify-center min-w-[32px] min-h-[32px] rounded-lg text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors"
+                              aria-label={
+                                isPublicListing
+                                  ? `Fork ${template.title} to My Templates, ${forkCount} ${forkCount === 1 ? 'fork' : 'forks'}`
+                                  : `Duplicate ${template.title} to My Templates`
+                              }
+                              className="inline-flex items-center justify-center gap-1 min-w-[32px] min-h-[32px] px-1.5 rounded-lg text-xs font-medium tabular-nums text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0"
                             >
-                              <CopyPlus size={14} />
+                              {isPublicListing ? <GitFork size={14} aria-hidden="true" /> : <CopyPlus size={14} aria-hidden="true" />}
+                              {isPublicListing && <span>{forkCount.toLocaleString()}</span>}
                             </button>
                           </Tooltip>
                         )}

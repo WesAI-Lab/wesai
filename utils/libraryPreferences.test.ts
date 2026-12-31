@@ -1,6 +1,8 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  TEMPLATE_SORT_OPTIONS,
+  LIBRARY_SORT_OPTIONS,
   sortLibraryItems,
   toggleFavoriteId,
   loadLibraryFavorites,
@@ -43,6 +45,36 @@ describe('libraryPreferences', () => {
 
     const nameResult = sortLibraryItems(SAMPLE, 'name', favorites).map((i) => i.id);
     assert.deepEqual(nameResult, ['b', 'a', 'd', 'c']);
+  });
+
+  it('exposes popularity sorts only on template sort options', () => {
+    assert.deepEqual(
+      LIBRARY_SORT_OPTIONS.map((o) => o.id),
+      ['newest', 'oldest', 'name', 'kind']
+    );
+    assert.deepEqual(
+      TEMPLATE_SORT_OPTIONS.map((o) => o.id),
+      ['newest', 'most-starred', 'most-forked', 'oldest', 'name', 'kind']
+    );
+  });
+
+  it('sorts by most-starred and most-forked without pinning favorites or dropping legacy entries', () => {
+    const community: SortableLibraryEntry[] = [
+      { id: 'legacy', title: 'Legacy Template', kind: 'html', timestamp: 500 },
+      { id: 'low', title: 'Low Popularity', kind: 'html', timestamp: 400, starCount: 2, forkCount: 8 },
+      { id: 'mid', title: 'Mid Popularity', kind: 'code', timestamp: 300, starCount: 10, forkCount: 3 },
+      { id: 'top', title: 'Top Starred', kind: 'html', timestamp: 100, starCount: 10, forkCount: 5 },
+    ];
+    const favorites = new Set(['legacy']);
+
+    assert.deepEqual(
+      sortLibraryItems(community, 'most-starred', favorites).map((i) => i.id),
+      ['top', 'mid', 'low', 'legacy']
+    );
+    assert.deepEqual(
+      sortLibraryItems(community, 'most-forked', favorites).map((i) => i.id),
+      ['low', 'top', 'mid', 'legacy']
+    );
   });
 
   it('does not mutate the input array', () => {

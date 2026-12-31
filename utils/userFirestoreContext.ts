@@ -157,6 +157,7 @@ async function runUserScopedCollectionQuery(params: {
             value: { stringValue: params.uid },
           },
         },
+        orderBy: [{ field: { fieldPath: 'updatedAt' }, direction: 'DESCENDING' }],
         limit: params.limitCount,
       },
     }),
