@@ -22,12 +22,16 @@ const ID_REGEX = /^[a-zA-Z0-9_\-]+$/;
 const MAX_DISPLAY_NAME = 120;
 const MAX_EMAIL = 320;
 const MAX_PHOTO_URL = 2048;
+export const MAX_CUSTOM_AVATAR_LEN = 48000;
+const AVATAR_DATA_URL_REGEX = /^data:image\/(jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/;
+export const AVATAR_UPDATED_EVENT = 'wesai-avatar-updated';
 
 export interface CachedUserProfileFields {
   customInstruction?: string;
   defaultSkillId?: string;
   memoryEnabled?: boolean;
   memorySummary?: string;
+  customAvatar?: string;
 }
 
 // Deduplicate concurrent profile sync calls (e.g. onAuthStateChanged + signInWithPopup)
@@ -58,6 +62,44 @@ export function persistCustomInstructionCache(
     removeScopedStorageItem(storage, SCOPED_STORAGE_KEYS.customInstruction, activeUid, {
       removeLegacyUnscoped: true,
     });
+  }
+}
+
+export function isValidAvatarDataUrl(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    value.length > 0 &&
+    value.length <= MAX_CUSTOM_AVATAR_LEN &&
+    AVATAR_DATA_URL_REGEX.test(value)
+  );
+}
+
+export function getCachedCustomAvatar(uid?: string | null): string | null {
+  const activeUid = uid ?? auth.currentUser?.uid;
+  const cached = readScopedStorageItem(getWindowStorage(), SCOPED_STORAGE_KEYS.userAvatar, activeUid);
+  if (isValidAvatarDataUrl(cached)) return cached;
+  return activeUid ? (cachedProfileFields.get(activeUid)?.customAvatar || null) : null;
+}
+
+export function persistCustomAvatarCache(
+  avatar: string | null | undefined,
+  uid?: string | null
+): void {
+  const activeUid = uid ?? auth.currentUser?.uid;
+  const storage = getWindowStorage();
+  if (isValidAvatarDataUrl(avatar)) {
+    writeScopedStorageItem(storage, SCOPED_STORAGE_KEYS.userAvatar, activeUid, avatar);
+  } else {
+    removeScopedStorageItem(storage, SCOPED_STORAGE_KEYS.userAvatar, activeUid, {
+      removeLegacyUnscoped: true,
+    });
+  }
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(
+      new CustomEvent(AVATAR_UPDATED_EVENT, {
+        detail: { uid: activeUid || null, customAvatar: isValidAvatarDataUrl(avatar) ? avatar : null },
+      })
+    );
   }
 }
 
@@ -144,6 +186,7 @@ export async function ensureUserProfileDoc(fbUser: User): Promise<void> {
     try {
       let cachedInstruction: string | null = null;
       let cachedDefaultSkillId: string | null = null;
+      let cachedCustomAvatar: string | null | undefined = undefined;
       const profileSnapshot: CachedUserProfileFields = {};
       await runTransaction(db, async (transaction) => {
         opType = OperationType.GET;
@@ -175,6 +218,14 @@ export async function ensureUserProfileDoc(fbUser: User): Promise<void> {
           if (typeof data.memorySummary === 'string') {
             profileSnapshot.memorySummary = data.memorySummary;
           }
+          if (typeof data.customAvatar === 'string') {
+            if (isValidAvatarDataUrl(data.customAvatar)) {
+              cachedCustomAvatar = data.customAvatar;
+              profileSnapshot.customAvatar = data.customAvatar;
+            } else if (data.customAvatar === '') {
+              cachedCustomAvatar = null;
+            }
+          }
           const needsUpdate =
             data.displayName !== displayName ||
             (photoURL !== undefined && data.photoURL !== photoURL);
@@ -192,6 +243,9 @@ export async function ensureUserProfileDoc(fbUser: User): Promise<void> {
       cachedProfileFields.set(fbUser.uid, profileSnapshot);
       if (typeof window !== 'undefined') {
         persistCustomInstructionCache(cachedInstruction, fbUser.uid);
+        if (cachedCustomAvatar !== undefined) {
+          persistCustomAvatarCache(cachedCustomAvatar, fbUser.uid);
+        }
       }
       if (cachedDefaultSkillId !== null && typeof window !== 'undefined') {
         persistDefaultSkillCache(cachedDefaultSkillId, fbUser.uid);
@@ -225,6 +279,35 @@ export async function saveCustomInstructionToCloud(instruction: string | null): 
     });
     patchCachedUserProfileFields(fbUser.uid, { customInstruction: trimmed });
     persistCustomInstructionCache(trimmed, fbUser.uid);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, userPath);
+  }
+}
+
+export async function saveCustomAvatarToCloud(avatarDataUrl: string | null): Promise<void> {
+  const fbUser = auth.currentUser;
+  if (!fbUser) return;
+  if (avatarDataUrl !== null && !isValidAvatarDataUrl(avatarDataUrl)) {
+    throw new Error('Profile photo is too large or in an unsupported format.');
+  }
+  if (!fbUser.emailVerified) {
+    persistCustomAvatarCache(avatarDataUrl, fbUser.uid);
+    return;
+  }
+
+  await ensureUserProfileDoc(fbUser);
+
+  const userPath = `users/${fbUser.uid}`;
+  const userRef = doc(db, 'users', fbUser.uid);
+  const nextAvatar = avatarDataUrl ?? '';
+
+  try {
+    await updateDoc(userRef, {
+      customAvatar: nextAvatar,
+      updatedAt: serverTimestamp(),
+    });
+    patchCachedUserProfileFields(fbUser.uid, { customAvatar: nextAvatar || undefined });
+    persistCustomAvatarCache(avatarDataUrl, fbUser.uid);
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, userPath);
   }

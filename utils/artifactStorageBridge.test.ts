@@ -72,6 +72,32 @@ describe('artifactStorageBridge', () => {
     assert.equal(hasArtifactStorageData('art_b', backend), false);
   });
 
+  it('isolates persisted data across user accounts and guest sessions for the same artifact key', () => {
+    const backend = createFakeBackend();
+
+    assert.equal(
+      applyArtifactStorageMutation('shared_art', { type: 'WESAI_STORAGE_SET', key: 'mode', value: 'user-a' }, { backend, userId: 'uid_a' }),
+      true
+    );
+    assert.equal(
+      applyArtifactStorageMutation('shared_art', { type: 'WESAI_STORAGE_SET', key: 'mode', value: 'user-b' }, { backend, userId: 'uid_b' }),
+      true
+    );
+    assert.equal(
+      applyArtifactStorageMutation('shared_art', { type: 'WESAI_STORAGE_SET', key: 'mode', value: 'guest' }, { backend, userId: null }),
+      true
+    );
+
+    assert.deepEqual(readArtifactStorageSnapshot('shared_art', { backend, userId: 'uid_a' }), { mode: 'user-a' });
+    assert.deepEqual(readArtifactStorageSnapshot('shared_art', { backend, userId: 'uid_b' }), { mode: 'user-b' });
+    assert.deepEqual(readArtifactStorageSnapshot('shared_art', { backend }), { mode: 'guest' });
+
+    clearArtifactStorage('shared_art', { backend, userId: 'uid_a' });
+    assert.equal(hasArtifactStorageData('shared_art', { backend, userId: 'uid_a' }), false);
+    assert.equal(hasArtifactStorageData('shared_art', { backend, userId: 'uid_b' }), true);
+    assert.equal(hasArtifactStorageData('shared_art', { backend }), true);
+  });
+
   it('seeds localStorage synchronously and forwards mutations via postMessage when bridged', () => {
     const posted: unknown[] = [];
     const mockParent = {

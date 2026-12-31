@@ -24,6 +24,7 @@ import {
   type BlankSandboxPreset,
 } from '../utils/sandboxModeUtils';
 import { convertAttachmentToArtifact } from '../utils/attachmentArtifactUtils';
+import { savePrivateArtifact } from '../services/privateArtifactService';
 
 type ToastType = 'success' | 'error' | 'info';
 
@@ -275,93 +276,106 @@ export function useWorkspaceArtifactSync({
         versionNote?: string;
       }
     ) => {
-      let targetSessionId = artifact.sessionId || currentSessionId;
-      let session = targetSessionId ? sessionActions.getSession(targetSessionId) : undefined;
-
-      if (!session) {
-        const { session: ensured } = await sessionActions.openOrReuseEmptySession(userName, AppMode.CHAT);
-        session = ensured;
-        targetSessionId = ensured.id;
-      }
-
-      if (!targetSessionId || !session) {
-        throw new Error('Target chat session could not be found.');
-      }
-
       const nextFileName = options?.newFileName ?? artifact.fileName;
       const nextLanguage = options?.newLanguage ?? artifact.language ?? 'text';
       const nextKind = options?.newKind ?? (artifact.kind === 'pdf' ? 'code' : artifact.kind);
       const versionLabel = options?.versionNote?.trim() || 'Saved to Library';
 
-      const messages = session.messages || [];
-      let targetModelIndex = -1;
+      let targetSessionId = artifact.sessionId || (!artifact.privateArtifactId ? currentSessionId : undefined);
+      let session = targetSessionId ? sessionActions.getSession(targetSessionId) : undefined;
+      let savedMessageId = artifact.messageId;
 
-      if (artifact.messageId) {
-        const idx = messages.findIndex((m) => m.id === artifact.messageId);
-        if (idx !== -1 && messages[idx].role === Role.MODEL) {
-          targetModelIndex = idx;
+      if (!artifact.privateArtifactId && !session) {
+        const { session: ensured } = await sessionActions.openOrReuseEmptySession(userName, AppMode.CHAT);
+        session = ensured;
+        targetSessionId = ensured.id;
+      }
+
+      if (targetSessionId && session) {
+        const messages = session.messages || [];
+        let targetModelIndex = -1;
+
+        if (artifact.messageId) {
+          const idx = messages.findIndex((m) => m.id === artifact.messageId);
+          if (idx !== -1 && messages[idx].role === Role.MODEL) {
+            targetModelIndex = idx;
+          }
+        }
+
+        if (targetModelIndex === -1 && artifact.content) {
+          const cleanArtContent = artifact.content.trim();
+          targetModelIndex = messages.findIndex(
+            (m) =>
+              m.role === Role.MODEL &&
+              m.content &&
+              (m.content.includes(artifact.content) || m.content.includes(cleanArtContent))
+          );
+        }
+
+        if (targetModelIndex !== -1) {
+          const targetMessage = messages[targetModelIndex];
+          const updatedContent = updateArtifactInMessage(
+            targetMessage.content,
+            artifact.content,
+            newContent,
+            artifact.language,
+            artifact.fileName,
+            options?.newFileName,
+            options?.newLanguage
+          );
+          const updatedMessages = [...messages];
+          updatedMessages[targetModelIndex] = {
+            ...targetMessage,
+            content: updatedContent,
+          };
+          await sessionActions.setSessionMessages(targetSessionId, updatedMessages);
+          savedMessageId = targetMessage.id;
+        } else if (!artifact.privateArtifactId) {
+          const cleanNew = (newContent || '').replace(/\r\n/g, '\n');
+          const savedFileName = nextFileName || artifact.fileName || artifact.title || 'artifact.txt';
+          const fenceLang = nextLanguage || (nextKind === 'code' ? 'text' : nextKind);
+          const modelMsg = createMessage(
+            Role.MODEL,
+            `Saved **${savedFileName}** to Private Artifacts.\n\n\`\`\`${fenceLang}:${savedFileName}\n${cleanNew}\n\`\`\``
+          );
+          const updatedSession = await sessionActions.addMessage(targetSessionId, modelMsg, true);
+          if (updatedSession) {
+            session = updatedSession;
+          }
+          savedMessageId = modelMsg.id;
         }
       }
 
-      if (targetModelIndex === -1 && artifact.content) {
-        const cleanArtContent = artifact.content.trim();
-        targetModelIndex = messages.findIndex(
-          (m) =>
-            m.role === Role.MODEL &&
-            m.content &&
-            (m.content.includes(artifact.content) || m.content.includes(cleanArtContent))
-        );
-      }
+      const stableArtifactKey =
+        artifact.artifactKey ||
+        computeArtifactKey({
+          id: artifact.id,
+          sessionId: artifact.sessionId || targetSessionId || undefined,
+          fileName: artifact.fileName,
+          title: artifact.title,
+        });
 
-      let savedMessageId: string;
-
-      if (targetModelIndex !== -1) {
-        const targetMessage = messages[targetModelIndex];
-        const updatedContent = updateArtifactInMessage(
-          targetMessage.content,
-          artifact.content,
-          newContent,
-          artifact.language,
-          artifact.fileName,
-          options?.newFileName,
-          options?.newLanguage
-        );
-        const updatedMessages = [...messages];
-        updatedMessages[targetModelIndex] = {
-          ...targetMessage,
-          content: updatedContent,
-        };
-        await sessionActions.setSessionMessages(targetSessionId, updatedMessages);
-        savedMessageId = targetMessage.id;
-      } else {
-        const cleanNew = (newContent || '').replace(/\r\n/g, '\n');
-        const savedFileName = nextFileName || artifact.fileName || artifact.title || 'artifact.txt';
-        const fenceLang = nextLanguage || (nextKind === 'code' ? 'text' : nextKind);
-        const modelMsg = createMessage(
-          Role.MODEL,
-          `Saved **${savedFileName}** to Artifacts Library.\n\n\`\`\`${fenceLang}:${savedFileName}\n${cleanNew}\n\`\`\``
-        );
-        const updatedSession = await sessionActions.addMessage(targetSessionId, modelMsg, true);
-        if (updatedSession) {
-          session = updatedSession;
-        }
-        savedMessageId = modelMsg.id;
-      }
+      const savedPrivate = await savePrivateArtifact({
+        userId,
+        existingId: artifact.privateArtifactId,
+        artifactKey: stableArtifactKey,
+        title: nextFileName || artifact.title || 'Saved Artifact',
+        fileName: nextFileName || artifact.fileName || artifact.title || 'artifact.txt',
+        kind: nextKind,
+        language: nextLanguage,
+        content: newContent,
+        note: options?.versionNote?.trim(),
+        sourceSessionId: session?.id || artifact.sessionId,
+        sourceSessionTitle: session?.title || artifact.sessionTitle,
+      });
 
       try {
-        const artifactKey =
-          artifact.artifactKey ||
-          computeArtifactKey({
-            id: artifact.id,
-            sessionId: artifact.sessionId || targetSessionId,
-            fileName: artifact.fileName,
-            title: artifact.title,
-          });
-        let existingVersions = getCachedArtifactVersions(userId, artifactKey);
+        const versionArtifactKey = savedPrivate.artifactKey || stableArtifactKey;
+        let existingVersions = getCachedArtifactVersions(userId, versionArtifactKey);
         if (existingVersions.length === 0 && artifact.content !== newContent) {
           const original = await saveArtifactVersion({
             userId,
-            artifactKey,
+            artifactKey: versionArtifactKey,
             title: artifact.fileName || artifact.title || 'artifact',
             language: artifact.language || 'text',
             content: artifact.content,
@@ -373,9 +387,9 @@ export function useWorkspaceArtifactSync({
         const nextVersionNum = getNextVersionNumber(existingVersions);
         await saveArtifactVersion({
           userId,
-          artifactKey,
-          title: nextFileName || artifact.title || 'artifact',
-          language: nextLanguage,
+          artifactKey: versionArtifactKey,
+          title: savedPrivate.fileName,
+          language: savedPrivate.language,
           content: newContent,
           label: versionLabel,
           versionNumber: nextVersionNum,
@@ -386,14 +400,15 @@ export function useWorkspaceArtifactSync({
 
       updateActiveArtifactContent(newContent);
       updateActiveArtifactMeta({
-        title: nextFileName || artifact.title,
-        fileName: nextFileName,
-        language: nextLanguage,
-        kind: nextKind,
+        privateArtifactId: savedPrivate.id,
+        artifactKey: savedPrivate.artifactKey,
+        title: savedPrivate.title,
+        fileName: savedPrivate.fileName,
+        language: savedPrivate.language,
+        kind: savedPrivate.kind,
         content: newContent,
-        sessionId: targetSessionId,
-        sessionTitle: session.title,
-        messageId: savedMessageId,
+        ...(session ? { sessionId: session.id, sessionTitle: session.title } : {}),
+        ...(savedMessageId ? { messageId: savedMessageId } : {}),
       });
       setDiffBaseline({
         content: newContent,

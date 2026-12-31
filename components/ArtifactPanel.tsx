@@ -388,6 +388,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({
   } = useArtifactAutoRepair({
     activeArtifact,
     artifactKey,
+    userId,
     isRunnablePreviewArtifact,
     viewMode,
     isEditing,
@@ -627,7 +628,12 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({
         }
 
         bumpRefreshKey();
-        addToast(`Saved "${info.fileName}" to Library`, 'success');
+        addToast(
+          activeArtifact.privateArtifactId
+            ? `Updated private artifact "${info.fileName}"`
+            : `Saved "${info.fileName}" to Private Artifacts`,
+          'success'
+        );
       } catch (err: any) {
         addToast(err?.message || 'Failed to save artifact to library', 'error');
       } finally {
@@ -1199,6 +1205,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({
                 language={activeArtifact.kind === 'svg' ? 'svg' : activeArtifact.language}
                 fileName={activeArtifact.fileName}
                 storageKey={artifactKey}
+                userId={userId}
                 onStorageChange={setHasSavedAppData}
                 fullHeight
                 onLogEntry={handleConsoleLogEntry}
@@ -1261,6 +1268,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({
             language={activeArtifact.language || 'text'}
             initialVersionNote={versionNote}
             isSaving={isSavingToLibrary}
+            isUpdatingPrivate={Boolean(activeArtifact.privateArtifactId)}
             onConfirmSave={handleConfirmSaveToLibrary}
           />
           <PublishTemplateModal

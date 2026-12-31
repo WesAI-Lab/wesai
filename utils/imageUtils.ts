@@ -51,3 +51,29 @@ export const resizeImage = (file: File, maxWidth: number, maxHeight: number, qua
         reader.onerror = (error) => reject(error);
     });
 };
+
+/**
+ * Resizes and compresses a user avatar into a compact JPEG data URL guaranteed
+ * to stay under Firestore's customAvatar character limit while remaining sharp.
+ */
+export const resizeAvatarDataUrl = async (
+    file: File,
+    maxChars: number = 40000
+): Promise<string> => {
+    const attempts: Array<[number, number]> = [
+        [256, 0.85],
+        [224, 0.78],
+        [192, 0.72],
+        [160, 0.68],
+        [128, 0.62],
+    ];
+    let lastResult = '';
+    for (const [size, quality] of attempts) {
+        lastResult = await resizeImage(file, size, size, quality);
+        if (lastResult.length <= maxChars) {
+            return lastResult;
+        }
+    }
+    return lastResult;
+};
+

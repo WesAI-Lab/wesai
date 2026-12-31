@@ -10,6 +10,7 @@ type ToastType = 'success' | 'error' | 'info';
 interface UseArtifactAutoRepairParams {
   activeArtifact: ArtifactItem | null;
   artifactKey: string;
+  userId?: string | null;
   isRunnablePreviewArtifact: boolean;
   viewMode: 'preview' | 'code' | 'diff';
   isEditing: boolean;
@@ -27,6 +28,7 @@ interface UseArtifactAutoRepairParams {
 export function useArtifactAutoRepair({
   activeArtifact,
   artifactKey,
+  userId,
   isRunnablePreviewArtifact,
   viewMode,
   isEditing,
@@ -68,15 +70,15 @@ export function useArtifactAutoRepair({
 
   const handleResetAppData = useCallback(() => {
     if (!artifactKey) return;
-    clearArtifactStorage(artifactKey);
+    clearArtifactStorage(artifactKey, { userId });
     setHasSavedAppData(false);
     bumpRefreshKey();
     addToast('Cleared saved app data for this artifact', 'info');
-  }, [artifactKey, bumpRefreshKey, addToast]);
+  }, [artifactKey, userId, bumpRefreshKey, addToast]);
 
   useEffect(() => {
-    setHasSavedAppData(hasArtifactStorageData(artifactKey));
-  }, [artifactKey, refreshKey]);
+    setHasSavedAppData(hasArtifactStorageData(artifactKey, { userId }));
+  }, [artifactKey, userId, refreshKey]);
 
   // Abort any in-flight repair when turning auto-repair off or unmounting
   useEffect(() => {

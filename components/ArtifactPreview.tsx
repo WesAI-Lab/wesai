@@ -20,6 +20,7 @@ interface ArtifactPreviewProps {
   fullHeight?: boolean;
   /** Stable artifact key enabling isolated per-artifact localStorage persistence across edits and reloads. */
   storageKey?: string | null;
+  userId?: string | null;
   onStorageChange?: (hasData: boolean) => void;
   onLogEntry?: (entry: ConsoleLogEntry) => void;
 }
@@ -49,6 +50,7 @@ const ArtifactPreview: React.FC<ArtifactPreviewProps> = ({
   fileName,
   fullHeight = false,
   storageKey = null,
+  userId = null,
   onStorageChange,
   onLogEntry,
 }) => {
@@ -74,25 +76,27 @@ const ArtifactPreview: React.FC<ArtifactPreviewProps> = ({
         return;
       }
       if (storageKey && isValidStorageBridgeMessage(event.data)) {
-        const changed = applyArtifactStorageMutation(storageKey, event.data);
+        const changed = applyArtifactStorageMutation(storageKey, event.data, { userId });
         if (changed && onStorageChange) {
-          onStorageChange(hasArtifactStorageData(storageKey));
+          onStorageChange(hasArtifactStorageData(storageKey, { userId }));
         }
       }
     };
     window.addEventListener('message', handleMessage);
     return () => window.removeEventListener('message', handleMessage);
-  }, [onLogEntry, storageKey, onStorageChange]);
+  }, [onLogEntry, storageKey, userId, onStorageChange]);
 
   const srcDoc = useMemo(() => {
-    const storageSeed = storageKey ? readArtifactStorageSnapshot(storageKey) : undefined;
+    const storageSeed = storageKey
+      ? readArtifactStorageSnapshot(storageKey, { userId })
+      : undefined;
     return buildArtifactSrcDoc(code, language, fileName, {
       scriptsEnabled: true,
       theme,
       storageSeed,
       storageBridgeEnabled: Boolean(storageKey),
     });
-  }, [code, language, fileName, theme, storageKey]);
+  }, [code, language, fileName, theme, storageKey, userId]);
 
   return (
     <div

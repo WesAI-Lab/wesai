@@ -12,12 +12,19 @@ import {
   serverTimestamp,
   Timestamp,
   type QueryConstraint,
+  type QueryDocumentSnapshot,
+  type DocumentData,
 } from 'firebase/firestore';
 import { v4 as uuidv4 } from 'uuid';
 import { Session, Message, Role, MessageType, GroundingSource } from '../types';
 import { auth, db, OperationType, handleFirestoreError, trackFirestoreOps } from './firebase';
 import { sanitizeSkillId } from '../utils/skillUtils';
 import { sanitizeProjectId } from '../utils/projectUtils';
+import {
+  CLOUD_IMAGE_PLACEHOLDER,
+  mergeCloudMessagesWithLocalImages,
+  writeSessionsCacheWithQuotaFallback,
+} from '../utils/sessionHydrationUtils';
 
 const LS_CACHE_KEY = 'wesai_sessions_cache';
 const MAX_LOCAL_SESSIONS = 50;
@@ -76,13 +83,14 @@ function updateCache(sessions: Session[], uid?: string) {
   if (activeUid) cacheOwnerUid = activeUid;
 
   if (typeof window !== 'undefined' && activeUid) {
-    try {
-      localStorage.setItem(
-        getCacheKeyForUser(activeUid),
-        JSON.stringify(sorted.slice(0, MAX_LOCAL_SESSIONS))
-      );
-    } catch (e) {
-      console.warn('Failed to save sessions to LocalStorage', e);
+    const saved = writeSessionsCacheWithQuotaFallback(
+      localStorage,
+      getCacheKeyForUser(activeUid),
+      sorted,
+      MAX_LOCAL_SESSIONS
+    );
+    if (!saved) {
+      console.warn('LocalStorage quota full: keeping session cache in memory only.');
     }
   }
 }
@@ -141,7 +149,7 @@ function sanitizeContentForCloud(msg: Message): string {
   if (content.length <= MAX_CONTENT_LEN) return content;
   // Avoid exceeding Firestore's 1MB limit on large generated base64 images
   if (msg.type === MessageType.IMAGE && content.startsWith('data:')) {
-    return '[Generated image stored locally on this device]';
+    return CLOUD_IMAGE_PLACEHOLDER;
   }
   return content.slice(0, MAX_CONTENT_LEN);
 }
@@ -226,7 +234,7 @@ export const loadSessionMessages = async (
     trackFirestoreOps('read', Math.max(1, msgSnap.docs.length));
 
     const msgMap = knownMessages.get(cleanSessionId) ?? new Map<string, { content: string; groundingHash: string }>();
-    const messages: Message[] = msgSnap.docs
+    const cloudMessages: Message[] = msgSnap.docs
       .slice()
       .reverse()
       .map((mDoc) => {
@@ -250,22 +258,42 @@ export const loadSessionMessages = async (
     knownMessages.set(cleanSessionId, msgMap);
     loadedSessionMessages.add(cleanSessionId);
 
+    const existingSession = memoryCache?.find((s) => s.id === cleanSessionId);
+    let localMessages: Message[] = existingSession?.messages ?? [];
+    if (localMessages.length === 0 && typeof window !== 'undefined') {
+      try {
+        const raw = localStorage.getItem(getCacheKeyForUser(uid));
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) {
+            const match = parsed.find((s: any) => s && s.id === cleanSessionId);
+            if (match && Array.isArray(match.messages)) {
+              localMessages = match.messages;
+            }
+          }
+        }
+      } catch {
+        // Ignore corrupt cache
+      }
+    }
+
+    const hydratedSlice = mergeCloudMessagesWithLocalImages(cloudMessages, localMessages);
+    const mergedForCache = mergeCloudMessagesWithLocalImages(cloudMessages, localMessages, {
+      beforeTimestamp: options?.beforeTimestamp,
+    });
+
     // Update session in memory cache
-    if (memoryCache) {
+    if (memoryCache && existingSession) {
       const idx = memoryCache.findIndex((s) => s.id === cleanSessionId);
       if (idx >= 0) {
-        const existingSession = memoryCache[idx];
-        const mergedMessages = options?.beforeTimestamp
-          ? [...messages, ...existingSession.messages.filter((m) => !messages.some((nm) => nm.id === m.id))]
-          : messages;
-        const updated = { ...existingSession, messages: mergedMessages };
+        const updated = { ...existingSession, messages: mergedForCache };
         const nextCache = [...memoryCache];
         nextCache[idx] = updated;
         updateCache(nextCache, uid);
       }
     }
 
-    return messages;
+    return hydratedSlice;
   } catch (err) {
     handleFirestoreError(err, OperationType.LIST, messagesPath);
     return [];
@@ -526,6 +554,210 @@ export const loadSessionsPage = async (options: {
   } catch (err) {
     handleFirestoreError(err, OperationType.LIST, sessionsPath);
     return { sessions: [], hasMore: false };
+  }
+};
+
+export interface ExportSessionsProgress {
+  loadedSessions: number;
+  hydratedSessions: number;
+  totalToHydrate: number;
+}
+
+async function fetchAllMessagesForExport(
+  uid: string,
+  sessionId: string,
+  localMessages: readonly Message[]
+): Promise<Message[]> {
+  const cleanId = sanitizeId(sessionId);
+  const allDocs: QueryDocumentSnapshot<DocumentData>[] = [];
+  let lastDoc: QueryDocumentSnapshot<DocumentData> | null = null;
+  const maxPages = 10;
+
+  for (let page = 0; page < maxPages; page++) {
+    const constraints: QueryConstraint[] = [
+      where('userId', '==', uid),
+      orderBy('timestamp', 'desc'),
+      ...(lastDoc ? [startAfter(lastDoc)] : []),
+      limit(MAX_CLOUD_MESSAGES),
+    ];
+    const snap = await getDocs(
+      query(collection(db, 'users', uid, 'sessions', cleanId, 'messages'), ...constraints)
+    );
+    trackFirestoreOps('read', Math.max(1, snap.docs.length));
+    allDocs.push(...snap.docs);
+    if (snap.docs.length < MAX_CLOUD_MESSAGES) break;
+    lastDoc = snap.docs[snap.docs.length - 1];
+  }
+
+  const cloudMessages: Message[] = allDocs
+    .slice()
+    .reverse()
+    .map((mDoc) => {
+      const md = mDoc.data();
+      const role = (ALLOWED_ROLES.has(md.role) ? md.role : Role.MODEL) as Role;
+      const type = (ALLOWED_TYPES.has(md.type) ? md.type : MessageType.TEXT) as MessageType;
+      const grounding = sanitizeGrounding(md.groundingMetadata);
+      const content = typeof md.content === 'string' ? md.content : '';
+      return {
+        id: mDoc.id,
+        role,
+        type,
+        content,
+        timestamp: typeof md.timestamp === 'number' ? md.timestamp : toMillis(md.createdAt),
+        ...(grounding ? { groundingMetadata: grounding } : {}),
+      };
+    });
+
+  return mergeCloudMessagesWithLocalImages(cloudMessages, localMessages);
+}
+
+/**
+ * Paginates through ALL user sessions in Firestore and hydrates messages for any unvisited
+ * threads (while preserving locally cached generated images) so conversation exports are complete.
+ */
+export const loadAllSessionsForExport = async (
+  inMemorySessions: readonly Session[] = [],
+  onProgress?: (progress: ExportSessionsProgress) => void
+): Promise<Session[]> => {
+  await auth.authStateReady();
+  const uid = auth.currentUser?.uid;
+
+  const localMessageMap = new Map<string, Message[]>();
+  const seedSources: readonly Session[] = inMemorySessions.length > 0 ? inMemorySessions : (memoryCache ?? []);
+  for (const s of seedSources) {
+    if (s.messages && s.messages.length > 0) {
+      localMessageMap.set(s.id, s.messages);
+    }
+  }
+
+  if (!uid) {
+    return [...seedSources].sort((a, b) => b.updatedAt - a.updatedAt);
+  }
+
+  if (typeof window !== 'undefined') {
+    try {
+      const raw = localStorage.getItem(getCacheKeyForUser(uid));
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          for (const s of parsed) {
+            if (s && typeof s.id === 'string' && Array.isArray(s.messages) && s.messages.length > 0 && !localMessageMap.has(s.id)) {
+              localMessageMap.set(s.id, s.messages);
+            }
+          }
+        }
+      }
+    } catch {
+      // Ignore corrupt cache
+    }
+  }
+
+  const sessionsPath = `users/${uid}/sessions`;
+  try {
+    const allSessions: Session[] = [];
+    const seenSessionIds = new Set<string>();
+    let lastDoc: QueryDocumentSnapshot<DocumentData> | null = null;
+    const pageSize = MAX_CLOUD_SESSIONS;
+    const maxPages = 15; // Up to 750 sessions safely
+
+    for (let page = 0; page < maxPages; page++) {
+      const constraints: QueryConstraint[] = [
+        where('userId', '==', uid),
+        orderBy('updatedAt', 'desc'),
+        ...(lastDoc ? [startAfter(lastDoc)] : []),
+        limit(pageSize),
+      ];
+      const snap = await getDocs(query(collection(db, 'users', uid, 'sessions'), ...constraints));
+      trackFirestoreOps('read', Math.max(1, snap.docs.length));
+
+      for (const docSnap of snap.docs) {
+        if (seenSessionIds.has(docSnap.id)) continue;
+        seenSessionIds.add(docSnap.id);
+        const data = docSnap.data();
+        const title = sanitizeTitle(String(data.title || 'New Conversation'));
+        const mode = sanitizeMode(String(data.mode || 'chat'));
+        const pinned = Boolean(data.pinned);
+        const archived = Boolean(data.archived);
+        const tags = sanitizeTags(data.tags);
+        const skillId = sanitizeSkillId(data.skillId);
+        const projectId = sanitizeProjectId(data.projectId);
+
+        allSessions.push({
+          id: docSnap.id,
+          title,
+          mode,
+          pinned,
+          archived,
+          tags,
+          ...(skillId ? { skillId } : {}),
+          ...(projectId ? { projectId } : {}),
+          messages: localMessageMap.get(docSnap.id) || [],
+          createdAt: toMillis(data.createdAt),
+          updatedAt: toMillis(data.updatedAt),
+        });
+      }
+
+      onProgress?.({
+        loadedSessions: allSessions.length,
+        hydratedSessions: 0,
+        totalToHydrate: allSessions.length,
+      });
+
+      if (snap.docs.length < pageSize) break;
+      lastDoc = snap.docs[snap.docs.length - 1];
+    }
+
+    // Include any local-only unsynced sessions (if offline/pending)
+    for (const seed of seedSources) {
+      if (!seenSessionIds.has(seed.id)) {
+        allSessions.push(seed);
+      }
+    }
+
+    const needHydration = allSessions.filter(
+      (s) => !loadedSessionMessages.has(s.id) || s.messages.length === 0
+    );
+    let hydratedCount = allSessions.length - needHydration.length;
+    onProgress?.({
+      loadedSessions: allSessions.length,
+      hydratedSessions: hydratedCount,
+      totalToHydrate: allSessions.length,
+    });
+
+    const CONCURRENCY = 4;
+    for (let i = 0; i < needHydration.length; i += CONCURRENCY) {
+      const chunk = needHydration.slice(i, i + CONCURRENCY);
+      await Promise.all(
+        chunk.map(async (target) => {
+          try {
+            const fullMsgs = await fetchAllMessagesForExport(
+              uid,
+              target.id,
+              localMessageMap.get(target.id) || target.messages
+            );
+            target.messages = fullMsgs;
+          } catch {
+            // Keep any cached messages if a single thread fetch fails
+          } finally {
+            hydratedCount += 1;
+            onProgress?.({
+              loadedSessions: allSessions.length,
+              hydratedSessions: hydratedCount,
+              totalToHydrate: allSessions.length,
+            });
+          }
+        })
+      );
+    }
+
+    return allSessions.sort((a, b) => b.updatedAt - a.updatedAt);
+  } catch (err) {
+    if (seedSources.length > 0) {
+      console.warn('Firestore full export failed, exporting local sessions:', err);
+      return [...seedSources].sort((a, b) => b.updatedAt - a.updatedAt);
+    }
+    handleFirestoreError(err, OperationType.LIST, sessionsPath);
+    return [];
   }
 };
 

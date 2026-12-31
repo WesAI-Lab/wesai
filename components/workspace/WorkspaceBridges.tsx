@@ -238,15 +238,21 @@ export const CommandPaletteBridge: React.FC<{
             onPreviewImage(item.content);
             return;
           }
+          const displayItem = item as typeof item & {
+            privateArtifactId?: string;
+            artifactKey?: string;
+          };
           openArtifact({
             id: item.id,
+            privateArtifactId: displayItem.privateArtifactId,
+            artifactKey: displayItem.artifactKey,
             title: item.title,
             language: item.language,
             kind: item.kind,
             content: item.content,
             fileName: item.fileName,
             initialView: item.kind === 'code' ? 'code' : 'preview',
-            sessionId: item.sessionId,
+            sessionId: displayItem.privateArtifactId ? undefined : item.sessionId,
             sessionTitle: item.sessionTitle,
             messageId: item.messageId,
             timestamp: item.timestamp,

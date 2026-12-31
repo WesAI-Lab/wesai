@@ -1,11 +1,12 @@
 /**
  * Parent-side per-artifact persistence bridge.
  * Allows sandboxed preview iframes (without `allow-same-origin`) to persist their own
- * app data (e.g., checked tasks, filters, drafts) in a strictly isolated parent bucket
- * keyed by `artifactKey`, surviving code edits, version restores, and page reloads.
+ * app data (e.g., checked tasks, filters, drafts) in an account-scoped parent bucket
+ * keyed by `(userId, artifactKey)`, surviving code edits, version restores, and page reloads.
  */
 
 const STORAGE_PREFIX = 'wesai_artifact_data:';
+const GUEST_SCOPE = 'guest';
 const MAX_KEYS = 100;
 const MAX_KEY_LENGTH = 160;
 const MAX_VALUE_LENGTH = 32_000;
@@ -18,9 +19,47 @@ export type ArtifactStorageBridgeMessage =
   | { type: 'WESAI_STORAGE_REMOVE'; key: string }
   | { type: 'WESAI_STORAGE_CLEAR' };
 
-function storageKeyForArtifact(artifactKey: string): string {
-  const safe = artifactKey.trim().replace(/[^a-zA-Z0-9_:.-]/g, '_').slice(0, 120);
-  return `${STORAGE_PREFIX}${safe}`;
+export interface ArtifactStorageOptions {
+  backend?: Storage | null;
+  userId?: string | null;
+}
+
+function defaultBackend(): Storage | null {
+  return typeof window !== 'undefined' ? window.localStorage : null;
+}
+
+function resolveOptions(
+  backendOrOptions?: Storage | null | ArtifactStorageOptions
+): { backend: Storage | null; userId: string | null } {
+  if (backendOrOptions === null) {
+    return { backend: null, userId: null };
+  }
+  if (backendOrOptions === undefined) {
+    return { backend: defaultBackend(), userId: null };
+  }
+  // Duck-type Storage vs ArtifactStorageOptions
+  if (typeof (backendOrOptions as Storage).getItem === 'function') {
+    return { backend: backendOrOptions as Storage, userId: null };
+  }
+  const opts = backendOrOptions as ArtifactStorageOptions;
+  return {
+    backend: opts.backend === undefined ? defaultBackend() : opts.backend,
+    userId: typeof opts.userId === 'string' && opts.userId.trim() ? opts.userId.trim() : null,
+  };
+}
+
+function sanitizeScopeSegment(userId?: string | null): string {
+  if (!userId || !userId.trim()) return GUEST_SCOPE;
+  return userId.trim().replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64) || GUEST_SCOPE;
+}
+
+export function buildArtifactStorageBucketKey(
+  artifactKey: string,
+  userId?: string | null
+): string {
+  const scope = sanitizeScopeSegment(userId);
+  const safe = artifactKey.trim().replace(/[^a-zA-Z0-9_.-]/g, '_').slice(0, 120);
+  return `${STORAGE_PREFIX}${scope}:${safe}`;
 }
 
 export function isValidStorageBridgeMessage(raw: unknown): raw is ArtifactStorageBridgeMessage {
@@ -44,11 +83,12 @@ export function isValidStorageBridgeMessage(raw: unknown): raw is ArtifactStorag
 
 export function readArtifactStorageSnapshot(
   artifactKey?: string | null,
-  backend: Storage | null = typeof window !== 'undefined' ? window.localStorage : null
+  backendOrOptions?: Storage | null | ArtifactStorageOptions
 ): ArtifactStorageSnapshot {
+  const { backend, userId } = resolveOptions(backendOrOptions);
   if (!artifactKey || !backend) return {};
   try {
-    const raw = backend.getItem(storageKeyForArtifact(artifactKey));
+    const raw = backend.getItem(buildArtifactStorageBucketKey(artifactKey, userId));
     if (!raw) return {};
     const parsed: unknown = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
@@ -76,10 +116,11 @@ export function readArtifactStorageSnapshot(
 export function applyArtifactStorageMutation(
   artifactKey: string,
   message: ArtifactStorageBridgeMessage,
-  backend: Storage | null = typeof window !== 'undefined' ? window.localStorage : null
+  backendOrOptions?: Storage | null | ArtifactStorageOptions
 ): boolean {
+  const { backend, userId } = resolveOptions(backendOrOptions);
   if (!artifactKey || !backend) return false;
-  const bucketKey = storageKeyForArtifact(artifactKey);
+  const bucketKey = buildArtifactStorageBucketKey(artifactKey, userId);
 
   try {
     if (message.type === 'WESAI_STORAGE_CLEAR') {
@@ -87,7 +128,7 @@ export function applyArtifactStorageMutation(
       return true;
     }
 
-    const current = readArtifactStorageSnapshot(artifactKey, backend);
+    const current = readArtifactStorageSnapshot(artifactKey, { backend, userId });
 
     if (message.type === 'WESAI_STORAGE_REMOVE') {
       if (!Object.prototype.hasOwnProperty.call(current, message.key)) return false;
@@ -118,11 +159,12 @@ export function applyArtifactStorageMutation(
 
 export function clearArtifactStorage(
   artifactKey?: string | null,
-  backend: Storage | null = typeof window !== 'undefined' ? window.localStorage : null
+  backendOrOptions?: Storage | null | ArtifactStorageOptions
 ): void {
+  const { backend, userId } = resolveOptions(backendOrOptions);
   if (!artifactKey || !backend) return;
   try {
-    backend.removeItem(storageKeyForArtifact(artifactKey));
+    backend.removeItem(buildArtifactStorageBucketKey(artifactKey, userId));
   } catch {
     // Ignore storage errors
   }
@@ -130,9 +172,9 @@ export function clearArtifactStorage(
 
 export function hasArtifactStorageData(
   artifactKey?: string | null,
-  backend: Storage | null = typeof window !== 'undefined' ? window.localStorage : null
+  backendOrOptions?: Storage | null | ArtifactStorageOptions
 ): boolean {
-  return Object.keys(readArtifactStorageSnapshot(artifactKey, backend)).length > 0;
+  return Object.keys(readArtifactStorageSnapshot(artifactKey, backendOrOptions)).length > 0;
 }
 
 /**

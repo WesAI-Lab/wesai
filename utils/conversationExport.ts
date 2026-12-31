@@ -79,6 +79,48 @@ export function formatSessionAsJson(
   return JSON.stringify(payload, null, 2);
 }
 
+export function buildAllConversationsExportJson(
+  sessions: readonly Session[],
+  projects: readonly Pick<Project, 'id' | 'name'>[] = []
+): string {
+  const projectMap = new Map(projects.map((p) => [p.id, p.name]));
+  const payload = {
+    version: 2,
+    exportedAt: new Date().toISOString(),
+    app: 'WesAI',
+    sessionCount: sessions.length,
+    sessions: sessions.map((s) => ({
+      id: s.id,
+      title: s.title,
+      mode: s.mode,
+      ...(s.pinned ? { pinned: true } : {}),
+      ...(s.archived ? { archived: true } : {}),
+      ...(s.tags && s.tags.length > 0 ? { tags: normalizeSessionTags(s.tags) } : {}),
+      ...(s.projectId
+        ? {
+            project: {
+              id: s.projectId,
+              ...(projectMap.has(s.projectId) ? { name: projectMap.get(s.projectId) } : {}),
+            },
+          }
+        : {}),
+      createdAt: s.createdAt,
+      updatedAt: s.updatedAt,
+      messages: s.messages.map((m) => ({
+        id: m.id,
+        role: m.role,
+        type: m.type,
+        content: m.content,
+        timestamp: m.timestamp,
+        ...(m.groundingMetadata && m.groundingMetadata.length > 0
+          ? { sources: m.groundingMetadata }
+          : {}),
+      })),
+    })),
+  };
+  return JSON.stringify(payload, null, 2);
+}
+
 export function downloadTextFile(
   filename: string,
   content: string,

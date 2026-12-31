@@ -47,4 +47,9 @@ export const DIRTY_DOZEN_SCENARIOS = [
   { name: '40. Delete ForkedTemplate Receipt to Re-Farm Fork Count', expected: 'PERMISSION_DENIED', path: 'users/alice/forkedTemplates/ptpl_1', op: 'delete' },
   { name: '41. Cross-User Read/List on StarredTemplates', expected: 'PERMISSION_DENIED', path: 'users/bob/starredTemplates', op: 'list' },
   { name: '42. Cross-User Read/List on ForkedTemplates', expected: 'PERMISSION_DENIED', path: 'users/bob/forkedTemplates', op: 'list' },
+  { name: '43. Mismatched Token Email on User Profile Create', expected: 'PERMISSION_DENIED', path: 'users/alice', op: 'create' },
+  { name: '44. Oversized or Non-Image customAvatar on User Profile Update', expected: 'PERMISSION_DENIED', path: 'users/alice', op: 'update' },
+  { name: '45. Cross-User Read/List/Write on PrivateArtifact', expected: 'PERMISSION_DENIED', path: 'users/bob/artifacts/pa_1', op: 'get' },
+  { name: '46. Immutable artifactKey Tampering on PrivateArtifact Update', expected: 'PERMISSION_DENIED', path: 'users/alice/artifacts/pa_1', op: 'update' },
+  { name: '47. Oversized Content or Invalid Kind on PrivateArtifact Create', expected: 'PERMISSION_DENIED', path: 'users/alice/artifacts/pa_1', op: 'create' },
 ] as const;

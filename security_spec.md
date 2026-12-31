@@ -12,6 +12,7 @@
 9. **Custom Skills Isolation**: Documents under `/users/{userId}/skills/{skillId}` are strictly owner-only, verified-email required for writes, validated by `isValidSkill`, and bounded in string sizes (`name` 1..80, `description` <= 240, `instructions` 1..4000, `starterPrompt` <= 1000).
 10. **Project Folders Isolation**: Documents under `/users/{userId}/projects/{projectId}` are strictly owner-only, verified-email required for writes, validated by `isValidProject`, and bounded (`name` 1..80, `description` <= 300, `instructions` <= 4000, `notes` <= 8000, `color` in approved palette, optional `presetTags` <= 5 strings 1..24 chars).
 11. **Memory Tagging & Context Connections**: Documents under `/users/{userId}/memories/{memoryId}` validate optional `tag` against `['Preference', 'Context', 'Goal', 'Work', 'Personal']` and optional `contextTags` (`<= 5` items, 1..24 chars each).
+12. **Standalone Private Artifacts Isolation**: Documents under `/users/{userId}/artifacts/{artifactId}` are strictly owner-only, require verified email for writes, validate `isValidPrivateArtifact` (`kind` in `html`/`svg`/`csv`/`markdown`/`code`, `content` 1..100,000, `note` <= 240, immutable `id`/`userId`/`artifactKey`/`createdAt`), and have no parent dependency on `sessions` so saved artifacts survive chat deletion.
 
 ## 2. The "Dirty Dozen" Adversarial Payloads
 1. **Identity Spoofing (User Create)**: Alice creates `/users/bob` with `{ userId: 'alice', ... }` → `PERMISSION_DENIED`.
@@ -31,3 +32,6 @@
 15. **SharedArtifact Shadow Field / Oversized Content / Invalid Kind**: Creating `/sharedArtifacts/sh_1` with `{ ownerEmail: 'a@b.com' }`, `kind: 'pdf'`, or `content` > 100,000 chars → `PERMISSION_DENIED`.
 16. **Cross-User Project Read/Write & Invalid Color / Unbounded PresetTags**: Bob reads or writes `/users/alice/projects/p1`, or Alice sets `color: 'rainbow'`, `notes` > 8000 chars, or `presetTags` > 5 items → `PERMISSION_DENIED`.
 17. **Invalid Memory Tag / Unbounded ContextTags**: Alice sets `tag: 'Secret'` or `contextTags` > 5 items on `/users/alice/memories/m1` → `PERMISSION_DENIED`.
+18. **User Profile Email Spoofing or Oversized/Non-Image Custom Avatar**: Creating `/users/alice` with mismatched token `email`, or setting `customAvatar` to a non-image URI or > 48,000 chars → `PERMISSION_DENIED`.
+19. **Cross-User Private Artifact Read, List, or Tampering**: Bob reads, lists, creates, updates, or deletes `/users/alice/artifacts/*` → `PERMISSION_DENIED`.
+20. **Private Artifact Immutable Key/Session Injection or Oversized Note/Content**: Alice updates immutable `artifactKey`, adds a shadow field, sets `kind: 'pdf'`, sets `note` > 240 chars, or sets empty/`> 100,000` char `content` on `/users/alice/artifacts/pa_1` → `PERMISSION_DENIED`.

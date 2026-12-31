@@ -18,6 +18,7 @@ interface ArtifactSaveModalProps {
   language: string;
   initialVersionNote?: string;
   isSaving?: boolean;
+  isUpdatingPrivate?: boolean;
   onConfirmSave: (info: ResolvedArtifactFileInfo, versionNote: string) => Promise<void>;
 }
 
@@ -30,6 +31,7 @@ const ArtifactSaveModal: React.FC<ArtifactSaveModalProps> = ({
   language,
   initialVersionNote = '',
   isSaving = false,
+  isUpdatingPrivate = false,
   onConfirmSave,
 }) => {
   const [baseName, setBaseName] = useState('');
@@ -99,10 +101,10 @@ const ArtifactSaveModal: React.FC<ArtifactSaveModalProps> = ({
             </div>
             <div className="min-w-0">
               <h3 id="save-artifact-modal-title" className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                Save to Library
+                {isUpdatingPrivate ? 'Update Private Artifact' : 'Save to Private Artifacts'}
               </h3>
               <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                Rename document, choose extension, and record a version snapshot
+                Stored in your dedicated library so deleting the chat never removes it
               </p>
             </div>
           </div>
@@ -224,7 +226,13 @@ const ArtifactSaveModal: React.FC<ArtifactSaveModalProps> = ({
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-accent-solid hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed transition-opacity"
           >
             <Save size={13} aria-hidden="true" />
-            <span>{isSaving ? 'Saving…' : 'Save Final Output'}</span>
+            <span>
+              {isSaving
+                ? 'Saving…'
+                : isUpdatingPrivate
+                  ? 'Save New Version'
+                  : 'Save Private Copy'}
+            </span>
           </button>
         </div>
       </form>

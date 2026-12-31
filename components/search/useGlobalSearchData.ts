@@ -26,6 +26,8 @@ import {
 } from '../../services/templateService';
 import type { Session, Skill } from '../../types';
 import { extractArtifactsFromSessions } from '../../utils/artifactExtractor';
+import { getCachedPrivateArtifacts, PRIVATE_ARTIFACTS_CHANGE_EVENT } from '../../services/privateArtifactService';
+import { buildCombinedSearchArtifacts } from '../../utils/privateArtifactUtils';
 import { navigateToLocalPath } from '../../utils/redirectUtils';
 import {
   buildBuiltInTemplateItems,
@@ -74,11 +76,17 @@ export function useGlobalSearchData({
   onOpenSettings,
 }: UseGlobalSearchDataParams) {
   const [memoryVersion, setMemoryVersion] = useState(0);
+  const [privateArtifactsVersion, setPrivateArtifactsVersion] = useState(0);
 
   useEffect(() => {
     const handleChange = () => setMemoryVersion((v) => v + 1);
+    const handlePrivateChange = () => setPrivateArtifactsVersion((v) => v + 1);
     window.addEventListener(MEMORIES_CHANGE_EVENT, handleChange);
-    return () => window.removeEventListener(MEMORIES_CHANGE_EVENT, handleChange);
+    window.addEventListener(PRIVATE_ARTIFACTS_CHANGE_EVENT, handlePrivateChange);
+    return () => {
+      window.removeEventListener(MEMORIES_CHANGE_EVENT, handleChange);
+      window.removeEventListener(PRIVATE_ARTIFACTS_CHANGE_EVENT, handlePrivateChange);
+    };
   }, []);
 
   const memories = useMemo(() => {
@@ -89,8 +97,10 @@ export function useGlobalSearchData({
 
   const allArtifacts = useMemo(() => {
     if (!isOpen) return [];
-    return extractArtifactsFromSessions(sessions);
-  }, [isOpen, sessions]);
+    const sessionArtifacts = extractArtifactsFromSessions(sessions);
+    const privateArtifacts = getCachedPrivateArtifacts(userId);
+    return buildCombinedSearchArtifacts(sessionArtifacts, privateArtifacts);
+  }, [isOpen, sessions, userId, privateArtifactsVersion]);
 
   const allTemplates = useMemo<PaletteTemplatePayload[]>(() => {
     if (!isOpen) return [];

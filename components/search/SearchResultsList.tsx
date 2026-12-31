@@ -280,7 +280,9 @@ const SearchResultsList: React.FC<SearchResultsListProps> = React.memo(
                       <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
                         {artifact.kind.toUpperCase()}
                         {artifact.fileName ? ` · ${artifact.fileName}` : ''} ·{' '}
-                        {artifact.sessionTitle}
+                        {'isPrivateSaved' in artifact && artifact.isPrivateSaved
+                          ? 'Saved Private'
+                          : artifact.sessionTitle}
                       </p>
                     </SearchResultRow>
                   );

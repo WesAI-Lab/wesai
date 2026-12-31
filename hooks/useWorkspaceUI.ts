@@ -1,6 +1,12 @@
 import { useState, useCallback, useEffect } from 'react';
 import { UserProfile } from '../types';
 import { isCompactNavigationWidth } from '../utils/responsiveLayout';
+import {
+    AVATAR_UPDATED_EVENT,
+    getCachedCustomAvatar,
+    persistCustomAvatarCache,
+    saveCustomAvatarToCloud,
+} from '../services/authService';
 
 interface UseWorkspaceUIProps {
     user: UserProfile | null;
@@ -14,24 +20,33 @@ export const useWorkspaceUI = ({ user, isInitializing }: UseWorkspaceUIProps) =>
     const [isSettingsOpen, setIsSettingsOpen] = useState(false);
     const [isTourOpen, setIsTourOpen] = useState(false);
     const [previewImage, setPreviewImage] = useState<string | null>(null);
-    const [customAvatar, setCustomAvatar] = useState<string | null>(null);
+    const [customAvatar, setCustomAvatar] = useState<string | null>(() =>
+        user?.id ? getCachedCustomAvatar(user.id) : null
+    );
 
-    const avatarStorageKey = user?.id ? `wesai_user_avatar_${user.id}` : null;
     const googleAvatar = user?.user_metadata?.avatar_url || null;
     const userAvatar = customAvatar || googleAvatar;
     const hasCustomAvatar = Boolean(customAvatar);
 
     // --- Effects ---
 
-    // Load custom uploaded avatar for the current user from Local Storage
+    // Load custom uploaded avatar for the current user from scoped cache & cloud sync events
     useEffect(() => {
-        if (typeof window === 'undefined' || !avatarStorageKey) {
+        if (typeof window === 'undefined' || !user?.id) {
             setCustomAvatar(null);
             return;
         }
-        const savedAvatar = localStorage.getItem(avatarStorageKey);
-        setCustomAvatar(savedAvatar || null);
-    }, [avatarStorageKey]);
+        setCustomAvatar(getCachedCustomAvatar(user.id));
+
+        const handleAvatarSync = (event: Event) => {
+            const detail = (event as CustomEvent<{ uid?: string | null; customAvatar?: string | null }>).detail;
+            if (!detail || (detail.uid && detail.uid !== user.id)) return;
+            setCustomAvatar(detail.customAvatar ?? null);
+        };
+
+        window.addEventListener(AVATAR_UPDATED_EVENT, handleAvatarSync);
+        return () => window.removeEventListener(AVATAR_UPDATED_EVENT, handleAvatarSync);
+    }, [user?.id]);
 
     // Check Tour Status
     useEffect(() => {
@@ -60,15 +75,22 @@ export const useWorkspaceUI = ({ user, isInitializing }: UseWorkspaceUIProps) =>
         }
     }, []);
 
-    const handleUpdateAvatar = useCallback((newAvatar: string | null) => {
+    const handleUpdateAvatar = useCallback(async (newAvatar: string | null) => {
+        const previousAvatar = customAvatar;
         setCustomAvatar(newAvatar);
-        if (typeof window === 'undefined' || !avatarStorageKey) return;
-        if (newAvatar) {
-            localStorage.setItem(avatarStorageKey, newAvatar);
-        } else {
-            localStorage.removeItem(avatarStorageKey);
+        if (user?.id) {
+            persistCustomAvatarCache(newAvatar, user.id);
         }
-    }, [avatarStorageKey]);
+        try {
+            await saveCustomAvatarToCloud(newAvatar);
+        } catch (err) {
+            setCustomAvatar(previousAvatar);
+            if (user?.id) {
+                persistCustomAvatarCache(previousAvatar, user.id);
+            }
+            throw err;
+        }
+    }, [customAvatar, user?.id]);
 
     const handleRestartTour = useCallback(() => {
         if (isCompactNavigationWidth(window.innerWidth)) {

@@ -28,6 +28,12 @@
           "maxLength": 2048,
           "description": "Optional profile avatar URL."
         },
+        "customAvatar": {
+          "type": "string",
+          "maxLength": 48000,
+          "pattern": "^(|data:image\\/(jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=]+)$",
+          "description": "Optional synced custom avatar image data URL (empty string clears)."
+        },
         "customInstruction": {
           "type": "string",
           "maxLength": 8000,
@@ -422,6 +428,90 @@
         }
       },
       "required": ["id", "userId", "artifactKey", "title", "language", "versionNumber", "content", "createdAt", "updatedAt"]
+    },
+    "PrivateArtifact": {
+      "title": "PrivateArtifact",
+      "description": "Standalone private artifact saved from chat or editor, preserved independently of chat session lifecycle so users can edit, version, or reuse as templates.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique private artifact identifier."
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase Auth UID."
+        },
+        "artifactKey": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Stable artifact key linking version snapshots independently of chat deletion."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "description": "Display title of the saved artifact."
+        },
+        "fileName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "description": "Suggested file name including extension."
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["html", "svg", "csv", "markdown", "code"],
+          "description": "Artifact rendering kind."
+        },
+        "language": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "description": "Source syntax language identifier."
+        },
+        "content": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100000,
+          "description": "Saved source content of the private artifact."
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 240,
+          "description": "Optional version or library note (empty string clears)."
+        },
+        "sourceSessionId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]*$",
+          "description": "Optional originating session ID (retained only as reference metadata)."
+        },
+        "sourceSessionTitle": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Optional originating session title."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when private artifact was saved."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when private artifact was last updated."
+        }
+      },
+      "required": ["id", "userId", "artifactKey", "title", "fileName", "kind", "language", "content", "createdAt", "updatedAt"]
     },
     "AdminDailyMetric": {
       "title": "AdminDailyMetric",
@@ -968,6 +1058,12 @@
         "$ref": "#/entities/ArtifactVersion"
       },
       "description": "Owner-only saved edit versions for editable artifacts (HTML, SVG, CSV, Markdown, and code)."
+    },
+    "/users/{userId}/artifacts/{artifactId}": {
+      "schema": {
+        "$ref": "#/entities/PrivateArtifact"
+      },
+      "description": "Owner-only standalone saved private artifacts preserved independently of chat session lifecycle."
     },
     "/users/{userId}/templates/{templateId}": {
       "schema": {

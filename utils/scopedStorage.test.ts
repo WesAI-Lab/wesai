@@ -15,6 +15,10 @@ function createMemoryStorage(initial: Record<string, string> = {}): StorageLike 
 } {
   const store = new Map<string, string>(Object.entries(initial));
   return {
+    get length() {
+      return store.size;
+    },
+    key: (index) => Array.from(store.keys())[index] ?? null,
     getItem: (key) => store.get(key) ?? null,
     setItem: (key, value) => {
       store.set(key, value);
@@ -80,17 +84,37 @@ describe('scopedStorage', () => {
     assert.equal(storage.getItem(SCOPED_STORAGE_KEYS.customInstruction), null);
   });
 
-  it('clears all scoped keys for the signing-out user plus legacy unscoped keys without wiping other users', () => {
+  it('clears all scoped keys, dynamic prefixes, and legacy caches for signing-out user without wiping other users or UI prefs', () => {
     const storage = createMemoryStorage({
       [SCOPED_STORAGE_KEYS.customInstruction]: 'legacy',
       [SCOPED_STORAGE_KEYS.memoryAutoExtract]: 'false',
+      wesai_public_templates_cache: '[{"id":"pub1"}]',
+      'wesai_artifact_data:legacy_art_1': '{"tasks":"[1]"}',
       [`${SCOPED_STORAGE_KEYS.customInstruction}_userA`]: 'A instr',
       [`${SCOPED_STORAGE_KEYS.memories}_userA`]: '["A mem"]',
       [`${SCOPED_STORAGE_KEYS.projects}_userA`]: '["A proj"]',
       [`${SCOPED_STORAGE_KEYS.customSkills}_userA`]: '["A skill"]',
       [`${SCOPED_STORAGE_KEYS.workspaceRecallEnabled}_userA`]: 'false',
+      [`${SCOPED_STORAGE_KEYS.userTemplates}_userA`]: '["A tpl"]',
+      [`${SCOPED_STORAGE_KEYS.starredTemplates}_userA`]: '["pub1"]',
+      [`${SCOPED_STORAGE_KEYS.forkedTemplates}_userA`]: '["pub2"]',
+      [`${SCOPED_STORAGE_KEYS.templatesFavorites}_userA`]: '["fav1"]',
+      [`${SCOPED_STORAGE_KEYS.artifactsFavorites}_userA`]: '["art1"]',
+      [`${SCOPED_STORAGE_KEYS.pinnedSkills}_userA`]: '["sk1"]',
+      [`${SCOPED_STORAGE_KEYS.backgroundJobs}_userA`]: '["job1"]',
+      [`${SCOPED_STORAGE_KEYS.sidebarPrefs}_userA`]: '{"hidden":[]}',
+      'wesai_ai_enabled:userA': 'false',
+      'wesai_artifact_versions_userA_art1': '[{"id":"v1"}]',
+      'wesai_shared_artifact_userA_art1': '{"shareId":"sh1"}',
+      'wesai_artifact_data:userA:art1': '{"tasks":"[2]"}',
+      // Other user & device prefs must remain intact
       [`${SCOPED_STORAGE_KEYS.customInstruction}_userB`]: 'B instr',
       [`${SCOPED_STORAGE_KEYS.memories}_userB`]: '["B mem"]',
+      'wesai_artifact_versions_userB_art1': '[{"id":"v2"}]',
+      'wesai_artifact_data:userB:art1': '{"tasks":"[9]"}',
+      'wesai_artifact_data:guest:art1': '{"tasks":"[0]"}',
+      wesai_accent_palette: 'emerald',
+      wesai_tour_completed: 'true',
     });
 
     clearAllAccountScopedStorage(storage, 'userA');
@@ -98,6 +122,11 @@ describe('scopedStorage', () => {
     assert.deepEqual(storage.dump(), {
       [`${SCOPED_STORAGE_KEYS.customInstruction}_userB`]: 'B instr',
       [`${SCOPED_STORAGE_KEYS.memories}_userB`]: '["B mem"]',
+      'wesai_artifact_versions_userB_art1': '[{"id":"v2"}]',
+      'wesai_artifact_data:userB:art1': '{"tasks":"[9]"}',
+      'wesai_artifact_data:guest:art1': '{"tasks":"[0]"}',
+      wesai_accent_palette: 'emerald',
+      wesai_tour_completed: 'true',
     });
   });
 

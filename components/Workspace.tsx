@@ -44,6 +44,8 @@ import {
 } from './workspace/WorkspaceBridges';
 import { useWorkspaceArtifactSync } from '../hooks/useWorkspaceArtifactSync';
 import { useWorkspaceSessionActions } from '../hooks/useWorkspaceSessionActions';
+import { usePrivateArtifacts } from '../hooks/usePrivateArtifacts';
+import { privateArtifactToLoadableTemplate, type PrivateArtifactRecord } from '../utils/privateArtifactUtils';
 
 const Sidebar = React.lazy(() => import('./Sidebar'));
 const WelcomeTour = React.lazy(() => import('./WelcomeTour'));
@@ -186,6 +188,14 @@ const WorkspaceInner: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAcc
     removeJob,
     clearCompletedJobs,
   } = useBackgroundTasks(user?.id);
+
+  const {
+    privateArtifacts,
+    isLoading: isPrivateArtifactsLoading,
+    reloadPrivateArtifacts,
+    savePrivateArtifactItem,
+    removePrivateArtifactItem,
+  } = usePrivateArtifacts(user?.id);
 
   useEffect(() => {
     setWorkspaceRecallEnabledState(getWorkspaceRecallEnabled(user?.id));
@@ -427,6 +437,12 @@ const WorkspaceInner: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAcc
   });
 
   const handleChatAction = useCallback((prompt: string) => sendMessage(prompt, []), [sendMessage]);
+  const handleUsePrivateArtifactInChat = useCallback(
+    (record: PrivateArtifactRecord) => {
+      void handleLoadTemplate(privateArtifactToLoadableTemplate(record), openArtifact);
+    },
+    [handleLoadTemplate, openArtifact]
+  );
   const handleOpenTemplates = useCallback(() => setActiveView('templates'), []);
   const handleOpenDecisions = useCallback(() => setActiveView('decisions'), []);
   const handleOpenSkills = useCallback(() => setActiveView('skills'), []);
@@ -702,6 +718,12 @@ const WorkspaceInner: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAcc
                       userId={user.id}
                       sessions={sessions}
                       sessionActions={sessionActions}
+                      privateArtifacts={privateArtifacts}
+                      isPrivateArtifactsLoading={isPrivateArtifactsLoading}
+                      onReloadPrivateArtifacts={reloadPrivateArtifacts}
+                      onSavePrivateArtifact={savePrivateArtifactItem}
+                      onDeletePrivateArtifact={removePrivateArtifactItem}
+                      onUsePrivateArtifactInChat={handleUsePrivateArtifactInChat}
                       onJumpToSession={(sessionId) => {
                         setActiveView('chat');
                         controller.handleSelectSession(sessionId);

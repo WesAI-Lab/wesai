@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { resizeImage } from '../utils/imageUtils';
+import { resizeAvatarDataUrl } from '../utils/imageUtils';
 import {
   getCachedCustomInstruction,
   persistCustomInstructionCache,
@@ -8,7 +8,7 @@ import {
 
 interface UseUserSettingsProps {
   userId?: string | null;
-  onUpdateAvatar: (avatar: string | null) => void;
+  onUpdateAvatar: (avatar: string | null) => void | Promise<void>;
   isOpen: boolean;
 }
 
@@ -86,11 +86,24 @@ export const useUserSettings = ({ userId, onUpdateAvatar, isOpen }: UseUserSetti
     setAvatarError(null);
     setIsAvatarUploading(true);
     try {
-      const dataUrl = await resizeImage(file, 256, 256, 0.85);
-      onUpdateAvatar(dataUrl);
+      const dataUrl = await resizeAvatarDataUrl(file);
+      await onUpdateAvatar(dataUrl);
     } catch (err) {
-      console.error('Failed to process avatar', err);
-      setAvatarError('Could not process that image. Please try another file.');
+      console.error('Failed to process or sync avatar', err);
+      setAvatarError('Could not save that photo. Please try a smaller PNG, JPG, or WebP.');
+    } finally {
+      setIsAvatarUploading(false);
+    }
+  }, [onUpdateAvatar]);
+
+  const handleResetAvatar = useCallback(async () => {
+    setAvatarError(null);
+    setIsAvatarUploading(true);
+    try {
+      await onUpdateAvatar(null);
+    } catch (err) {
+      console.error('Failed to reset avatar', err);
+      setAvatarError('Could not reset profile photo right now.');
     } finally {
       setIsAvatarUploading(false);
     }
@@ -114,6 +127,7 @@ export const useUserSettings = ({ userId, onUpdateAvatar, isOpen }: UseUserSetti
     isAvatarUploading,
     avatarError,
     handleAvatarSelect,
+    handleResetAvatar,
     triggerAvatarUpload,
     fileInputRef
   };

@@ -70,11 +70,12 @@ service cloud.firestore {
     // --- Entity Validation Blueprints ---
     function isValidUser(data, userId) {
       return data.keys().hasAll(['userId', 'email', 'displayName', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['userId', 'email', 'displayName', 'photoURL', 'customInstruction', 'defaultSkillId', 'memoryEnabled', 'memorySummary', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'email', 'displayName', 'photoURL', 'customAvatar', 'customInstruction', 'defaultSkillId', 'memoryEnabled', 'memorySummary', 'createdAt', 'updatedAt'])
         && data.userId is string && data.userId == userId && data.userId == request.auth.uid && isValidId(data.userId)
         && data.email is string && data.email.size() >= 3 && data.email.size() <= 320
         && data.displayName is string && data.displayName.size() <= 120
         && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 2048))
+        && (!('customAvatar' in data) || (data.customAvatar is string && data.customAvatar.size() <= 48000 && (data.customAvatar == '' || data.customAvatar.matches('^data:image/(jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=]+$'))))
         && (!('customInstruction' in data) || (data.customInstruction is string && data.customInstruction.size() <= 8000))
         && (!('defaultSkillId' in data) || (data.defaultSkillId is string && data.defaultSkillId.size() <= 128 && (data.defaultSkillId == '' || isValidId(data.defaultSkillId))))
         && (!('memoryEnabled' in data) || data.memoryEnabled is bool)
@@ -226,6 +227,24 @@ service cloud.firestore {
         && data.versionNumber is int && data.versionNumber >= 1 && data.versionNumber <= 10000
         && (!('label' in data) || (data.label is string && data.label.size() <= 120))
         && data.content is string && data.content.size() <= 100000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPrivateArtifact(data, userId, artifactId) {
+      return data.keys().hasAll(['id', 'userId', 'artifactKey', 'title', 'fileName', 'kind', 'language', 'content', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'artifactKey', 'title', 'fileName', 'kind', 'language', 'content', 'note', 'sourceSessionId', 'sourceSessionTitle', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id == artifactId && isValidId(data.id)
+        && data.userId is string && data.userId == userId && data.userId == request.auth.uid && isValidId(data.userId)
+        && data.artifactKey is string && isValidId(data.artifactKey)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 160
+        && isValidSharedArtifactKind(data.kind)
+        && data.language is string && data.language.size() >= 1 && data.language.size() <= 32
+        && data.content is string && data.content.size() >= 1 && data.content.size() <= 100000
+        && (!('note' in data) || (data.note is string && data.note.size() <= 240))
+        && (!('sourceSessionId' in data) || (data.sourceSessionId is string && data.sourceSessionId.size() <= 128 && (data.sourceSessionId == '' || isValidId(data.sourceSessionId))))
+        && (!('sourceSessionTitle' in data) || (data.sourceSessionTitle is string && data.sourceSessionTitle.size() <= 120))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -598,6 +617,7 @@ service cloud.firestore {
       allow create: if isValidId(userId)
         && isVerifiedOwner(userId)
         && isValidUser(incoming(), userId)
+        && (!('email' in request.auth.token) || !(request.auth.token.email is string) || incoming().email.lower() == request.auth.token.email.lower())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
 
@@ -607,7 +627,7 @@ service cloud.firestore {
         && incoming().userId == existing().userId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'customInstruction', 'defaultSkillId', 'memoryEnabled', 'memorySummary', 'updatedAt']);
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'customAvatar', 'customInstruction', 'defaultSkillId', 'memoryEnabled', 'memorySummary', 'updatedAt']);
 
       allow delete: if isValidId(userId) && isVerifiedOwner(userId);
 
@@ -683,6 +703,32 @@ service cloud.firestore {
           && incoming().diff(existing()).affectedKeys().hasOnly(['label', 'content', 'updatedAt']);
 
         allow delete: if isValidId(userId) && isValidId(versionId)
+          && isVerifiedOwner(userId)
+          && existing().userId == request.auth.uid;
+      }
+
+      // User-owned standalone saved private artifacts (independent of chat lifecycle)
+      match /artifacts/{artifactId} {
+        allow get: if isValidId(userId) && isValidId(artifactId) && isOwner(userId) && (resource == null || resource.data.userId == request.auth.uid);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+
+        allow create: if isValidId(userId) && isValidId(artifactId)
+          && isVerifiedOwner(userId)
+          && isValidPrivateArtifact(incoming(), userId, artifactId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isValidId(userId) && isValidId(artifactId)
+          && isVerifiedOwner(userId)
+          && isValidPrivateArtifact(incoming(), userId, artifactId)
+          && incoming().id == existing().id
+          && incoming().userId == existing().userId
+          && incoming().artifactKey == existing().artifactKey
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'fileName', 'kind', 'language', 'content', 'note', 'updatedAt']);
+
+        allow delete: if isValidId(userId) && isValidId(artifactId)
           && isVerifiedOwner(userId)
           && existing().userId == request.auth.uid;
       }

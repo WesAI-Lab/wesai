@@ -39,6 +39,13 @@ import {
   setAutoExtractEnabled,
 } from '../services/memoryService';
 import { getCachedCustomInstruction } from '../services/authService';
+import {
+  loadAllSessionsForExport,
+  type ExportSessionsProgress,
+} from '../services/storageService';
+import { getCachedProjects } from '../services/projectService';
+import { buildAllConversationsExportJson, downloadTextFile } from '../utils/conversationExport';
+import { deleteAllUserAccountData } from '../services/accountDataService';
 import { buildWesAiMemoryExport, downloadWesAiMemoryExport } from '../utils/memoryExportUtils';
 import {
   ACCENT_PALETTES,
@@ -59,7 +66,7 @@ interface SettingsModalProps {
   isOpen: boolean;
   onClose: () => void;
   user: UserProfile | null;
-  onSignOut: () => void;
+  onSignOut: () => void | Promise<void>;
   onSwitchAccount?: () => Promise<UserProfile | void>;
   onClearAllHistory: () => void | Promise<void>;
   theme: 'light' | 'dark';
@@ -67,7 +74,7 @@ interface SettingsModalProps {
   userAvatar: string | null;
   googleAvatar?: string | null;
   hasCustomAvatar?: boolean;
-  onUpdateAvatar: (avatar: string | null) => void;
+  onUpdateAvatar: (avatar: string | null) => void | Promise<void>;
   onRestartTour?: () => void;
   onOpenMemory?: () => void;
   onOpenSkills?: () => void;
@@ -123,6 +130,10 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   const [activeTab, setActiveTab] = useState<SettingsTab>('general');
   const [isSwitchingAccount, setIsSwitchingAccount] = useState(false);
   const [switchAccountError, setSwitchAccountError] = useState<string | null>(null);
+  const [isExportingSessions, setIsExportingSessions] = useState(false);
+  const [exportProgress, setExportProgress] = useState<ExportSessionsProgress | null>(null);
+  const [isDeletingAccountData, setIsDeletingAccountData] = useState(false);
+  const [deletionStage, setDeletionStage] = useState<string | null>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const { autoOpenArtifacts, setAutoOpenArtifacts } = useArtifact();
   const { addToast } = useToast();
@@ -151,6 +162,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
     isAvatarUploading,
     avatarError,
     handleAvatarSelect,
+    handleResetAvatar,
     triggerAvatarUpload,
     fileInputRef,
   } = useUserSettings({ userId: user?.id, onUpdateAvatar, isOpen });
@@ -240,34 +252,63 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
     [theme, onToggleTheme]
   );
 
-  const handleExportSessions = useCallback(() => {
-    const payload = {
-      exportedAt: new Date().toISOString(),
-      app: 'WesAI',
-      sessions: sessions.map((s) => ({
-        title: s.title,
-        mode: s.mode,
-        createdAt: s.createdAt,
-        updatedAt: s.updatedAt,
-        messages: s.messages.map((m) => ({
-          role: m.role,
-          content: m.content,
-          timestamp: m.timestamp,
-        })),
-      })),
-    };
-    const blob = new Blob([JSON.stringify(payload, null, 2)], {
-      type: 'application/json',
+  const handleExportSessions = useCallback(async () => {
+    if (isExportingSessions) return;
+    setIsExportingSessions(true);
+    setExportProgress(null);
+    try {
+      const fullSessions = await loadAllSessionsForExport(sessions, (progress) => {
+        setExportProgress(progress);
+      });
+      if (fullSessions.length === 0) {
+        addToast('No conversations to export yet', 'info');
+        return;
+      }
+      const projects = getCachedProjects(user?.id);
+      const jsonContent = buildAllConversationsExportJson(fullSessions, projects);
+      const fileName = `wesai-chats-${new Date().toISOString().slice(0, 10)}.json`;
+      downloadTextFile(fileName, jsonContent, 'application/json;charset=utf-8;');
+      const totalMessages = fullSessions.reduce((sum, s) => sum + s.messages.length, 0);
+      addToast(
+        `Exported ${fullSessions.length} conversation${fullSessions.length === 1 ? '' : 's'} (${totalMessages.toLocaleString()} message${totalMessages === 1 ? '' : 's'})`,
+        'success'
+      );
+    } catch (err: any) {
+      addToast(err?.message || 'Could not export all conversations.', 'error');
+    } finally {
+      setIsExportingSessions(false);
+      setExportProgress(null);
+    }
+  }, [isExportingSessions, sessions, user?.id, addToast]);
+
+  const handleRequestDeleteAccountData = useCallback(() => {
+    if (isDeletingAccountData) return;
+    void confirm({
+      title: 'Delete all account data?',
+      message:
+        'This permanently deletes your profile, conversations, memories, projects, custom skills, artifact versions, saved/published templates, shared links, and browser storage for this account, then signs you out. This cannot be undone.',
+      confirmLabel: 'Delete everything',
+      cancelLabel: 'Cancel',
+      variant: 'danger',
+      onConfirm: async () => {
+        setIsDeletingAccountData(true);
+        setDeletionStage('Starting deletion...');
+        try {
+          await deleteAllUserAccountData((progress) => {
+            setDeletionStage(progress.stage);
+          });
+          onClose();
+          await onSignOut();
+          addToast('All user data deleted and signed out', 'success');
+        } catch (err: any) {
+          addToast(err?.message || 'Failed to delete all account data.', 'error');
+        } finally {
+          setIsDeletingAccountData(false);
+          setDeletionStage(null);
+        }
+      },
     });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `wesai-chats-${new Date().toISOString().slice(0, 10)}.json`;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    URL.revokeObjectURL(url);
-  }, [sessions]);
+  }, [isDeletingAccountData, confirm, onClose, onSignOut, addToast]);
 
   const handleExportMemory = useCallback(() => {
     const cachedMemories = getCachedMemories(user?.id);
@@ -576,7 +617,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                           {hasCustomAvatar && (
                             <button
                               type="button"
-                              onClick={() => onUpdateAvatar(null)}
+                              onClick={handleResetAvatar}
                               disabled={isAvatarUploading}
                               className="min-h-[44px] md:min-h-0 px-3 py-1.5 rounded-lg text-xs font-medium text-zinc-600 dark:text-zinc-300 border border-zinc-200 dark:border-white/10 hover:bg-zinc-50 dark:hover:bg-white/[0.06] transition-colors disabled:opacity-50 whitespace-nowrap"
                             >
@@ -939,19 +980,25 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                   <SettingsRow
                     title="Export conversations"
                     description={
-                      sessions.length > 0
-                        ? `Download all ${sessions.length} conversation${sessions.length === 1 ? '' : 's'} as a JSON file.`
-                        : 'No conversations to export yet.'
+                      isExportingSessions && exportProgress
+                        ? `Preparing complete archive (${exportProgress.hydratedSessions}/${exportProgress.totalToHydrate} threads hydrated)…`
+                        : sessions.length > 0
+                          ? `Download your complete chat history (all synced threads & messages) as a JSON archive.`
+                          : 'No conversations to export yet.'
                     }
                     action={
                       <button
                         type="button"
                         onClick={handleExportSessions}
-                        disabled={sessions.length === 0}
+                        disabled={sessions.length === 0 || isExportingSessions}
                         className="inline-flex items-center gap-1.5 min-h-[44px] md:min-h-0 px-3.5 py-2 rounded-lg text-sm font-medium text-zinc-800 dark:text-zinc-200 border border-zinc-200 dark:border-white/10 hover:bg-zinc-50 dark:hover:bg-white/[0.06] transition-colors disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap shrink-0"
                       >
-                        <Download size={14} />
-                        <span>Export JSON</span>
+                        {isExportingSessions ? (
+                          <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+                        ) : (
+                          <Download size={14} aria-hidden="true" />
+                        )}
+                        <span>{isExportingSessions ? 'Exporting…' : 'Export JSON'}</span>
                       </button>
                     }
                   />
@@ -973,16 +1020,39 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
 
                   <SettingsRow
                     title="Delete all conversations"
-                    description="Permanently remove your entire chat history from this account. This cannot be undone."
+                    description="Permanently remove your entire chat history from this account. Memories, projects, and templates are kept."
                     action={
                       <button
                         type="button"
                         onClick={handleRequestClearAllHistory}
-                        disabled={sessions.length === 0}
+                        disabled={sessions.length === 0 || isDeletingAccountData}
                         className="inline-flex items-center gap-1.5 min-h-[44px] md:min-h-0 px-3.5 py-2 rounded-lg text-sm font-medium text-red-600 dark:text-red-400 border border-red-200 dark:border-red-500/30 hover:bg-red-50 dark:hover:bg-red-500/10 transition-colors disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap shrink-0"
                       >
-                        <Trash2 size={14} />
-                        <span>Delete all</span>
+                        <Trash2 size={14} aria-hidden="true" />
+                        <span>Delete chats</span>
+                      </button>
+                    }
+                  />
+
+                  <SettingsRow
+                    title="Delete account data"
+                    description={
+                      deletionStage ||
+                      'Permanently delete your profile, conversations, memories, projects, skills, saved/published templates, shared links, and local browser data, then sign out.'
+                    }
+                    action={
+                      <button
+                        type="button"
+                        onClick={handleRequestDeleteAccountData}
+                        disabled={isDeletingAccountData}
+                        className="inline-flex items-center gap-1.5 min-h-[44px] md:min-h-0 px-3.5 py-2 rounded-lg text-sm font-medium text-white bg-red-600 hover:bg-red-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap shrink-0"
+                      >
+                        {isDeletingAccountData ? (
+                          <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+                        ) : (
+                          <Trash2 size={14} aria-hidden="true" />
+                        )}
+                        <span>{isDeletingAccountData ? 'Deleting…' : 'Delete all data'}</span>
                       </button>
                     }
                   />

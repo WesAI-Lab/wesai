@@ -448,7 +448,14 @@ const ArtifactHeader: React.FC<ArtifactHeaderProps> = ({
             )}
 
             {isEditableArtifact && (
-              <Tooltip content="Save to Library (rename, extension & version)" side="bottom">
+              <Tooltip
+                content={
+                  activeArtifact.privateArtifactId
+                    ? 'Saved as Private Artifact — click to save a new version'
+                    : 'Save to Private Artifacts (persists if chat is deleted)'
+                }
+                side="bottom"
+              >
                 <button
                   type="button"
                   onClick={onOpenSaveModal}
@@ -457,13 +464,21 @@ const ArtifactHeader: React.FC<ArtifactHeaderProps> = ({
                     'flex items-center justify-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold transition-colors border whitespace-nowrap shrink-0',
                     hasUnsavedChanges
                       ? 'bg-primary/20 text-accent-ink border-primary/35 hover:bg-primary/30'
-                      : 'border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-white/10'
+                      : activeArtifact.privateArtifactId
+                        ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/25 hover:bg-emerald-500/20'
+                        : 'border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-white/10'
                   )}
-                  aria-label="Save artifact to library"
+                  aria-label="Save artifact to private library"
                 >
                   <Save size={12} />
                   {(isFullHeader || effectivePanelWidth >= 600) && (
-                    <span>{isSavingToLibrary ? 'Saving…' : 'Save'}</span>
+                    <span>
+                      {isSavingToLibrary
+                        ? 'Saving…'
+                        : activeArtifact.privateArtifactId
+                          ? 'Saved'
+                          : 'Save'}
+                    </span>
                   )}
                 </button>
               </Tooltip>

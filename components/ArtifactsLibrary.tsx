@@ -26,6 +26,9 @@ import {
   RefreshCw,
   Loader2,
   AlertCircle,
+  BookmarkPlus,
+  BookmarkCheck,
+  Wand2,
 } from 'lucide-react';
 import { Session, Message, MessageType } from '../types';
 import { useArtifact } from '../contexts/ArtifactContext';
@@ -60,6 +63,18 @@ import {
   type SharedArtifact,
 } from '../services/sharedArtifactService';
 import { buildShareUrl } from '../utils/sharedArtifactUtils';
+import {
+  privateArtifactToArtifactItem,
+  privateArtifactToLibraryItem,
+  type LibraryDisplayArtifactItem,
+  type PrivateArtifactKind,
+  type PrivateArtifactRecord,
+} from '../utils/privateArtifactUtils';
+import {
+  getCachedPrivateArtifacts,
+  type SavePrivateArtifactInput,
+} from '../services/privateArtifactService';
+import { computeArtifactKey } from '../services/artifactVersionService';
 
 interface ArtifactsLibraryProps {
   userId?: string;
@@ -67,6 +82,12 @@ interface ArtifactsLibraryProps {
   sessionActions: {
     setSessionMessages: (sessionId: string, messages: Message[]) => Promise<void>;
   };
+  privateArtifacts?: PrivateArtifactRecord[];
+  isPrivateArtifactsLoading?: boolean;
+  onReloadPrivateArtifacts?: () => Promise<PrivateArtifactRecord[]>;
+  onSavePrivateArtifact?: (input: SavePrivateArtifactInput) => Promise<PrivateArtifactRecord>;
+  onDeletePrivateArtifact?: (artifactId: string) => Promise<void>;
+  onUsePrivateArtifactInChat?: (record: PrivateArtifactRecord) => void;
   onJumpToSession: (sessionId: string) => void;
   onPreviewImage: (src: string) => void;
   onNewSession: () => void;
@@ -143,6 +164,12 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
   userId,
   sessions,
   sessionActions,
+  privateArtifacts,
+  isPrivateArtifactsLoading = false,
+  onReloadPrivateArtifacts,
+  onSavePrivateArtifact,
+  onDeletePrivateArtifact,
+  onUsePrivateArtifactInChat,
   onJumpToSession,
   onPreviewImage,
   onNewSession,
@@ -160,8 +187,15 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
   const [favoriteIds, setFavoriteIds] = useState<Set<string>>(() =>
     loadLibraryFavorites('artifacts', userId)
   );
-  const [templateTarget, setTemplateTarget] = useState<LibraryArtifactItem | null>(null);
-  const [activeTab, setActiveTab] = useState<'artifacts' | 'links'>('artifacts');
+  const [templateTarget, setTemplateTarget] = useState<LibraryDisplayArtifactItem | null>(null);
+  const [savingPrivateId, setSavingPrivateId] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<'saved' | 'chats' | 'links'>(() => {
+    const hasPrivate =
+      (privateArtifacts?.length ?? 0) > 0 || getCachedPrivateArtifacts(userId).length > 0;
+    const hasSessionArtifacts = extractArtifactsFromSessions(sessions).length > 0;
+    if (hasPrivate || !hasSessionArtifacts) return 'saved';
+    return 'chats';
+  });
   const [sharedLinks, setSharedLinks] = useState<SharedArtifact[]>([]);
   const [sharedLinksLoaded, setSharedLinksLoaded] = useState(false);
   const [sharedLinksLoading, setSharedLinksLoading] = useState(false);
@@ -218,11 +252,38 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
     [userId]
   );
 
-  const allItems = useMemo(() => extractArtifactsFromSessions(sessions), [sessions]);
+  const privateRecords = useMemo(() => privateArtifacts ?? [], [privateArtifacts]);
+  const privateRecordById = useMemo(
+    () => new Map(privateRecords.map((record) => [record.id, record])),
+    [privateRecords]
+  );
+  const privateByArtifactKey = useMemo(() => {
+    const map = new Map<string, PrivateArtifactRecord>();
+    for (const record of privateRecords) {
+      if (record.artifactKey && !map.has(record.artifactKey)) {
+        map.set(record.artifactKey, record);
+      }
+    }
+    return map;
+  }, [privateRecords]);
+  const sessionIdSet = useMemo(() => new Set(sessions.map((s) => s.id)), [sessions]);
+
+  const savedItems = useMemo<LibraryDisplayArtifactItem[]>(
+    () => privateRecords.map(privateArtifactToLibraryItem),
+    [privateRecords]
+  );
+  const sessionItems = useMemo<LibraryDisplayArtifactItem[]>(
+    () => extractArtifactsFromSessions(sessions),
+    [sessions]
+  );
+  const activeCollection = useMemo(
+    () => (activeTab === 'saved' ? savedItems : sessionItems),
+    [activeTab, savedItems, sessionItems]
+  );
 
   const insights = useMemo(
-    () => computeLibraryInsights(allItems, favoriteIds),
-    [allItems, favoriteIds]
+    () => computeLibraryInsights(activeCollection, favoriteIds),
+    [activeCollection, favoriteIds]
   );
 
   const filteredSharedLinks = useMemo(() => {
@@ -299,6 +360,7 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
     try {
       const manifest = {
         exportedAt: new Date().toISOString(),
+        collection: activeTab === 'saved' ? 'private_artifacts' : 'chat_artifacts',
         summary: {
           totalArtifacts: insights.totalCount,
           favorites: insights.favoriteCount,
@@ -307,8 +369,9 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
         },
         byKind: insights.kindBreakdown,
         topThreads: insights.topThreads,
-        items: allItems.map((item) => ({
+        items: activeCollection.map((item) => ({
           id: item.id,
+          privateArtifactId: item.privateArtifactId,
           title: item.title,
           kind: item.kind,
           language: item.language,
@@ -334,24 +397,24 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
     } catch {
       addToast('Could not export library manifest.', 'error');
     }
-  }, [insights, allItems, favoriteIds, addToast]);
+  }, [activeTab, insights, activeCollection, favoriteIds, addToast]);
 
   const counts = useMemo(() => {
-    const map: Record<string, number> = { all: allItems.length };
-    for (const item of allItems) {
+    const map: Record<string, number> = { all: activeCollection.length };
+    for (const item of activeCollection) {
       map[item.kind] = (map[item.kind] || 0) + 1;
     }
     return map;
-  }, [allItems]);
+  }, [activeCollection]);
 
   const favoritesCount = useMemo(
-    () => allItems.reduce((acc, item) => acc + (favoriteIds.has(item.id) ? 1 : 0), 0),
-    [allItems, favoriteIds]
+    () => activeCollection.reduce((acc, item) => acc + (favoriteIds.has(item.id) ? 1 : 0), 0),
+    [activeCollection, favoriteIds]
   );
 
   const filteredItems = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const matches = allItems.filter((item) => {
+    const matches = activeCollection.filter((item) => {
       if (filter !== 'all' && item.kind !== filter) return false;
       if (favoritesOnly && !favoriteIds.has(item.id)) return false;
       if (!q) return true;
@@ -359,20 +422,34 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
         item.title.toLowerCase().includes(q) ||
         item.sessionTitle.toLowerCase().includes(q) ||
         item.language.toLowerCase().includes(q) ||
+        (item.note && item.note.toLowerCase().includes(q)) ||
         (item.kind !== 'image' && item.content.toLowerCase().includes(q))
       );
     });
     return sortLibraryItems(matches, sortMode, favoriteIds);
-  }, [allItems, filter, favoritesOnly, favoriteIds, search, sortMode]);
+  }, [activeCollection, filter, favoritesOnly, favoriteIds, search, sortMode]);
 
   const handleOpenItem = useCallback(
-    (item: LibraryArtifactItem) => {
+    (item: LibraryDisplayArtifactItem) => {
       if (item.kind === 'image') {
         onPreviewImage(item.content);
         return;
       }
+      if (item.isPrivateSaved && item.privateArtifactId) {
+        const record = privateRecordById.get(item.privateArtifactId);
+        if (record) {
+          openArtifact(privateArtifactToArtifactItem(record));
+          return;
+        }
+      }
       openArtifact({
         id: item.id,
+        artifactKey: computeArtifactKey({
+          id: item.id,
+          sessionId: item.sessionId,
+          fileName: item.fileName,
+          title: item.title,
+        }),
         title: item.title,
         language: item.language,
         kind: item.kind,
@@ -385,7 +462,7 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
         timestamp: item.timestamp,
       });
     },
-    [onPreviewImage, openArtifact]
+    [onPreviewImage, privateRecordById, openArtifact]
   );
 
   const handleCopy = useCallback(async (item: LibraryArtifactItem, e: React.MouseEvent) => {
@@ -431,47 +508,128 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
     }
   }, []);
 
-  const handleDeleteArtifact = useCallback((item: LibraryArtifactItem, e: React.MouseEvent) => {
-    e.stopPropagation();
-    void confirm({
-      title: 'Delete Artifact',
-      message: `Are you sure you want to delete "${item.title}"? This will remove the generated output from the chat thread.`,
-      confirmLabel: 'Delete',
-      variant: 'danger',
-      onConfirm: async () => {
-        const session = sessions.find((s) => s.id === item.sessionId);
-        if (!session) return;
-
-        const updatedMessages = session.messages.map((msg) => {
-          if (msg.id !== item.messageId) return msg;
-
-          if (item.kind === 'image') {
-            if (msg.type === MessageType.IMAGE) return null;
-            return msg;
+  const handleSaveSessionItemToPrivate = useCallback(
+    async (item: LibraryDisplayArtifactItem, e: React.MouseEvent) => {
+      e.stopPropagation();
+      if (!onSavePrivateArtifact || item.kind === 'image' || item.kind === 'pdf') return;
+      const key = computeArtifactKey({
+        id: item.id,
+        sessionId: item.sessionId,
+        fileName: item.fileName,
+        title: item.title,
+      });
+      const existingPrivate = key ? privateByArtifactKey.get(key) : undefined;
+      setSavingPrivateId(item.id);
+      try {
+        const saved = await onSavePrivateArtifact({
+          userId,
+          existingId: existingPrivate?.id,
+          artifactKey: key,
+          title: item.title,
+          fileName: item.fileName || item.title,
+          kind: item.kind as PrivateArtifactKind,
+          language: item.language,
+          content: item.content,
+          sourceSessionId: item.sessionId,
+          sourceSessionTitle: item.sessionTitle,
+        });
+        addToast(
+          existingPrivate
+            ? `Updated "${saved.title}" in Private Artifacts.`
+            : `Saved "${saved.title}" to Private Artifacts.`,
+          'success',
+          {
+            action: {
+              label: 'View Saved',
+              onClick: () => setActiveTab('saved'),
+            },
           }
+        );
+      } catch (err) {
+        addToast(
+          err instanceof Error ? err.message : 'Could not save to Private Artifacts.',
+          'error'
+        );
+      } finally {
+        setSavingPrivateId((prev) => (prev === item.id ? null : prev));
+      }
+    },
+    [onSavePrivateArtifact, privateByArtifactKey, userId, addToast]
+  );
 
-          let newContent = msg.content;
-          if (item.kind === 'markdown') {
-            if (newContent.trim() === item.content.trim()) {
-              newContent = '(Artifact deleted from library)';
-            }
-          } else {
-            const escapedContent = item.content.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-            const fencePattern = new RegExp(`\`\`\`[a-zA-Z0-9_+\\-.:/]*\\n${escapedContent}\\n?.*?\`\`\``, 's');
-            if (fencePattern.test(newContent)) {
-              newContent = newContent.replace(fencePattern, '').trim();
-            } else {
-              newContent = newContent.replace(item.content, '').trim();
-            }
-          }
-          return { ...msg, content: newContent };
-        }).filter(Boolean) as Message[];
+  const handleDeleteArtifact = useCallback(
+    (item: LibraryDisplayArtifactItem, e: React.MouseEvent) => {
+      e.stopPropagation();
 
-        await sessionActions.setSessionMessages(session.id, updatedMessages);
-        addToast(`Deleted artifact "${item.title}"`, 'success');
-      },
-    });
-  }, [confirm, sessions, sessionActions, addToast]);
+      if (item.isPrivateSaved && item.privateArtifactId) {
+        if (!onDeletePrivateArtifact) return;
+        const targetId = item.privateArtifactId;
+        void confirm({
+          title: 'Delete Saved Artifact',
+          message: `Remove "${item.title}" from your Private Artifacts? Original chat messages will stay untouched.`,
+          confirmLabel: 'Delete Copy',
+          variant: 'danger',
+          onConfirm: async () => {
+            try {
+              await onDeletePrivateArtifact(targetId);
+              addToast(`Removed "${item.title}" from Private Artifacts.`, 'success');
+            } catch (err) {
+              addToast(
+                err instanceof Error ? err.message : 'Failed to delete saved artifact.',
+                'error'
+              );
+            }
+          },
+        });
+        return;
+      }
+
+      void confirm({
+        title: 'Delete Artifact from Chat',
+        message: `Are you sure you want to delete "${item.title}"? This will remove the generated output from the chat thread.`,
+        confirmLabel: 'Delete',
+        variant: 'danger',
+        onConfirm: async () => {
+          const session = sessions.find((s) => s.id === item.sessionId);
+          if (!session) return;
+
+          const updatedMessages = session.messages
+            .map((msg) => {
+              if (msg.id !== item.messageId) return msg;
+
+              if (item.kind === 'image') {
+                if (msg.type === MessageType.IMAGE) return null;
+                return msg;
+              }
+
+              let newContent = msg.content;
+              if (item.kind === 'markdown') {
+                if (newContent.trim() === item.content.trim()) {
+                  newContent = '(Artifact deleted from library)';
+                }
+              } else {
+                const escapedContent = item.content.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+                const fencePattern = new RegExp(
+                  `\`\`\`[a-zA-Z0-9_+\\-.:/]*\\n${escapedContent}\\n?.*?\`\`\``,
+                  's'
+                );
+                if (fencePattern.test(newContent)) {
+                  newContent = newContent.replace(fencePattern, '').trim();
+                } else {
+                  newContent = newContent.replace(item.content, '').trim();
+                }
+              }
+              return { ...msg, content: newContent };
+            })
+            .filter(Boolean) as Message[];
+
+          await sessionActions.setSessionMessages(session.id, updatedMessages);
+          addToast(`Deleted artifact "${item.title}"`, 'success');
+        },
+      });
+    },
+    [onDeletePrivateArtifact, confirm, sessions, sessionActions, addToast]
+  );
 
   return (
     <WorkspaceViewShell
@@ -479,14 +637,29 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
       subtitle={
         activeTab === 'links'
           ? 'Review, copy, preview, or revoke published read-only snapshot links.'
-          : allItems.length === 0
-            ? 'Every generated document, app, graphic, table, and image appears here.'
-            : `${allItems.length} generated ${allItems.length === 1 ? 'output' : 'outputs'} collected across your threads.`
+          : activeTab === 'saved'
+            ? savedItems.length === 0
+              ? 'Save finished artifacts from chat into your own private library—preserved even if chats are deleted.'
+              : `${savedItems.length} saved private ${savedItems.length === 1 ? 'artifact' : 'artifacts'} ready to edit, version, or reuse as templates.`
+            : sessionItems.length === 0
+              ? 'Every generated document, app, graphic, table, and image appears here.'
+              : `${sessionItems.length} generated ${sessionItems.length === 1 ? 'output' : 'outputs'} collected across your chat threads.`
       }
       isSidebarCollapsed={isSidebarCollapsed}
       mobileActions={[
-        ...(activeTab === 'artifacts'
+        ...(activeTab !== 'links'
           ? [
+              ...(activeTab === 'saved' && onReloadPrivateArtifacts
+                ? [
+                    {
+                      id: 'library-refresh-saved',
+                      label: 'Refresh Saved Artifacts',
+                      icon: RefreshCw,
+                      disabled: isPrivateArtifactsLoading,
+                      onSelect: () => void onReloadPrivateArtifacts(),
+                    },
+                  ]
+                : []),
               {
                 id: 'library-insights',
                 label: 'Library Insights',
@@ -504,13 +677,22 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
               },
             ]),
         {
-          id: 'library-tab-artifacts',
-          label: 'Artifacts',
-          icon: FolderOpen,
-          checked: activeTab === 'artifacts',
+          id: 'library-tab-saved',
+          label: 'Saved Private',
+          icon: BookmarkCheck,
+          checked: activeTab === 'saved',
+          statusText: savedItems.length > 0 ? String(savedItems.length) : undefined,
           dividerBefore: true,
           sectionLabel: 'Library View',
-          onSelect: () => setActiveTab('artifacts'),
+          onSelect: () => setActiveTab('saved'),
+        },
+        {
+          id: 'library-tab-chats',
+          label: 'From Chats',
+          icon: MessageSquare,
+          checked: activeTab === 'chats',
+          statusText: sessionItems.length > 0 ? String(sessionItems.length) : undefined,
+          onSelect: () => setActiveTab('chats'),
         },
         {
           id: 'library-tab-links',
@@ -530,17 +712,37 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
           >
             <button
               type="button"
-              onClick={() => setActiveTab('artifacts')}
-              aria-pressed={activeTab === 'artifacts'}
+              onClick={() => setActiveTab('saved')}
+              aria-pressed={activeTab === 'saved'}
               className={clsx(
                 'inline-flex items-center gap-1.5 min-h-[36px] lg:min-h-0 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap',
-                activeTab === 'artifacts'
+                activeTab === 'saved'
                   ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-sm'
                   : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
               )}
             >
-              <FolderOpen size={13} aria-hidden="true" />
-              {!isCompact && <span>Artifacts</span>}
+              <BookmarkCheck size={13} aria-hidden="true" />
+              {!isCompact && <span>{isWide ? 'Saved Private' : 'Saved'}</span>}
+              {savedItems.length > 0 && (
+                <span className="tabular-nums text-[10px] opacity-75">{savedItems.length}</span>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('chats')}
+              aria-pressed={activeTab === 'chats'}
+              className={clsx(
+                'inline-flex items-center gap-1.5 min-h-[36px] lg:min-h-0 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap',
+                activeTab === 'chats'
+                  ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-sm'
+                  : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+              )}
+            >
+              <MessageSquare size={13} aria-hidden="true" />
+              {!isCompact && <span>{isWide ? 'From Chats' : 'Chats'}</span>}
+              {sessionItems.length > 0 && (
+                <span className="tabular-nums text-[10px] opacity-75">{sessionItems.length}</span>
+              )}
             </button>
             <button
               type="button"
@@ -560,7 +762,7 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
               )}
             </button>
           </div>
-          {activeTab === 'artifacts' && (
+          {activeTab !== 'links' && (
             <Tooltip content="Library Insights" side="bottom">
               <button
                 type="button"
@@ -869,33 +1071,57 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
                 })}
               </div>
             )
+          ) : activeTab === 'saved' && isPrivateArtifactsLoading && activeCollection.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-20 gap-3 text-zinc-500 dark:text-zinc-400">
+              <Loader2 size={22} className="animate-spin text-accent-ink" />
+              <p className="text-sm">Loading saved private artifacts…</p>
+            </div>
           ) : filteredItems.length === 0 ? (
             <div className="flex flex-col items-center justify-center text-center py-20 px-4">
               <div className="w-14 h-14 rounded-2xl bg-accent-gradient-soft border border-primary/20 flex items-center justify-center mb-4">
-                <FolderOpen size={24} className="text-accent-ink" />
+                {activeTab === 'saved' ? (
+                  <BookmarkCheck size={24} className="text-accent-ink" />
+                ) : (
+                  <FolderOpen size={24} className="text-accent-ink" />
+                )}
               </div>
               <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
-                {allItems.length === 0
-                  ? 'No artifacts yet'
+                {activeCollection.length === 0
+                  ? activeTab === 'saved'
+                    ? 'No saved private artifacts yet'
+                    : 'No chat artifacts yet'
                   : favoritesOnly && favoritesCount === 0
                     ? 'No favorite artifacts yet'
                     : 'No matching artifacts'}
               </h2>
-              <p className="text-sm text-zinc-500 dark:text-zinc-400 max-w-sm mt-1.5">
-                {allItems.length === 0
-                  ? 'Ask WesAI to build an HTML page, SVG graphic, CSV dataset, Markdown doc, code snippet, or image—everything collects here automatically.'
+              <p className="text-sm text-zinc-500 dark:text-zinc-400 max-w-md mt-1.5">
+                {activeCollection.length === 0
+                  ? activeTab === 'saved'
+                    ? 'Save finished versions from chat or the artifact editor into your dedicated private library. Deleting a chat never removes saved copies, so you can reuse them anytime as your own templates.'
+                    : 'Ask WesAI to build an HTML page, SVG graphic, CSV dataset, Markdown doc, code snippet, or image—everything collects here automatically.'
                   : favoritesOnly && favoritesCount === 0
                     ? 'Click the star icon on any artifact card to pin it to your favorites.'
                     : 'Try clearing your search or choosing a different category filter.'}
               </p>
-              {allItems.length === 0 && (
-                <button
-                  type="button"
-                  onClick={onNewSession}
-                  className="mt-5 px-4 py-2 rounded-lg text-sm font-medium bg-accent-gradient hover:opacity-90 transition-opacity"
-                >
-                  Start a New Thread
-                </button>
+              {activeCollection.length === 0 && (
+                <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+                  {activeTab === 'saved' && sessionItems.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('chats')}
+                      className="px-4 py-2 rounded-lg text-sm font-medium bg-zinc-900 dark:bg-white text-white dark:text-[#020202] hover:opacity-90 transition-opacity"
+                    >
+                      Browse From Chats ({sessionItems.length})
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={onNewSession}
+                    className="px-4 py-2 rounded-lg text-sm font-medium bg-accent-gradient hover:opacity-90 transition-opacity"
+                  >
+                    Start a New Thread
+                  </button>
+                </div>
               )}
             </div>
           ) : (
@@ -907,8 +1133,26 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
             >
               {filteredItems.map((item) => {
                 const meta = getKindMeta(item.kind);
-                const isSelected = activeArtifact?.id === item.id;
+                const privateRecord =
+                  item.isPrivateSaved && item.privateArtifactId
+                    ? privateRecordById.get(item.privateArtifactId)
+                    : undefined;
+                const linkedPrivate =
+                  !item.isPrivateSaved && item.kind !== 'image' && item.kind !== 'pdf'
+                    ? privateByArtifactKey.get(
+                        computeArtifactKey({
+                          id: item.id,
+                          sessionId: item.sessionId,
+                          fileName: item.fileName,
+                          title: item.title,
+                        })
+                      )
+                    : undefined;
+                const isSelected =
+                  activeArtifact?.id === item.id ||
+                  (Boolean(privateRecord) && activeArtifact?.privateArtifactId === privateRecord?.id);
                 const kindLabel = item.kind === 'code' ? (item.language || 'Code') : meta.label;
+                const canJumpToSourceSession = Boolean(item.sessionId && sessionIdSet.has(item.sessionId));
 
                 return (
                   <article
@@ -940,6 +1184,12 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
                             <span>{kindLabel}</span>
                             <span aria-hidden="true"> · </span>
                             <span>{formatRelativeDate(item.timestamp)}</span>
+                            {item.note && (
+                              <>
+                                <span aria-hidden="true"> · </span>
+                                <span>{item.note}</span>
+                              </>
+                            )}
                           </p>
                         </div>
                         <Tooltip
@@ -972,20 +1222,77 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
                       </div>
 
                       <div className="mt-auto pt-2.5 border-t border-zinc-100 dark:border-white/5 flex items-center justify-between gap-2">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onJumpToSession(item.sessionId);
-                          }}
-                          className="flex items-center gap-1.5 text-[11px] text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 truncate transition-colors"
-                          title={`Open thread: ${item.sessionTitle}`}
-                        >
-                          <MessageSquare size={12} className="shrink-0" />
-                          <span className="truncate">{item.sessionTitle}</span>
-                        </button>
+                        {item.isPrivateSaved && privateRecord && onUsePrivateArtifactInChat ? (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onUsePrivateArtifactInChat(privateRecord);
+                            }}
+                            className="inline-flex items-center gap-1.5 min-h-[34px] sm:min-h-[28px] px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-primary/10 text-accent-ink border border-primary/20 hover:bg-primary/20 transition-colors shrink-0 whitespace-nowrap"
+                            title="Load into chat as a reusable template without modifying your saved copy"
+                          >
+                            <Wand2 size={12} aria-hidden="true" />
+                            <span>Use in Chat</span>
+                          </button>
+                        ) : canJumpToSourceSession ? (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onJumpToSession(item.sessionId);
+                            }}
+                            className="flex items-center gap-1.5 text-[11px] text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 truncate transition-colors"
+                            title={`Open thread: ${item.sessionTitle}`}
+                          >
+                            <MessageSquare size={12} className="shrink-0" aria-hidden="true" />
+                            <span className="truncate">{item.sessionTitle}</span>
+                          </button>
+                        ) : (
+                          <span className="text-[11px] text-zinc-400 dark:text-zinc-500 truncate">
+                            {item.sessionTitle || 'Saved Private Copy'}
+                          </span>
+                        )}
 
                         <div className="flex items-center gap-0.5 shrink-0">
+                          {!item.isPrivateSaved &&
+                            item.kind !== 'image' &&
+                            item.kind !== 'pdf' &&
+                            onSavePrivateArtifact && (
+                              <Tooltip
+                                content={
+                                  linkedPrivate
+                                    ? 'Update Saved Private Copy'
+                                    : 'Save to Private Artifacts'
+                                }
+                                side="top"
+                              >
+                                <button
+                                  type="button"
+                                  disabled={savingPrivateId === item.id}
+                                  onClick={(e) => void handleSaveSessionItemToPrivate(item, e)}
+                                  className={clsx(
+                                    'min-h-[44px] min-w-[44px] sm:min-h-[32px] sm:min-w-[32px] flex items-center justify-center rounded-md transition-colors disabled:opacity-50',
+                                    linkedPrivate
+                                      ? 'text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10'
+                                      : 'text-zinc-400 hover:text-accent-ink hover:bg-zinc-100 dark:hover:bg-white/10'
+                                  )}
+                                  aria-label={
+                                    linkedPrivate
+                                      ? `Update private copy of ${item.title}`
+                                      : `Save ${item.title} to Private Artifacts`
+                                  }
+                                >
+                                  {savingPrivateId === item.id ? (
+                                    <Loader2 size={13} className="animate-spin" aria-hidden="true" />
+                                  ) : linkedPrivate ? (
+                                    <BookmarkCheck size={13} aria-hidden="true" />
+                                  ) : (
+                                    <BookmarkPlus size={13} aria-hidden="true" />
+                                  )}
+                                </button>
+                              </Tooltip>
+                            )}
                           {item.kind !== 'image' && item.kind !== 'pdf' && (
                             <Tooltip content="Save as Template" side="top">
                               <button
@@ -997,7 +1304,7 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
                                 className="min-h-[44px] min-w-[44px] sm:min-h-[32px] sm:min-w-[32px] flex items-center justify-center rounded-md text-zinc-400 hover:text-accent-ink hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors"
                                 aria-label="Save as template"
                               >
-                                <LayoutTemplate size={13} />
+                                <LayoutTemplate size={13} aria-hidden="true" />
                               </button>
                             </Tooltip>
                           )}
@@ -1010,9 +1317,9 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
                                 aria-label="Copy artifact"
                               >
                                 {copiedId === item.id ? (
-                                  <Check size={13} className="text-emerald-500" />
+                                  <Check size={13} className="text-emerald-500" aria-hidden="true" />
                                 ) : (
-                                  <Copy size={13} />
+                                  <Copy size={13} aria-hidden="true" />
                                 )}
                               </button>
                             </Tooltip>
@@ -1024,20 +1331,27 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
                               className="min-h-[44px] min-w-[44px] sm:min-h-[32px] sm:min-w-[32px] flex items-center justify-center rounded-md text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors"
                               aria-label="Download artifact"
                             >
-                              <Download size={13} />
+                              <Download size={13} aria-hidden="true" />
                             </button>
                           </Tooltip>
-                          <Tooltip content="Delete Artifact" side="top">
+                          <Tooltip
+                            content={item.isPrivateSaved ? 'Delete Saved Copy' : 'Delete Artifact'}
+                            side="top"
+                          >
                             <button
                               type="button"
                               onClick={(e) => handleDeleteArtifact(item, e)}
                               className="min-h-[44px] min-w-[44px] sm:min-h-[32px] sm:min-w-[32px] flex items-center justify-center rounded-md text-zinc-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors"
-                              aria-label="Delete artifact"
+                              aria-label={
+                                item.isPrivateSaved
+                                  ? `Delete saved artifact ${item.title}`
+                                  : `Delete artifact ${item.title}`
+                              }
                             >
-                              <Trash2 size={13} />
+                              <Trash2 size={13} aria-hidden="true" />
                             </button>
                           </Tooltip>
-                          <Tooltip content="Open Preview" side="top">
+                          <Tooltip content={item.isPrivateSaved ? 'Open & Edit' : 'Open Preview'} side="top">
                             <button
                               type="button"
                               onClick={(e) => {
@@ -1045,9 +1359,13 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
                                 handleOpenItem(item);
                               }}
                               className="min-h-[44px] min-w-[44px] sm:min-h-[32px] sm:min-w-[32px] flex items-center justify-center rounded-md text-zinc-400 hover:text-accent-ink hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors"
-                              aria-label="Open artifact preview"
+                              aria-label={
+                                item.isPrivateSaved
+                                  ? `Open and edit ${item.title}`
+                                  : `Open preview for ${item.title}`
+                              }
                             >
-                              <PanelRightOpen size={13} />
+                              <PanelRightOpen size={13} aria-hidden="true" />
                             </button>
                           </Tooltip>
                         </div>
@@ -1170,27 +1488,32 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
                     Top Source Threads
                   </h3>
                   <div className="rounded-xl border border-zinc-200 dark:border-white/10 divide-y divide-zinc-200 dark:divide-white/5 overflow-hidden">
-                    {insights.topThreads.map((thread) => (
-                      <button
-                        key={thread.sessionId}
-                        type="button"
-                        onClick={() => {
-                          closeSynthesis();
-                          onJumpToSession(thread.sessionId);
-                        }}
-                        className="w-full px-3.5 py-2.5 flex items-center justify-between gap-3 text-left bg-zinc-50/70 dark:bg-[#141418] hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors"
-                      >
-                        <div className="flex items-center gap-2 min-w-0">
-                          <MessageSquare size={13} className="text-accent-ink shrink-0" aria-hidden="true" />
-                          <span className="text-xs font-medium text-zinc-900 dark:text-zinc-100 truncate">
-                            {thread.sessionTitle}
+                    {insights.topThreads.map((thread, idx) => {
+                      const hasLiveThread = Boolean(thread.sessionId && sessionIdSet.has(thread.sessionId));
+                      return (
+                        <button
+                          key={thread.sessionId || `${thread.sessionTitle}-${idx}`}
+                          type="button"
+                          disabled={!hasLiveThread}
+                          onClick={() => {
+                            if (!hasLiveThread) return;
+                            closeSynthesis();
+                            onJumpToSession(thread.sessionId);
+                          }}
+                          className="w-full px-3.5 py-2.5 flex items-center justify-between gap-3 text-left bg-zinc-50/70 dark:bg-[#141418] hover:bg-zinc-100 dark:hover:bg-white/[0.06] disabled:hover:bg-zinc-50/70 dark:disabled:hover:bg-[#141418] disabled:cursor-default transition-colors"
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <MessageSquare size={13} className="text-accent-ink shrink-0" aria-hidden="true" />
+                            <span className="text-xs font-medium text-zinc-900 dark:text-zinc-100 truncate">
+                              {thread.sessionTitle}
+                            </span>
+                          </div>
+                          <span className="text-[11px] font-mono tabular-nums text-zinc-500 dark:text-zinc-400 shrink-0">
+                            {thread.count} {thread.count === 1 ? 'item' : 'items'}
                           </span>
-                        </div>
-                        <span className="text-[11px] font-mono tabular-nums text-zinc-500 dark:text-zinc-400 shrink-0">
-                          {thread.count} {thread.count === 1 ? 'item' : 'items'}
-                        </span>
-                      </button>
-                    ))}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
               )}
@@ -1203,7 +1526,7 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
                   </h3>
                   <div className="rounded-xl border border-zinc-200 dark:border-white/10 divide-y divide-zinc-200 dark:divide-white/5 overflow-hidden">
                     {insights.largestItems.map((entry) => {
-                      const targetItem = allItems.find((i) => i.id === entry.id);
+                      const targetItem = activeCollection.find((i) => i.id === entry.id);
                       return (
                         <button
                           key={entry.id}
@@ -1238,7 +1561,7 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
               <button
                 type="button"
                 onClick={handleDownloadManifest}
-                disabled={allItems.length === 0}
+                disabled={activeCollection.length === 0}
                 className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors disabled:opacity-50"
               >
                 <Download size={13} aria-hidden="true" />
@@ -1263,6 +1586,7 @@ const ArtifactsLibrary: React.FC<ArtifactsLibraryProps> = ({
           userId={userId}
           initialTitle={templateTarget.title}
           initialFileName={templateTarget.fileName}
+          initialSummary={templateTarget.note}
           kind={templateTarget.kind as TemplateArtifactKind}
           language={templateTarget.language}
           content={templateTarget.content}
