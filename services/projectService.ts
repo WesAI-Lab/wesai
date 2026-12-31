@@ -23,9 +23,15 @@ import {
 } from '../utils/projectUtils';
 import { ensureUserProfileDoc } from './authService';
 import { auth, db, OperationType, handleFirestoreError, trackFirestoreOps } from './firebase';
+import {
+  SCOPED_STORAGE_KEYS,
+  readScopedStorageItem,
+  removeScopedStorageItem,
+  writeScopedStorageItem,
+} from '../utils/scopedStorage';
 
-const LS_PROJECTS_KEY = 'wesai_projects_cache';
-const LS_ACTIVE_PROJECT_FILTER_KEY = 'wesai_active_project_filter';
+const LS_PROJECTS_KEY = SCOPED_STORAGE_KEYS.projects;
+const LS_ACTIVE_PROJECT_FILTER_KEY = SCOPED_STORAGE_KEYS.activeProjectFilter;
 export const PROJECTS_CHANGE_EVENT = 'wesai-projects-change';
 
 function toMillis(val: unknown): number {
@@ -34,9 +40,12 @@ function toMillis(val: unknown): number {
   return Date.now();
 }
 
-function getCacheKey(base: string, uid?: string | null): string {
-  const activeUid = uid || auth.currentUser?.uid;
-  return activeUid ? `${base}_${activeUid}` : base;
+function getWindowStorage(): Storage | null {
+  return typeof window !== 'undefined' ? window.localStorage : null;
+}
+
+function resolveProjectUid(uid?: string | null): string | null {
+  return uid || auth.currentUser?.uid || null;
 }
 
 function emitProjectsChange() {
@@ -46,11 +55,8 @@ function emitProjectsChange() {
 }
 
 export function getCachedProjects(uid?: string | null): Project[] {
-  if (typeof window === 'undefined') return [];
   try {
-    const raw =
-      localStorage.getItem(getCacheKey(LS_PROJECTS_KEY, uid)) ??
-      localStorage.getItem(LS_PROJECTS_KEY);
+    const raw = readScopedStorageItem(getWindowStorage(), LS_PROJECTS_KEY, resolveProjectUid(uid));
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed : [];
@@ -60,11 +66,11 @@ export function getCachedProjects(uid?: string | null): Project[] {
 }
 
 function persistProjectsCache(projects: Project[], uid?: string | null) {
-  if (typeof window === 'undefined') return;
+  const storage = getWindowStorage();
+  if (!storage) return;
   try {
     const json = JSON.stringify(projects.slice(0, MAX_PROJECTS));
-    localStorage.setItem(getCacheKey(LS_PROJECTS_KEY, uid), json);
-    localStorage.setItem(LS_PROJECTS_KEY, json);
+    writeScopedStorageItem(storage, LS_PROJECTS_KEY, resolveProjectUid(uid), json);
   } catch {
     // Ignore storage quota errors
   }
@@ -72,36 +78,37 @@ function persistProjectsCache(projects: Project[], uid?: string | null) {
 }
 
 export function getCachedActiveProjectFilter(uid?: string | null): string {
-  if (typeof window === 'undefined') return '';
   const raw =
-    localStorage.getItem(getCacheKey(LS_ACTIVE_PROJECT_FILTER_KEY, uid)) ??
-    localStorage.getItem(LS_ACTIVE_PROJECT_FILTER_KEY) ??
-    '';
+    readScopedStorageItem(
+      getWindowStorage(),
+      LS_ACTIVE_PROJECT_FILTER_KEY,
+      resolveProjectUid(uid)
+    ) ?? '';
   return sanitizeProjectId(raw);
 }
 
 export function persistActiveProjectFilter(projectId: string | null | undefined, uid?: string | null): string {
   const clean = sanitizeProjectId(projectId);
-  if (typeof window === 'undefined') return clean;
-  const scopedKey = getCacheKey(LS_ACTIVE_PROJECT_FILTER_KEY, uid);
+  const storage = getWindowStorage();
+  if (!storage) return clean;
+  const activeUid = resolveProjectUid(uid);
   if (clean) {
-    localStorage.setItem(scopedKey, clean);
-    localStorage.setItem(LS_ACTIVE_PROJECT_FILTER_KEY, clean);
+    writeScopedStorageItem(storage, LS_ACTIVE_PROJECT_FILTER_KEY, activeUid, clean);
   } else {
-    localStorage.removeItem(scopedKey);
-    localStorage.removeItem(LS_ACTIVE_PROJECT_FILTER_KEY);
+    removeScopedStorageItem(storage, LS_ACTIVE_PROJECT_FILTER_KEY, activeUid, {
+      removeLegacyUnscoped: true,
+    });
   }
   return clean;
 }
 
 export function clearProjectsLocalCache(uid?: string | null) {
-  if (typeof window === 'undefined') return;
-  localStorage.removeItem(LS_PROJECTS_KEY);
-  localStorage.removeItem(LS_ACTIVE_PROJECT_FILTER_KEY);
-  if (uid) {
-    localStorage.removeItem(`${LS_PROJECTS_KEY}_${uid}`);
-    localStorage.removeItem(`${LS_ACTIVE_PROJECT_FILTER_KEY}_${uid}`);
-  }
+  const storage = getWindowStorage();
+  if (!storage) return;
+  removeScopedStorageItem(storage, LS_PROJECTS_KEY, uid, { removeLegacyUnscoped: true });
+  removeScopedStorageItem(storage, LS_ACTIVE_PROJECT_FILTER_KEY, uid, {
+    removeLegacyUnscoped: true,
+  });
   emitProjectsChange();
 }
 

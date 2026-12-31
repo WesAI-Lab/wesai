@@ -86,4 +86,27 @@ describe('sharedArtifactUtils', () => {
     assert.equal(parseShareIdFromPathname('/share/sh_../escape'), null);
     assert.equal(isValidShareId('sh_abc.123'), false);
   });
+
+  it('produces an isolated snapshot decoupled from later source draft mutations', () => {
+    const liveDraft = {
+      title: 'Original Snapshot',
+      kind: 'html',
+      language: 'html',
+      fileName: 'index.html',
+      content: '<div>Snapshot v1</div>',
+      sessionId: 'private-session-123',
+      ownerEmail: 'secret@example.com',
+    } as Record<string, string>;
+
+    const snapshot = sanitizeSharedArtifactInput(liveDraft);
+
+    // Mutate live workspace draft after snapshot capture
+    liveDraft.title = 'Edited Private Title';
+    liveDraft.content = '<div>Private Edit</div>';
+
+    assert.equal(snapshot.title, 'Original Snapshot');
+    assert.equal(snapshot.content, '<div>Snapshot v1</div>');
+    assert.equal('sessionId' in snapshot, false);
+    assert.equal('ownerEmail' in snapshot, false);
+  });
 });

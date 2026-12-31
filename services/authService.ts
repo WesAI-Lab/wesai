@@ -10,9 +10,13 @@ import { auth, db, googleProvider, OperationType, handleFirestoreError } from '.
 import { UserProfile } from '../types';
 import { clearSkillsLocalCache, persistDefaultSkillCache } from './skillsService';
 import { resetTracking } from './storageService';
-
-const LS_CUSTOM_INSTRUCTION_KEY = 'wesai_custom_instruction';
-const LS_CACHE_KEY = 'wesai_sessions_cache';
+import {
+  SCOPED_STORAGE_KEYS,
+  clearAllAccountScopedStorage,
+  readScopedStorageItem,
+  removeScopedStorageItem,
+  writeScopedStorageItem,
+} from '../utils/scopedStorage';
 
 const ID_REGEX = /^[a-zA-Z0-9_\-]+$/;
 const MAX_DISPLAY_NAME = 120;
@@ -31,6 +35,31 @@ const inFlightProfileSync = new Map<string, Promise<void>>();
 const syncedProfileUids = new Set<string>();
 const cachedProfileFields = new Map<string, CachedUserProfileFields>();
 let lastObservedUid: string | null = null;
+
+function getWindowStorage(): Storage | null {
+  return typeof window !== 'undefined' ? window.localStorage : null;
+}
+
+export function getCachedCustomInstruction(uid?: string | null): string {
+  const activeUid = uid ?? auth.currentUser?.uid;
+  return readScopedStorageItem(getWindowStorage(), SCOPED_STORAGE_KEYS.customInstruction, activeUid) || '';
+}
+
+export function persistCustomInstructionCache(
+  instruction: string | null | undefined,
+  uid?: string | null
+): void {
+  const activeUid = uid ?? auth.currentUser?.uid;
+  const storage = getWindowStorage();
+  const trimmed = (instruction || '').trim().slice(0, 8000);
+  if (trimmed) {
+    writeScopedStorageItem(storage, SCOPED_STORAGE_KEYS.customInstruction, activeUid, trimmed);
+  } else {
+    removeScopedStorageItem(storage, SCOPED_STORAGE_KEYS.customInstruction, activeUid, {
+      removeLegacyUnscoped: true,
+    });
+  }
+}
 
 export function getCachedUserProfileFields(uid: string): CachedUserProfileFields | null {
   return cachedProfileFields.get(uid) ?? null;
@@ -55,18 +84,9 @@ function clearAccountLocalState(uid?: string | null): void {
     inFlightProfileSync.clear();
     cachedProfileFields.clear();
   }
-  if (typeof window !== 'undefined') {
-    localStorage.removeItem(LS_CACHE_KEY);
-    localStorage.removeItem(LS_CUSTOM_INSTRUCTION_KEY);
-    localStorage.removeItem('wesai_user_avatar');
-    localStorage.removeItem('wesai_memories_cache');
-    localStorage.removeItem('wesai_memory_enabled');
-    localStorage.removeItem('wesai_memory_summary');
-    if (uid) {
-      localStorage.removeItem(`wesai_memories_cache_${uid}`);
-      localStorage.removeItem(`wesai_memory_enabled_${uid}`);
-      localStorage.removeItem(`wesai_memory_summary_${uid}`);
-    }
+  const storage = getWindowStorage();
+  if (storage) {
+    clearAllAccountScopedStorage(storage, uid);
     clearSkillsLocalCache(uid ?? undefined);
   }
 }
@@ -170,8 +190,8 @@ export async function ensureUserProfileDoc(fbUser: User): Promise<void> {
       });
 
       cachedProfileFields.set(fbUser.uid, profileSnapshot);
-      if (cachedInstruction && typeof window !== 'undefined') {
-        localStorage.setItem(LS_CUSTOM_INSTRUCTION_KEY, cachedInstruction);
+      if (typeof window !== 'undefined') {
+        persistCustomInstructionCache(cachedInstruction, fbUser.uid);
       }
       if (cachedDefaultSkillId !== null && typeof window !== 'undefined') {
         persistDefaultSkillCache(cachedDefaultSkillId, fbUser.uid);
@@ -204,6 +224,7 @@ export async function saveCustomInstructionToCloud(instruction: string | null): 
       updatedAt: serverTimestamp(),
     });
     patchCachedUserProfileFields(fbUser.uid, { customInstruction: trimmed });
+    persistCustomInstructionCache(trimmed, fbUser.uid);
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, userPath);
   }

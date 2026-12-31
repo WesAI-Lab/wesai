@@ -278,10 +278,10 @@ export function useGlobalSearchData({
     actions.push({
       id: 'open-vscode-extension',
       label: 'Download VS Code Extension',
-      description: 'Open /vscode-extention to download and connect WesAI for VS Code',
+      description: 'Open /vscode-extension to download and connect WesAI for VS Code',
       keywords: ['vscode', 'extension', 'ide', 'download', 'editor', 'zip', 'vsix'],
       icon: Code2,
-      run: () => navigateToLocalPath('/vscode-extention'),
+      run: () => navigateToLocalPath('/vscode-extension'),
     });
     return actions;
   }, [

@@ -16,7 +16,7 @@ export const useWorkspaceUI = ({ user, isInitializing }: UseWorkspaceUIProps) =>
     const [previewImage, setPreviewImage] = useState<string | null>(null);
     const [customAvatar, setCustomAvatar] = useState<string | null>(null);
 
-    const avatarStorageKey = user?.id ? `wesai_user_avatar_${user.id}` : 'wesai_user_avatar';
+    const avatarStorageKey = user?.id ? `wesai_user_avatar_${user.id}` : null;
     const googleAvatar = user?.user_metadata?.avatar_url || null;
     const userAvatar = customAvatar || googleAvatar;
     const hasCustomAvatar = Boolean(customAvatar);
@@ -25,12 +25,13 @@ export const useWorkspaceUI = ({ user, isInitializing }: UseWorkspaceUIProps) =>
 
     // Load custom uploaded avatar for the current user from Local Storage
     useEffect(() => {
-        if (typeof window === 'undefined') return;
-        const savedAvatar =
-            localStorage.getItem(avatarStorageKey) ||
-            (user?.id ? localStorage.getItem('wesai_user_avatar') : null);
+        if (typeof window === 'undefined' || !avatarStorageKey) {
+            setCustomAvatar(null);
+            return;
+        }
+        const savedAvatar = localStorage.getItem(avatarStorageKey);
         setCustomAvatar(savedAvatar || null);
-    }, [avatarStorageKey, user?.id]);
+    }, [avatarStorageKey]);
 
     // Check Tour Status
     useEffect(() => {
@@ -61,15 +62,13 @@ export const useWorkspaceUI = ({ user, isInitializing }: UseWorkspaceUIProps) =>
 
     const handleUpdateAvatar = useCallback((newAvatar: string | null) => {
         setCustomAvatar(newAvatar);
-        if (typeof window === 'undefined') return;
+        if (typeof window === 'undefined' || !avatarStorageKey) return;
         if (newAvatar) {
             localStorage.setItem(avatarStorageKey, newAvatar);
-            if (user?.id) localStorage.removeItem('wesai_user_avatar');
         } else {
             localStorage.removeItem(avatarStorageKey);
-            localStorage.removeItem('wesai_user_avatar');
         }
-    }, [avatarStorageKey, user?.id]);
+    }, [avatarStorageKey]);
 
     const handleRestartTour = useCallback(() => {
         if (isCompactNavigationWidth(window.innerWidth)) {

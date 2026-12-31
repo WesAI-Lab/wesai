@@ -25,7 +25,11 @@ import {
   autoTagMemoriesBatch,
 } from '../../services/memoryService';
 import type { MemoryMergeProposal } from '../../utils/memoryCleanupUtils';
-import { saveCustomInstructionToCloud } from '../../services/authService';
+import {
+  getCachedCustomInstruction,
+  persistCustomInstructionCache,
+  saveCustomInstructionToCloud,
+} from '../../services/authService';
 import { saveSession } from '../../services/storageService';
 import { getCachedProjects } from '../../services/projectService';
 import { useToast } from '../../contexts/ToastContext';
@@ -114,7 +118,7 @@ export function useMemoryViewState({
 
   // Instructions state
   const [customInstruction, setCustomInstruction] = useState(() =>
-    typeof window !== 'undefined' ? localStorage.getItem('wesai_custom_instruction') || '' : ''
+    getCachedCustomInstruction(userId)
   );
   const [isInstructionSaving, setIsInstructionSaving] = useState(false);
 
@@ -552,7 +556,7 @@ export function useMemoryViewState({
           }
           if (memoryExport.customInstruction && !customInstruction.trim()) {
             setCustomInstruction(memoryExport.customInstruction);
-            localStorage.setItem('wesai_custom_instruction', memoryExport.customInstruction);
+            persistCustomInstructionCache(memoryExport.customInstruction, userId);
             await saveCustomInstructionToCloud(memoryExport.customInstruction);
           }
           return;
@@ -584,11 +588,7 @@ export function useMemoryViewState({
     const trimmed = customInstruction.trim();
     setIsInstructionSaving(true);
     try {
-      if (trimmed) {
-        localStorage.setItem('wesai_custom_instruction', trimmed);
-      } else {
-        localStorage.removeItem('wesai_custom_instruction');
-      }
+      persistCustomInstructionCache(trimmed, userId);
       await saveCustomInstructionToCloud(trimmed || null);
       addToast('Instructions saved', 'success');
     } catch {
@@ -596,7 +596,7 @@ export function useMemoryViewState({
     } finally {
       setIsInstructionSaving(false);
     }
-  }, [customInstruction, addToast]);
+  }, [customInstruction, userId, addToast]);
 
   const handleRequestClearInstruction = useCallback(() => {
     if (!shouldConfirmClearInstruction(customInstruction)) return;

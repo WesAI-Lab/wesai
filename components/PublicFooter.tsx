@@ -83,11 +83,11 @@ export const PublicFooter: React.FC<PublicFooterProps> = ({
               GitHub Issues
             </a>
             <a
-              href="/vscode-extention"
+              href="/vscode-extension"
               onClick={(e) => {
                 if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
                 e.preventDefault();
-                navigateToLocalPath('/vscode-extention');
+                navigateToLocalPath('/vscode-extension');
               }}
               className="hover:text-zinc-950 dark:hover:text-white hover:underline underline-offset-4 whitespace-nowrap"
             >
@@ -199,11 +199,11 @@ export const PublicFooter: React.FC<PublicFooterProps> = ({
             <span>Wesley / WesAI</span>
             <span aria-hidden="true">·</span>
             <a
-              href="/vscode-extention"
+              href="/vscode-extension"
               onClick={(e) => {
                 if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
                 e.preventDefault();
-                navigateToLocalPath('/vscode-extention');
+                navigateToLocalPath('/vscode-extension');
               }}
               className="hover:text-zinc-950 dark:hover:text-white hover:underline underline-offset-4"
             >

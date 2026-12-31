@@ -1,13 +1,18 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { resizeImage } from '../utils/imageUtils';
-import { saveCustomInstructionToCloud } from '../services/authService';
+import {
+  getCachedCustomInstruction,
+  persistCustomInstructionCache,
+  saveCustomInstructionToCloud,
+} from '../services/authService';
 
 interface UseUserSettingsProps {
+  userId?: string | null;
   onUpdateAvatar: (avatar: string | null) => void;
   isOpen: boolean;
 }
 
-export const useUserSettings = ({ onUpdateAvatar, isOpen }: UseUserSettingsProps) => {
+export const useUserSettings = ({ userId, onUpdateAvatar, isOpen }: UseUserSettingsProps) => {
   // Custom Instruction State
   const [customInstruction, setCustomInstruction] = useState('');
   const [savedInstruction, setSavedInstruction] = useState('');
@@ -20,12 +25,12 @@ export const useUserSettings = ({ onUpdateAvatar, isOpen }: UseUserSettingsProps
 
   useEffect(() => {
     if (isOpen) {
-      const stored = localStorage.getItem('wesai_custom_instruction') || '';
+      const stored = getCachedCustomInstruction(userId);
       setCustomInstruction(stored);
       setSavedInstruction(stored);
       setAvatarError(null);
     }
-  }, [isOpen]);
+  }, [isOpen, userId]);
 
   const isInstructionSaved =
     savedInstruction.length > 0 && customInstruction.trim() === savedInstruction;
@@ -37,7 +42,7 @@ export const useUserSettings = ({ onUpdateAvatar, isOpen }: UseUserSettingsProps
     if (!trimmed) return;
     setIsSavingInstruction(true);
     try {
-      localStorage.setItem('wesai_custom_instruction', trimmed);
+      persistCustomInstructionCache(trimmed, userId);
       setCustomInstruction(trimmed);
       setSavedInstruction(trimmed);
       await saveCustomInstructionToCloud(trimmed);
@@ -46,12 +51,12 @@ export const useUserSettings = ({ onUpdateAvatar, isOpen }: UseUserSettingsProps
     } finally {
       setIsSavingInstruction(false);
     }
-  }, [customInstruction]);
+  }, [customInstruction, userId]);
 
   const handleClearInstruction = useCallback(async () => {
     setIsSavingInstruction(true);
     try {
-      localStorage.removeItem('wesai_custom_instruction');
+      persistCustomInstructionCache('', userId);
       setCustomInstruction('');
       setSavedInstruction('');
       await saveCustomInstructionToCloud('');
@@ -60,7 +65,7 @@ export const useUserSettings = ({ onUpdateAvatar, isOpen }: UseUserSettingsProps
     } finally {
       setIsSavingInstruction(false);
     }
-  }, []);
+  }, [userId]);
 
   // Avatar Handlers
   const handleAvatarSelect = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {

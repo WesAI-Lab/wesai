@@ -9,6 +9,10 @@ const LEGACY_HOME_PATHS = new Set([
   '/chat',
 ]);
 
+const LEGACY_ROUTE_ALIASES: Record<string, string> = {
+  '/vscode-extention': '/vscode-extension',
+};
+
 const STATIC_ASSET_EXT_RE =
   /\.(?:js|mjs|cjs|jsx|ts|tsx|css|scss|map|png|jpe?g|gif|webp|avif|svg|ico|woff2?|ttf|eot|otf|json|txt|xml|webmanifest|pdf|mp3|mp4|wav|webm)$/i;
 
@@ -126,11 +130,12 @@ export function resolveServerRedirect(
   if (method !== 'GET' && method !== 'HEAD') return null;
 
   const rawPathname = input.pathname || '/';
+  const lowerRawPathname = rawPathname.toLowerCase();
   if (
     rawPathname === '/healthz' ||
     rawPathname.startsWith('/api/') ||
-    rawPathname === '/sitemap.xml' ||
-    rawPathname === '/robots.txt' ||
+    lowerRawPathname === '/sitemap.xml' ||
+    lowerRawPathname === '/robots.txt' ||
     rawPathname.startsWith('/@vite') ||
     rawPathname.startsWith('/@fs') ||
     rawPathname.startsWith('/@id') ||
@@ -146,8 +151,11 @@ export function resolveServerRedirect(
 
   // Compute safe normalized local path
   let normalizedPath = sanitizeLocalRedirectPath(rawPathname);
-  if (LEGACY_HOME_PATHS.has(normalizedPath.toLowerCase())) {
+  const lowerNormalized = normalizedPath.toLowerCase();
+  if (LEGACY_HOME_PATHS.has(lowerNormalized)) {
     normalizedPath = '/';
+  } else if (LEGACY_ROUTE_ALIASES[lowerNormalized]) {
+    normalizedPath = LEGACY_ROUTE_ALIASES[lowerNormalized];
   }
 
   // Only normalize path for non-static paths or legacy /index.html
@@ -155,6 +163,7 @@ export function resolveServerRedirect(
   const hasDoubleSlashes = /\/\/+/.test(rawPathname);
   const pathChanged =
     LEGACY_HOME_PATHS.has(rawPathname.toLowerCase()) ||
+    Boolean(LEGACY_ROUTE_ALIASES[lowerNormalized]) ||
     (!isStaticAssetRequestPath(rawPathname) && (hasTrailingSlash || hasDoubleSlashes));
 
   const targetRelativeUrl = `${normalizedPath}${rawQuery}`;
@@ -224,7 +233,10 @@ export function normalizeClientPathname(rawPathname: string): {
   shouldReplaceUrl: boolean;
 } {
   const safe = sanitizeLocalRedirectPath(rawPathname).split('?')[0]?.split('#')[0] || '/';
-  const pathname = LEGACY_HOME_PATHS.has(safe.toLowerCase()) ? '/' : safe;
+  const lowerSafe = safe.toLowerCase();
+  const pathname = LEGACY_HOME_PATHS.has(lowerSafe)
+    ? '/'
+    : LEGACY_ROUTE_ALIASES[lowerSafe] || safe;
   return {
     pathname,
     shouldReplaceUrl: pathname !== rawPathname,

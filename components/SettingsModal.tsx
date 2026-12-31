@@ -38,6 +38,7 @@ import {
   getCachedAutoExtractEnabled,
   setAutoExtractEnabled,
 } from '../services/memoryService';
+import { getCachedCustomInstruction } from '../services/authService';
 import { buildWesAiMemoryExport, downloadWesAiMemoryExport } from '../utils/memoryExportUtils';
 import {
   ACCENT_PALETTES,
@@ -152,7 +153,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
     handleAvatarSelect,
     triggerAvatarUpload,
     fileInputRef,
-  } = useUserSettings({ onUpdateAvatar, isOpen });
+  } = useUserSettings({ userId: user?.id, onUpdateAvatar, isOpen });
 
   const {
     customSkills,
@@ -272,9 +273,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
     const cachedMemories = getCachedMemories(user?.id);
     const cachedSummary = getCachedMemorySummary(user?.id);
     const cachedEnabled = getCachedMemoryEnabled(user?.id);
-    const instruction =
-      customInstruction.trim() ||
-      (typeof window !== 'undefined' ? localStorage.getItem('wesai_custom_instruction') || '' : '');
+    const instruction = customInstruction.trim() || getCachedCustomInstruction(user?.id);
 
     if (cachedMemories.length === 0 && !cachedSummary.trim() && !instruction.trim()) {
       addToast('No memories or instructions to export yet', 'info');

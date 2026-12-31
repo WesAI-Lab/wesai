@@ -3,6 +3,7 @@ import ChatMessage from './ChatMessage';
 import ThinkingIndicator from './ThinkingIndicator';
 import { Message, Role, AppMode } from '../types';
 import type { AutoPickedSkillMeta } from '../hooks/useChatHandler';
+import type { StreamFallbackNotice } from '../services/geminiService';
 import { useWorkspaceLayout } from '../contexts/WorkspaceLayoutContext';
 import { useIsCompactNav, useIsMobile, useIsShortViewport } from '../hooks/useIsMobile';
 import clsx from 'clsx';
@@ -25,6 +26,7 @@ interface ChatStreamProps {
     bottomRef: React.RefObject<HTMLDivElement | null>;
     onScroll: () => void;
     autoPickedSkillsByMsgId?: Record<string, AutoPickedSkillMeta>;
+    fallbackNoticesByMsgId?: Record<string, StreamFallbackNotice>;
     activeSkillId?: string | null;
     onLockAutoSkill?: (skillId: string) => void;
     onOpenNinjaGame?: () => void;
@@ -48,6 +50,7 @@ const ChatStream: React.FC<ChatStreamProps> = ({
     bottomRef,
     onScroll,
     autoPickedSkillsByMsgId = {},
+    fallbackNoticesByMsgId = {},
     activeSkillId = null,
     onLockAutoSkill,
     onOpenNinjaGame,
@@ -95,6 +98,7 @@ const ChatStream: React.FC<ChatStreamProps> = ({
                             isStreaming={isLoading && isLast && msg.role === Role.MODEL}
                             onPreviewImage={onPreviewImage}
                             autoPickedSkillInfo={autoPickedSkillsByMsgId[msg.id] ?? null}
+                            fallbackNotice={fallbackNoticesByMsgId[msg.id] ?? null}
                             activeSkillId={activeSkillId}
                             onLockAutoSkill={onLockAutoSkill}
                             onOpenNinjaGame={onOpenNinjaGame}

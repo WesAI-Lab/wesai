@@ -111,11 +111,13 @@ describe('publicHtmlRenderer', () => {
     assert.ok(shareHtml.includes('<meta name="google-site-verification" content="abc" />'));
   });
 
-  it('generates valid sitemap.xml and robots.txt for WesAI public routes', () => {
+  it('generates valid sitemap.xml and robots.txt for WesAI public routes with canonical /vscode-extension', () => {
     const xml = renderSitemapXml('https://wesai.onrender.com/', '2026-12-27');
     assert.ok(xml.startsWith('<?xml version="1.0" encoding="UTF-8"?>'));
     assert.ok(xml.includes('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'));
     assert.ok(xml.includes('<loc>https://wesai.onrender.com/</loc>'));
+    assert.ok(xml.includes('<loc>https://wesai.onrender.com/vscode-extension</loc>'));
+    assert.equal(xml.includes('vscode-extention'), false);
     assert.ok(xml.includes('<loc>https://wesai.onrender.com/privacy</loc>'));
     assert.ok(xml.includes('<loc>https://wesai.onrender.com/terms</loc>'));
     assert.ok(xml.includes('<lastmod>2026-12-27</lastmod>'));
@@ -125,6 +127,20 @@ describe('publicHtmlRenderer', () => {
     assert.ok(robots.includes('Allow: /'));
     assert.ok(robots.includes('Disallow: /api/'));
     assert.ok(robots.includes('Sitemap: https://wesai.onrender.com/sitemap.xml'));
+  });
+
+  it('uses canonical /vscode-extension for route metadata, canonical link, and SSR header nav', () => {
+    const meta = getRouteMeta('/vscode-extension');
+    assert.equal(meta.canonicalPath, '/vscode-extension');
+
+    const html = renderPublicShellHtml(BASE_TEMPLATE, {
+      pathname: '/vscode-extension',
+      appUrl: 'https://wesai.onrender.com',
+    });
+    assert.ok(html.includes('<link rel="canonical" href="https://wesai.onrender.com/vscode-extension" />'));
+    assert.ok(html.includes('<meta property="og:url" content="https://wesai.onrender.com/vscode-extension" />'));
+    assert.ok(html.includes('href="/vscode-extension"'));
+    assert.equal(html.includes('vscode-extention'), false);
   });
 
   it('includes Contact, Socials, Discord, and GitHub Issues links in the SSR footer across public pages', () => {

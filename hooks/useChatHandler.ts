@@ -87,6 +87,7 @@ export const useChatHandler = ({
     const [error, setError] = useState<string | null>(null);
     const [memorySuggestions, setMemorySuggestions] = useState<string[]>([]);
     const [autoPickedSkillsByMsgId, setAutoPickedSkillsByMsgId] = useState<Record<string, AutoPickedSkillMeta>>({});
+    const [fallbackNoticesByMsgId, setFallbackNoticesByMsgId] = useState<Record<string, StreamFallbackNotice>>({});
     const [lastAutoPickedSkillBySession, setLastAutoPickedSkillBySession] = useState<Record<string, Skill | null>>({});
     const abortControllerRef = useRef<AbortController | null>(null);
     const extractSeqRef = useRef(0);
@@ -190,6 +191,7 @@ export const useChatHandler = ({
         let notifiedGroqFallbackThisTurn = false;
 
         const handleFallbackNotice = (notice: StreamFallbackNotice) => {
+            setFallbackNoticesByMsgId((prev) => ({ ...prev, [aiMsgId]: notice }));
             if (notice.reason === 'groq_fallback') {
                 if (notifiedGroqFallbackThisTurn) return;
                 notifiedGroqFallbackThisTurn = true;
@@ -527,6 +529,7 @@ export const useChatHandler = ({
         isRoutingSkill,
         error,
         autoPickedSkillsByMsgId,
+        fallbackNoticesByMsgId,
         lastAutoPickedSkillBySession,
         sendMessage,
         stopGeneration,

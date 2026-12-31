@@ -17,6 +17,8 @@ npm run dev
 
 The development server loads `.env` and serves the Vite middleware through the Express server on port `3000`.
 
+- **Local llama.cpp (localhost only)**: Primary local inference (`http://localhost:9931`) is honored only on loopback hostnames (`localhost`, `127.0.0.1`, `[::1]`). On hosted deployments, the **Admin & Quotas** toggle stays disabled (`Localhost only`) and requests route through Gemini/Groq normally.
+
 ## Verification commands
 
 Run these commands before opening or merging a deployment-related change:

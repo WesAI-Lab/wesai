@@ -1,5 +1,5 @@
 import React, { memo, useMemo, useState } from 'react';
-import { ChevronDown, ChevronUp, Wand2, Lock, Check } from 'lucide-react';
+import { ChevronDown, ChevronUp, Wand2, Lock, Check, ArrowRightLeft } from 'lucide-react';
 import { Message, Role, MessageType } from '../types';
 import clsx from 'clsx';
 import AttachmentGrid from './AttachmentGrid';
@@ -13,6 +13,8 @@ import { useMessageItem } from '../hooks/useMessageItem';
 import { formatTextStats, shouldCollapseUserMessage } from '../utils/pastedTextUtils';
 import { isAutoSkillMode } from '../utils/skillUtils';
 import type { AutoPickedSkillMeta } from '../hooks/useChatHandler';
+import type { StreamFallbackNotice } from '../services/geminiService';
+import { formatFallbackAttribution } from '../utils/localFallbackRouting';
 
 interface ChatMessageProps {
   message: Message;
@@ -25,6 +27,7 @@ interface ChatMessageProps {
   isStreaming?: boolean;
   onPreviewImage: (url: string) => void;
   autoPickedSkillInfo?: AutoPickedSkillMeta | null;
+  fallbackNotice?: StreamFallbackNotice | null;
   activeSkillId?: string | null;
   onLockAutoSkill?: (skillId: string) => void;
   onOpenNinjaGame?: () => void;
@@ -41,6 +44,7 @@ const ChatMessage: React.FC<ChatMessageProps> = ({
     isStreaming = false,
     onPreviewImage,
     autoPickedSkillInfo = null,
+    fallbackNotice = null,
     activeSkillId = null,
     onLockAutoSkill,
     onOpenNinjaGame,
@@ -74,6 +78,10 @@ const ChatMessage: React.FC<ChatMessageProps> = ({
   const textStats = useMemo(
       () => (isCollapsibleUserMessage ? formatTextStats(message.content) : ''),
       [isCollapsibleUserMessage, message.content]
+  );
+  const fallbackAttribution = useMemo(
+      () => formatFallbackAttribution(fallbackNotice),
+      [fallbackNotice]
   );
 
   if (isError) {
@@ -197,6 +205,16 @@ const ChatMessage: React.FC<ChatMessageProps> = ({
                         </div>
                     )}
 
+                    {/* Fallback / Backup Route Attribution */}
+                    {!isUser && !isError && !isStreaming && fallbackAttribution && (
+                        <div className="mt-1.5 ml-1 flex items-center gap-1.5 text-[11px] text-zinc-500 dark:text-zinc-400">
+                            <ArrowRightLeft size={11} className="shrink-0 text-amber-500 dark:text-amber-400" aria-hidden="true" />
+                            <span title={fallbackAttribution.title} className="truncate">
+                                {fallbackAttribution.label}
+                            </span>
+                        </div>
+                    )}
+
                     {/* Extracted Actions Component */}
                     <MessageActions 
                         content={message.content}
@@ -229,6 +247,9 @@ function arePropsEqual(prev: ChatMessageProps, next: ChatMessageProps) {
         prev.message.attachments?.length === next.message.attachments?.length &&
         prev.message.groundingMetadata?.length === next.message.groundingMetadata?.length &&
         prev.autoPickedSkillInfo?.skill.id === next.autoPickedSkillInfo?.skill.id &&
+        prev.fallbackNotice?.reason === next.fallbackNotice?.reason &&
+        prev.fallbackNotice?.fromModel === next.fallbackNotice?.fromModel &&
+        prev.fallbackNotice?.toModel === next.fallbackNotice?.toModel &&
         prev.activeSkillId === next.activeSkillId &&
         prev.onPreviewImage === next.onPreviewImage &&
         prev.onEdit === next.onEdit &&

@@ -332,6 +332,7 @@ const WorkspaceInner: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAcc
     dismissMemorySuggestion,
     clearMemorySuggestions,
     autoPickedSkillsByMsgId,
+    fallbackNoticesByMsgId,
     lastAutoPickedSkillBySession,
   } = useChatHandler({
     sessionActions,
@@ -766,6 +767,7 @@ const WorkspaceInner: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAcc
                     }
                     isRoutingSkill={isRoutingSkill}
                     autoPickedSkillsByMsgId={autoPickedSkillsByMsgId}
+                    fallbackNoticesByMsgId={fallbackNoticesByMsgId}
                     isLoadingSkills={isSkillsLoading}
                     onSelectSessionSkill={handleSelectSessionSkill}
                     onLockAutoSkill={(skillId) => {

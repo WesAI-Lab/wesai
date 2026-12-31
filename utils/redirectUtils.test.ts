@@ -136,7 +136,7 @@ describe('redirectUtils', () => {
     );
   });
 
-  it('normalizes client pathnames cleanly', () => {
+  it('normalizes client pathnames and redirects legacy /vscode-extention to /vscode-extension cleanly', () => {
     assert.deepEqual(normalizeClientPathname('/privacy/'), {
       pathname: '/privacy',
       shouldReplaceUrl: true,
@@ -145,9 +145,32 @@ describe('redirectUtils', () => {
       pathname: '/',
       shouldReplaceUrl: true,
     });
+    assert.deepEqual(normalizeClientPathname('/vscode-extention'), {
+      pathname: '/vscode-extension',
+      shouldReplaceUrl: true,
+    });
+    assert.deepEqual(normalizeClientPathname('/vscode-extension'), {
+      pathname: '/vscode-extension',
+      shouldReplaceUrl: false,
+    });
     assert.deepEqual(normalizeClientPathname('/terms'), {
       pathname: '/terms',
       shouldReplaceUrl: false,
+    });
+
+    const typoRedirect = resolveServerRedirect({
+      isProduction: true,
+      method: 'GET',
+      originalUrl: '/vscode-extention?vscodeAuth=1&callback=http://127.0.0.1:4321',
+      pathname: '/vscode-extention',
+      host: 'wesai.onrender.com',
+      forwardedProto: 'https',
+      appUrl: 'https://wesai.onrender.com',
+    });
+    assert.deepEqual(typoRedirect, {
+      status: 301,
+      location: '/vscode-extension?vscodeAuth=1&callback=http://127.0.0.1:4321',
+      reason: 'path_normalize',
     });
   });
 });

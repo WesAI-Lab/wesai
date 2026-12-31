@@ -151,3 +151,51 @@ export function parseMemorySuggestionList(
 
   return results;
 }
+
+export interface FallbackAttributionInput {
+  reason: 'quota_cooldown' | 'key_rotation' | 'model_fallback' | 'local_fallback' | 'groq_fallback';
+  fromModel?: string;
+  toModel?: string;
+}
+
+export function formatFallbackAttribution(notice: FallbackAttributionInput | null | undefined): {
+  label: string;
+  title: string;
+} | null {
+  if (!notice) return null;
+  switch (notice.reason) {
+    case 'local_fallback':
+      return {
+        label: 'Local llama.cpp (localhost)',
+        title: 'Cloud AI was unavailable; this reply ran on your local llama.cpp server.',
+      };
+    case 'groq_fallback':
+      return {
+        label: notice.toModel ? `Backup route · ${notice.toModel}` : 'Backup route (Groq)',
+        title: 'Primary Gemini routes were busy; this reply used the backup Groq route.',
+      };
+    case 'quota_cooldown':
+      return {
+        label: notice.toModel ? `Rate-limit backup · ${notice.toModel}` : 'Rate-limit backup route',
+        title:
+          notice.fromModel && notice.toModel
+            ? `Switched from ${notice.fromModel} to ${notice.toModel} after a rate-limit cooldown.`
+            : 'Switched to a backup model after a rate-limit cooldown.',
+      };
+    case 'key_rotation':
+      return {
+        label: notice.toModel ? `Key rotation · ${notice.toModel}` : 'Key rotation backup',
+        title: 'Rotated to a backup API key slot during streaming.',
+      };
+    case 'model_fallback':
+    default:
+      return {
+        label: notice.toModel ? `Backup model · ${notice.toModel}` : 'Backup model route',
+        title:
+          notice.fromModel && notice.toModel
+            ? `Primary model ${notice.fromModel} was busy; switched to ${notice.toModel}.`
+            : 'Primary route was busy; switched to backup model.',
+      };
+  }
+}
+

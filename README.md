@@ -57,7 +57,7 @@
 ### Responsive UX, Security & Admin Controls
 - **Desktop, Tablet & Mobile Polish**: Collapsible portrait-tablet drawer, slim mobile/tablet chat toolbar, 44px touch targets, and collapsible long pasted text snippets in both composer and chat bubbles.
 - **Faster Load & Smooth Streaming**: Route- and overlay-level lazy loading (`Workspace`, `SharedArtifactView`, `VSCodeExtensionPage`, `LegalPage`, `ArtifactPanel`, `GlobalSearchModal`, `ImagePreview`) plus memoized streaming callbacks so inactive chat bubbles and the composer skip token-by-token re-renders.
-- **Unified Workspace Routing & Resilient Fallbacks**: Consistent system prompts for all authenticated users, optional server-side Groq text fallback when Gemini quotas exhaust, localhost-only local llama.cpp controls, and at most one subtle fallback notice per chat turn.
+- **Unified Workspace Routing & Resilient Fallbacks**: Consistent system prompts for all authenticated users, optional server-side Groq text fallback when Gemini quotas exhaust, **Local llama.cpp (localhost only)** controls (`http://localhost:9931`, disabled on hosted origins), and subtle toast + per-message attribution whenever a chat turn uses a fallback route.
 - **Customizable Sidebar**: Toggle visible sections (`Library`, `Projects`, `Tasks`, `Templates`, `Sort & Decide`, `Skills`, `Memory`, `Admin & Quotas`, `Search bar`, `Chat history`), group threads by `Date`, `Mode`, or `A–Z`, auto-collapse long lists, or reset to defaults.
 - **Admin & Quotas Panel**: Modular allowlist-protected workspace dashboard (`components/AdminDashboardView.tsx` + `components/admin/*`) displaying runtime telemetry, persisted 14-day rollups, live model quota probes (Gemini & Groq), API key management, workspace insights, and admin allowlist management.
 
@@ -126,6 +126,12 @@ For production builds:
 npm run build
 npm start
 ```
+
+### Local llama.cpp (localhost only)
+
+- WesAI includes an optional client-side **Local llama.cpp (localhost only)** path targeting `http://localhost:9931` (`LOCAL_LLAMA_URL` in `constants.ts`), designed strictly for local development when running `npm run dev` on a loopback host (`localhost`, `127.0.0.1`, `[::1]`).
+- On hosted production origins (such as `https://wesai.onrender.com`), the admin toggle is disabled (`Localhost only`) and browsers never attempt requests to `localhost`; text chats route directly through the server-side Gemini/Groq proxy.
+- When running locally with a `llama.cpp` server active, enabling the preference keeps text prompts and workspace context on-device and automatically falls back to Gemini if the local server is unavailable and you are online.
 
 ### Environment Variables
 

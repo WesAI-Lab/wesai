@@ -32,9 +32,15 @@ import {
   patchCachedUserProfileFields,
 } from './authService';
 import { auth, db, OperationType, handleFirestoreError, trackFirestoreOps } from './firebase';
+import {
+  SCOPED_STORAGE_KEYS,
+  readScopedStorageItem,
+  removeScopedStorageItem,
+  writeScopedStorageItem,
+} from '../utils/scopedStorage';
 
-const LS_CUSTOM_SKILLS_KEY = 'wesai_custom_skills_cache';
-const LS_DEFAULT_SKILL_KEY = 'wesai_default_skill_id';
+const LS_CUSTOM_SKILLS_KEY = SCOPED_STORAGE_KEYS.customSkills;
+const LS_DEFAULT_SKILL_KEY = SCOPED_STORAGE_KEYS.defaultSkill;
 export const SKILLS_CHANGE_EVENT = 'wesai-skills-change';
 
 function toMillis(val: unknown): number {
@@ -43,9 +49,12 @@ function toMillis(val: unknown): number {
   return Date.now();
 }
 
-function getCacheKey(base: string, uid?: string | null): string {
-  const activeUid = uid || auth.currentUser?.uid;
-  return activeUid ? `${base}_${activeUid}` : base;
+function getWindowStorage(): Storage | null {
+  return typeof window !== 'undefined' ? window.localStorage : null;
+}
+
+function resolveSkillsUid(uid?: string | null): string | null {
+  return uid || auth.currentUser?.uid || null;
 }
 
 function emitSkillsChange() {
@@ -55,11 +64,12 @@ function emitSkillsChange() {
 }
 
 export function getCachedCustomSkills(uid?: string | null): Skill[] {
-  if (typeof window === 'undefined') return [];
   try {
-    const raw =
-      localStorage.getItem(getCacheKey(LS_CUSTOM_SKILLS_KEY, uid)) ??
-      localStorage.getItem(LS_CUSTOM_SKILLS_KEY);
+    const raw = readScopedStorageItem(
+      getWindowStorage(),
+      LS_CUSTOM_SKILLS_KEY,
+      resolveSkillsUid(uid)
+    );
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed : [];
@@ -69,34 +79,32 @@ export function getCachedCustomSkills(uid?: string | null): Skill[] {
 }
 
 export function getCachedDefaultSkillId(uid?: string | null): string {
-  if (typeof window === 'undefined') return '';
   const raw =
-    localStorage.getItem(getCacheKey(LS_DEFAULT_SKILL_KEY, uid)) ??
-    localStorage.getItem(LS_DEFAULT_SKILL_KEY) ??
-    '';
+    readScopedStorageItem(getWindowStorage(), LS_DEFAULT_SKILL_KEY, resolveSkillsUid(uid)) ?? '';
   return sanitizeSkillId(raw);
 }
 
 export function persistDefaultSkillCache(skillId: string, uid?: string | null) {
-  if (typeof window === 'undefined') return;
+  const storage = getWindowStorage();
+  if (!storage) return;
   const clean = sanitizeSkillId(skillId);
-  const scopedKey = getCacheKey(LS_DEFAULT_SKILL_KEY, uid);
+  const activeUid = resolveSkillsUid(uid);
   if (clean) {
-    localStorage.setItem(scopedKey, clean);
-    localStorage.setItem(LS_DEFAULT_SKILL_KEY, clean);
+    writeScopedStorageItem(storage, LS_DEFAULT_SKILL_KEY, activeUid, clean);
   } else {
-    localStorage.removeItem(scopedKey);
-    localStorage.removeItem(LS_DEFAULT_SKILL_KEY);
+    removeScopedStorageItem(storage, LS_DEFAULT_SKILL_KEY, activeUid, {
+      removeLegacyUnscoped: true,
+    });
   }
   emitSkillsChange();
 }
 
 function persistCustomSkillsCache(skills: Skill[], uid?: string | null) {
-  if (typeof window === 'undefined') return;
+  const storage = getWindowStorage();
+  if (!storage) return;
   try {
     const json = JSON.stringify(skills.slice(0, MAX_CUSTOM_SKILLS));
-    localStorage.setItem(getCacheKey(LS_CUSTOM_SKILLS_KEY, uid), json);
-    localStorage.setItem(LS_CUSTOM_SKILLS_KEY, json);
+    writeScopedStorageItem(storage, LS_CUSTOM_SKILLS_KEY, resolveSkillsUid(uid), json);
   } catch {
     // Ignore storage quota errors
   }
@@ -104,13 +112,10 @@ function persistCustomSkillsCache(skills: Skill[], uid?: string | null) {
 }
 
 export function clearSkillsLocalCache(uid?: string | null) {
-  if (typeof window === 'undefined') return;
-  localStorage.removeItem(LS_CUSTOM_SKILLS_KEY);
-  localStorage.removeItem(LS_DEFAULT_SKILL_KEY);
-  if (uid) {
-    localStorage.removeItem(`${LS_CUSTOM_SKILLS_KEY}_${uid}`);
-    localStorage.removeItem(`${LS_DEFAULT_SKILL_KEY}_${uid}`);
-  }
+  const storage = getWindowStorage();
+  if (!storage) return;
+  removeScopedStorageItem(storage, LS_CUSTOM_SKILLS_KEY, uid, { removeLegacyUnscoped: true });
+  removeScopedStorageItem(storage, LS_DEFAULT_SKILL_KEY, uid, { removeLegacyUnscoped: true });
   emitSkillsChange();
 }
 

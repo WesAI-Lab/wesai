@@ -96,13 +96,13 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({
             Capabilities
           </a>
           <a
-            href="/vscode-extention"
+            href="/vscode-extension"
             aria-current={activeRoute === 'vscode' ? 'page' : undefined}
             onClick={(e) => {
               if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
               e.preventDefault();
               setMobileMenuOpen(false);
-              navigateToLocalPath('/vscode-extention');
+              navigateToLocalPath('/vscode-extension');
             }}
             className={navLinkClass(activeRoute === 'vscode')}
           >
@@ -179,13 +179,13 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({
             Capabilities
           </a>
           <a
-            href="/vscode-extention"
+            href="/vscode-extension"
             aria-current={activeRoute === 'vscode' ? 'page' : undefined}
             onClick={(e) => {
               if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
               e.preventDefault();
               setMobileMenuOpen(false);
-              navigateToLocalPath('/vscode-extention');
+              navigateToLocalPath('/vscode-extension');
             }}
             className={clsx(
               'min-h-[44px] flex items-center rounded-lg px-3 py-2 hover:bg-zinc-100 dark:hover:bg-white/[0.06]',

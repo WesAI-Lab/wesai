@@ -2,8 +2,13 @@ import type { Project, Session } from '../types';
 import { Role, MessageType } from '../types';
 import { sanitizeProjectId } from './projectUtils';
 import { normalizeSessionTags } from './sessionUtils';
+import {
+  SCOPED_STORAGE_KEYS,
+  readScopedStorageItem,
+  writeScopedStorageItem,
+} from './scopedStorage';
 
-export const LS_WORKSPACE_RECALL_KEY = 'wesai_workspace_recall_enabled';
+export const LS_WORKSPACE_RECALL_KEY = SCOPED_STORAGE_KEYS.workspaceRecallEnabled;
 
 const STOPWORDS = new Set([
   'a', 'an', 'the', 'and', 'or', 'but', 'if', 'then', 'else', 'when', 'while',
@@ -38,8 +43,7 @@ export interface BuildWorkspaceRecallParams {
 
 export function getWorkspaceRecallEnabled(uid?: string | null): boolean {
   if (typeof window === 'undefined') return true;
-  const scoped = uid ? localStorage.getItem(`${LS_WORKSPACE_RECALL_KEY}_${uid}`) : null;
-  const raw = scoped ?? localStorage.getItem(LS_WORKSPACE_RECALL_KEY);
+  const raw = readScopedStorageItem(window.localStorage, LS_WORKSPACE_RECALL_KEY, uid);
   if (raw === null) return true; // Enabled by default for ChatGPT-style workspace continuity
   return raw === 'true';
 }
@@ -47,10 +51,7 @@ export function getWorkspaceRecallEnabled(uid?: string | null): boolean {
 export function setWorkspaceRecallEnabled(enabled: boolean, uid?: string | null): void {
   if (typeof window === 'undefined') return;
   const value = String(Boolean(enabled));
-  localStorage.setItem(LS_WORKSPACE_RECALL_KEY, value);
-  if (uid) {
-    localStorage.setItem(`${LS_WORKSPACE_RECALL_KEY}_${uid}`, value);
-  }
+  writeScopedStorageItem(window.localStorage, LS_WORKSPACE_RECALL_KEY, uid, value);
 }
 
 export function extractQueryKeywords(query: string): string[] {

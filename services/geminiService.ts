@@ -1,5 +1,5 @@
 import { Message, Attachment, AppMode, GroundingSource, Skill } from '../types';
-import { getCurrentUserIdToken } from './authService';
+import { getCachedCustomInstruction, getCurrentUserIdToken } from './authService';
 import { emitQuotaUpdated } from './quotaService';
 import { buildMemoryPromptContext } from './memoryService';
 import {
@@ -187,7 +187,7 @@ export const streamChatResponse = async (
   onFallback?: (notice: StreamFallbackNotice) => void
 ): Promise<{ text: string; metadata: GroundingSource[]; toolCalls: any[] }> => {
   const customInstruction =
-    typeof window !== 'undefined' ? localStorage.getItem('wesai_custom_instruction') : null;
+    typeof window !== 'undefined' ? getCachedCustomInstruction() || null : null;
   const memoryContext =
     typeof window !== 'undefined'
       ? buildMemoryPromptContext({

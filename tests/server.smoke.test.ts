@@ -74,6 +74,27 @@ test('production server exposes healthz, structured request IDs, validation, and
   assert.equal(notFoundRes.status, 404);
   assert.deepEqual(await notFoundRes.json(), { error: 'Not found' });
 
+  // 3b. Public crawler routes (/robots.txt, /sitemap.xml, /) return 200 and allow indexing
+  const robotsRes = await fetch(`${baseUrl}/robots.txt`);
+  assert.equal(robotsRes.status, 200);
+  assert.match(robotsRes.headers.get('content-type') || '', /text\/plain/i);
+  const robotsTxt = await robotsRes.text();
+  assert.ok(robotsTxt.includes('Allow: /'));
+  assert.ok(robotsTxt.includes('Disallow: /api/'));
+  assert.equal(/^Disallow:\s*\/\s*$/m.test(robotsTxt), false);
+
+  const sitemapRes = await fetch(`${baseUrl}/sitemap.xml`);
+  assert.equal(sitemapRes.status, 200);
+  assert.match(sitemapRes.headers.get('content-type') || '', /application\/xml/i);
+  const sitemapXml = await sitemapRes.text();
+  assert.ok(sitemapXml.includes('/vscode-extension'));
+  assert.equal(sitemapXml.includes('/vscode-extention'), false);
+
+  const homeRes = await fetch(`${baseUrl}/`);
+  assert.equal(homeRes.status, 200);
+  const homeHtml = await homeRes.text();
+  assert.equal(/name=["']robots["'][^>]*noindex/i.test(homeHtml), false);
+
   // 4. Admin access & model override reject unauthenticated callers cleanly
   const adminRes = await fetch(`${baseUrl}/api/admin/access`);
   assert.equal(adminRes.status, 401);

@@ -27,6 +27,7 @@ import { PROJECT_COLOR_META } from '../utils/projectUtils';
 import type { TagSearchEntry } from '../utils/globalSearchUtils';
 import type { BlankSandboxPreset } from '../utils/sandboxModeUtils';
 import type { AutoPickedSkillMeta } from '../hooks/useChatHandler';
+import type { StreamFallbackNotice } from '../services/geminiService';
 import { useWorkspaceLayout } from '../contexts/WorkspaceLayoutContext';
 import { useIsCompactNav, useIsMobile, useIsShortViewport } from '../hooks/useIsMobile';
 import MobileActionMenu from './MobileActionMenu';
@@ -85,6 +86,7 @@ interface ChatInterfaceProps {
   lastAutoPickedSkill?: Skill | null;
   isRoutingSkill?: boolean;
   autoPickedSkillsByMsgId?: Record<string, AutoPickedSkillMeta>;
+  fallbackNoticesByMsgId?: Record<string, StreamFallbackNotice>;
   isLoadingSkills?: boolean;
   onSelectSessionSkill?: (skillId: string | null) => Promise<void>;
   onLockAutoSkill?: (skillId: string) => void;
@@ -157,6 +159,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
   lastAutoPickedSkill = null,
   isRoutingSkill = false,
   autoPickedSkillsByMsgId = {},
+  fallbackNoticesByMsgId = {},
   isLoadingSkills,
   onSelectSessionSkill,
   onLockAutoSkill,
@@ -855,6 +858,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
             bottomRef={bottomRef}
             onScroll={onScroll}
             autoPickedSkillsByMsgId={autoPickedSkillsByMsgId}
+            fallbackNoticesByMsgId={fallbackNoticesByMsgId}
             activeSkillId={activeSkillId}
             onLockAutoSkill={onLockAutoSkill}
             onOpenNinjaGame={onOpenNinjaGame}

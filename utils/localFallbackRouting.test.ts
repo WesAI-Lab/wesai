@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { AppMode } from '../types';
 import {
   executeWithLocalFallback,
+  formatFallbackAttribution,
   isLocalFallbackCapableMode,
   isLocalPrimaryCapableMode,
   isLoopbackHostname,
@@ -175,3 +176,32 @@ test('isLoopbackHostname permits localhost origins and rejects remote production
   assert.equal(isLoopbackHostname(''), false);
   assert.equal(isLoopbackHostname(null), false);
 });
+
+test('formatFallbackAttribution formats human-readable per-message fallback labels', () => {
+  assert.equal(formatFallbackAttribution(null), null);
+  assert.equal(formatFallbackAttribution(undefined), null);
+
+  const quota = formatFallbackAttribution({
+    reason: 'quota_cooldown',
+    fromModel: 'gemini-helium',
+    toModel: 'gemini-3.5-flash-lite',
+  });
+  assert.equal(quota?.label, 'Rate-limit backup · gemini-3.5-flash-lite');
+  assert.match(quota?.title || '', /gemini-helium.*gemini-3.5-flash-lite/);
+
+  const local = formatFallbackAttribution({ reason: 'local_fallback' });
+  assert.equal(local?.label, 'Local llama.cpp (localhost)');
+
+  const groq = formatFallbackAttribution({
+    reason: 'groq_fallback',
+    toModel: 'llama-3.3-70b-versatile',
+  });
+  assert.equal(groq?.label, 'Backup route · llama-3.3-70b-versatile');
+
+  const keyRot = formatFallbackAttribution({
+    reason: 'key_rotation',
+    toModel: 'gemini-helium',
+  });
+  assert.equal(keyRot?.label, 'Key rotation · gemini-helium');
+});
+

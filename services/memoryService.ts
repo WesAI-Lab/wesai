@@ -20,10 +20,16 @@ import { v4 as uuidv4 } from 'uuid';
 import { auth, db, OperationType, handleFirestoreError, trackFirestoreOps } from './firebase';
 import {
   ensureUserProfileDoc,
+  getCachedCustomInstruction,
   getCachedUserProfileFields,
   getCurrentUserIdToken,
   patchCachedUserProfileFields,
 } from './authService';
+import {
+  SCOPED_STORAGE_KEYS,
+  readScopedStorageItem,
+  writeScopedStorageItem,
+} from '../utils/scopedStorage';
 import { getStoredGeminiModelSelection } from '../utils/geminiModelRouting';
 import {
   completeLocalLlamaPrompt,
@@ -76,10 +82,6 @@ export interface MemoryEntry {
   updatedAt: number;
 }
 
-const LS_MEMORIES_KEY = 'wesai_memories_cache';
-const LS_MEMORY_ENABLED_KEY = 'wesai_memory_enabled';
-const LS_MEMORY_AUTO_EXTRACT_KEY = 'wesai_memory_auto_extract';
-const LS_MEMORY_SUMMARY_KEY = 'wesai_memory_summary';
 const DEFAULT_MEMORIES_PAGE_SIZE = 50;
 const MAX_MEMORIES = 100;
 const MAX_MEMORY_LEN = 2000;
@@ -103,49 +105,58 @@ function toMillis(val: unknown): number {
   return Date.now();
 }
 
-function getCacheKey(base: string, uid?: string | null): string {
-  const activeUid = uid || auth.currentUser?.uid;
-  return activeUid ? `${base}_${activeUid}` : base;
+function getWindowStorage(): Storage | null {
+  return typeof window !== 'undefined' ? window.localStorage : null;
+}
+
+function resolveMemoryUid(uid?: string | null): string | null {
+  return uid || auth.currentUser?.uid || null;
 }
 
 export function getCachedMemoryEnabled(uid?: string | null): boolean {
-  if (typeof window === 'undefined') return true;
-  const raw =
-    localStorage.getItem(getCacheKey(LS_MEMORY_ENABLED_KEY, uid)) ??
-    localStorage.getItem(LS_MEMORY_ENABLED_KEY);
+  const raw = readScopedStorageItem(
+    getWindowStorage(),
+    SCOPED_STORAGE_KEYS.memoryEnabled,
+    resolveMemoryUid(uid)
+  );
   return raw === null ? true : raw === 'true';
 }
 
 export function getCachedAutoExtractEnabled(uid?: string | null): boolean {
-  if (typeof window === 'undefined') return true;
-  const raw =
-    localStorage.getItem(getCacheKey(LS_MEMORY_AUTO_EXTRACT_KEY, uid)) ??
-    localStorage.getItem(LS_MEMORY_AUTO_EXTRACT_KEY);
+  const raw = readScopedStorageItem(
+    getWindowStorage(),
+    SCOPED_STORAGE_KEYS.memoryAutoExtract,
+    resolveMemoryUid(uid)
+  );
   return raw === null ? true : raw === 'true';
 }
 
-export function setAutoExtractEnabled(enabled: boolean): void {
-  if (typeof window === 'undefined') return;
-  const uid = auth.currentUser?.uid;
-  localStorage.setItem(getCacheKey(LS_MEMORY_AUTO_EXTRACT_KEY, uid), String(enabled));
-  localStorage.setItem(LS_MEMORY_AUTO_EXTRACT_KEY, String(enabled));
+export function setAutoExtractEnabled(enabled: boolean, uid?: string | null): void {
+  writeScopedStorageItem(
+    getWindowStorage(),
+    SCOPED_STORAGE_KEYS.memoryAutoExtract,
+    resolveMemoryUid(uid),
+    String(enabled)
+  );
 }
 
 export function getCachedMemorySummary(uid?: string | null): string {
-  if (typeof window === 'undefined') return '';
   return (
-    localStorage.getItem(getCacheKey(LS_MEMORY_SUMMARY_KEY, uid)) ??
-    localStorage.getItem(LS_MEMORY_SUMMARY_KEY) ??
-    ''
+    readScopedStorageItem(
+      getWindowStorage(),
+      SCOPED_STORAGE_KEYS.memorySummary,
+      resolveMemoryUid(uid)
+    ) ?? ''
   );
 }
 
 export function getCachedMemories(uid?: string | null): MemoryEntry[] {
-  if (typeof window === 'undefined') return [];
   try {
-    const raw =
-      localStorage.getItem(getCacheKey(LS_MEMORIES_KEY, uid)) ??
-      localStorage.getItem(LS_MEMORIES_KEY);
+    const raw = readScopedStorageItem(
+      getWindowStorage(),
+      SCOPED_STORAGE_KEYS.memories,
+      resolveMemoryUid(uid)
+    );
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed : [];
@@ -155,27 +166,34 @@ export function getCachedMemories(uid?: string | null): MemoryEntry[] {
 }
 
 function persistMemoryCache(entries: MemoryEntry[], uid?: string | null) {
-  if (typeof window === 'undefined') return;
+  const storage = getWindowStorage();
+  if (!storage) return;
   try {
     const json = JSON.stringify(entries.slice(0, MAX_MEMORIES));
-    localStorage.setItem(getCacheKey(LS_MEMORIES_KEY, uid), json);
-    localStorage.setItem(LS_MEMORIES_KEY, json);
-    window.dispatchEvent(new CustomEvent(MEMORIES_CHANGE_EVENT));
+    if (writeScopedStorageItem(storage, SCOPED_STORAGE_KEYS.memories, resolveMemoryUid(uid), json)) {
+      window.dispatchEvent(new CustomEvent(MEMORIES_CHANGE_EVENT));
+    }
   } catch {
     // Ignore storage quota errors
   }
 }
 
 function persistMemoryEnabledCache(enabled: boolean, uid?: string | null) {
-  if (typeof window === 'undefined') return;
-  localStorage.setItem(getCacheKey(LS_MEMORY_ENABLED_KEY, uid), String(enabled));
-  localStorage.setItem(LS_MEMORY_ENABLED_KEY, String(enabled));
+  writeScopedStorageItem(
+    getWindowStorage(),
+    SCOPED_STORAGE_KEYS.memoryEnabled,
+    resolveMemoryUid(uid),
+    String(enabled)
+  );
 }
 
 function persistMemorySummaryCache(summary: string, uid?: string | null) {
-  if (typeof window === 'undefined') return;
-  localStorage.setItem(getCacheKey(LS_MEMORY_SUMMARY_KEY, uid), summary);
-  localStorage.setItem(LS_MEMORY_SUMMARY_KEY, summary);
+  writeScopedStorageItem(
+    getWindowStorage(),
+    SCOPED_STORAGE_KEYS.memorySummary,
+    resolveMemoryUid(uid),
+    summary
+  );
 }
 
 /**
@@ -778,8 +796,7 @@ export async function generateMemorySummary(
   const preferLocal = getLocalLlamaPreference();
   const canLocal = typeof window !== 'undefined' && normalizedMemories.length > 0;
   const customInstruction =
-    options?.customInstruction ??
-    (typeof window !== 'undefined' ? localStorage.getItem('wesai_custom_instruction') || '' : '');
+    options?.customInstruction ?? getCachedCustomInstruction();
   const previousSummary = options?.previousSummary ?? getCachedMemorySummary();
 
   const { result: summaryText } = await executeWithLocalFallback({

@@ -54,7 +54,7 @@ export function getRouteMeta(pathname: string): RouteMeta {
       title: 'VS Code Extension — WesAI',
       description:
         'Download the WesAI VS Code extension starter connected to your WesAI streaming workspace with sidebar chat, editor selection prompts, and diagnostics repair.',
-      canonicalPath: '/vscode-extention',
+      canonicalPath: '/vscode-extension',
       ogType: 'website',
     };
   }
@@ -108,7 +108,7 @@ function renderPublicSsrHeaderHtml(): string {
     <nav aria-label="Primary navigation" style="display:flex;flex-wrap:wrap;gap:20px;font-size:14px;">
       <a href="/#workflows">Workflows</a>
       <a href="/#capabilities">Capabilities</a>
-      <a href="/vscode-extention">VS Code</a>
+      <a href="/vscode-extension">VS Code</a>
       <a href="/privacy">Privacy Policy</a>
       <a href="/terms">Terms of Service</a>
     </nav>
@@ -268,7 +268,7 @@ export function renderSitemapXml(
 
   const routes: Array<{ path: string; changefreq: string; priority: string }> = [
     { path: '/', changefreq: 'weekly', priority: '1.0' },
-    { path: '/vscode-extention', changefreq: 'weekly', priority: '0.8' },
+    { path: '/vscode-extension', changefreq: 'weekly', priority: '0.8' },
     { path: '/privacy', changefreq: 'monthly', priority: '0.7' },
     { path: '/terms', changefreq: 'monthly', priority: '0.5' },
   ];
