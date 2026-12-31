@@ -906,6 +906,7 @@ const InputArea: React.FC<InputAreaProps> = ({
                 <>
                   <div className="relative shrink-0">
                     <div
+                      id="tour-skills-trigger"
                       className={clsx(
                         'flex items-center h-11 lg:h-8 rounded-full transition-colors',
                         isSkillTriggerHighlighted

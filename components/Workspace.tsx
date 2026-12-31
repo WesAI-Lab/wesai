@@ -821,7 +821,19 @@ const WorkspaceInner: React.FC<WorkspaceProps> = ({ user, onSignOut, onSwitchAcc
               </Suspense>
             )}
 
-            <WelcomeTour isOpen={ui.isTourOpen} onComplete={ui.handleTourComplete} />
+            <WelcomeTour
+              isOpen={ui.isTourOpen}
+              onComplete={ui.handleTourComplete}
+              onStartStarterSkill={() => {
+                const starter = resolveSkillById('frontend-ui-builder', customSkills);
+                if (starter) {
+                  void handleUseSkillInChat(starter);
+                } else {
+                  handleOpenSkills();
+                }
+              }}
+              onOpenSkillsLibrary={handleOpenSkills}
+            />
 
             <NinjaGameModal
               isOpen={isNinjaGameOpen}

@@ -78,10 +78,15 @@ describe('skillSuggest', () => {
     );
   });
 
-  it('matches html-tool-architect, technical-writer, and meeting-summarizer intents', () => {
+  it('matches merged frontend-ui-builder, technical-writer, and meeting-summarizer intents', () => {
     assert.equal(
       suggestSkillForPrompt('Build an interactive html calculator for loans', SKILL_TEMPLATES)?.id,
-      'html-tool-architect'
+      'frontend-ui-builder'
+    );
+    // Legacy active ID suppresses suggesting its canonical replacement
+    assert.equal(
+      suggestSkillForPrompt('Build an interactive html calculator for loans', SKILL_TEMPLATES, 'html-tool-architect'),
+      null
     );
     assert.equal(
       suggestSkillForPrompt('Please draft a readme documentation spec for this API', SKILL_TEMPLATES)?.id,
@@ -121,6 +126,34 @@ describe('skillSuggest', () => {
     assert.equal(
       suggestSkillForPrompt('Convert this React app to app.manifest.json', SKILL_TEMPLATES)?.id,
       'sandbox-app-builder'
+    );
+  });
+
+  it('suggests data-spreadsheet-analyst for sheets, CSV, KPI, financial, and chart prompts', () => {
+    assert.equal(
+      suggestSkillForPrompt('Build an Excel formula using XLOOKUP for regional sales', SKILL_TEMPLATES)?.id,
+      'data-spreadsheet-analyst'
+    );
+    assert.equal(
+      suggestSkillForPrompt('Clean this messy csv export and flag duplicates', SKILL_TEMPLATES)?.id,
+      'data-spreadsheet-analyst'
+    );
+    assert.equal(
+      suggestSkillForPrompt('Analyze these monthly KPIs and explain variance drivers', SKILL_TEMPLATES)?.id,
+      'data-spreadsheet-analyst'
+    );
+    assert.equal(
+      suggestSkillForPrompt('Model our 12-month runway and unit economics', SKILL_TEMPLATES)?.id,
+      'data-spreadsheet-analyst'
+    );
+    assert.equal(
+      suggestSkillForPrompt('Which chart should I use for cohort retention trends?', SKILL_TEMPLATES)?.id,
+      'data-spreadsheet-analyst'
+    );
+    // Keep SQL queries routed to sql-data-helper
+    assert.equal(
+      suggestSkillForPrompt('Please optimize this sql query with an inner join on postgres.', SKILL_TEMPLATES)?.id,
+      'sql-data-helper'
     );
   });
 

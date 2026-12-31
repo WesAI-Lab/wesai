@@ -1,7 +1,7 @@
 
 import React, { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { X, ChevronRight, ChevronLeft, Map, Check } from 'lucide-react';
+import { X, ChevronRight, Layers, Map, Check, Code2 } from 'lucide-react';
 import clsx from 'clsx';
 import { useDialogFocus } from '../hooks/useDialogFocus';
 
@@ -10,51 +10,77 @@ interface Step {
   title: string;
   content: string;
   position?: 'top' | 'bottom' | 'left' | 'right' | 'center';
+  showStarterActions?: boolean;
 }
 
 const TOUR_STEPS: Step[] = [
   {
-    title: "Welcome to WesAI",
-    content: "WesAI is your AI workspace for deep work. This interface is designed for high-velocity reasoning, content creation, and system building. Let's get you oriented.",
-    position: 'center'
+    title: 'Welcome to WesAI',
+    content:
+      'Your workspace for deep reasoning, structured data analysis, and live browser sandboxes. Here is a quick 60-second look at the core flow.',
+    position: 'center',
   },
   {
     targetId: 'tour-input-container',
-    title: "The Command Capsule",
-    content: "This is your primary interface. Type natural language commands, paste code, or drag-and-drop images and text files here to begin.",
-    position: 'top'
+    title: 'The Command Capsule',
+    content:
+      'Type prompts, paste code or CSVs, or drag-and-drop documents and images right here. Type / for quick commands.',
+    position: 'top',
+  },
+  {
+    targetId: 'tour-skills-trigger',
+    title: 'Skills & Auto Mode',
+    content:
+      'Pick from 14 sandbox-ready built-in skills—including Interactive UI & Tool Builder, Sandbox App Builder (app.manifest.json), and Data & Spreadsheet Analyst—or switch on Auto so WesAI picks per turn.',
+    position: 'top',
   },
   {
     targetId: 'tour-mode-selector',
-    title: "Multimodal Engine",
-    content: "Click the '+' to switch specialized modes: Standard Chat, Deep Reasoning (Thinking), Image Generation, Video Analysis, or Web Search.",
-    position: 'top'
+    title: 'Multimodal Engine',
+    content:
+      'Click the + menu to switch modes across Standard Chat, Deep Reasoning (Think), cited Web Search, Image Generation, Video Analysis, or Live Voice.',
+    position: 'top',
   },
   {
     targetId: 'tour-sidebar',
-    title: "Knowledge Base",
-    content: "Your conversation history lives here. Create new threads for different projects or search through past insights. Data is synced securely.",
-    position: 'right'
+    title: 'History, Projects & Artifacts',
+    content:
+      'Your threads, saved HTML/React artifacts, reusable templates, and account-isolated memory stay organized here across sessions.',
+    position: 'right',
   },
   {
-    targetId: 'tour-settings',
-    title: "Account & Settings",
-    content: "Manage your profile photo, switch between light and dark themes, customize instructions, export chats, or jump into Personal Intelligence.",
-    position: 'right'
-  }
+    title: 'Ready for Your First Sandbox Run',
+    content:
+      'Jump straight into a runnable HTML tool starter, browse all 14 built-in skills, or finish and explore at your own pace.',
+    position: 'center',
+    showStarterActions: true,
+  },
 ];
 
 interface WelcomeTourProps {
   onComplete: () => void;
   isOpen: boolean;
+  onStartStarterSkill?: () => void;
+  onOpenSkillsLibrary?: () => void;
 }
 
-const WelcomeTour: React.FC<WelcomeTourProps> = ({ onComplete, isOpen }) => {
+const WelcomeTour: React.FC<WelcomeTourProps> = ({
+  onComplete,
+  isOpen,
+  onStartStarterSkill,
+  onOpenSkillsLibrary,
+}) => {
   const [currentStep, setCurrentStep] = useState(0);
   const [targetRect, setTargetRect] = useState<DOMRect | null>(null);
   const [windowSize, setWindowSize] = useState({ w: 0, h: 0 });
   const [tooltipSize, setTooltipSize] = useState({ w: 320, h: 0 });
   const tooltipRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (isOpen) {
+      setCurrentStep(0);
+    }
+  }, [isOpen]);
 
   // Handle window resize to update spotlight
   useEffect(() => {
@@ -116,19 +142,34 @@ const WelcomeTour: React.FC<WelcomeTourProps> = ({ onComplete, isOpen }) => {
   const step = TOUR_STEPS[currentStep];
   const isLastStep = currentStep === TOUR_STEPS.length - 1;
 
-  const handleNext = () => {
+  const handleNext = useCallback(() => {
     if (isLastStep) {
-        onComplete();
+      onComplete();
     } else {
-        setCurrentStep(prev => prev + 1);
+      setCurrentStep((prev) => prev + 1);
     }
-  };
+  }, [isLastStep, onComplete]);
 
-  const handleBack = () => {
+  const handleBack = useCallback(() => {
     if (currentStep > 0) {
-        setCurrentStep(prev => prev - 1);
+      setCurrentStep((prev) => prev - 1);
     }
-  };
+  }, [currentStep]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleArrowKeys = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        handleNext();
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        handleBack();
+      }
+    };
+    window.addEventListener('keydown', handleArrowKeys);
+    return () => window.removeEventListener('keydown', handleArrowKeys);
+  }, [isOpen, handleNext, handleBack]);
 
   // Calculate Tooltip Position
   const getTooltipStyle = () => {
@@ -222,9 +263,8 @@ const WelcomeTour: React.FC<WelcomeTourProps> = ({ onComplete, isOpen }) => {
 
       {/* Interactive Tooltip Layer */}
       <div className="absolute inset-0 pointer-events-auto">
-          {/* Click outside to skip? Maybe better to block interaction to force tour */}
           <div 
-            className="absolute transition-all duration-500 ease-out"
+            className="absolute transition-all duration-300 ease-out motion-reduce:transition-none"
             style={getTooltipStyle()}
           >
              <div
@@ -233,34 +273,68 @@ const WelcomeTour: React.FC<WelcomeTourProps> = ({ onComplete, isOpen }) => {
                role="dialog"
                aria-modal="true"
                aria-labelledby="tour-step-title"
-               className="modal-surface w-[min(320px,calc(100vw-2rem))] max-h-[calc(100dvh-2rem)] overflow-hidden flex flex-col animate-in fade-in zoom-in-95 duration-300 outline-none"
+               className="modal-surface w-[min(340px,calc(100vw-2rem))] max-h-[calc(100dvh-2rem)] overflow-hidden flex flex-col animate-in fade-in zoom-in-95 duration-200 motion-reduce:animate-none outline-none"
              >
                 
-                {/* Header Image/Icon Area */}
+                {/* Header Icon Area */}
                 <div className="shrink-0 bg-accent-gradient-soft p-6 pb-4 border-b border-zinc-100 dark:border-white/5">
                     <div className="flex items-start justify-between">
                         <div className="p-2 rounded-lg bg-white dark:bg-white/10 shadow-sm text-accent-ink">
-                             <Map size={20} />
+                             <Map size={20} aria-hidden="true" />
                         </div>
                         <button 
+                            type="button"
                             onClick={onComplete} 
-                            className="text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-colors"
+                            className="p-1 rounded-md text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-colors"
                             aria-label="Close tour"
                         >
-                            <X size={16} />
+                            <X size={16} aria-hidden="true" />
                         </button>
                     </div>
-                    <h2 id="tour-step-title" className="mt-4 text-lg font-bold text-zinc-900 dark:text-white leading-tight">
+                    <p className="mt-3 text-xs font-mono tabular-nums text-zinc-500 dark:text-zinc-400">
+                      Step {currentStep + 1} of {TOUR_STEPS.length}
+                    </p>
+                    <h2 id="tour-step-title" className="mt-1 text-lg font-bold text-zinc-900 dark:text-white leading-tight">
                         {step.title}
                     </h2>
                 </div>
 
                 {/* Content */}
-                <div className="p-6 pt-4 overflow-y-auto min-h-0 custom-scrollbar" aria-live="polite" aria-atomic="true">
-                    <span className="sr-only">Step {currentStep + 1} of {TOUR_STEPS.length}: {step.title}. </span>
+                <div className="p-6 pt-4 overflow-y-auto min-h-0 custom-scrollbar space-y-4" aria-live="polite" aria-atomic="true">
                     <p className="text-sm text-zinc-600 dark:text-zinc-300 leading-relaxed">
                         {step.content}
                     </p>
+
+                    {step.showStarterActions && (onStartStarterSkill || onOpenSkillsLibrary) && (
+                      <div className="flex flex-col gap-2 pt-1">
+                        {onStartStarterSkill && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onComplete();
+                              onStartStarterSkill();
+                            }}
+                            className="min-h-[42px] inline-flex items-center justify-center gap-2 rounded-lg bg-accent-gradient px-3.5 py-2 text-xs font-semibold hover:opacity-90 transition-opacity"
+                          >
+                            <Code2 size={14} aria-hidden="true" />
+                            <span>Start Interactive Tool Builder</span>
+                          </button>
+                        )}
+                        {onOpenSkillsLibrary && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onComplete();
+                              onOpenSkillsLibrary();
+                            }}
+                            className="min-h-[42px] inline-flex items-center justify-center gap-2 rounded-lg border border-zinc-200 dark:border-white/15 bg-white dark:bg-white/[0.04] px-3.5 py-2 text-xs font-medium text-zinc-800 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-white/[0.08] transition-colors"
+                          >
+                            <Layers size={14} aria-hidden="true" />
+                            <span>Browse 14 Built-in Skills</span>
+                          </button>
+                        )}
+                      </div>
+                    )}
                 </div>
 
                 {/* Footer Controls */}

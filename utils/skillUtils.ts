@@ -92,6 +92,16 @@ export function sanitizeSkillDraft(input: SkillDraftInput): SanitizedSkillDraft 
   };
 }
 
+export const LEGACY_SKILL_ID_ALIASES: Readonly<Record<string, string>> = {
+  'html-tool-architect': 'frontend-ui-builder',
+};
+
+export function resolveSkillIdAlias(skillId: string | null | undefined): string {
+  const cleanId = sanitizeSkillId(skillId);
+  if (!cleanId) return '';
+  return LEGACY_SKILL_ID_ALIASES[cleanId] ?? cleanId;
+}
+
 export function resolveSkillById(
   skillId: string | null | undefined,
   customSkills: readonly Skill[],
@@ -99,11 +109,17 @@ export function resolveSkillById(
 ): Skill | null {
   const cleanId = sanitizeSkillId(skillId);
   if (!cleanId || cleanId === AUTO_SKILL_ID) return null;
-  return (
-    customSkills.find((s) => s.id === cleanId) ||
-    builtInSkills.find((s) => s.id === cleanId) ||
-    null
-  );
+  const directCustom = customSkills.find((s) => s.id === cleanId);
+  if (directCustom) return directCustom;
+
+  const directBuiltIn = builtInSkills.find((s) => s.id === cleanId);
+  if (directBuiltIn) return directBuiltIn;
+
+  const aliasedId = LEGACY_SKILL_ID_ALIASES[cleanId];
+  if (aliasedId) {
+    return builtInSkills.find((s) => s.id === aliasedId) || null;
+  }
+  return null;
 }
 
 export function filterSkills(

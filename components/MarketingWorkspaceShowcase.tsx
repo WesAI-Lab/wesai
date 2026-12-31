@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
 import {
   Brain,
@@ -6,13 +6,15 @@ import {
   Eye,
   FileSpreadsheet,
   Globe,
+  Layers,
   Mic,
   MicOff,
   SlidersHorizontal,
 } from 'lucide-react';
 import heroWorkspaceVisual from '../src/assets/images/hero_wesai_workspace_1798444393886.jpg';
+import SkillsSandboxStage from './marketing/SkillsSandboxStage';
 
-type WorkflowMode = 'chat' | 'artifacts' | 'docs' | 'voice';
+type WorkflowMode = 'skills' | 'chat' | 'artifacts' | 'docs' | 'voice';
 type ChatSubMode = 'fast' | 'think' | 'search';
 type ArtifactView = 'preview' | 'code';
 type DocSampleId = 'audit' | 'sheet';
@@ -69,7 +71,7 @@ const ARTIFACT_SNIPPET = `export function calculateTokenRunRate(dailyPrompts: nu
 }`;
 
 export const MarketingWorkspaceShowcase: React.FC = () => {
-  const [mode, setMode] = useState<WorkflowMode>('chat');
+  const [mode, setMode] = useState<WorkflowMode>('skills');
   const [chatSubMode, setChatSubMode] = useState<ChatSubMode>('think');
   const [artifactView, setArtifactView] = useState<ArtifactView>('preview');
   const [dailyPrompts, setDailyPrompts] = useState<number>(40);
@@ -83,6 +85,57 @@ export const MarketingWorkspaceShowcase: React.FC = () => {
   ]);
   const [heroImgFailed, setHeroImgFailed] = useState<boolean>(false);
 
+  const stageRef = useRef<HTMLDivElement>(null);
+  const rafRef = useRef<number | null>(null);
+  const tiltEnabledRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const finePointer = window.matchMedia('(pointer: fine)');
+    const sync = () => {
+      tiltEnabledRef.current = !reduced.matches && finePointer.matches;
+      if (!tiltEnabledRef.current && stageRef.current) {
+        stageRef.current.style.transform = '';
+      }
+    };
+    sync();
+    reduced.addEventListener?.('change', sync);
+    finePointer.addEventListener?.('change', sync);
+    return () => {
+      reduced.removeEventListener?.('change', sync);
+      finePointer.removeEventListener?.('change', sync);
+      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+    };
+  }, []);
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!tiltEnabledRef.current || e.pointerType !== 'mouse' || !stageRef.current) return;
+    // Skip tilt when actively interacting with range sliders or inputs
+    if ((e.target as HTMLElement)?.closest('input, button, a')) return;
+    const rect = stageRef.current.getBoundingClientRect();
+    const nx = (e.clientX - rect.left) / Math.max(1, rect.width) - 0.5;
+    const ny = (e.clientY - rect.top) / Math.max(1, rect.height) - 0.5;
+    const rotateY = nx * 4.5;
+    const rotateX = ny * -3.5;
+
+    if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+    rafRef.current = requestAnimationFrame(() => {
+      if (!stageRef.current) return;
+      stageRef.current.style.transform = `perspective(1200px) rotateX(${rotateX.toFixed(2)}deg) rotateY(${rotateY.toFixed(2)}deg) translate3d(0, -2px, 0)`;
+    });
+  };
+
+  const handlePointerLeave = () => {
+    if (rafRef.current !== null) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    if (stageRef.current) {
+      stageRef.current.style.transform = 'perspective(1200px) rotateX(0deg) rotateY(0deg) translate3d(0, 0, 0)';
+    }
+  };
+
   const activeChat = CHAT_PRESETS[chatSubMode];
   const monthlyTokens = dailyPrompts * 30 * avgTokens;
   const estimatedPayloadMb = ((monthlyTokens * 4) / 1_000_000).toFixed(1);
@@ -94,7 +147,12 @@ export const MarketingWorkspaceShowcase: React.FC = () => {
   };
 
   return (
-    <div className="flex-1 flex flex-col rounded-2xl border border-zinc-800/90 bg-[#0a0b0e] text-zinc-100 shadow-xl overflow-hidden">
+    <div
+      ref={stageRef}
+      onPointerMove={handlePointerMove}
+      onPointerLeave={handlePointerLeave}
+      className="flex-1 flex flex-col rounded-2xl border border-zinc-800/90 bg-[#0a0b0e] text-zinc-100 shadow-xl overflow-hidden transition-transform duration-200 ease-out will-change-transform motion-reduce:transition-none motion-reduce:transform-none"
+    >
       {/* Bespoke Obsidian Architectural Header Strip */}
       <div className="relative h-28 sm:h-32 w-full overflow-hidden border-b border-white/10 bg-gradient-to-br from-[#0f1715] via-[#0a0b0e] to-[#0d1117]">
         {!heroImgFailed ? (
@@ -126,7 +184,7 @@ export const MarketingWorkspaceShowcase: React.FC = () => {
             </span>
           </div>
           <span className="font-mono tabular-nums text-[11px] text-zinc-400 whitespace-nowrap">
-            4 Modes
+            5 Modes · 14 Skills
           </span>
         </div>
       </div>
@@ -140,6 +198,7 @@ export const MarketingWorkspaceShowcase: React.FC = () => {
         >
           {(
             [
+              { id: 'skills', label: 'Skills & Sandbox', icon: Layers },
               { id: 'chat', label: 'Chat & Search', icon: Globe },
               { id: 'artifacts', label: 'HTML & Code', icon: Code2 },
               { id: 'docs', label: 'Docs & Sheets', icon: FileSpreadsheet },
@@ -156,7 +215,7 @@ export const MarketingWorkspaceShowcase: React.FC = () => {
                 aria-selected={isActive}
                 onClick={() => setMode(item.id)}
                 className={clsx(
-                  'min-h-[44px] sm:min-h-0 inline-flex flex-1 min-w-fit items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 transition-colors',
+                  'min-h-[44px] sm:min-h-0 inline-flex flex-1 min-w-fit items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#34d399]',
                   isActive
                     ? 'bg-white text-[#0a0b0e] shadow-sm'
                     : 'text-zinc-400 hover:text-white hover:bg-white/[0.04]'
@@ -172,8 +231,10 @@ export const MarketingWorkspaceShowcase: React.FC = () => {
 
       {/* Interactive Stage Body */}
       <div className="flex-1 p-4 sm:p-5 flex flex-col justify-between gap-4">
+        {mode === 'skills' && <SkillsSandboxStage />}
+
         {mode === 'chat' && (
-          <div className="space-y-3.5">
+          <div className="space-y-3.5 animate-in fade-in slide-in-from-bottom-1 duration-200 motion-reduce:animate-none">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-1 rounded-md border border-white/10 bg-[#12141a] p-0.5">
                 {(['fast', 'think', 'search'] as const).map((sub) => (

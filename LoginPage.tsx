@@ -42,8 +42,8 @@ const CAPABILITIES: CapabilityCard[] = [
     span: 'md:col-span-7',
     icon: Code2,
     title: 'Interactive HTML, SVG & Code Artifacts',
-    body: 'Generate single-file calculators, data dashboards, SVG diagrams, CSV tables, and typed code beside your conversation thread—complete with sandboxed live preview, revision history, and side-by-side diffs.',
-    specLabel: 'Split-pane live preview · Diff history',
+    body: 'Generate single-file HTML calculators, data dashboards, SVG diagrams, CSV tables, and multi-file React app.manifest.json apps beside your thread—complete with sandboxed live preview, revision history, and side-by-side diffs.',
+    specLabel: 'HTML · SVG · app.manifest.json · Diff history',
     imageSrc: artifactsFrameVisual,
     imageAlt: 'Obsidian glass planes representing WesAI split-pane code and HTML artifacts',
   },
@@ -70,8 +70,8 @@ const CAPABILITIES: CapabilityCard[] = [
     span: 'md:col-span-7',
     icon: Mic,
     title: 'Real-Time Live Voice & Controlled Memory',
-    body: 'Hold low-latency bidirectional voice sessions over WebSockets, equip reusable workflow skills, and manage personal memory facts with one-click JSON export and full deletion.',
-    specLabel: 'Live PCM audio · Reusable skills · JSON export',
+    body: 'Hold low-latency bidirectional voice sessions over WebSockets, switch among 14 sandbox-ready built-in skills (or let Auto pick), and manage personal memory facts with one-click JSON export and full deletion.',
+    specLabel: 'Live PCM audio · 14 skills · Auto routing',
     imageSrc: voiceNeuralVisual,
     imageAlt: 'Concentric acoustic glass rings representing WesAI real-time voice sessions',
   },
@@ -174,9 +174,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
               </h1>
 
               <p className="mt-5 max-w-[58ch] text-base text-zinc-600 dark:text-zinc-300 leading-relaxed">
-                Work across reasoning chat, cited web search, runnable HTML artifacts, office
-                documents, spreadsheets, and Live voice streaming—isolated per Google account with
-                zero data selling.
+                Work across reasoning chat, cited web search, 14 sandbox-ready skills, runnable
+                HTML and React artifacts, spreadsheets, and Live voice streaming—isolated per Google
+                account with zero data selling.
               </p>
 
               {error && (

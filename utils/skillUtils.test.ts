@@ -12,6 +12,7 @@ import {
   filterSkills,
   isAutoSkillMode,
   resolveSkillById,
+  resolveSkillIdAlias,
   sanitizeSkillDraft,
   sanitizeSkillId,
 } from './skillUtils';
@@ -71,19 +72,62 @@ describe('skillUtils', () => {
     assert.equal(resolveSkillById('code-reviewer', custom)?.name, 'Code Reviewer');
     assert.equal(resolveSkillById('auto', custom), null);
     assert.equal(resolveSkillById('deleted-skill', custom), null);
+
+    // Legacy ID alias maps retired html-tool-architect safely to frontend-ui-builder
+    assert.equal(resolveSkillIdAlias('html-tool-architect'), 'frontend-ui-builder');
+    assert.equal(resolveSkillIdAlias('code-reviewer'), 'code-reviewer');
+    assert.equal(resolveSkillIdAlias('../invalid'), '');
+    assert.equal(resolveSkillById('html-tool-architect', custom)?.id, 'frontend-ui-builder');
+    assert.equal(resolveSkillById('html-tool-architect', custom)?.name, 'Interactive UI & Tool Builder');
+
+    // A user custom skill with the exact legacy ID still wins over the built-in alias
+    const customLegacy: Skill = {
+      id: 'html-tool-architect',
+      name: 'My Custom Tool Builder',
+      description: 'Overrides alias',
+      category: 'custom',
+      instructions: 'Custom rules.',
+    };
+    assert.equal(resolveSkillById('html-tool-architect', [customLegacy])?.name, 'My Custom Tool Builder');
   });
 
   it('filters built-in templates cleanly by category and search query', () => {
     const ids = new Set(SKILL_TEMPLATES.map((s) => s.id));
     assert.equal(ids.size, SKILL_TEMPLATES.length);
+    assert.equal(SKILL_TEMPLATES.length, 14);
+    assert.equal(ids.has('html-tool-architect'), false);
+    assert.equal(ids.has('frontend-ui-builder'), true);
 
     const codingOnly = filterSkills(SKILL_TEMPLATES, { category: 'coding' });
-    assert.ok(codingOnly.length >= 7);
+    assert.equal(codingOnly.length, 8);
     assert.ok(codingOnly.every((s) => s.category === 'coding'));
+
+    const productivityOnly = filterSkills(SKILL_TEMPLATES, { category: 'productivity' });
+    assert.equal(productivityOnly.length, 1);
 
     const sqlMatch = filterSkills(SKILL_TEMPLATES, { query: 'CTE' });
     assert.equal(sqlMatch.length, 1);
     assert.equal(sqlMatch[0].id, 'sql-data-helper');
+  });
+
+  it('includes sandbox-runnable guidance across technical and analysis built-in skills', () => {
+    const expectedSandboxSkills = [
+      'code-reviewer',
+      'bug-investigator',
+      'frontend-ui-builder',
+      'js-ts-sandbox',
+      'sandbox-app-builder',
+      'svg-motion-artist',
+      'unit-test-writer',
+      'perf-refactor-coach',
+      'sql-data-helper',
+      'data-spreadsheet-analyst',
+    ];
+    for (const id of expectedSandboxSkills) {
+      const skill = resolveSkillById(id, []);
+      assert.ok(skill, `Missing skill ${id}`);
+      assert.match(skill.instructions, /sandbox|app\.manifest\.json/i, `Expected sandbox guidance in ${id}`);
+    }
   });
 
   it('clones a template into an editable custom skill draft', () => {

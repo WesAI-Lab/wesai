@@ -1,5 +1,5 @@
 import type { Skill } from '../types';
-import { AUTO_SKILL_ID } from './skillUtils';
+import { AUTO_SKILL_ID, resolveSkillIdAlias } from './skillUtils';
 
 interface SkillIntentRule {
   skillId: string;
@@ -68,6 +68,41 @@ const TEMPLATE_INTENT_RULES: SkillIntentRule[] = [
     priority: 10,
   },
   {
+    skillId: 'data-spreadsheet-analyst',
+    keywords: [
+      'google sheets',
+      'excel formula',
+      'spreadsheet formula',
+      'spreadsheet model',
+      'xlookup',
+      'arrayformula',
+      'sumifs',
+      'pivot table',
+      'clean this csv',
+      'messy csv',
+      'csv cleanup',
+      'kpi analysis',
+      'cohort analysis',
+      'retention analysis',
+      'variance analysis',
+      'unit economics',
+      'runway model',
+      'financial model',
+      'sensitivity table',
+      'break-even',
+      'which chart',
+      'best chart',
+    ],
+    patterns: [
+      /\b(build|write|create|fix)\s+(an?\s+)?(excel|google\s+sheets?|spreadsheet)\s+(formula|model|sheet|tracker|template)\b/i,
+      /\b(clean|dedupe|deduplicate|audit|normalize)\s+(this|my|the)?\s*(csv|excel|spreadsheet|dataset|export)\b/i,
+      /\b(analyze|summarize|explain)\s+(?:(these|this|my|the|our)\s+)?(?:[a-z0-9-]+\s+){0,2}(kpis?|metrics?|cohorts?|retention|funnel|revenue|spreadsheet|csv)\b/i,
+      /\b(model|forecast|project)\s+(our|my|the|a)?\s*(\d+[-\s]?month\s+)?(runway|cash\s*flow|revenue|unit economics|break-even|budget|financials?)\b/i,
+      /\b(which|what|best)\s+chart(\s+type)?\s+(should|to|for)\b/i,
+    ],
+    priority: 9,
+  },
+  {
     skillId: 'technical-writer',
     keywords: [
       'api doc',
@@ -128,7 +163,7 @@ const TEMPLATE_INTENT_RULES: SkillIntentRule[] = [
     priority: 10,
   },
   {
-    skillId: 'html-tool-architect',
+    skillId: 'frontend-ui-builder',
     keywords: [
       'interactive tool',
       'single file app',
@@ -137,13 +172,6 @@ const TEMPLATE_INTENT_RULES: SkillIntentRule[] = [
       'interactive widget',
       'standalone html',
       'single-file web app',
-    ],
-    patterns: [/\b(build|create|generate)\s+(an?\s+)?(interactive|html|single-file)\s+(tool|app|widget|dashboard|calculator|visualizer)\b/i],
-    priority: 9,
-  },
-  {
-    skillId: 'frontend-ui-builder',
-    keywords: [
       'ui prototype',
       'landing page',
       'responsive layout',
@@ -153,8 +181,11 @@ const TEMPLATE_INTENT_RULES: SkillIntentRule[] = [
       'modal dialog',
       'pricing card',
     ],
-    patterns: [/\b(build|design|prototype|create)\s+(a\s+)?(responsive|modern|clean)?\s*(ui|layout|page|card|form|modal|navbar)\b/i],
-    priority: 8,
+    patterns: [
+      /\b(build|create|generate)\s+(an?\s+)?(interactive|html|single-file)\s+(tool|app|widget|dashboard|calculator|visualizer)\b/i,
+      /\b(build|design|prototype|create)\s+(a\s+)?(responsive|modern|clean)?\s*(ui|layout|page|card|form|modal|navbar)\b/i,
+    ],
+    priority: 9,
   },
   {
     skillId: 'js-ts-sandbox',
@@ -325,11 +356,13 @@ export function suggestSkillForPrompt(
     }
   }
 
+  const normalizedActiveSkillId = resolveSkillIdAlias(currentActiveSkillId);
+
   // 2. Check template intent rules
   let bestMatch: { rule: SkillIntentRule; score: number } | null = null;
 
   for (const rule of TEMPLATE_INTENT_RULES) {
-    if (rule.skillId === currentActiveSkillId) continue;
+    if (rule.skillId === currentActiveSkillId || rule.skillId === normalizedActiveSkillId) continue;
 
     let score = 0;
 
@@ -359,7 +392,7 @@ export function suggestSkillForPrompt(
 
   if (bestMatch && bestMatch.score >= 10) {
     const matched = allSkills.find((s) => s.id === bestMatch!.rule.skillId);
-    if (matched && matched.id !== currentActiveSkillId) {
+    if (matched && matched.id !== currentActiveSkillId && matched.id !== normalizedActiveSkillId) {
       return matched;
     }
   }
