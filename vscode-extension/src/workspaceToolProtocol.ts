@@ -33,6 +33,34 @@ export interface WorkspaceToolResult {
 export const DEFAULT_MAX_TOOL_ROUNDS = 6;
 export const DEFAULT_READ_FILE_MAX_CHARS = 100_000;
 export const DEFAULT_GIT_DIFF_MAX_CHARS = 60_000;
+export const LIGHTWEIGHT_CHAT_CONTEXT_CHARS = 20_000;
+
+export function pruneOlderToolResults(
+  history: ReadonlyArray<{ role: 'user' | 'model'; content: string; type: 'text' | 'error' }>,
+  keepFullLatestCount = 1
+): Array<{ role: 'user' | 'model'; content: string; type: 'text' | 'error' }> {
+  const toolResultMsgIndices: number[] = [];
+  for (let i = 0; i < history.length; i++) {
+    if (history[i].role === 'user' && history[i].content.includes('<wesai_tool_result ')) {
+      toolResultMsgIndices.push(i);
+    }
+  }
+  const cutoffIdx = Math.max(0, toolResultMsgIndices.length - Math.max(0, keepFullLatestCount));
+  const indicesToPrune = new Set(toolResultMsgIndices.slice(0, cutoffIdx));
+  if (indicesToPrune.size === 0) {
+    return history.map((item) => ({ ...item }));
+  }
+
+  return history.map((item, idx) => {
+    if (!indicesToPrune.has(idx)) return { ...item };
+    const pruned = item.content.replace(
+      /<wesai_tool_result\s+tool="([^"]+)"\s+status="([^"]+)"\s+summary="([^"]*)">[\s\S]*?<\/wesai_tool_result>/gi,
+      (_match, tool, status, summary) =>
+        `<wesai_tool_result tool="${tool}" status="${status}" summary="${summary}">\n[Output pruned from earlier round to save context tokens. Re-run ${tool} only if you still need exact lines.]\n</wesai_tool_result>`
+    );
+    return { ...item, content: pruned };
+  });
+}
 
 export const DEFAULT_IGNORED_WORKSPACE_DIRS = new Set([
   'node_modules',

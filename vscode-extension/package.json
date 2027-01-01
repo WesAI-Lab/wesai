@@ -169,7 +169,12 @@
         "wesai.enableWorkspaceTools": {
           "type": "boolean",
           "default": true,
-          "description": "Allow WesAI to automatically call read-only workspace tools (list_files, read_file, search_text, get_diagnostics, git_status, git_diff) to inspect your repo."
+          "description": "Allow Code Tools mode to call read-only workspace tools (list_files, read_file, search_text, get_diagnostics, git_status, git_diff). Chat mode keeps tools off until toggled on in the composer."
+        },
+        "wesai.injectPersonalMemory": {
+          "type": "boolean",
+          "default": false,
+          "description": "Include saved WesAI personal memories and web profile instructions in VS Code prompts. Disabled by default so WesAI stays focused on code while Google sign-in continues tracking usage limits."
         },
         "wesai.maxToolRounds": {
           "type": "number",

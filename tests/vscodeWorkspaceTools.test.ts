@@ -6,6 +6,7 @@ import {
   isIgnoredWorkspaceRelativePath,
   normalizeSafeRelativePath,
   parseToolCalls,
+  pruneOlderToolResults,
   sliceLinesWithNumbers,
   stripToolBlocksForDisplay,
   truncateWithNotice,
@@ -97,4 +98,29 @@ test('formatToolCallSummary, formatToolResultsMessage, and truncateWithNotice fo
   assert.equal(capped.truncated, true);
   assert.ok(capped.text.startsWith('abcd'));
   assert.ok(capped.text.includes('[capped]'));
+});
+
+test('pruneOlderToolResults trims earlier tool dumps while preserving the latest round', () => {
+  const history = [
+    { role: 'user' as const, content: 'Fix bug', type: 'text' as const },
+    { role: 'model' as const, content: '<wesai_tool>{"tool":"read_file","args":{"path":"a.ts"}}</wesai_tool>', type: 'text' as const },
+    {
+      role: 'user' as const,
+      content: '<wesai_tool_result tool="read_file" status="ok" summary="L1-L200/200">\nVERY_LONG_OLD_DUMP\n</wesai_tool_result>',
+      type: 'text' as const,
+    },
+    { role: 'model' as const, content: '<wesai_tool>{"tool":"read_file","args":{"path":"b.ts"}}</wesai_tool>', type: 'text' as const },
+    {
+      role: 'user' as const,
+      content: '<wesai_tool_result tool="read_file" status="ok" summary="L1-L50/50">\nFRESH_LATEST_DUMP\n</wesai_tool_result>',
+      type: 'text' as const,
+    },
+  ];
+
+  const pruned = pruneOlderToolResults(history, 1);
+  assert.ok(!pruned[2].content.includes('VERY_LONG_OLD_DUMP'));
+  assert.ok(pruned[2].content.includes('Output pruned from earlier round'));
+  assert.ok(pruned[4].content.includes('FRESH_LATEST_DUMP'));
+  // Original array must stay immutable
+  assert.ok(history[2].content.includes('VERY_LONG_OLD_DUMP'));
 });

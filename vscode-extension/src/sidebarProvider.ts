@@ -29,7 +29,9 @@ import {
   DEFAULT_MAX_TOOL_ROUNDS,
   formatToolCallSummary,
   formatToolResultsMessage,
+  LIGHTWEIGHT_CHAT_CONTEXT_CHARS,
   parseToolCalls,
+  pruneOlderToolResults,
   stripToolBlocksForDisplay,
   WORKSPACE_TOOL_SYSTEM_PROMPT,
   type WorkspaceToolResult,
@@ -64,6 +66,7 @@ interface LastRequestState {
   mode: WesAIMode;
   editorCtx?: EditorContextPayload;
   openTabsCtx?: OpenTabFilePayload[];
+  useTools?: boolean;
 }
 
 const MAX_CUSTOM_INSTRUCTIONS_CHARS = 4000;
@@ -151,7 +154,8 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
         const editorCtx = rawCtx && !rawCtx.excludedByFilter ? rawCtx : undefined;
         const openTabsCtx =
           selectedTabUris.length > 0 ? await this.readSelectedOpenTabs(selectedTabUris) : [];
-        await this.streamPrompt(prompt, mode, editorCtx, openTabsCtx);
+        const useTools = Boolean(msg.useTools);
+        await this.streamPrompt(prompt, mode, editorCtx, openTabsCtx, useTools);
         return;
       }
       if (type === 'retryLast') {
@@ -160,7 +164,8 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
           this.lastRequest.prompt,
           this.lastRequest.mode,
           this.lastRequest.editorCtx,
-          this.lastRequest.openTabsCtx
+          this.lastRequest.openTabsCtx,
+          Boolean(this.lastRequest.useTools)
         );
         return;
       }
@@ -238,6 +243,8 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
         const nextPatterns = normalizeExcludedPatterns(msg.excludedPatterns);
         const nextEnableTools =
           typeof msg.enableWorkspaceTools === 'boolean' ? msg.enableWorkspaceTools : true;
+        const nextInjectMemory =
+          typeof msg.injectPersonalMemory === 'boolean' ? msg.injectPersonalMemory : false;
         await config.update(
           'customInstructions',
           nextInstructions,
@@ -251,6 +258,11 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
         await config.update(
           'enableWorkspaceTools',
           nextEnableTools,
+          vscode.ConfigurationTarget.Global
+        );
+        await config.update(
+          'injectPersonalMemory',
+          nextInjectMemory,
           vscode.ConfigurationTarget.Global
         );
         await this.syncSettingsToWebview();
@@ -500,6 +512,7 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
         ? [...DEFAULT_EXCLUDED_CONTEXT_PATTERNS]
         : normalizeExcludedPatterns(rawExcluded);
     const enableWorkspaceTools = config.get<boolean>('enableWorkspaceTools', true);
+    const injectPersonalMemory = config.get<boolean>('injectPersonalMemory', false);
     const hasToken = Boolean(await this.context.secrets.get(AUTH_TOKEN_SECRET_KEY));
     const fbSession = await getStoredFirebaseSession(this.context.secrets);
     if (!fbSession) {
@@ -514,6 +527,7 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
       defaultMode,
       includeActiveFile,
       enableWorkspaceTools,
+      injectPersonalMemory,
       hasToken,
       firebaseUser: fbSession
         ? {
@@ -534,14 +548,15 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
 
   public async runPromptWithContext(
     prompt: string,
-    editorCtx?: EditorContextPayload
+    editorCtx?: EditorContextPayload,
+    options?: { useTools?: boolean }
   ): Promise<void> {
     if (!this.view) {
       await vscode.commands.executeCommand('wesai.chatView.focus');
     }
     const config = vscode.workspace.getConfiguration('wesai');
     const defaultMode = config.get<WesAIMode>('defaultMode', 'chat');
-    await this.streamPrompt(prompt, defaultMode, editorCtx);
+    await this.streamPrompt(prompt, defaultMode, editorCtx, [], Boolean(options?.useTools));
   }
 
   private toWebviewHistory(): Array<{
@@ -571,28 +586,49 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
     prompt: string,
     mode: WesAIMode,
     editorCtx?: EditorContextPayload,
-    openTabsCtx: OpenTabFilePayload[] = []
+    openTabsCtx: OpenTabFilePayload[] = [],
+    useTools = false
   ): Promise<void> {
-    const safeEditorCtx = editorCtx && !editorCtx.excludedByFilter ? editorCtx : undefined;
+    const rawSafeEditorCtx = editorCtx && !editorCtx.excludedByFilter ? editorCtx : undefined;
     const safeOpenTabsCtx = Array.isArray(openTabsCtx)
       ? openTabsCtx.filter((tab) => !tab.excludedByFilter)
       : [];
-    this.activeAbortController?.abort();
-    const controller = new AbortController();
-    this.activeAbortController = controller;
-    this.lastRequest = {
-      prompt,
-      mode,
-      editorCtx: safeEditorCtx,
-      openTabsCtx: safeOpenTabsCtx,
-    };
-
     const config = vscode.workspace.getConfiguration('wesai');
     const serverUrl = this.getServerUrl();
     const additionalInstructions = config
       .get<string>('customInstructions', '')
       .trim()
       .slice(0, MAX_CUSTOM_INSTRUCTIONS_CHARS);
+    const rawExcluded = config.get<unknown>('excludedContextPatterns');
+    const excludedPatterns =
+      rawExcluded === undefined
+        ? [...DEFAULT_EXCLUDED_CONTEXT_PATTERNS]
+        : normalizeExcludedPatterns(rawExcluded);
+    const workspaceName = getActiveWorkspaceName();
+    const enableToolsSetting = config.get<boolean>('enableWorkspaceTools', true);
+    const injectPersonalMemory = config.get<boolean>('injectPersonalMemory', false);
+    const workspaceToolsActive = Boolean(useTools && enableToolsSetting && workspaceName);
+
+    // Keep Chat mode lightweight so quick Q&A doesn't burn tokens on giant file dumps
+    const safeEditorCtx =
+      rawSafeEditorCtx && !workspaceToolsActive && rawSafeEditorCtx.code.length > LIGHTWEIGHT_CHAT_CONTEXT_CHARS
+        ? {
+            ...rawSafeEditorCtx,
+            code: rawSafeEditorCtx.code.slice(0, LIGHTWEIGHT_CHAT_CONTEXT_CHARS),
+            truncated: true,
+          }
+        : rawSafeEditorCtx;
+
+    this.activeAbortController?.abort();
+    const controller = new AbortController();
+    this.activeAbortController = controller;
+    this.lastRequest = {
+      prompt,
+      mode,
+      editorCtx: rawSafeEditorCtx,
+      openTabsCtx: safeOpenTabsCtx,
+      useTools,
+    };
 
     let fbSession = await getValidFirebaseSession(this.context.secrets, serverUrl);
     const fallbackApiToken = fbSession
@@ -603,6 +639,8 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
       : fallbackApiToken
         ? 'apiKey'
         : 'none';
+    // Bearer token still tracks quota/limits even when personal memory injection is off
+    const shouldInjectFirebaseContext = authType === 'firebase' && injectPersonalMemory;
 
     const contextLabel = formatCombinedContextLabel(
       this.formatContextLabel(safeEditorCtx),
@@ -621,14 +659,6 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
     const payloadMessage =
       contextSections.length > 0 ? `${prompt}\n\n${contextSections.join('\n\n')}` : prompt;
 
-    const rawExcluded = config.get<unknown>('excludedContextPatterns');
-    const excludedPatterns =
-      rawExcluded === undefined
-        ? [...DEFAULT_EXCLUDED_CONTEXT_PATTERNS]
-        : normalizeExcludedPatterns(rawExcluded);
-    const workspaceName = getActiveWorkspaceName();
-    const enableToolsSetting = config.get<boolean>('enableWorkspaceTools', true);
-    const workspaceToolsActive = Boolean(enableToolsSetting && workspaceName);
     const rawMaxRounds = config.get<number>('maxToolRounds', DEFAULT_MAX_TOOL_ROUNDS);
     const maxToolRounds = workspaceToolsActive
       ? Math.max(
@@ -643,7 +673,7 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
       : 0;
 
     const baseInstruction =
-      'You are assisting inside VS Code via the WesAI IDE extension. Keep answers concise, cite exact file paths/lines when provided, and wrap replacement code in clean fenced code blocks.';
+      'You are assisting inside VS Code via the WesAI IDE extension. Stay strictly focused on the code and engineering task. Do not bring up personal background facts, profile trivia, or unrelated topics. Keep answers concise, cite exact file paths/lines when provided, and wrap replacement code in clean fenced code blocks.';
     const instructionParts = [baseInstruction];
     if (workspaceToolsActive) {
       instructionParts.push(
@@ -658,7 +688,11 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
     this.postMessage({
       type: 'streamStart',
       userText: prompt,
-      contextLabel,
+      contextLabel: workspaceToolsActive
+        ? contextLabel
+          ? `${contextLabel} · Tools`
+          : 'Code Tools'
+        : contextLabel,
       mode,
     });
 
@@ -710,11 +744,14 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
       let round = 0;
 
       while (round <= maxToolRounds) {
+        const outboundHistory = workspaceToolsActive
+          ? pruneOlderToolResults(loopHistory, 1)
+          : loopHistory;
         let response = await sendChatRequest(
           currentMessage,
-          loopHistory,
+          outboundHistory,
           fbSession ? fbSession.idToken : fallbackApiToken,
-          authType === 'firebase',
+          shouldInjectFirebaseContext,
           fbSession?.displayName || fbSession?.email || 'VS Code Developer'
         );
 
@@ -732,9 +769,9 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
           }
           response = await sendChatRequest(
             currentMessage,
-            loopHistory,
+            outboundHistory,
             fbSession.idToken,
-            true,
+            shouldInjectFirebaseContext,
             fbSession.displayName || fbSession.email || 'VS Code Developer'
           );
         }
@@ -2340,9 +2377,16 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
     <div class="settings-field">
       <label class="settings-checkbox-row" for="enableWorkspaceToolsInput">
         <input type="checkbox" id="enableWorkspaceToolsInput" checked />
-        <span>Enable read-only workspace tools</span>
+        <span>Allow Code Tools mode</span>
       </label>
-      <div class="settings-hint">Lets WesAI list, search, read truncated files, check Problems, and inspect git diff automatically.</div>
+      <div class="settings-hint">Toggle Tools on in the composer when you want WesAI to read/search your repo. Chat mode keeps tools off to save tokens.</div>
+    </div>
+    <div class="settings-field">
+      <label class="settings-checkbox-row" for="injectPersonalMemoryInput">
+        <input type="checkbox" id="injectPersonalMemoryInput" />
+        <span>Include personal Memories</span>
+      </label>
+      <div class="settings-hint">Off by default so WesAI stays focused on code. Google sign-in still tracks your usage limits.</div>
     </div>
     <div class="settings-actions">
       <div class="settings-actions-left">
@@ -2397,6 +2441,13 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
           <input type="checkbox" id="includeEditor" checked />
           <span id="contextFileLabel">No active file</span>
         </label>
+        <button
+          type="button"
+          class="tabs-picker-btn"
+          id="btnToolsToggle"
+          aria-pressed="false"
+          title="Code Tools mode: let WesAI read/search files, diagnostics, and git diff (off by default in Chat mode to save tokens)"
+        >Tools: Off</button>
         <button
           type="button"
           class="tabs-picker-btn"
@@ -2521,6 +2572,7 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
     const customInstructionsInputEl = document.getElementById('customInstructionsInput');
     const excludedPatternsInputEl = document.getElementById('excludedPatternsInput');
     const enableWorkspaceToolsInputEl = document.getElementById('enableWorkspaceToolsInput');
+    const injectPersonalMemoryInputEl = document.getElementById('injectPersonalMemoryInput');
     const settingsSavedBadgeEl = document.getElementById('settingsSavedBadge');
     const modePickerEl = document.getElementById('modePicker');
     const modeTriggerEl = document.getElementById('modeTrigger');
@@ -2534,6 +2586,7 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
     const includeEditorEl = document.getElementById('includeEditor');
     const contextToggleLabelEl = document.getElementById('contextToggleLabel');
     const contextFileLabelEl = document.getElementById('contextFileLabel');
+    const btnToolsToggleEl = document.getElementById('btnToolsToggle');
     const btnTabsPickerEl = document.getElementById('btnTabsPicker');
     const tabsPanelEl = document.getElementById('tabsPanel');
     const tabsPanelTitleEl = document.getElementById('tabsPanelTitle');
@@ -3359,6 +3412,7 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
         mode: currentMode,
         includeEditor: canIncludeEditor,
         selectedTabUris: Array.from(selectedTabUris),
+        useTools: Boolean(btnToolsToggleEl.getAttribute('aria-pressed') === 'true' && !btnToolsToggleEl.disabled),
       });
     });
 
@@ -3374,6 +3428,14 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
       if (activeEditorContext && activeEditorContext.excludedByFilter) return;
       userIncludeEditorPref = includeEditorEl.checked;
       updateContextBar();
+    });
+
+    btnToolsToggleEl.addEventListener('click', () => {
+      if (btnToolsToggleEl.disabled) return;
+      const nextActive = btnToolsToggleEl.getAttribute('aria-pressed') !== 'true';
+      btnToolsToggleEl.setAttribute('aria-pressed', nextActive ? 'true' : 'false');
+      btnToolsToggleEl.classList.toggle('has-selection', nextActive);
+      btnToolsToggleEl.textContent = nextActive ? 'Tools: On' : 'Tools: Off';
     });
 
     btnTabsPickerEl.addEventListener('click', () => {
@@ -3535,6 +3597,7 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
         customInstructions: customInstructionsInputEl.value,
         excludedPatterns: excludedPatternsInputEl.value,
         enableWorkspaceTools: Boolean(enableWorkspaceToolsInputEl.checked),
+        injectPersonalMemory: Boolean(injectPersonalMemoryInputEl.checked),
       });
     });
     document.getElementById('btnResetPatterns').addEventListener('click', () => {
@@ -3583,6 +3646,15 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
         }
         if (typeof msg.enableWorkspaceTools === 'boolean') {
           enableWorkspaceToolsInputEl.checked = msg.enableWorkspaceTools;
+          btnToolsToggleEl.disabled = !msg.enableWorkspaceTools;
+          if (!msg.enableWorkspaceTools) {
+            btnToolsToggleEl.setAttribute('aria-pressed', 'false');
+            btnToolsToggleEl.classList.remove('has-selection');
+            btnToolsToggleEl.textContent = 'Tools: Off';
+          }
+        }
+        if (typeof msg.injectPersonalMemory === 'boolean') {
+          injectPersonalMemoryInputEl.checked = msg.injectPersonalMemory;
         }
       } else if (msg.type === 'authStatus') {
         const signingIn = Boolean(msg.signingIn);

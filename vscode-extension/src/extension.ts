@@ -392,7 +392,9 @@ export function activate(context: vscode.ExtensionContext): void {
       }
       await vscode.commands.executeCommand('workbench.view.extension.wesai');
       await sidebarProvider.runPromptWithContext(
-        `Diagnose and propose minimal fixes for these workspace problems (${diag.errorCount} error(s), ${diag.warningCount} warning(s)). Read the relevant files before proposing code:\n\n${diag.text}`
+        `Diagnose and propose minimal fixes for these workspace problems (${diag.errorCount} error(s), ${diag.warningCount} warning(s)). Read the relevant files before proposing code:\n\n${diag.text}`,
+        undefined,
+        { useTools: true }
       );
     }
   );
@@ -414,7 +416,9 @@ export function activate(context: vscode.ExtensionContext): void {
     }
     await vscode.commands.executeCommand('workbench.view.extension.wesai');
     await sidebarProvider.runPromptWithContext(
-      `Review my current git changes for bugs, edge cases, security issues, and regressions. Read surrounding files with tools if helpful.\n\nGit Status:\n${statusRes.output}\n\nGit Diff:\n${diffRes.output}`
+      `Review my current git changes for bugs, edge cases, security issues, and regressions. Read surrounding files with tools if helpful.\n\nGit Status:\n${statusRes.output}\n\nGit Diff:\n${diffRes.output}`,
+      undefined,
+      { useTools: true }
     );
   });
 
