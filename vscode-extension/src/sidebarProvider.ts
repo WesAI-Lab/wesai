@@ -883,7 +883,7 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
       : 0;
 
     const baseInstruction =
-      'You are assisting inside VS Code via the WesAI IDE extension. Stay strictly focused on the code and engineering task. Do not bring up personal background facts, profile trivia, or unrelated topics. Keep answers concise, cite exact file paths/lines when provided, and wrap replacement code in clean fenced code blocks.';
+      'You are assisting inside VS Code via the WesAI IDE extension. Stay strictly focused on the code and engineering task. Do not bring up personal background facts, profile trivia, or unrelated topics. Keep answers concise, cite exact file paths/lines when provided, and wrap replacement code in clean fenced code blocks. When asking clarifying questions or offering trade-offs, use short numbered questions with 2-4 labeled options (A, B, C, D), mark your pick with (Recommended), and accept compact replies like "1A 2B".';
     const instructionParts = [baseInstruction];
     if (workspaceToolsActive) {
       instructionParts.push(
