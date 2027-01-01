@@ -2,7 +2,7 @@
   "name": "wesai-vscode",
   "displayName": "WesAI for VS Code",
   "description": "Stream WesAI AI coding, reasoning, search, and diagnostics fixes directly inside your VS Code sidebar and editor.",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "publisher": "wesai",
   "engines": {
     "vscode": "^1.90.0"
@@ -217,7 +217,8 @@
     "compile": "tsc -p ./",
     "watch": "tsc -watch -p ./",
     "package": "npx @vscode/vsce package",
-    "install-extension": "code --install-extension wesai-vscode-0.2.0.vsix"
+    "install-extension": "code --install-extension wesai-vscode-0.2.0.vsix",
+    "build:install": "node scripts/build-and-install.js"
   },
   "devDependencies": {
     "@types/vscode": "^1.90.0",

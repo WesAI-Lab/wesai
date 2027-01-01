@@ -4,6 +4,7 @@ import {
   buildCompactedHistoryPrefix,
   buildCompactionPrompt,
   buildLocalFallbackSummary,
+  compactAttachedFileBlocks,
   computeContextUsage,
   estimateTokens,
   formatCompactTokenCount,
@@ -90,4 +91,23 @@ test('compaction prompt, fallback summary, and history prefix format clearly', (
   assert.equal(formatCompactTokenCount(950), '950');
   assert.equal(formatCompactTokenCount(3400), '3.4k');
   assert.equal(formatCompactTokenCount(14200), '14k');
+});
+
+test('compactAttachedFileBlocks replaces giant embedded active-file and open-tab dumps with stubs', () => {
+  const giantFile = `Intro\n\`\`\`ts\nconst nested = 1;\n\`\`\`\n${'x'.repeat(20000)}`;
+  const msg = [
+    'Review this audit',
+    '',
+    `Active VS Code file (accessibility-audit.md, lines 1-744, truncated):\n\`\`\`markdown\n${giantFile}\n\`\`\``,
+    '',
+    `Open tab file 1/1 (components/Toast.tsx, lines 1-109):\n\`\`\`tsx\nexport const Toast = () => null;\n\`\`\``,
+  ].join('\n');
+
+  const compacted = compactAttachedFileBlocks(msg);
+  assert.ok(!compacted.includes('const nested = 1;'));
+  assert.ok(!compacted.includes('xxxxx'));
+  assert.ok(compacted.includes('[Previously attached file: accessibility-audit.md (lines 1-744)'));
+  assert.ok(compacted.includes('[Previously attached open tab: components/Toast.tsx (lines 1-109)'));
+  assert.ok(compacted.includes('Review this audit'));
+  assert.ok(compacted.length < 400);
 });

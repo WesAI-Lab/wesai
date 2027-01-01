@@ -41,10 +41,12 @@ import {
   buildCompactedHistoryPrefix,
   buildCompactionPrompt,
   buildLocalFallbackSummary,
+  compactAttachedFileBlocks,
   computeContextUsage,
   DEFAULT_CONTEXT_BUDGET_TOKENS,
   formatCompactTokenCount,
   KEEP_RECENT_MESSAGES,
+  MINIMUM_COMPACT_SAVINGS_TOKENS,
   normalizeContextBudgetTokens,
   splitHistoryForCompaction,
 } from './contextCompaction';
@@ -97,6 +99,7 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
   private isSigningIn = false;
   private compactedSummary = '';
   private isCompacting = false;
+  private lastCompactedHistoryLen = -1;
 
   constructor(
     private readonly context: vscode.ExtensionContext,
@@ -209,6 +212,7 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
         this.activeAbortController = null;
         this.history = [];
         this.compactedSummary = '';
+        this.lastCompactedHistoryLen = -1;
         this.lastRequest = null;
         this.activeSessionId = '';
         this.postMessage({ type: 'historyReset', history: [], activeSessionId: '' });
@@ -504,6 +508,7 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
       }
 
       this.compactedSummary = '';
+      this.lastCompactedHistoryLen = -1;
       this.history = cloudMessages
         .filter((m) => m.role === 'user' || m.role === 'model')
         .map((m) => ({
@@ -681,15 +686,33 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
     }
 
     const finalSummary = (summary || '').trim() || buildLocalFallbackSummary(this.compactedSummary, toSummarize);
-    this.compactedSummary = finalSummary;
-    this.history = toKeep;
+    const cleanedToKeep = toKeep.map((item) =>
+      item.role === 'user' ? { ...item, content: compactAttachedFileBlocks(item.content) } : item
+    );
+    const candidateAfter = computeContextUsage({
+      history: cleanedToKeep,
+      compactedSummary: finalSummary,
+      budgetTokens: before.budgetTokens,
+      keepRecentCount: KEEP_RECENT_MESSAGES,
+    });
+    const savedTokens = Math.max(0, before.usedTokens - candidateAfter.usedTokens);
     this.isCompacting = false;
 
+    if (!isManual && savedTokens < MINIMUM_COMPACT_SAVINGS_TOKENS) {
+      this.lastCompactedHistoryLen = this.history.length;
+      this.postMessage({ type: 'streamStatus', status: '' });
+      this.syncContextUsageToWebview();
+      return false;
+    }
+
+    this.compactedSummary = finalSummary;
+    this.history = cleanedToKeep;
+    this.lastCompactedHistoryLen = this.history.length;
+
     const after = this.getContextUsageSnapshot();
-    const savedTokens = Math.max(0, before.usedTokens - after.usedTokens);
     const note = isManual
       ? `Context compacted · saved ~${formatCompactTokenCount(savedTokens)} tokens`
-      : `Auto-compacted older context · saved ~${formatCompactTokenCount(savedTokens)} tokens`;
+      : `Auto-compacted earlier turns · saved ~${formatCompactTokenCount(savedTokens)} tokens`;
     this.postMessage({
       type: 'contextCompacted',
       note,
@@ -842,7 +865,12 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
     const customInstruction = instructionParts.join('\n\n');
 
     const autoCompactEnabled = config.get<boolean>('autoCompactContext', true);
-    if (autoCompactEnabled && this.getContextUsageSnapshot().shouldAutoCompact) {
+    const usageBeforeSend = this.getContextUsageSnapshot();
+    if (
+      autoCompactEnabled &&
+      usageBeforeSend.shouldAutoCompact &&
+      this.history.length !== this.lastCompactedHistoryLen
+    ) {
       await this.compactContext(false);
     }
 
@@ -1044,10 +1072,12 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
       }
 
       const finalText = finalCleanText || '(Empty response)';
+      // Persist compact file stubs in history so giant attached files never pin the context meter
+      const historyUserContent = compactAttachedFileBlocks(payloadMessage);
       this.history.push(
         {
           role: 'user',
-          content: payloadMessage,
+          content: historyUserContent,
           displayText: prompt,
           contextLabel: displayContextLabel,
           mode,
@@ -3520,41 +3550,59 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
 
     function renderMarkdownContent(container, rawText) {
       container.replaceChildren();
-      const source = String(rawText || '');
-      let cursor = 0;
+      const lines = String(rawText || '').replace(/\\r\\n/g, '\\n').split('\\n');
+      let proseLines = [];
+      let inFence = false;
+      let fenceChar = '';
+      let fenceLen = 0;
+      let fenceLang = 'text';
+      let codeLines = [];
 
-      while (cursor < source.length) {
-        const openIdx = source.indexOf('\`\`\`', cursor);
-        if (openIdx === -1) {
-          const rest = source.slice(cursor);
-          if (rest.trim()) appendProseBlock(container, rest);
-          break;
+      const flushProse = () => {
+        if (proseLines.length === 0) return;
+        const block = proseLines.join('\\n');
+        proseLines = [];
+        if (block.trim()) appendProseBlock(container, block);
+      };
+
+      const flushCode = () => {
+        const code = codeLines.join('\\n');
+        codeLines = [];
+        container.appendChild(createCodeBlock(fenceLang || 'text', code));
+      };
+
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        if (!inFence) {
+          const openMatch = line.match(/^ {0,3}(\`{3,}|~{3,})([^\\n]*)$/);
+          if (openMatch) {
+            flushProse();
+            inFence = true;
+            fenceChar = openMatch[1][0];
+            fenceLen = openMatch[1].length;
+            fenceLang = (openMatch[2] || '').trim().split(/\\s+/)[0] || 'text';
+            codeLines = [];
+            continue;
+          }
+          proseLines.push(line);
+        } else {
+          const closeRe = new RegExp('^ {0,3}' + fenceChar + '{' + fenceLen + ',}\\\\s*$');
+          if (closeRe.test(line)) {
+            flushCode();
+            inFence = false;
+            fenceChar = '';
+            fenceLen = 0;
+            fenceLang = 'text';
+            continue;
+          }
+          codeLines.push(line);
         }
+      }
 
-        if (openIdx > cursor) {
-          const before = source.slice(cursor, openIdx);
-          if (before.trim()) appendProseBlock(container, before);
-        }
-
-        const newlineIdx = source.indexOf('\\n', openIdx + 3);
-        if (newlineIdx === -1) {
-          const rest = source.slice(openIdx);
-          if (rest.trim()) appendProseBlock(container, rest);
-          break;
-        }
-
-        const lang = source.slice(openIdx + 3, newlineIdx).trim().split(/\\s+/)[0] || 'text';
-        const closeIdx = source.indexOf('\`\`\`', newlineIdx + 1);
-        if (closeIdx === -1) {
-          // Handle unclosed fence cleanly while streaming
-          const code = source.slice(newlineIdx + 1);
-          container.appendChild(createCodeBlock(lang, code));
-          break;
-        }
-
-        const code = source.slice(newlineIdx + 1, closeIdx);
-        container.appendChild(createCodeBlock(lang, code));
-        cursor = closeIdx + 3;
+      if (inFence) {
+        flushCode();
+      } else {
+        flushProse();
       }
     }
 

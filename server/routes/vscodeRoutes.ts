@@ -83,7 +83,7 @@ export function createVscodeRouter(
       const bundle = collectExtensionBundleFiles(projectRootDir, safeServerUrl);
       res.status(200).json({
         name: 'wesai-vscode',
-        version: '0.2.0',
+        version: '0.2.1',
         archiveName: 'wesai-vscode-extension.zip',
         serverUrl: bundle.serverUrl,
         files: bundle.files,
