@@ -3374,7 +3374,11 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
       if (!active) statusLineEl.textContent = '';
     }
 
-    function appendInlineMarkdown(parent, text) {
+    function appendInlineMarkdown(parent, text, depth = 0) {
+      if (depth >= 3) {
+        parent.appendChild(document.createTextNode(text));
+        return;
+      }
       const tokenRegex = /(\`[^\`]+\`|\\*\\*[^*]+\\*\\*|\\*[^*]+\\*|\\[[^\\]]+\\]\\(https?:\\/\\/[^\\s)]+\\))/g;
       let lastIdx = 0;
       let m;
@@ -3390,11 +3394,11 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
           parent.appendChild(code);
         } else if (tok.startsWith('**') && tok.endsWith('**')) {
           const strong = document.createElement('strong');
-          strong.textContent = tok.slice(2, -2);
+          appendInlineMarkdown(strong, tok.slice(2, -2), depth + 1);
           parent.appendChild(strong);
         } else if (tok.startsWith('*') && tok.endsWith('*')) {
           const em = document.createElement('em');
-          em.textContent = tok.slice(1, -1);
+          appendInlineMarkdown(em, tok.slice(1, -1), depth + 1);
           parent.appendChild(em);
         } else if (tok.startsWith('[')) {
           const splitIdx = tok.indexOf('](');
