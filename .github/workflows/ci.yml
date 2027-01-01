@@ -40,13 +40,17 @@ jobs:
       - name: Run smoke tests
         run: npm test
 
+      - name: Run smoke tests
+        run: npm test
+
       - name: Notify Slack
         if: always()
+
         env:
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
           JOB_STATUS: ${{ job.status }}
           REPOSITORY: ${{ github.repository }}
-          REF_NAME: ${{ github.ref_name }}
+          REF_NAME: ${{ github.head_ref || github.ref_name }}
           EVENT_NAME: ${{ github.event_name }}
           ACTOR: ${{ github.actor }}
           COMMIT_SHA: ${{ github.sha }}
@@ -57,33 +61,42 @@ jobs:
             exit 0
           fi
 
+          STATUS_UPPER=$(echo "$JOB_STATUS" | tr '[:lower:]' '[:upper:]')
+          SHORT_SHA="${COMMIT_SHA:0:7}"
+
           payload=$(jq -n \
-            --arg status "$JOB_STATUS" \
+            --arg status "$STATUS_UPPER" \
             --arg repo "$REPOSITORY" \
             --arg ref "$REF_NAME" \
             --arg event "$EVENT_NAME" \
             --arg actor "$ACTOR" \
-            --arg commit "$COMMIT_SHA" \
+            --arg sha "$SHORT_SHA" \
             --arg run "$RUN_URL" \
             '{
-              text: ("WesAI CI " + ($status | ascii_upcase) + " — " + $repo),
+              text: "WesAI CI \($status) - \($repo)",
               blocks: [
                 {
                   type: "header",
-                  text: {type: "plain_text", text: ("WesAI CI: " + ($status | ascii_upcase))}
+                  text: {
+                    type: "plain_text",
+                    text: "WesAI CI: \($status)"
+                  }
                 },
                 {
                   type: "section",
                   fields: [
-                    {type: "mrkdwn", text: ("*Repository*\n" + $repo)},
-                    {type: "mrkdwn", text: ("*Branch / Ref*\n" + $ref)},
-                    {type: "mrkdwn", text: ("*Event*\n" + $event)},
-                    {type: "mrkdwn", text: ("*Triggered by*\n" + $actor)}
+                    { type: "mrkdwn", text: "*Repository*\n\($repo)" },
+                    { type: "mrkdwn", text: "*Branch / Ref*\n\($ref)" },
+                    { type: "mrkdwn", text: "*Event*\n\($event)" },
+                    { type: "mrkdwn", text: "*Triggered by*\n\($actor)" }
                   ]
                 },
                 {
                   type: "section",
-                  text: {type: "mrkdwn", text: ("*Commit:* `" + ($commit[0:7]) + "`\n<" + $run + "|View GitHub Actions run>"}
+                  text: {
+                    type: "mrkdwn",
+                    text: "*Commit:* `\($sha)`\n<\($run)|View GitHub Actions run>"
+                  }
                 }
               ]
             }')
