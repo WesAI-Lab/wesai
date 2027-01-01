@@ -37,6 +37,17 @@ import {
   type WorkspaceToolResult,
 } from './workspaceToolProtocol';
 import { executeWorkspaceTool, getActiveWorkspaceName } from './workspaceTools';
+import {
+  buildCompactedHistoryPrefix,
+  buildCompactionPrompt,
+  buildLocalFallbackSummary,
+  computeContextUsage,
+  DEFAULT_CONTEXT_BUDGET_TOKENS,
+  formatCompactTokenCount,
+  KEEP_RECENT_MESSAGES,
+  normalizeContextBudgetTokens,
+  splitHistoryForCompaction,
+} from './contextCompaction';
 
 export type WesAIMode = 'chat' | 'thinking' | 'search' | 'fast';
 
@@ -83,6 +94,8 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
   private cloudSessions: CloudSessionItem[] = [];
   private workspaceContext: WorkspaceContextSnapshot | null = null;
   private isSigningIn = false;
+  private compactedSummary = '';
+  private isCompacting = false;
 
   constructor(
     private readonly context: vscode.ExtensionContext,
@@ -194,10 +207,16 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
         this.activeAbortController?.abort();
         this.activeAbortController = null;
         this.history = [];
+        this.compactedSummary = '';
         this.lastRequest = null;
         this.activeSessionId = '';
         this.postMessage({ type: 'historyReset', history: [], activeSessionId: '' });
         await this.syncSettingsToWebview();
+        this.syncContextUsageToWebview();
+        return;
+      }
+      if (type === 'compactContext') {
+        await this.compactContext(true);
         return;
       }
       if (type === 'insertCode' && typeof msg.code === 'string') {
@@ -245,6 +264,8 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
           typeof msg.enableWorkspaceTools === 'boolean' ? msg.enableWorkspaceTools : true;
         const nextInjectMemory =
           typeof msg.injectPersonalMemory === 'boolean' ? msg.injectPersonalMemory : false;
+        const nextAutoCompact =
+          typeof msg.autoCompactContext === 'boolean' ? msg.autoCompactContext : true;
         await config.update(
           'customInstructions',
           nextInstructions,
@@ -265,8 +286,14 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
           nextInjectMemory,
           vscode.ConfigurationTarget.Global
         );
+        await config.update(
+          'autoCompactContext',
+          nextAutoCompact,
+          vscode.ConfigurationTarget.Global
+        );
         await this.syncSettingsToWebview();
         this.syncEditorContextToWebview();
+        this.syncContextUsageToWebview();
         this.postMessage({ type: 'settingsSaved' });
         return;
       }
@@ -475,6 +502,7 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
         this.selectedProjectId = sessionMeta.projectId;
       }
 
+      this.compactedSummary = '';
       this.history = cloudMessages
         .filter((m) => m.role === 'user' || m.role === 'model')
         .map((m) => ({
@@ -492,6 +520,7 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
         mode: sessionMode,
       });
       await this.syncSettingsToWebview();
+      this.syncContextUsageToWebview();
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       vscode.window.showErrorMessage(`Failed to open cloud chat: ${message}`);
@@ -513,6 +542,10 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
         : normalizeExcludedPatterns(rawExcluded);
     const enableWorkspaceTools = config.get<boolean>('enableWorkspaceTools', true);
     const injectPersonalMemory = config.get<boolean>('injectPersonalMemory', false);
+    const autoCompactContext = config.get<boolean>('autoCompactContext', true);
+    const contextBudgetTokens = normalizeContextBudgetTokens(
+      config.get<number>('contextBudgetTokens', DEFAULT_CONTEXT_BUDGET_TOKENS)
+    );
     const hasToken = Boolean(await this.context.secrets.get(AUTH_TOKEN_SECRET_KEY));
     const fbSession = await getStoredFirebaseSession(this.context.secrets);
     if (!fbSession) {
@@ -528,6 +561,8 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
       includeActiveFile,
       enableWorkspaceTools,
       injectPersonalMemory,
+      autoCompactContext,
+      contextBudgetTokens,
       hasToken,
       firebaseUser: fbSession
         ? {
@@ -544,6 +579,124 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
       customInstructions,
       excludedContextPatterns,
     });
+    this.syncContextUsageToWebview();
+  }
+
+  private getContextUsageSnapshot() {
+    const config = vscode.workspace.getConfiguration('wesai');
+    const budgetTokens = normalizeContextBudgetTokens(
+      config.get<number>('contextBudgetTokens', DEFAULT_CONTEXT_BUDGET_TOKENS)
+    );
+    return computeContextUsage({
+      history: this.history,
+      compactedSummary: this.compactedSummary,
+      budgetTokens,
+      keepRecentCount: KEEP_RECENT_MESSAGES,
+    });
+  }
+
+  private syncContextUsageToWebview(): void {
+    this.postMessage({
+      type: 'contextUsage',
+      usage: this.getContextUsageSnapshot(),
+      compacting: this.isCompacting,
+    });
+  }
+
+  public async compactContext(isManual: boolean): Promise<boolean> {
+    if (this.isCompacting) return false;
+    const before = this.getContextUsageSnapshot();
+    const { toSummarize, toKeep } = splitHistoryForCompaction(this.history, KEEP_RECENT_MESSAGES);
+    if (toSummarize.length === 0) {
+      if (isManual) {
+        vscode.window.showInformationMessage('Not enough older conversation turns to compact yet.');
+      }
+      return false;
+    }
+
+    this.isCompacting = true;
+    this.syncContextUsageToWebview();
+    this.postMessage({
+      type: 'streamStatus',
+      status: isManual ? 'Compacting context…' : 'Auto-compacting older context…',
+    });
+
+    const serverUrl = this.getServerUrl();
+    const promptText = buildCompactionPrompt(this.compactedSummary, toSummarize);
+    let summary = '';
+
+    try {
+      const fbSession = await getValidFirebaseSession(this.context.secrets, serverUrl);
+      const fallbackToken = fbSession
+        ? undefined
+        : await this.context.secrets.get(AUTH_TOKEN_SECRET_KEY);
+      const bearer = fbSession ? fbSession.idToken : fallbackToken;
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (bearer) headers.Authorization = `Bearer ${bearer}`;
+
+      const resp = await fetch(`${serverUrl}/api/gemini/chat/stream`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          newMessage: promptText,
+          mode: 'fast',
+          history: [],
+          userName: 'VS Code Developer',
+          customInstruction:
+            'You are a technical context compactor. Return only a tight bulleted engineering brief with no greeting, no personal facts, and no code fences unless essential.',
+          useFirebaseContext: false,
+        }),
+      });
+
+      if (resp.ok && resp.body) {
+        const reader = resp.body.getReader();
+        const decoder = new TextDecoder();
+        let buf = '';
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buf += decoder.decode(value, { stream: true });
+          const frames = buf.split('\n\n');
+          buf = frames.pop() ?? '';
+          for (const frame of frames) {
+            for (const line of frame.split('\n')) {
+              if (!line.startsWith('data:')) continue;
+              const raw = line.slice(5).trim();
+              if (!raw) continue;
+              try {
+                const evt = JSON.parse(raw) as Record<string, unknown>;
+                if ((evt.type === 'chunk' || evt.type === 'done') && typeof evt.text === 'string') {
+                  summary = evt.text;
+                }
+              } catch {
+                // Ignore malformed frame
+              }
+            }
+          }
+        }
+      }
+    } catch {
+      // Fall back to local extractive summary below
+    }
+
+    const finalSummary = (summary || '').trim() || buildLocalFallbackSummary(this.compactedSummary, toSummarize);
+    this.compactedSummary = finalSummary;
+    this.history = toKeep;
+    this.isCompacting = false;
+
+    const after = this.getContextUsageSnapshot();
+    const savedTokens = Math.max(0, before.usedTokens - after.usedTokens);
+    const note = isManual
+      ? `Context compacted · saved ~${formatCompactTokenCount(savedTokens)} tokens`
+      : `Auto-compacted older context · saved ~${formatCompactTokenCount(savedTokens)} tokens`;
+    this.postMessage({
+      type: 'contextCompacted',
+      note,
+      savedTokens,
+      usage: after,
+    });
+    this.postMessage({ type: 'streamStatus', status: '' });
+    return true;
   }
 
   public async runPromptWithContext(
@@ -685,6 +838,11 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
     }
     const customInstruction = instructionParts.join('\n\n');
 
+    const autoCompactEnabled = config.get<boolean>('autoCompactContext', true);
+    if (autoCompactEnabled && this.getContextUsageSnapshot().shouldAutoCompact) {
+      await this.compactContext(false);
+    }
+
     this.postMessage({
       type: 'streamStart',
       userText: prompt,
@@ -700,11 +858,14 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
       role: 'user' | 'model';
       content: string;
       type: 'text' | 'error';
-    }> = this.history.slice(-16).map((item) => ({
-      role: item.role,
-      content: item.content,
-      type: item.type || 'text',
-    }));
+    }> = [
+      ...buildCompactedHistoryPrefix(this.compactedSummary),
+      ...this.history.slice(-16).map((item) => ({
+        role: item.role,
+        content: item.content,
+        type: item.type || 'text',
+      })),
+    ];
 
     const sendChatRequest = async (
       messageText: string,
@@ -895,6 +1056,7 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
         }
       );
       this.postMessage({ type: 'streamDone', text: finalText });
+      this.syncContextUsageToWebview();
 
       if (authType === 'firebase' && fbSession) {
         const persistedUserContent = contextLabel ? `Context: ${contextLabel}\n\n${prompt}` : prompt;
@@ -1819,6 +1981,106 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
       display: none;
     }
 
+    /* Context Usage Meter (Copilot / Trae style) */
+    .context-meter {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 4px 12px 6px;
+      font-size: 10.5px;
+      color: var(--wesai-subtle);
+      flex-shrink: 0;
+    }
+
+    .context-meter[hidden] {
+      display: none;
+    }
+
+    .context-meter-track {
+      flex: 1;
+      height: 4px;
+      border-radius: 999px;
+      background: var(--wesai-surface);
+      border: 1px solid var(--wesai-border);
+      overflow: hidden;
+      min-width: 48px;
+    }
+
+    .context-meter-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      background: var(--vscode-button-background, #007acc);
+      transition: width 180ms ease, background-color 180ms ease;
+    }
+
+    .context-meter.warn .context-meter-fill {
+      background: var(--vscode-editorWarning-foreground, #cca700);
+    }
+
+    .context-meter.high .context-meter-fill {
+      background: var(--vscode-editorError-foreground, #f14c4c);
+    }
+
+    .context-meter-label {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .context-meter.warn .context-meter-label {
+      color: var(--vscode-editorWarning-foreground, #cca700);
+      font-weight: 500;
+    }
+
+    .context-meter.high .context-meter-label {
+      color: var(--vscode-editorError-foreground, #f14c4c);
+      font-weight: 600;
+    }
+
+    .compact-btn {
+      border: 1px solid var(--wesai-border);
+      background: transparent;
+      color: var(--vscode-foreground);
+      font-family: inherit;
+      font-size: 10.5px;
+      padding: 2px 7px;
+      border-radius: 5px;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .compact-btn:hover:not(:disabled) {
+      background: var(--wesai-hover);
+    }
+
+    .compact-btn.suggest {
+      border-color: var(--vscode-editorWarning-foreground, #cca700);
+      color: var(--vscode-editorWarning-foreground, #cca700);
+    }
+
+    .compact-btn.urgent {
+      border-color: var(--vscode-editorError-foreground, #f14c4c);
+      color: var(--vscode-editorError-foreground, #f14c4c);
+    }
+
+    .compact-btn:disabled {
+      opacity: 0.45;
+      cursor: default;
+    }
+
+    .compacted-divider {
+      text-align: center;
+      font-size: 10.5px;
+      color: var(--wesai-subtle);
+      border: 1px dashed var(--wesai-border);
+      border-radius: 6px;
+      padding: 4px 8px;
+      margin: 4px 0;
+      background: var(--wesai-surface);
+    }
+
     .tool-trace {
       margin-bottom: 8px;
       border: 1px solid var(--wesai-border);
@@ -2388,6 +2650,13 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
       </label>
       <div class="settings-hint">Off by default so WesAI stays focused on code. Google sign-in still tracks your usage limits.</div>
     </div>
+    <div class="settings-field">
+      <label class="settings-checkbox-row" for="autoCompactContextInput">
+        <input type="checkbox" id="autoCompactContextInput" checked />
+        <span>Auto-compact context at 85%</span>
+      </label>
+      <div class="settings-hint">Summarizes older turns into a short technical brief before hitting your token budget. Suggests manual compact at 60%.</div>
+    </div>
     <div class="settings-actions">
       <div class="settings-actions-left">
         <button type="button" class="settings-btn" id="btnSaveSettings">Save</button>
@@ -2433,6 +2702,20 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
   </main>
 
   <div class="status-line" id="statusLine"></div>
+
+  <div class="context-meter" id="contextMeter" hidden>
+    <div class="context-meter-track" aria-hidden="true">
+      <div class="context-meter-fill" id="contextMeterFill"></div>
+    </div>
+    <span class="context-meter-label" id="contextMeterLabel">0%</span>
+    <button
+      type="button"
+      class="compact-btn"
+      id="btnCompactContext"
+      title="Summarize older turns into a short technical brief to free context space"
+      disabled
+    >Compact</button>
+  </div>
 
   <div class="composer-wrap">
     <form class="composer" id="composerForm">
@@ -2573,6 +2856,11 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
     const excludedPatternsInputEl = document.getElementById('excludedPatternsInput');
     const enableWorkspaceToolsInputEl = document.getElementById('enableWorkspaceToolsInput');
     const injectPersonalMemoryInputEl = document.getElementById('injectPersonalMemoryInput');
+    const autoCompactContextInputEl = document.getElementById('autoCompactContextInput');
+    const contextMeterEl = document.getElementById('contextMeter');
+    const contextMeterFillEl = document.getElementById('contextMeterFill');
+    const contextMeterLabelEl = document.getElementById('contextMeterLabel');
+    const btnCompactContextEl = document.getElementById('btnCompactContext');
     const settingsSavedBadgeEl = document.getElementById('settingsSavedBadge');
     const modePickerEl = document.getElementById('modePicker');
     const modeTriggerEl = document.getElementById('modeTrigger');
@@ -3598,7 +3886,12 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
         excludedPatterns: excludedPatternsInputEl.value,
         enableWorkspaceTools: Boolean(enableWorkspaceToolsInputEl.checked),
         injectPersonalMemory: Boolean(injectPersonalMemoryInputEl.checked),
+        autoCompactContext: Boolean(autoCompactContextInputEl.checked),
       });
+    });
+    btnCompactContextEl.addEventListener('click', () => {
+      if (btnCompactContextEl.disabled) return;
+      vscode.postMessage({ type: 'compactContext' });
     });
     document.getElementById('btnResetPatterns').addEventListener('click', () => {
       vscode.postMessage({ type: 'resetExcludedPatterns' });
@@ -3655,6 +3948,52 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
         }
         if (typeof msg.injectPersonalMemory === 'boolean') {
           injectPersonalMemoryInputEl.checked = msg.injectPersonalMemory;
+        }
+        if (typeof msg.autoCompactContext === 'boolean') {
+          autoCompactContextInputEl.checked = msg.autoCompactContext;
+        }
+      } else if (msg.type === 'contextUsage') {
+        const u = msg.usage;
+        if (u && (u.messageCount > 0 || u.hasSummary)) {
+          contextMeterEl.hidden = false;
+          contextMeterEl.classList.toggle('warn', u.level === 'warn');
+          contextMeterEl.classList.toggle('high', u.level === 'high');
+          contextMeterFillEl.style.width = Math.max(2, u.percent) + '%';
+          const usedLabel = u.usedTokens >= 1000 ? (u.usedTokens >= 10000 ? Math.round(u.usedTokens / 1000) + 'k' : (u.usedTokens / 1000).toFixed(1) + 'k') : String(u.usedTokens);
+          const budgetLabel = Math.round(u.budgetTokens / 1000) + 'k';
+          const hint = u.level === 'high'
+            ? ' · Compacting soon'
+            : u.shouldSuggestCompact
+              ? ' · Compact recommended'
+              : u.hasSummary
+                ? ' · Brief active'
+                : '';
+          contextMeterLabelEl.textContent = u.percent + '% (~' + usedLabel + '/' + budgetLabel + ')' + hint;
+          btnCompactContextEl.disabled = Boolean(msg.compacting) || !u.canCompact;
+          btnCompactContextEl.textContent = msg.compacting ? 'Compacting…' : 'Compact';
+          btnCompactContextEl.classList.toggle('suggest', u.level === 'warn' && !msg.compacting);
+          btnCompactContextEl.classList.toggle('urgent', u.level === 'high' && !msg.compacting);
+        } else {
+          contextMeterEl.hidden = true;
+        }
+      } else if (msg.type === 'contextCompacted') {
+        const div = document.createElement('div');
+        div.className = 'compacted-divider';
+        div.textContent = msg.note || 'Context compacted';
+        messagesEl.appendChild(div);
+        scrollToBottom(true);
+        if (msg.usage) {
+          contextMeterEl.hidden = false;
+          contextMeterEl.classList.toggle('warn', msg.usage.level === 'warn');
+          contextMeterEl.classList.toggle('high', msg.usage.level === 'high');
+          contextMeterFillEl.style.width = Math.max(2, msg.usage.percent) + '%';
+          const usedK = msg.usage.usedTokens >= 1000 ? (msg.usage.usedTokens / 1000).toFixed(1) + 'k' : String(msg.usage.usedTokens);
+          const budgetK = Math.round(msg.usage.budgetTokens / 1000) + 'k';
+          contextMeterLabelEl.textContent = msg.usage.percent + '% (~' + usedK + '/' + budgetK + ') · Brief active';
+          btnCompactContextEl.disabled = !msg.usage.canCompact;
+          btnCompactContextEl.textContent = 'Compact';
+          btnCompactContextEl.classList.toggle('suggest', msg.usage.level === 'warn');
+          btnCompactContextEl.classList.toggle('urgent', msg.usage.level === 'high');
         }
       } else if (msg.type === 'authStatus') {
         const signingIn = Boolean(msg.signingIn);

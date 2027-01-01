@@ -63,6 +63,10 @@
         "title": "WesAI: Review Current Git Changes"
       },
       {
+        "command": "wesai.compactContext",
+        "title": "WesAI: Compact Conversation Context"
+      },
+      {
         "command": "wesai.configureServer",
         "title": "WesAI: Set Server URL"
       },
@@ -189,6 +193,18 @@
           "minimum": 8000,
           "maximum": 250000,
           "description": "Maximum characters of the active editor file automatically attached per prompt."
+        },
+        "wesai.contextBudgetTokens": {
+          "type": "number",
+          "default": 32000,
+          "minimum": 8000,
+          "maximum": 128000,
+          "description": "Target conversation token budget shown in the context meter. Suggests compacting at 60% and auto-compacts at 85%."
+        },
+        "wesai.autoCompactContext": {
+          "type": "boolean",
+          "default": true,
+          "description": "Automatically compact older turns into a short technical brief when conversation context reaches 85% of the budget."
         }
       }
     }

@@ -422,6 +422,11 @@ export function activate(context: vscode.ExtensionContext): void {
     );
   });
 
+  const compactContextCmd = vscode.commands.registerCommand('wesai.compactContext', async () => {
+    await vscode.commands.executeCommand('workbench.view.extension.wesai');
+    await sidebarProvider.compactContext(true);
+  });
+
   context.subscriptions.push(
     openChatCmd,
     askSelectionCmd,
@@ -430,6 +435,7 @@ export function activate(context: vscode.ExtensionContext): void {
     fixDiagnosticsCmd,
     fixAllDiagnosticsCmd,
     askGitDiffCmd,
+    compactContextCmd,
     configureServerCmd,
     setAuthTokenCmd,
     openSettingsCmd,
