@@ -5,6 +5,10 @@ import {
   normalizeExcludedPatterns,
 } from './contextFilter';
 import {
+  previewCodeBlockAgainstActiveEditor,
+  scaffoldManifestIntoWorkspace,
+} from './diffPreview';
+import {
   AUTH_TOKEN_SECRET_KEY,
   clearFirebaseSession,
   fetchCloudSessionMessages,
@@ -188,7 +192,9 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
       }
       if (type === 'quickAction') {
         const action = typeof msg.action === 'string' ? msg.action : '';
-        if (action === 'explain') {
+        if (action === 'grillMe') {
+          await vscode.commands.executeCommand('wesai.grillMe');
+        } else if (action === 'explain') {
           await vscode.commands.executeCommand('wesai.explainSelection');
         } else if (action === 'refactor') {
           await vscode.commands.executeCommand('wesai.refactorSelection');
@@ -236,6 +242,30 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
         await this.openCodeInNewTab(
           msg.code,
           typeof msg.language === 'string' ? msg.language : undefined
+        );
+        return;
+      }
+      if (type === 'previewDiff' && typeof msg.code === 'string') {
+        const config = vscode.workspace.getConfiguration('wesai');
+        const rawExcluded = config.get<unknown>('excludedContextPatterns');
+        const excludedPatterns =
+          rawExcluded === undefined
+            ? [...DEFAULT_EXCLUDED_CONTEXT_PATTERNS]
+            : normalizeExcludedPatterns(rawExcluded);
+        await previewCodeBlockAgainstActiveEditor(msg.code, excludedPatterns);
+        return;
+      }
+      if (type === 'scaffoldManifest' && typeof msg.code === 'string') {
+        const config = vscode.workspace.getConfiguration('wesai');
+        const rawExcluded = config.get<unknown>('excludedContextPatterns');
+        const excludedPatterns =
+          rawExcluded === undefined
+            ? [...DEFAULT_EXCLUDED_CONTEXT_PATTERNS]
+            : normalizeExcludedPatterns(rawExcluded);
+        await scaffoldManifestIntoWorkspace(
+          msg.code,
+          excludedPatterns,
+          typeof msg.title === 'string' ? msg.title : undefined
         );
         return;
       }
@@ -2679,7 +2709,7 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
         <input type="checkbox" id="enableWorkspaceToolsInput" checked />
         <span>Allow Code Tools mode</span>
       </label>
-      <div class="settings-hint">Toggle Tools on in the composer when you want WesAI to read/search your repo. Chat mode keeps tools off to save tokens.</div>
+      <div class="settings-hint">Toggle Tools on in the composer to read/search your repo and propose approval-gated diff edits. Chat mode keeps tools off to save tokens.</div>
     </div>
     <div class="settings-field">
       <label class="settings-checkbox-row" for="injectPersonalMemoryInput">
@@ -2714,24 +2744,8 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
         <button type="button" class="settings-btn" id="btnEmptySignIn">Sign in with Google</button>
       </div>
       <div class="starter-list">
-        <button type="button" class="starter-btn" data-action="explain">
-          <span>Explain active file or selection</span>
-          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3l5 5-5 5"/></svg>
-        </button>
-        <button type="button" class="starter-btn" data-action="refactor">
-          <span>Refactor selected code</span>
-          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3l5 5-5 5"/></svg>
-        </button>
-        <button type="button" class="starter-btn" data-action="diagnostics">
-          <span>Fix errors in active file</span>
-          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3l5 5-5 5"/></svg>
-        </button>
-        <button type="button" class="starter-btn" data-action="workspaceDiagnostics">
-          <span>Fix errors across workspace</span>
-          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3l5 5-5 5"/></svg>
-        </button>
-        <button type="button" class="starter-btn" data-action="gitDiff">
-          <span>Review current git changes</span>
+        <button type="button" class="starter-btn" data-action="grillMe">
+          <span>Grill me</span>
           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3l5 5-5 5"/></svg>
         </button>
       </div>
@@ -3436,6 +3450,15 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
         vscode.postMessage({ type: 'insertCode', code });
       });
 
+      const diffBtn = document.createElement('button');
+      diffBtn.type = 'button';
+      diffBtn.className = 'code-action-btn';
+      diffBtn.textContent = 'Preview Diff';
+      diffBtn.title = 'Compare against the active editor file or selection before applying';
+      diffBtn.addEventListener('click', () => {
+        vscode.postMessage({ type: 'previewDiff', code });
+      });
+
       const tabBtn = document.createElement('button');
       tabBtn.type = 'button';
       tabBtn.className = 'code-action-btn';
@@ -3446,6 +3469,22 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
 
       actions.appendChild(copyBtn);
       actions.appendChild(insertBtn);
+      actions.appendChild(diffBtn);
+      if (
+        String(lang || '').toLowerCase() === 'json' &&
+        code.includes('"files"') &&
+        code.includes('"path"')
+      ) {
+        const scaffoldBtn = document.createElement('button');
+        scaffoldBtn.type = 'button';
+        scaffoldBtn.className = 'code-action-btn';
+        scaffoldBtn.textContent = 'Scaffold';
+        scaffoldBtn.title = 'Unpack this app.manifest.json React bundle into workspace files';
+        scaffoldBtn.addEventListener('click', () => {
+          vscode.postMessage({ type: 'scaffoldManifest', code });
+        });
+        actions.appendChild(scaffoldBtn);
+      }
       actions.appendChild(tabBtn);
       head.appendChild(actions);
 

@@ -124,3 +124,21 @@ test('pruneOlderToolResults trims earlier tool dumps while preserving the latest
   // Original array must stay immutable
   assert.ok(history[2].content.includes('VERY_LONG_OLD_DUMP'));
 });
+
+test('parseToolCalls and formatToolCallSummary support replace_in_file and write_file', () => {
+  const raw = [
+    '<wesai_tool>{"tool":"replace_in_file","args":{"path":"src/App.tsx","search":"old","replace":"new"}}</wesai_tool>',
+    '<wesai_tool>{"tool":"write_file","args":{"path":"src/NewTool.tsx","content":"export const x = 1;"}}</wesai_tool>',
+  ].join('\n');
+
+  const calls = parseToolCalls(raw);
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0].tool, 'replace_in_file');
+  assert.equal(calls[0].args.path, 'src/App.tsx');
+  assert.equal(calls[1].tool, 'write_file');
+  assert.equal(calls[1].args.path, 'src/NewTool.tsx');
+
+  assert.equal(formatToolCallSummary(calls[0]), 'replace_in_file src/App.tsx');
+  assert.equal(formatToolCallSummary(calls[1]), 'write_file src/NewTool.tsx');
+});
+

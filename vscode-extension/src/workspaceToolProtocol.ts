@@ -4,7 +4,9 @@ export type WorkspaceToolName =
   | 'search_text'
   | 'get_diagnostics'
   | 'git_status'
-  | 'git_diff';
+  | 'git_diff'
+  | 'replace_in_file'
+  | 'write_file';
 
 export const ALLOWED_WORKSPACE_TOOLS: readonly WorkspaceToolName[] = [
   'list_files',
@@ -13,6 +15,8 @@ export const ALLOWED_WORKSPACE_TOOLS: readonly WorkspaceToolName[] = [
   'get_diagnostics',
   'git_status',
   'git_diff',
+  'replace_in_file',
+  'write_file',
 ];
 
 const TOOL_NAME_SET = new Set<string>(ALLOWED_WORKSPACE_TOOLS);
@@ -77,7 +81,7 @@ export const DEFAULT_IGNORED_WORKSPACE_DIRS = new Set([
 ]);
 
 export const WORKSPACE_TOOL_SYSTEM_PROMPT = `
-You have READ-ONLY VS Code workspace tools! Whenever a file is truncated, you need to inspect other files, search the codebase, check compiler/lint errors, or review git changes, CALL TOOLS directly instead of asking the user to paste code.
+You have VS Code workspace tools (read + approval-gated diff edits)! Whenever a file is truncated, you need to inspect other files, search the codebase, check compiler/lint errors, review git changes, or propose exact file edits, CALL TOOLS directly instead of asking the user to paste code.
 
 To call one or more tools, emit exact XML tags containing a single JSON object per tag:
 <wesai_tool>{"tool":"read_file","args":{"path":"src/App.tsx","startLine":1,"endLine":250}}</wesai_tool>
@@ -95,9 +99,16 @@ Available tools:
    args: {}
 6. git_diff — git diff for the repo or a specific file
    args: { "path"?: string, "staged"?: boolean }
+7. replace_in_file — propose an exact unique search/replace edit (opens VS Code diff preview and waits for user Apply/Reject approval)
+   args: { "path": string, "search": string, "replace": string }
+8. write_file — propose creating a new file or replacing a file (opens VS Code diff preview and waits for user Apply/Reject approval)
+   args: { "path": string, "content": string }
 
 Rules:
 - If an attached file says "truncated", call read_file immediately to inspect the missing lines—never ask the user to paste the rest.
+- Always read a file before calling replace_in_file so "search" matches verbatim and uniquely.
+- Prefer replace_in_file for small surgical edits; use write_file for new files.
+- Never claim an edit was applied if the tool result says rejected or failed.
 - You may emit multiple <wesai_tool> calls in one turn to gather context in parallel.
 - After emitting tool calls, stop and wait for <wesai_tool_result> messages before giving your final answer.
 - Once you have enough context, answer concisely without emitting any <wesai_tool> tags. Cite exact file paths and line numbers.
@@ -185,6 +196,14 @@ export function formatToolCallSummary(call: ParsedToolCall): string {
     const target = typeof a.path === 'string' && a.path.trim() ? ` ${a.path.trim()}` : '';
     const staged = a.staged ? ' --staged' : '';
     return `git_diff${staged}${target}`;
+  }
+  if (call.tool === 'replace_in_file') {
+    const target = typeof a.path === 'string' ? a.path.trim() : '(missing path)';
+    return `replace_in_file ${target}`;
+  }
+  if (call.tool === 'write_file') {
+    const target = typeof a.path === 'string' ? a.path.trim() : '(missing path)';
+    return `write_file ${target}`;
   }
   return 'git_status';
 }

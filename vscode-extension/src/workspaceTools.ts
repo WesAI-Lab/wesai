@@ -3,6 +3,8 @@ import * as path from 'node:path';
 import { promisify } from 'node:util';
 import * as vscode from 'vscode';
 import { matchExcludedContextFile } from './contextFilter';
+import { previewAndApplyFileEdit } from './diffPreview';
+import { applyExactSearchReplace } from './manifestScaffold';
 import {
   DEFAULT_GIT_DIFF_MAX_CHARS,
   DEFAULT_READ_FILE_MAX_CHARS,
@@ -497,6 +499,122 @@ export async function runGitDiffSummary(
   }
 }
 
+async function runReplaceInFile(
+  folder: vscode.WorkspaceFolder,
+  args: Record<string, unknown>,
+  excludedPatterns: string[]
+): Promise<WorkspaceToolResult> {
+  const rawPath = typeof args.path === 'string' ? args.path.trim() : '';
+  const searchText = typeof args.search === 'string' ? args.search : '';
+  const replaceText = typeof args.replace === 'string' ? args.replace : '';
+  if (!rawPath || !searchText) {
+    return {
+      tool: 'replace_in_file',
+      ok: false,
+      summary: 'missing args',
+      output: 'Missing required arguments: path and search.',
+    };
+  }
+
+  const resolved = await resolveSafeFileUri(folder, rawPath, excludedPatterns);
+  if ('error' in resolved) {
+    return {
+      tool: 'replace_in_file',
+      ok: false,
+      summary: 'blocked',
+      output: resolved.error,
+    };
+  }
+
+  let originalText: string;
+  try {
+    const rawBytes = await vscode.workspace.fs.readFile(resolved.uri);
+    if (isBinaryBuffer(rawBytes)) {
+      return {
+        tool: 'replace_in_file',
+        ok: false,
+        summary: 'binary file',
+        output: `"${resolved.relPath}" is a binary file and cannot be patched.`,
+      };
+    }
+    originalText = Buffer.from(rawBytes).toString('utf8');
+  } catch (err) {
+    return {
+      tool: 'replace_in_file',
+      ok: false,
+      summary: 'not found',
+      output: `Could not read "${resolved.relPath}": ${err instanceof Error ? err.message : String(err)}`,
+    };
+  }
+
+  const patched = applyExactSearchReplace(originalText, searchText, replaceText);
+  if (!patched.ok) {
+    return {
+      tool: 'replace_in_file',
+      ok: false,
+      summary: 'patch mismatch',
+      output: patched.error,
+    };
+  }
+
+  const outcome = await previewAndApplyFileEdit({
+    targetUri: resolved.uri,
+    displayPath: resolved.relPath,
+    proposedContent: patched.nextText,
+  });
+
+  return {
+    tool: 'replace_in_file',
+    ok: outcome.applied,
+    summary: outcome.applied ? 'applied' : 'rejected',
+    output: outcome.applied
+      ? `Applied exact patch to "${resolved.relPath}" after user approval.`
+      : `Edit to "${resolved.relPath}" was NOT applied: ${outcome.reason}`,
+  };
+}
+
+async function runWriteFile(
+  folder: vscode.WorkspaceFolder,
+  args: Record<string, unknown>,
+  excludedPatterns: string[]
+): Promise<WorkspaceToolResult> {
+  const rawPath = typeof args.path === 'string' ? args.path.trim() : '';
+  const content = typeof args.content === 'string' ? args.content : null;
+  if (!rawPath || content === null) {
+    return {
+      tool: 'write_file',
+      ok: false,
+      summary: 'missing args',
+      output: 'Missing required arguments: path and content.',
+    };
+  }
+
+  const resolved = await resolveSafeFileUri(folder, rawPath, excludedPatterns);
+  if ('error' in resolved) {
+    return {
+      tool: 'write_file',
+      ok: false,
+      summary: 'blocked',
+      output: resolved.error,
+    };
+  }
+
+  const outcome = await previewAndApplyFileEdit({
+    targetUri: resolved.uri,
+    displayPath: resolved.relPath,
+    proposedContent: content,
+  });
+
+  return {
+    tool: 'write_file',
+    ok: outcome.applied,
+    summary: outcome.applied ? (outcome.created ? 'created' : 'updated') : 'rejected',
+    output: outcome.applied
+      ? `${outcome.created ? 'Created' : 'Updated'} "${resolved.relPath}" after user approval.`
+      : `Write to "${resolved.relPath}" was NOT applied: ${outcome.reason}`,
+  };
+}
+
 export async function executeWorkspaceTool(
   call: ParsedToolCall,
   excludedPatterns: string[]
@@ -524,6 +642,10 @@ export async function executeWorkspaceTool(
       return runGitStatusSummary(folder);
     case 'git_diff':
       return runGitDiffSummary(folder, call.args, excludedPatterns);
+    case 'replace_in_file':
+      return runReplaceInFile(folder, call.args, excludedPatterns);
+    case 'write_file':
+      return runWriteFile(folder, call.args, excludedPatterns);
     default:
       return {
         tool: call.tool,

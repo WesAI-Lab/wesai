@@ -14,6 +14,11 @@ import {
 } from './openTabsContext';
 import { WesAISidebarProvider, type EditorContextPayload } from './sidebarProvider';
 import {
+  registerDiffPreviewProvider,
+  scaffoldManifestIntoWorkspace,
+} from './diffPreview';
+import { parseAppManifestJson } from './manifestScaffold';
+import {
   collectWorkspaceDiagnosticsSummary,
   runGitDiffSummary,
   runGitStatusSummary,
@@ -218,6 +223,8 @@ async function readSelectedOpenTabs(selectedUris: string[]): Promise<OpenTabFile
 }
 
 export function activate(context: vscode.ExtensionContext): void {
+  registerDiffPreviewProvider(context);
+
   const sidebarProvider = new WesAISidebarProvider(
     context,
     () => getActiveEditorContext(),
@@ -445,6 +452,67 @@ export function activate(context: vscode.ExtensionContext): void {
     await sidebarProvider.compactContext(true);
   });
 
+  const scaffoldManifestCmd = vscode.commands.registerCommand(
+    'wesai.scaffoldManifest',
+    async () => {
+      const excluded = getExcludedPatternsFromConfig();
+      const editor = vscode.window.activeTextEditor;
+      let rawJson = '';
+      let defaultTitle: string | undefined;
+
+      if (editor) {
+        const relPath = vscode.workspace.asRelativePath(editor.document.uri, false);
+        const filterMatch = matchExcludedContextFile(relPath, excluded);
+        if (!filterMatch.excluded) {
+          const candidate = editor.selection.isEmpty
+            ? editor.document.getText()
+            : editor.document.getText(editor.selection);
+          if (parseAppManifestJson(candidate)) {
+            rawJson = candidate;
+            defaultTitle = relPath.split(/[\\/]/).pop();
+          }
+        }
+      }
+
+      if (!rawJson) {
+        const clipboardText = await vscode.env.clipboard.readText();
+        if (parseAppManifestJson(clipboardText)) {
+          rawJson = clipboardText;
+        }
+      }
+
+      if (!rawJson) {
+        vscode.window.showInformationMessage(
+          'Open a valid WesAI app.manifest.json file or copy its JSON to your clipboard first.'
+        );
+        return;
+      }
+
+      await scaffoldManifestIntoWorkspace(rawJson, excluded, defaultTitle);
+    }
+  );
+
+  const grillMeCmd = vscode.commands.registerCommand('wesai.grillMe', async () => {
+    const rawCtx = getActiveEditorContext();
+    const editorCtx = rawCtx && !rawCtx.excludedByFilter ? rawCtx : undefined;
+    const hasWorkspace = Boolean(vscode.workspace.workspaceFolders?.length);
+    await vscode.commands.executeCommand('workbench.view.extension.wesai');
+    await sidebarProvider.runPromptWithContext(
+      [
+        'Grill me before writing any code.',
+        'Ask me a short batch of sharp, high-signal questions to pressure-test my goal, constraints, edge cases, architecture trade-offs, and failure modes.',
+        'Wait for my answers before proposing implementation code.',
+        hasWorkspace
+          ? 'If helpful, briefly inspect the relevant files first so your questions are grounded in this repo.'
+          : '',
+      ]
+        .filter(Boolean)
+        .join(' '),
+      editorCtx,
+      { useTools: hasWorkspace }
+    );
+  });
+
   context.subscriptions.push(
     openChatCmd,
     askSelectionCmd,
@@ -454,6 +522,8 @@ export function activate(context: vscode.ExtensionContext): void {
     fixAllDiagnosticsCmd,
     askGitDiffCmd,
     compactContextCmd,
+    scaffoldManifestCmd,
+    grillMeCmd,
     configureServerCmd,
     setAuthTokenCmd,
     openSettingsCmd,
