@@ -12,7 +12,7 @@ test('capOpenTabContent slices cleanly to per-file and remaining total budgets',
   const shortRes = capOpenTabContent('const x = 1;', 1000);
   assert.deepEqual(shortRes, { text: 'const x = 1;', truncated: false });
 
-  const perFileCapped = capOpenTabContent('a'.repeat(MAX_OPEN_TAB_FILE_CHARS + 50), 32000);
+  const perFileCapped = capOpenTabContent('a'.repeat(MAX_OPEN_TAB_FILE_CHARS + 50), 150000);
   assert.equal(perFileCapped.text.length, MAX_OPEN_TAB_FILE_CHARS);
   assert.equal(perFileCapped.truncated, true);
 

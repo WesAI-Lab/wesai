@@ -1,0 +1,271 @@
+export type WorkspaceToolName =
+  | 'list_files'
+  | 'read_file'
+  | 'search_text'
+  | 'get_diagnostics'
+  | 'git_status'
+  | 'git_diff';
+
+export const ALLOWED_WORKSPACE_TOOLS: readonly WorkspaceToolName[] = [
+  'list_files',
+  'read_file',
+  'search_text',
+  'get_diagnostics',
+  'git_status',
+  'git_diff',
+];
+
+const TOOL_NAME_SET = new Set<string>(ALLOWED_WORKSPACE_TOOLS);
+
+export interface ParsedToolCall {
+  tool: WorkspaceToolName;
+  args: Record<string, unknown>;
+  raw: string;
+}
+
+export interface WorkspaceToolResult {
+  tool: WorkspaceToolName;
+  ok: boolean;
+  summary: string;
+  output: string;
+}
+
+export const DEFAULT_MAX_TOOL_ROUNDS = 6;
+export const DEFAULT_READ_FILE_MAX_CHARS = 100_000;
+export const DEFAULT_GIT_DIFF_MAX_CHARS = 60_000;
+
+export const DEFAULT_IGNORED_WORKSPACE_DIRS = new Set([
+  'node_modules',
+  '.git',
+  'dist',
+  'out',
+  'build',
+  '.next',
+  '.nuxt',
+  '.turbo',
+  '.cache',
+  'coverage',
+  '.vscode-test',
+]);
+
+export const WORKSPACE_TOOL_SYSTEM_PROMPT = `
+You have READ-ONLY VS Code workspace tools! Whenever a file is truncated, you need to inspect other files, search the codebase, check compiler/lint errors, or review git changes, CALL TOOLS directly instead of asking the user to paste code.
+
+To call one or more tools, emit exact XML tags containing a single JSON object per tag:
+<wesai_tool>{"tool":"read_file","args":{"path":"src/App.tsx","startLine":1,"endLine":250}}</wesai_tool>
+
+Available tools:
+1. list_files — list files in the repo (respects ignored dirs & secret filters)
+   args: { "dir"?: string, "pattern"?: string, "maxResults"?: number (default 120, max 300) }
+2. read_file — read any workspace file with numbered lines (up to 100,000 chars per call; use startLine/endLine for very large files)
+   args: { "path": string, "startLine"?: number, "endLine"?: number }
+3. search_text — search text or regex across workspace files
+   args: { "query": string, "dir"?: string, "isRegex"?: boolean, "caseSensitive"?: boolean, "maxMatches"?: number (default 60, max 150) }
+4. get_diagnostics — read VS Code Problems (errors & warnings) for the workspace or one file
+   args: { "path"?: string, "severity"?: "error" | "warning" | "all" }
+5. git_status — short git status of modified/untracked files
+   args: {}
+6. git_diff — git diff for the repo or a specific file
+   args: { "path"?: string, "staged"?: boolean }
+
+Rules:
+- If an attached file says "truncated", call read_file immediately to inspect the missing lines—never ask the user to paste the rest.
+- You may emit multiple <wesai_tool> calls in one turn to gather context in parallel.
+- After emitting tool calls, stop and wait for <wesai_tool_result> messages before giving your final answer.
+- Once you have enough context, answer concisely without emitting any <wesai_tool> tags. Cite exact file paths and line numbers.
+- Do not invent file contents you have not read.
+`.trim();
+
+const COMPLETED_TOOL_BLOCK_RE = /<wesai_tool\b[^>]*>([\s\S]*?)<\/wesai_tool>/gi;
+const INCOMPLETE_TOOL_BLOCK_RE = /<wesai_tool\b[^>]*>[\s\S]*$/i;
+
+export function parseToolCalls(text: string): ParsedToolCall[] {
+  if (!text || !text.includes('<wesai_tool')) return [];
+  const calls: ParsedToolCall[] = [];
+  COMPLETED_TOOL_BLOCK_RE.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = COMPLETED_TOOL_BLOCK_RE.exec(text)) !== null) {
+    const raw = match[0];
+    let inner = (match[1] || '').trim();
+    // Unwrap accidental markdown code fences inside the XML tag
+    const fenceMatch = inner.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
+    if (fenceMatch) {
+      inner = fenceMatch[1].trim();
+    }
+    if (!inner) continue;
+
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(inner);
+    } catch {
+      continue;
+    }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) continue;
+    const obj = parsed as Record<string, unknown>;
+    const toolName = typeof obj.tool === 'string' ? obj.tool.trim() : '';
+    if (!TOOL_NAME_SET.has(toolName)) continue;
+
+    const rawArgs = obj.args;
+    const args =
+      rawArgs && typeof rawArgs === 'object' && !Array.isArray(rawArgs)
+        ? (rawArgs as Record<string, unknown>)
+        : {};
+
+    calls.push({
+      tool: toolName as WorkspaceToolName,
+      args,
+      raw,
+    });
+  }
+  return calls;
+}
+
+export function stripToolBlocksForDisplay(text: string, isStreaming = false): string {
+  if (!text) return '';
+  let cleaned = text.replace(COMPLETED_TOOL_BLOCK_RE, '');
+  if (isStreaming) {
+    cleaned = cleaned.replace(INCOMPLETE_TOOL_BLOCK_RE, '');
+  }
+  return cleaned.replace(/\n{3,}/g, '\n\n').trim();
+}
+
+export function formatToolCallSummary(call: ParsedToolCall): string {
+  const a = call.args;
+  if (call.tool === 'read_file') {
+    const filePath = typeof a.path === 'string' ? a.path.trim() : '(missing path)';
+    const start = typeof a.startLine === 'number' && a.startLine > 0 ? Math.floor(a.startLine) : undefined;
+    const end = typeof a.endLine === 'number' && a.endLine > 0 ? Math.floor(a.endLine) : undefined;
+    if (start && end) return `read_file ${filePath} (L${start}–L${end})`;
+    if (start) return `read_file ${filePath} (from L${start})`;
+    return `read_file ${filePath}`;
+  }
+  if (call.tool === 'search_text') {
+    const q = typeof a.query === 'string' ? a.query.trim().slice(0, 48) : '';
+    const dir = typeof a.dir === 'string' && a.dir.trim() ? ` in ${a.dir.trim()}` : '';
+    return `search_text "${q}"${dir}`;
+  }
+  if (call.tool === 'list_files') {
+    const dir = typeof a.dir === 'string' && a.dir.trim() ? a.dir.trim() : '.';
+    const pattern = typeof a.pattern === 'string' && a.pattern.trim() ? ` (${a.pattern.trim()})` : '';
+    return `list_files ${dir}${pattern}`;
+  }
+  if (call.tool === 'get_diagnostics') {
+    const target = typeof a.path === 'string' && a.path.trim() ? a.path.trim() : 'workspace';
+    return `get_diagnostics ${target}`;
+  }
+  if (call.tool === 'git_diff') {
+    const target = typeof a.path === 'string' && a.path.trim() ? ` ${a.path.trim()}` : '';
+    const staged = a.staged ? ' --staged' : '';
+    return `git_diff${staged}${target}`;
+  }
+  return 'git_status';
+}
+
+export function formatToolResultsMessage(results: WorkspaceToolResult[]): string {
+  const blocks = results.map((res) => {
+    const statusAttr = res.ok ? 'ok' : 'error';
+    const safeSummary = res.summary.replace(/"/g, "'");
+    return `<wesai_tool_result tool="${res.tool}" status="${statusAttr}" summary="${safeSummary}">\n${res.output}\n</wesai_tool_result>`;
+  });
+  return `${blocks.join('\n\n')}\n\nContinue using the tool output above. Call more <wesai_tool> blocks if you still need files, or provide your final answer.`;
+}
+
+export function normalizeSafeRelativePath(rawPath: string): string | null {
+  if (typeof rawPath !== 'string') return null;
+  const cleaned = rawPath.trim().replace(/\\/g, '/').replace(/^\/+/, '');
+  if (!cleaned || cleaned.includes('\0')) return null;
+  if (/^[a-zA-Z]:/.test(cleaned)) return null;
+
+  const segments = cleaned.split('/');
+  const resolved: string[] = [];
+  for (const seg of segments) {
+    if (!seg || seg === '.') continue;
+    if (seg === '..') return null;
+    resolved.push(seg);
+  }
+  if (resolved.length === 0) return '.';
+  return resolved.join('/');
+}
+
+export function isIgnoredWorkspaceRelativePath(relPath: string): boolean {
+  const normalized = relPath.replace(/\\/g, '/').replace(/^\/+/, '');
+  const parts = normalized.split('/');
+  return parts.some((part) => DEFAULT_IGNORED_WORKSPACE_DIRS.has(part));
+}
+
+export function sliceLinesWithNumbers(
+  rawText: string,
+  options: {
+    startLine?: number;
+    endLine?: number;
+    maxChars?: number;
+  } = {}
+): {
+  formatted: string;
+  startLine: number;
+  endLine: number;
+  totalLines: number;
+  truncated: boolean;
+} {
+  const lines = rawText.replace(/\r\n/g, '\n').split('\n');
+  const totalLines = lines.length;
+  const rawStart =
+    typeof options.startLine === 'number' && Number.isFinite(options.startLine)
+      ? Math.floor(options.startLine)
+      : 1;
+  const startLine = Math.max(1, Math.min(totalLines, rawStart));
+  const rawEnd =
+    typeof options.endLine === 'number' && Number.isFinite(options.endLine)
+      ? Math.floor(options.endLine)
+      : totalLines;
+  const endLine = Math.max(startLine, Math.min(totalLines, rawEnd));
+  const maxChars =
+    typeof options.maxChars === 'number' && Number.isFinite(options.maxChars)
+      ? Math.max(500, Math.floor(options.maxChars))
+      : DEFAULT_READ_FILE_MAX_CHARS;
+
+  const out: string[] = [];
+  let charCount = 0;
+  let actualEnd = startLine - 1;
+  let truncated = false;
+
+  for (let lineNum = startLine; lineNum <= endLine; lineNum++) {
+    const formattedLine = `${lineNum}: ${lines[lineNum - 1] ?? ''}`;
+    const nextLength = charCount + formattedLine.length + (out.length > 0 ? 1 : 0);
+    if (nextLength > maxChars && out.length > 0) {
+      truncated = true;
+      break;
+    }
+    if (out.length === 0 && formattedLine.length > maxChars) {
+      out.push(`${formattedLine.slice(0, maxChars)}… [line truncated]`);
+      actualEnd = lineNum;
+      truncated = true;
+      break;
+    }
+    out.push(formattedLine);
+    charCount = nextLength;
+    actualEnd = lineNum;
+  }
+
+  return {
+    formatted: out.join('\n'),
+    startLine,
+    endLine: Math.max(startLine, actualEnd),
+    totalLines,
+    truncated: truncated || actualEnd < endLine,
+  };
+}
+
+export function truncateWithNotice(
+  text: string,
+  maxChars: number,
+  notice = 'Output truncated.'
+): { text: string; truncated: boolean } {
+  if (text.length <= maxChars) {
+    return { text, truncated: false };
+  }
+  return {
+    text: `${text.slice(0, maxChars)}\n\n... [${notice}]`,
+    truncated: true,
+  };
+}

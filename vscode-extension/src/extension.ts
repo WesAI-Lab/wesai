@@ -13,10 +13,24 @@ import {
   type OpenTabFilePayload,
 } from './openTabsContext';
 import { WesAISidebarProvider, type EditorContextPayload } from './sidebarProvider';
+import {
+  collectWorkspaceDiagnosticsSummary,
+  runGitDiffSummary,
+  runGitStatusSummary,
+} from './workspaceTools';
 
 const AUTH_TOKEN_SECRET_KEY = 'wesai.authToken';
-const MAX_EDITOR_CONTEXT_CHARS = 16000;
+const DEFAULT_MAX_EDITOR_CONTEXT_CHARS = 100000;
 const ALLOWED_TAB_SCHEMES = new Set(['file', 'untitled', 'vscode-remote']);
+
+function getMaxEditorContextChars(): number {
+  const config = vscode.workspace.getConfiguration('wesai');
+  const raw = config.get<number>('maxContextChars', DEFAULT_MAX_EDITOR_CONTEXT_CHARS);
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) {
+    return DEFAULT_MAX_EDITOR_CONTEXT_CHARS;
+  }
+  return Math.max(8000, Math.min(250000, Math.floor(raw)));
+}
 
 function getExcludedPatternsFromConfig(): string[] {
   const config = vscode.workspace.getConfiguration('wesai');
@@ -51,8 +65,9 @@ function getActiveEditorContext(): EditorContextPayload | undefined {
   const selection = editor.selection;
   const hasSelection = !selection.isEmpty;
   const rawText = hasSelection ? doc.getText(selection) : doc.getText();
-  const truncated = rawText.length > MAX_EDITOR_CONTEXT_CHARS;
-  const text = truncated ? rawText.slice(0, MAX_EDITOR_CONTEXT_CHARS) : rawText;
+  const maxChars = getMaxEditorContextChars();
+  const truncated = rawText.length > maxChars;
+  const text = truncated ? rawText.slice(0, maxChars) : rawText;
 
   return {
     fileName,
@@ -364,12 +379,53 @@ export function activate(context: vscode.ExtensionContext): void {
     await sidebarProvider.refreshFirebaseContext(true);
   });
 
+  const fixAllDiagnosticsCmd = vscode.commands.registerCommand(
+    'wesai.fixAllDiagnostics',
+    async () => {
+      const diag = collectWorkspaceDiagnosticsSummary(getExcludedPatternsFromConfig(), {
+        severity: 'all',
+        maxItems: 80,
+      });
+      if (diag.count === 0) {
+        vscode.window.showInformationMessage('No errors or warnings found in the workspace.');
+        return;
+      }
+      await vscode.commands.executeCommand('workbench.view.extension.wesai');
+      await sidebarProvider.runPromptWithContext(
+        `Diagnose and propose minimal fixes for these workspace problems (${diag.errorCount} error(s), ${diag.warningCount} warning(s)). Read the relevant files before proposing code:\n\n${diag.text}`
+      );
+    }
+  );
+
+  const askGitDiffCmd = vscode.commands.registerCommand('wesai.askGitDiff', async () => {
+    const folder = vscode.workspace.workspaceFolders?.[0];
+    if (!folder) {
+      vscode.window.showInformationMessage('Open a folder or workspace first to inspect git changes.');
+      return;
+    }
+    const excluded = getExcludedPatternsFromConfig();
+    const [statusRes, diffRes] = await Promise.all([
+      runGitStatusSummary(folder),
+      runGitDiffSummary(folder, {}, excluded),
+    ]);
+    if (!statusRes.ok && !diffRes.ok) {
+      vscode.window.showWarningMessage(statusRes.output || 'Could not inspect git changes.');
+      return;
+    }
+    await vscode.commands.executeCommand('workbench.view.extension.wesai');
+    await sidebarProvider.runPromptWithContext(
+      `Review my current git changes for bugs, edge cases, security issues, and regressions. Read surrounding files with tools if helpful.\n\nGit Status:\n${statusRes.output}\n\nGit Diff:\n${diffRes.output}`
+    );
+  });
+
   context.subscriptions.push(
     openChatCmd,
     askSelectionCmd,
     explainSelectionCmd,
     refactorSelectionCmd,
     fixDiagnosticsCmd,
+    fixAllDiagnosticsCmd,
+    askGitDiffCmd,
     configureServerCmd,
     setAuthTokenCmd,
     openSettingsCmd,

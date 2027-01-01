@@ -25,6 +25,16 @@ import {
   type OpenTabDescriptor,
   type OpenTabFilePayload,
 } from './openTabsContext';
+import {
+  DEFAULT_MAX_TOOL_ROUNDS,
+  formatToolCallSummary,
+  formatToolResultsMessage,
+  parseToolCalls,
+  stripToolBlocksForDisplay,
+  WORKSPACE_TOOL_SYSTEM_PROMPT,
+  type WorkspaceToolResult,
+} from './workspaceToolProtocol';
+import { executeWorkspaceTool, getActiveWorkspaceName } from './workspaceTools';
 
 export type WesAIMode = 'chat' | 'thinking' | 'search' | 'fast';
 
@@ -162,6 +172,10 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
           await vscode.commands.executeCommand('wesai.refactorSelection');
         } else if (action === 'diagnostics') {
           await vscode.commands.executeCommand('wesai.fixDiagnostics');
+        } else if (action === 'workspaceDiagnostics') {
+          await vscode.commands.executeCommand('wesai.fixAllDiagnostics');
+        } else if (action === 'gitDiff') {
+          await vscode.commands.executeCommand('wesai.askGitDiff');
         }
         return;
       }
@@ -222,6 +236,8 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
             ? msg.customInstructions.trim().slice(0, MAX_CUSTOM_INSTRUCTIONS_CHARS)
             : '';
         const nextPatterns = normalizeExcludedPatterns(msg.excludedPatterns);
+        const nextEnableTools =
+          typeof msg.enableWorkspaceTools === 'boolean' ? msg.enableWorkspaceTools : true;
         await config.update(
           'customInstructions',
           nextInstructions,
@@ -230,6 +246,11 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
         await config.update(
           'excludedContextPatterns',
           nextPatterns,
+          vscode.ConfigurationTarget.Global
+        );
+        await config.update(
+          'enableWorkspaceTools',
+          nextEnableTools,
           vscode.ConfigurationTarget.Global
         );
         await this.syncSettingsToWebview();
@@ -478,6 +499,7 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
       rawExcluded === undefined
         ? [...DEFAULT_EXCLUDED_CONTEXT_PATTERNS]
         : normalizeExcludedPatterns(rawExcluded);
+    const enableWorkspaceTools = config.get<boolean>('enableWorkspaceTools', true);
     const hasToken = Boolean(await this.context.secrets.get(AUTH_TOKEN_SECRET_KEY));
     const fbSession = await getStoredFirebaseSession(this.context.secrets);
     if (!fbSession) {
@@ -491,6 +513,7 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
       serverUrl,
       defaultMode,
       includeActiveFile,
+      enableWorkspaceTools,
       hasToken,
       firebaseUser: fbSession
         ? {
@@ -598,11 +621,39 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
     const payloadMessage =
       contextSections.length > 0 ? `${prompt}\n\n${contextSections.join('\n\n')}` : prompt;
 
+    const rawExcluded = config.get<unknown>('excludedContextPatterns');
+    const excludedPatterns =
+      rawExcluded === undefined
+        ? [...DEFAULT_EXCLUDED_CONTEXT_PATTERNS]
+        : normalizeExcludedPatterns(rawExcluded);
+    const workspaceName = getActiveWorkspaceName();
+    const enableToolsSetting = config.get<boolean>('enableWorkspaceTools', true);
+    const workspaceToolsActive = Boolean(enableToolsSetting && workspaceName);
+    const rawMaxRounds = config.get<number>('maxToolRounds', DEFAULT_MAX_TOOL_ROUNDS);
+    const maxToolRounds = workspaceToolsActive
+      ? Math.max(
+          1,
+          Math.min(
+            12,
+            typeof rawMaxRounds === 'number' && Number.isFinite(rawMaxRounds)
+              ? Math.floor(rawMaxRounds)
+              : DEFAULT_MAX_TOOL_ROUNDS
+          )
+        )
+      : 0;
+
     const baseInstruction =
       'You are assisting inside VS Code via the WesAI IDE extension. Keep answers concise, cite exact file paths/lines when provided, and wrap replacement code in clean fenced code blocks.';
-    const customInstruction = additionalInstructions
-      ? `${baseInstruction}\n\nAdditional user instructions:\n${additionalInstructions}`
-      : baseInstruction;
+    const instructionParts = [baseInstruction];
+    if (workspaceToolsActive) {
+      instructionParts.push(
+        `Active VS Code workspace folder: "${workspaceName}".\n\n${WORKSPACE_TOOL_SYSTEM_PROMPT}`
+      );
+    }
+    if (additionalInstructions) {
+      instructionParts.push(`Additional user instructions:\n${additionalInstructions}`);
+    }
+    const customInstruction = instructionParts.join('\n\n');
 
     this.postMessage({
       type: 'streamStart',
@@ -611,13 +662,19 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
       mode,
     });
 
-    const requestHistory = this.history.slice(-16).map((item) => ({
+    const loopHistory: Array<{
+      role: 'user' | 'model';
+      content: string;
+      type: 'text' | 'error';
+    }> = this.history.slice(-16).map((item) => ({
       role: item.role,
       content: item.content,
       type: item.type || 'text',
     }));
 
     const sendChatRequest = async (
+      messageText: string,
+      historyItems: typeof loopHistory,
       bearerToken: string | undefined,
       useFirebaseContext: boolean,
       displayName: string
@@ -633,9 +690,9 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
         method: 'POST',
         headers,
         body: JSON.stringify({
-          newMessage: payloadMessage,
+          newMessage: messageText,
           mode,
-          history: requestHistory,
+          history: historyItems,
           userName: displayName,
           customInstruction,
           useFirebaseContext,
@@ -647,84 +704,142 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
     };
 
     try {
-      let response = await sendChatRequest(
-        fbSession ? fbSession.idToken : fallbackApiToken,
-        authType === 'firebase',
-        fbSession?.displayName || fbSession?.email || 'VS Code Developer'
-      );
+      const toolTraceEntries: string[] = [];
+      let currentMessage = payloadMessage;
+      let finalCleanText = '';
+      let round = 0;
 
-      if (response.status === 401 && authType === 'firebase') {
-        fbSession = await getValidFirebaseSession(this.context.secrets, serverUrl, true);
-        if (!fbSession) {
-          this.workspaceContext = null;
-          this.selectedProjectId = '';
-          await this.syncSettingsToWebview();
-          const expiredErr = new Error(
-            'Your Google session expired. Click Sign in with Google to reconnect.'
-          ) as Error & { status?: number };
-          expiredErr.status = 401;
-          throw expiredErr;
-        }
-        response = await sendChatRequest(
-          fbSession.idToken,
-          true,
-          fbSession.displayName || fbSession.email || 'VS Code Developer'
+      while (round <= maxToolRounds) {
+        let response = await sendChatRequest(
+          currentMessage,
+          loopHistory,
+          fbSession ? fbSession.idToken : fallbackApiToken,
+          authType === 'firebase',
+          fbSession?.displayName || fbSession?.email || 'VS Code Developer'
         );
-      }
 
-      if (!response.ok || !response.body) {
-        const errorBody = await response.text().catch(() => '');
-        const err = new Error(
-          `Server returned ${response.status}${errorBody ? `: ${errorBody.slice(0, 180)}` : ''}`
-        ) as Error & { status?: number };
-        err.status = response.status;
-        throw err;
-      }
+        if (response.status === 401 && authType === 'firebase') {
+          fbSession = await getValidFirebaseSession(this.context.secrets, serverUrl, true);
+          if (!fbSession) {
+            this.workspaceContext = null;
+            this.selectedProjectId = '';
+            await this.syncSettingsToWebview();
+            const expiredErr = new Error(
+              'Your Google session expired. Click Sign in with Google to reconnect.'
+            ) as Error & { status?: number };
+            expiredErr.status = 401;
+            throw expiredErr;
+          }
+          response = await sendChatRequest(
+            currentMessage,
+            loopHistory,
+            fbSession.idToken,
+            true,
+            fbSession.displayName || fbSession.email || 'VS Code Developer'
+          );
+        }
 
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = '';
-      let latestText = '';
+        if (!response.ok || !response.body) {
+          const errorBody = await response.text().catch(() => '');
+          const err = new Error(
+            `Server returned ${response.status}${errorBody ? `: ${errorBody.slice(0, 180)}` : ''}`
+          ) as Error & { status?: number };
+          err.status = response.status;
+          throw err;
+        }
 
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        let latestRawText = '';
 
-        const frames = buffer.split('\n\n');
-        buffer = frames.pop() ?? '';
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
 
-        for (const frame of frames) {
-          const lines = frame.split('\n');
-          for (const line of lines) {
-            if (!line.startsWith('data:')) continue;
-            const jsonText = line.slice(5).trim();
-            if (!jsonText) continue;
+          const frames = buffer.split('\n\n');
+          buffer = frames.pop() ?? '';
 
-            let event: Record<string, unknown>;
-            try {
-              event = JSON.parse(jsonText) as Record<string, unknown>;
-            } catch {
-              continue;
-            }
+          for (const frame of frames) {
+            const lines = frame.split('\n');
+            for (const line of lines) {
+              if (!line.startsWith('data:')) continue;
+              const jsonText = line.slice(5).trim();
+              if (!jsonText) continue;
 
-            if (event.type === 'chunk' && typeof event.text === 'string') {
-              latestText = event.text;
-              this.postMessage({ type: 'streamChunk', text: latestText });
-            } else if (event.type === 'fallback' && typeof event.toModel === 'string') {
-              this.postMessage({ type: 'streamStatus', status: `Switching to ${event.toModel}…` });
-            } else if (event.type === 'done' && typeof event.text === 'string') {
-              latestText = event.text;
-            } else if (event.type === 'error') {
-              throw new Error(
-                typeof event.error === 'string' ? event.error : 'WesAI returned a stream error.'
-              );
+              let event: Record<string, unknown>;
+              try {
+                event = JSON.parse(jsonText) as Record<string, unknown>;
+              } catch {
+                continue;
+              }
+
+              if (event.type === 'chunk' && typeof event.text === 'string') {
+                latestRawText = event.text;
+                const display = stripToolBlocksForDisplay(latestRawText, true);
+                if (display) {
+                  this.postMessage({ type: 'streamChunk', text: display });
+                } else if (latestRawText.includes('<wesai_tool')) {
+                  this.postMessage({ type: 'streamStatus', status: 'Planning workspace tools…' });
+                }
+              } else if (event.type === 'fallback' && typeof event.toModel === 'string') {
+                this.postMessage({ type: 'streamStatus', status: `Switching to ${event.toModel}…` });
+              } else if (event.type === 'done' && typeof event.text === 'string') {
+                latestRawText = event.text;
+              } else if (event.type === 'error') {
+                throw new Error(
+                  typeof event.error === 'string' ? event.error : 'WesAI returned a stream error.'
+                );
+              }
             }
           }
         }
+
+        const toolCalls = workspaceToolsActive ? parseToolCalls(latestRawText) : [];
+        const cleanedText = stripToolBlocksForDisplay(latestRawText, false);
+
+        if (toolCalls.length === 0 || round >= maxToolRounds) {
+          finalCleanText = cleanedText || (latestRawText.includes('<wesai_tool')
+            ? 'Reached the maximum tool-call rounds for this turn. Ask me to continue if you want deeper inspection.'
+            : '(Empty response)');
+          break;
+        }
+
+        const roundResults: WorkspaceToolResult[] = [];
+        for (const call of toolCalls.slice(0, 6)) {
+          if (controller.signal.aborted) break;
+          const summaryLabel = formatToolCallSummary(call);
+          this.postMessage({
+            type: 'streamStatus',
+            status: `Running ${summaryLabel}…`,
+          });
+          const res = await executeWorkspaceTool(call, excludedPatterns);
+          roundResults.push(res);
+          const traceEntry = `${res.ok ? '✓' : '✕'} ${summaryLabel} · ${res.summary}`;
+          toolTraceEntries.push(traceEntry);
+          this.postMessage({
+            type: 'streamToolTrace',
+            entries: [...toolTraceEntries],
+          });
+        }
+
+        if (controller.signal.aborted) return;
+
+        this.postMessage({
+          type: 'streamStatus',
+          status: `Analyzing ${roundResults.length} tool result${roundResults.length === 1 ? '' : 's'}…`,
+        });
+
+        loopHistory.push(
+          { role: 'user', content: currentMessage, type: 'text' },
+          { role: 'model', content: latestRawText, type: 'text' }
+        );
+        currentMessage = formatToolResultsMessage(roundResults);
+        round += 1;
       }
 
-      const finalText = latestText || '(Empty response)';
+      const finalText = finalCleanText || '(Empty response)';
       this.history.push(
         {
           role: 'user',
@@ -1667,6 +1782,43 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
       display: none;
     }
 
+    .tool-trace {
+      margin-bottom: 8px;
+      border: 1px solid var(--wesai-border);
+      border-radius: 6px;
+      background: var(--wesai-surface);
+      font-size: 11px;
+      color: var(--wesai-subtle);
+      overflow: hidden;
+    }
+
+    .tool-trace summary {
+      cursor: pointer;
+      padding: 4px 8px;
+      font-weight: 500;
+      user-select: none;
+    }
+
+    .tool-trace-list {
+      border-top: 1px solid var(--wesai-border);
+      padding: 4px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      font-family: var(--vscode-editor-font-family, monospace);
+      font-size: 10.5px;
+      word-break: break-word;
+    }
+
+    .settings-checkbox-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--vscode-foreground);
+      cursor: pointer;
+    }
+
     /* Composer */
     .composer-wrap {
       padding: 8px 10px 10px;
@@ -2183,7 +2335,14 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
         rows="2"
         placeholder=".env, .env.*, *.pem, *.key, credentials*, secrets*"
       ></textarea>
-      <div class="settings-hint">Comma or newline separated globs blocked from auto-attaching.</div>
+      <div class="settings-hint">Comma or newline separated globs blocked from auto-attaching and tools.</div>
+    </div>
+    <div class="settings-field">
+      <label class="settings-checkbox-row" for="enableWorkspaceToolsInput">
+        <input type="checkbox" id="enableWorkspaceToolsInput" checked />
+        <span>Enable read-only workspace tools</span>
+      </label>
+      <div class="settings-hint">Lets WesAI list, search, read truncated files, check Problems, and inspect git diff automatically.</div>
     </div>
     <div class="settings-actions">
       <div class="settings-actions-left">
@@ -2214,6 +2373,14 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
         </button>
         <button type="button" class="starter-btn" data-action="diagnostics">
           <span>Fix errors in active file</span>
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3l5 5-5 5"/></svg>
+        </button>
+        <button type="button" class="starter-btn" data-action="workspaceDiagnostics">
+          <span>Fix errors across workspace</span>
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3l5 5-5 5"/></svg>
+        </button>
+        <button type="button" class="starter-btn" data-action="gitDiff">
+          <span>Review current git changes</span>
           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3l5 5-5 5"/></svg>
         </button>
       </div>
@@ -2353,6 +2520,7 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
     const btnEmptySignInEl = document.getElementById('btnEmptySignIn');
     const customInstructionsInputEl = document.getElementById('customInstructionsInput');
     const excludedPatternsInputEl = document.getElementById('excludedPatternsInput');
+    const enableWorkspaceToolsInputEl = document.getElementById('enableWorkspaceToolsInput');
     const settingsSavedBadgeEl = document.getElementById('settingsSavedBadge');
     const modePickerEl = document.getElementById('modePicker');
     const modeTriggerEl = document.getElementById('modeTrigger');
@@ -3366,6 +3534,7 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
         type: 'saveSettings',
         customInstructions: customInstructionsInputEl.value,
         excludedPatterns: excludedPatternsInputEl.value,
+        enableWorkspaceTools: Boolean(enableWorkspaceToolsInputEl.checked),
       });
     });
     document.getElementById('btnResetPatterns').addEventListener('click', () => {
@@ -3411,6 +3580,9 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
         btnSettingsEl.classList.toggle('configured', Boolean(customInstr.trim()));
         if (Array.isArray(msg.excludedContextPatterns) && document.activeElement !== excludedPatternsInputEl) {
           excludedPatternsInputEl.value = msg.excludedContextPatterns.join(', ');
+        }
+        if (typeof msg.enableWorkspaceTools === 'boolean') {
+          enableWorkspaceToolsInputEl.checked = msg.enableWorkspaceTools;
         }
       } else if (msg.type === 'authStatus') {
         const signingIn = Boolean(msg.signingIn);
@@ -3463,6 +3635,35 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
         setStreamingState(true);
       } else if (msg.type === 'streamStatus') {
         statusLineEl.textContent = msg.status || '';
+      } else if (msg.type === 'streamToolTrace') {
+        if (streamingBody && streamingBody.parentNode && Array.isArray(msg.entries) && msg.entries.length > 0) {
+          let traceEl = streamingBody.parentNode.querySelector('.tool-trace');
+          if (!traceEl) {
+            traceEl = document.createElement('details');
+            traceEl.className = 'tool-trace';
+            const sumEl = document.createElement('summary');
+            traceEl.appendChild(sumEl);
+            const listEl = document.createElement('div');
+            listEl.className = 'tool-trace-list';
+            traceEl.appendChild(listEl);
+            streamingBody.parentNode.insertBefore(traceEl, streamingBody);
+          }
+          const summaryEl = traceEl.querySelector('summary');
+          if (summaryEl) {
+            const count = msg.entries.length;
+            summaryEl.textContent = 'Workspace tools used (' + count + ')';
+          }
+          const listEl = traceEl.querySelector('.tool-trace-list');
+          if (listEl) {
+            listEl.replaceChildren();
+            for (const entry of msg.entries) {
+              const row = document.createElement('div');
+              row.textContent = String(entry || '');
+              listEl.appendChild(row);
+            }
+          }
+          scrollToBottom(isNearBottom());
+        }
       } else if (msg.type === 'streamChunk') {
         if (streamingBody) {
           const stickBottom = isNearBottom();

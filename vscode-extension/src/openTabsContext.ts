@@ -1,6 +1,6 @@
-export const MAX_OPEN_TABS_COUNT = 8;
-export const MAX_OPEN_TAB_FILE_CHARS = 8000;
-export const MAX_OPEN_TABS_TOTAL_CHARS = 32000;
+export const MAX_OPEN_TABS_COUNT = 12;
+export const MAX_OPEN_TAB_FILE_CHARS = 40000;
+export const MAX_OPEN_TABS_TOTAL_CHARS = 150000;
 
 export interface OpenTabDescriptor {
   uri: string;
