@@ -66,6 +66,23 @@ test('stripToolBlocksForDisplay strips hallucinated/mismatched wesai_tool_result
   assert.equal(containsToolCallTag('<wesai_tool>{"tool":"read_file"}</wesai_tool>'), true);
   assert.equal(parseToolCalls('<wesai_tool_result>{"tool":"read_file","args":{"path":"a.ts"}}</wesai_tool>').length, 0);
   assert.equal(stripToolBlocksForDisplay('Thinking\n<wesai_tool_result>{"tool":"read', true), 'Thinking');
+
+  // Inline prose mention must NOT swallow text up to the next real closing tag
+  const inlineMention = [
+    "Confirm in 1 sentence that you won't emit <wesai_tool_result> tags yourself.",
+    '',
+    '<wesai_tool_result>{"tool":"read_file","result":"[...]"}</wesai_tool>',
+    '<wesai_tool_result>{"tool":"read_file","result":"[...]"}</wesai_tool>',
+  ].join('\n');
+  const cleanedInline = stripToolBlocksForDisplay(inlineMention, false);
+  assert.equal(cleanedInline, "Confirm in 1 sentence that you won't emit <wesai_tool_result> tags yourself.");
+
+  // Real tool call following an inline prose mention must still parse cleanly
+  const withProseCall =
+    'Stop emitting <wesai_tool> in text.\n<wesai_tool>{"tool":"read_file","args":{"path":"a.ts"}}</wesai_tool>';
+  const parsed = parseToolCalls(withProseCall);
+  assert.equal(parsed.length, 1);
+  assert.equal(parsed[0].tool, 'read_file');
 });
 
 test('normalizeSafeRelativePath rejects traversal, drive letters, and null bytes', () => {

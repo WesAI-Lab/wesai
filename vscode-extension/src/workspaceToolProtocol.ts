@@ -116,8 +116,8 @@ Rules:
 - Do not invent file contents you have not read.
 `.trim();
 
-const COMPLETED_TOOL_BLOCK_RE = /<wesai_tool\b[^>]*>([\s\S]*?)<\/wesai_tool>/gi;
-const DISPLAY_TOOL_BLOCK_RE = /<wesai_tool(?:_result)?\b[^>]*>[\s\S]*?<\/wesai_tool(?:_result)?>/gi;
+const COMPLETED_TOOL_BLOCK_RE = /<wesai_tool\b[^>]*>((?:(?!<wesai_tool(?:_result)?\b)[\s\S])*?)<\/wesai_tool>/gi;
+const DISPLAY_TOOL_BLOCK_RE = /<wesai_tool(?:_result)?\b[^>]*>(?:(?!<wesai_tool(?:_result)?\b)[\s\S])*?<\/wesai_tool(?:_result)?>/gi;
 const ORPHAN_CLOSING_TOOL_TAG_RE = /<\/wesai_tool(?:_result)?>/gi;
 const REAL_TOOL_CALL_TAG_RE = /<wesai_tool(?:\s|>)/i;
 const INCOMPLETE_TOOL_BLOCK_RE = /<wesai_tool(?:_result)?\b[^>]*>[\s\S]*$/i;

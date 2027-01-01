@@ -3750,7 +3750,7 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
         return { cleanText: src, toolEntries: [] };
       }
       const fenceRe = /(\`\`\`[\\s\\S]*?\`\`\`|~~~[\\s\\S]*?~~~)/g;
-      const blockRe = /<wesai_tool(?:_result)?\\b[^>]*>[\\s\\S]*?<\\/wesai_tool(?:_result)?>/gi;
+      const blockRe = /<wesai_tool(?:_result)?\\b[^>]*>(?:(?!<wesai_tool(?:_result)?\\b)[\\s\\S])*?<\\/wesai_tool(?:_result)?>/gi;
       const orphanCloseRe = /<\\/wesai_tool(?:_result)?>/gi;
       const parts = src.split(fenceRe);
       const toolEntries = [];
