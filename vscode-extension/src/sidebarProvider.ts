@@ -883,7 +883,7 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
       : 0;
 
     const baseInstruction =
-      'You are assisting inside VS Code via the WesAI IDE extension. Stay strictly focused on the code and engineering task. Do not bring up personal background facts, profile trivia, or unrelated topics. Keep answers concise, cite exact file paths/lines when provided, and wrap replacement code in clean fenced code blocks. When asking clarifying questions or offering trade-offs, use short numbered questions with 2-4 labeled options (A, B, C, D), mark your pick with (Recommended), and accept compact replies like "1A 2B".';
+      'You are assisting inside VS Code via the WesAI IDE extension. Stay strictly focused on the code and engineering task. Do not bring up personal background facts, profile trivia, or unrelated topics. Keep answers concise, cite exact file paths/lines when provided, and wrap replacement code in clean fenced code blocks. When asking clarifying questions or offering trade-offs, use short numbered questions with 2-4 labeled options (A, B, C, D), mark your pick with (Recommended) (vary the recommended letter across options), and accept compact replies like "1A 2B".';
     const instructionParts = [baseInstruction];
     if (workspaceToolsActive) {
       instructionParts.push(
@@ -1479,17 +1479,18 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
       padding: 0 10px;
       border: none;
       border-radius: 5px;
-      background: var(--vscode-button-background, var(--wesai-accent));
-      color: var(--vscode-button-foreground, #ffffff);
+      background: var(--wesai-brand);
+      color: #020202;
       font-family: inherit;
       font-size: 11px;
       font-weight: 600;
       cursor: pointer;
       white-space: nowrap;
+      transition: background 140ms ease;
     }
 
     .settings-btn:hover {
-      background: var(--vscode-button-hoverBackground, var(--wesai-accent));
+      background: var(--wesai-brand-alt);
     }
 
     .settings-btn.secondary {
@@ -2138,7 +2139,7 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
       height: 100%;
       width: 0%;
       border-radius: 999px;
-      background: var(--vscode-button-background, #007acc);
+      background: var(--wesai-brand);
       transition: width 180ms ease, background-color 180ms ease;
     }
 
@@ -2350,6 +2351,12 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
       flex-wrap: wrap;
       align-items: baseline;
       gap: 4px 6px;
+    }
+
+    .choice-option code.inline,
+    .choice-question code.inline {
+      font-size: 10.5px;
+      padding: 0.5px 4px;
     }
 
     .choice-rec-tag {
@@ -2797,8 +2804,8 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
       padding: 0 10px;
       border: none;
       border-radius: 5px;
-      background: var(--vscode-button-background, var(--wesai-accent));
-      color: var(--vscode-button-foreground, #ffffff);
+      background: var(--wesai-brand);
+      color: #020202;
       font-family: inherit;
       font-size: 11.5px;
       font-weight: 600;
@@ -2808,7 +2815,7 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
     }
 
     .send-btn:hover:not(:disabled) {
-      background: var(--vscode-button-hoverBackground);
+      background: var(--wesai-brand-alt);
     }
 
     .send-btn:disabled {
@@ -4193,7 +4200,7 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
         numSpan.className = 'choice-num';
         numSpan.textContent = String(q.number) + '.';
         qTitle.appendChild(numSpan);
-        qTitle.appendChild(document.createTextNode(q.prompt));
+        appendInlineMarkdown(qTitle, q.prompt);
         card.appendChild(qTitle);
 
         const optList = document.createElement('div');
@@ -4214,7 +4221,7 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
           const labelWrap = document.createElement('span');
           labelWrap.className = 'choice-label-wrap';
           const textEl = document.createElement('span');
-          textEl.textContent = opt.label;
+          appendInlineMarkdown(textEl, opt.label);
           labelWrap.appendChild(textEl);
           if (opt.recommended) {
             const recTag = document.createElement('span');

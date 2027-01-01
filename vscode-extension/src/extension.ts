@@ -501,7 +501,7 @@ export function activate(context: vscode.ExtensionContext): void {
       [
         'Grill me before writing any code.',
         'Ask me 3-5 short, high-signal questions to pressure-test my goal, constraints, edge cases, architecture trade-offs, and failure modes.',
-        'Format each question with 2-4 short labeled options (A, B, C, D), mark your pick with (Recommended), and wait for my compact reply (e.g. 1A 2B 3C) before writing any code.',
+        'Format each question with 2-4 short labeled options (A, B, C, D), mark your pick with (Recommended) (vary which letter is recommended across questions), and wait for my compact reply (e.g. 1A 2B 3C) before writing any code.',
         hasWorkspace
           ? 'If helpful, briefly inspect the relevant files first so your questions are grounded in this repo.'
           : '',
