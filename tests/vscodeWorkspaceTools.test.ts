@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  containsToolCallTag,
   formatToolCallSummary,
   formatToolResultsMessage,
   isIgnoredWorkspaceRelativePath,
@@ -38,6 +39,33 @@ test('stripToolBlocksForDisplay removes completed blocks and hides partial strea
   const partial = 'One sec\n<wesai_tool>{"tool":"read_file","args":{"path":"sr';
   assert.equal(stripToolBlocksForDisplay(partial, true), 'One sec');
   assert.ok(stripToolBlocksForDisplay(partial, false).includes('<wesai_tool>'));
+});
+
+test('stripToolBlocksForDisplay strips hallucinated/mismatched wesai_tool_result tags while keeping code fences', () => {
+  const spam = [
+    'Intro line',
+    '<wesai_tool_result>{"tool":"read_file","result":"[...]"}</wesai_tool>',
+    '<wesai_tool_result tool="read_file" status="ok" summary="L1">dump</wesai_tool_result>',
+    '</wesai_tool>',
+    '```xml',
+    '<wesai_tool>{"tool":"list_files","args":{}}</wesai_tool>',
+    '```',
+    'Outro line',
+  ].join('\n');
+
+  const cleaned = stripToolBlocksForDisplay(spam, false);
+  assert.ok(cleaned.includes('Intro line'));
+  assert.ok(cleaned.includes('Outro line'));
+  assert.ok(cleaned.includes('```xml\n<wesai_tool>{"tool":"list_files","args":{}}</wesai_tool>\n```'));
+  const outsideFences = cleaned.replace(/```xml\n[\s\S]*?\n```/, '');
+  assert.ok(!outsideFences.includes('<wesai_tool_result'));
+  assert.ok(!outsideFences.includes('</wesai_tool>'));
+
+  // Hallucinated tool results must not be treated as executable tool calls
+  assert.equal(containsToolCallTag('<wesai_tool_result>{"tool":"read_file"}</wesai_tool>'), false);
+  assert.equal(containsToolCallTag('<wesai_tool>{"tool":"read_file"}</wesai_tool>'), true);
+  assert.equal(parseToolCalls('<wesai_tool_result>{"tool":"read_file","args":{"path":"a.ts"}}</wesai_tool>').length, 0);
+  assert.equal(stripToolBlocksForDisplay('Thinking\n<wesai_tool_result>{"tool":"read', true), 'Thinking');
 });
 
 test('normalizeSafeRelativePath rejects traversal, drive letters, and null bytes', () => {

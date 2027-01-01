@@ -253,6 +253,132 @@ export function createGeminiCore() {
     throw new Error(lastError ? parseGeminiError(lastError) : 'WesAI generation failed.');
   };
 
+  async function* streamAdminTextCompletion(params: {
+    prompt: string;
+    systemInstruction?: string;
+    mode?: 'chat' | 'thinking' | 'fast';
+    endpoint: string;
+    temperature?: number;
+    maxOutputTokens?: number;
+    signal?: AbortSignal;
+  }): AsyncGenerator<
+    | { type: 'delta'; text: string; model: string }
+    | { type: 'done'; text: string; model: string; inputTokens: number; outputTokens: number; totalTokens: number }
+  > {
+    const bundles = getConfiguredClientBundles();
+    const bundleBySlot = new Map(bundles.map((b) => [b.slot.slotId, b]));
+    const mode = params.mode || 'chat';
+    const defaultModel =
+      mode === 'thinking'
+        ? THINKING_MODEL
+        : mode === 'fast'
+          ? FALLBACK_MODELS[0] || TEXT_MODEL
+          : TEXT_MODEL;
+
+    const { models: modelsToTry } = resolveGeminiModelChain({
+      defaultModelForMode: defaultModel,
+      pinnedModel: getEffectivePinnedGeminiModel(undefined),
+      fallbackModels: FALLBACK_MODELS,
+      supportsFallback: true,
+    });
+    const attempts = geminiKeyPool.planAttempts(
+      bundles.map((b) => b.slot),
+      modelsToTry
+    );
+
+    let lastError: any = null;
+    for (const plan of attempts) {
+      if (params.signal?.aborted) {
+        return;
+      }
+      const attemptStartedAt = Date.now();
+      const bundle = bundleBySlot.get(plan.slot.slotId) ?? bundles[0];
+      let emittedAny = false;
+      let fullText = '';
+      let inputTokens = 0;
+      let outputTokens = 0;
+      let totalTokens = 0;
+
+      try {
+        const stream = await bundle.ai.models.generateContentStream({
+          model: plan.model,
+          contents: params.prompt,
+          config: {
+            ...(params.systemInstruction ? { systemInstruction: params.systemInstruction } : {}),
+            ...(typeof params.temperature === 'number'
+              ? { temperature: Math.max(0, Math.min(2, params.temperature)) }
+              : {}),
+            maxOutputTokens: Math.max(64, Math.min(8192, Number(params.maxOutputTokens) || 4096)),
+          },
+        });
+
+        for await (const chunk of stream) {
+          if (params.signal?.aborted) {
+            return;
+          }
+          const delta = typeof chunk?.text === 'string' ? chunk.text : '';
+          const u = (chunk as any)?.usageMetadata;
+          if (u && typeof u === 'object') {
+            inputTokens = Number(u.promptTokenCount) || inputTokens;
+            outputTokens = Number(u.candidatesTokenCount) || outputTokens;
+            totalTokens = Number(u.totalTokenCount) || inputTokens + outputTokens;
+          }
+          if (delta) {
+            emittedAny = true;
+            fullText += delta;
+            yield { type: 'delta', text: delta, model: plan.model };
+          }
+        }
+
+        geminiKeyPool.recordSuccess(plan.slot.slotId, plan.model);
+        recordGeminiCall({
+          endpoint: params.endpoint,
+          model: plan.model,
+          ok: true,
+          statusCode: 200,
+          latencyMs: Date.now() - attemptStartedAt,
+          inputTokens,
+          outputTokens,
+          totalTokens,
+        });
+        yield {
+          type: 'done',
+          text: fullText,
+          model: plan.model,
+          inputTokens,
+          outputTokens,
+          totalTokens,
+        };
+        return;
+      } catch (err: any) {
+        lastError = err;
+        const parsedMsg = parseGeminiError(err);
+        const { isQuota, isAuthOrBilling } = classifyGeminiFailure(err, parsedMsg);
+        geminiKeyPool.recordFailure({
+          slotId: plan.slot.slotId,
+          model: plan.model,
+          isQuotaError: isQuota,
+          isAuthOrBillingError: isAuthOrBilling,
+          errorSummary: parsedMsg.slice(0, 140),
+        });
+        recordGeminiCall({
+          endpoint: params.endpoint,
+          model: plan.model,
+          ok: false,
+          statusCode: isQuota ? 429 : 500,
+          latencyMs: Date.now() - attemptStartedAt,
+          errorSummary: parsedMsg.slice(0, 140),
+        });
+        // Do not retry/failover once tokens have already started streaming to the client
+        if (emittedAny) {
+          throw new Error(parsedMsg);
+        }
+      }
+    }
+
+    throw new Error(lastError ? parseGeminiError(lastError) : 'WesAI streaming generation failed.');
+  }
+
   return {
     geminiKeyPool,
     getAdminSelectedModel,
@@ -261,6 +387,7 @@ export function createGeminiCore() {
     getConfiguredClientBundles,
     ensureClients,
     runAdminTextCompletion,
+    streamAdminTextCompletion,
   };
 }
 

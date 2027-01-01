@@ -112,14 +112,24 @@ Rules:
 - You may emit multiple <wesai_tool> calls in one turn to gather context in parallel.
 - After emitting tool calls, stop and wait for <wesai_tool_result> messages before giving your final answer.
 - Once you have enough context, answer concisely without emitting any <wesai_tool> tags. Cite exact file paths and line numbers.
+- NEVER emit <wesai_tool_result> tags yourself; only the extension provides tool results. Do not echo raw <wesai_tool> or <wesai_tool_result> XML tags in your final answer.
 - Do not invent file contents you have not read.
 `.trim();
 
 const COMPLETED_TOOL_BLOCK_RE = /<wesai_tool\b[^>]*>([\s\S]*?)<\/wesai_tool>/gi;
-const INCOMPLETE_TOOL_BLOCK_RE = /<wesai_tool\b[^>]*>[\s\S]*$/i;
+const DISPLAY_TOOL_BLOCK_RE = /<wesai_tool(?:_result)?\b[^>]*>[\s\S]*?<\/wesai_tool(?:_result)?>/gi;
+const ORPHAN_CLOSING_TOOL_TAG_RE = /<\/wesai_tool(?:_result)?>/gi;
+const REAL_TOOL_CALL_TAG_RE = /<wesai_tool(?:\s|>)/i;
+const INCOMPLETE_TOOL_BLOCK_RE = /<wesai_tool(?:_result)?\b[^>]*>[\s\S]*$/i;
+const CODE_FENCE_SEGMENT_RE = /(```[\s\S]*?```|~~~[\s\S]*?~~~)/g;
+
+export function containsToolCallTag(text: string): boolean {
+  if (!text) return false;
+  return REAL_TOOL_CALL_TAG_RE.test(text);
+}
 
 export function parseToolCalls(text: string): ParsedToolCall[] {
-  if (!text || !text.includes('<wesai_tool')) return [];
+  if (!text || !REAL_TOOL_CALL_TAG_RE.test(text)) return [];
   const calls: ParsedToolCall[] = [];
   COMPLETED_TOOL_BLOCK_RE.lastIndex = 0;
   let match: RegExpExecArray | null;
@@ -161,11 +171,18 @@ export function parseToolCalls(text: string): ParsedToolCall[] {
 
 export function stripToolBlocksForDisplay(text: string, isStreaming = false): string {
   if (!text) return '';
-  let cleaned = text.replace(COMPLETED_TOOL_BLOCK_RE, '');
-  if (isStreaming) {
-    cleaned = cleaned.replace(INCOMPLETE_TOOL_BLOCK_RE, '');
-  }
-  return cleaned.replace(/\n{3,}/g, '\n\n').trim();
+  // Preserve fenced code block examples while removing live/hallucinated tool XML outside fences.
+  const segments = text.split(CODE_FENCE_SEGMENT_RE);
+  const cleanedSegments = segments.map((segment, idx) => {
+    if (idx % 2 === 1) return segment;
+    let part = segment.replace(DISPLAY_TOOL_BLOCK_RE, '');
+    part = part.replace(ORPHAN_CLOSING_TOOL_TAG_RE, '');
+    if (isStreaming) {
+      part = part.replace(INCOMPLETE_TOOL_BLOCK_RE, '');
+    }
+    return part;
+  });
+  return cleanedSegments.join('').replace(/\n{3,}/g, '\n\n').trim();
 }
 
 export function formatToolCallSummary(call: ParsedToolCall): string {

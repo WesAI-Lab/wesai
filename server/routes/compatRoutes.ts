@@ -3,17 +3,44 @@ import type { GeminiCore } from '../geminiCore';
 import type { AuthAndQuotaService } from '../authAndQuota';
 import { handleMcpRpcMessage } from '../../utils/mcpProtocolUtils';
 
-const OPENAI_MODEL_CATALOG = [
+export const OPENAI_MODEL_CATALOG = [
   { id: 'wesai-chat', mode: 'chat' as const },
   { id: 'wesai-thinking', mode: 'thinking' as const },
   { id: 'wesai-fast', mode: 'fast' as const },
 ];
 
+export type OpenAiModelEntry = (typeof OPENAI_MODEL_CATALOG)[number];
+
+export function resolveOpenAiModelSelection(
+  rawModel: unknown
+):
+  | { ok: true; model: OpenAiModelEntry }
+  | { ok: false; error: { message: string; type: string; param: string; code: string } } {
+  if (rawModel === undefined || rawModel === null || (typeof rawModel === 'string' && !rawModel.trim())) {
+    return { ok: true, model: OPENAI_MODEL_CATALOG[0] };
+  }
+  const requestedModel = typeof rawModel === 'string' ? rawModel.trim() : '';
+  const matched = OPENAI_MODEL_CATALOG.find((m) => m.id === requestedModel);
+  if (!matched) {
+    const supported = OPENAI_MODEL_CATALOG.map((m) => m.id).join(', ');
+    return {
+      ok: false,
+      error: {
+        message: `Unsupported model "${requestedModel || String(rawModel)}". Supported models: ${supported}.`,
+        type: 'invalid_request_error',
+        param: 'model',
+        code: 'model_not_found',
+      },
+    };
+  }
+  return { ok: true, model: matched };
+}
+
 export function createCompatRoutes(
-  geminiCore: GeminiCore,
-  authQuota: AuthAndQuotaService
+  geminiCore: Pick<GeminiCore, 'runAdminTextCompletion' | 'streamAdminTextCompletion'>,
+  authQuota: Pick<AuthAndQuotaService, 'requireAdminApiKeyScope'>
 ) {
-  const { runAdminTextCompletion } = geminiCore;
+  const { runAdminTextCompletion, streamAdminTextCompletion } = geminiCore;
   const { requireAdminApiKeyScope } = authQuota;
 
   const openaiRouter = express.Router();
@@ -44,9 +71,12 @@ export function createCompatRoutes(
       return;
     }
 
-    const requestedModel = typeof body.model === 'string' ? body.model.trim() : 'wesai-chat';
-    const matched =
-      OPENAI_MODEL_CATALOG.find((m) => m.id === requestedModel) || OPENAI_MODEL_CATALOG[0];
+    const modelSelection = resolveOpenAiModelSelection(body.model);
+    if (!modelSelection.ok) {
+      res.status(400).json({ error: modelSelection.error });
+      return;
+    }
+    const matched = modelSelection.model;
     const stream = Boolean(body.stream);
 
     const systemParts: string[] = [];
@@ -83,45 +113,93 @@ export function createCompatRoutes(
 
     const completionId = `chatcmpl-wesai-${Date.now()}`;
     const created = Math.floor(Date.now() / 1000);
+    const completionParams = {
+      prompt,
+      systemInstruction: systemParts.join('\n\n') || undefined,
+      mode: matched.mode,
+      endpoint: 'openai-v1',
+      temperature: typeof body.temperature === 'number' ? body.temperature : undefined,
+      maxOutputTokens: typeof body.max_tokens === 'number' ? body.max_tokens : undefined,
+    };
 
-    try {
-      const result = await runAdminTextCompletion({
-        prompt,
-        systemInstruction: systemParts.join('\n\n') || undefined,
-        mode: matched.mode,
-        endpoint: 'openai-v1',
-        temperature: typeof body.temperature === 'number' ? body.temperature : undefined,
-        maxOutputTokens: typeof body.max_tokens === 'number' ? body.max_tokens : undefined,
-      });
+    if (stream) {
+      const abortController = new AbortController();
+      let clientClosed = false;
+      const onClose = () => {
+        if (!res.writableEnded) {
+          clientClosed = true;
+          abortController.abort();
+        }
+      };
+      res.on('close', onClose);
 
-      if (stream) {
-        res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
-        res.setHeader('Cache-Control', 'no-cache, no-transform');
-        res.setHeader('Connection', 'keep-alive');
-        res.write(
-          `data: ${JSON.stringify({
-            id: completionId,
-            object: 'chat.completion.chunk',
-            created,
-            model: matched.id,
-            choices: [
-              { index: 0, delta: { role: 'assistant', content: result.text }, finish_reason: null },
-            ],
-          })}\n\n`
-        );
-        res.write(
-          `data: ${JSON.stringify({
+      res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-cache, no-transform');
+      res.setHeader('Connection', 'keep-alive');
+      res.setHeader('X-Accel-Buffering', 'no');
+      res.flushHeaders?.();
+
+      const writeSse = (payload: Record<string, unknown> | '[DONE]') => {
+        if (clientClosed || res.writableEnded) return;
+        const data = payload === '[DONE]' ? '[DONE]' : JSON.stringify(payload);
+        res.write(`data: ${data}\n\n`);
+      };
+
+      try {
+        writeSse({
+          id: completionId,
+          object: 'chat.completion.chunk',
+          created,
+          model: matched.id,
+          choices: [{ index: 0, delta: { role: 'assistant' }, finish_reason: null }],
+        });
+
+        for await (const evt of streamAdminTextCompletion({
+          ...completionParams,
+          signal: abortController.signal,
+        })) {
+          if (clientClosed) break;
+          if (evt.type === 'delta' && evt.text) {
+            writeSse({
+              id: completionId,
+              object: 'chat.completion.chunk',
+              created,
+              model: matched.id,
+              choices: [{ index: 0, delta: { content: evt.text }, finish_reason: null }],
+            });
+          }
+        }
+
+        if (!clientClosed) {
+          writeSse({
             id: completionId,
             object: 'chat.completion.chunk',
             created,
             model: matched.id,
             choices: [{ index: 0, delta: {}, finish_reason: 'stop' }],
-          })}\n\n`
-        );
-        res.write('data: [DONE]\n\n');
-        res.end();
-        return;
+          });
+          writeSse('[DONE]');
+          res.end();
+        }
+      } catch (err: any) {
+        if (!clientClosed && !res.writableEnded) {
+          writeSse({
+            error: {
+              message: err?.message || 'Upstream streaming error.',
+              type: 'server_error',
+            },
+          });
+          writeSse('[DONE]');
+          res.end();
+        }
+      } finally {
+        res.off('close', onClose);
       }
+      return;
+    }
+
+    try {
+      const result = await runAdminTextCompletion(completionParams);
 
       res.json({
         id: completionId,

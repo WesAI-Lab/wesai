@@ -582,10 +582,18 @@ export async function syncAdminDailyMetric(
   }
 }
 
+export interface AdminApiKeyRevocationStatus {
+  source: 'boot_firestore' | 'disk_ledger' | 'admin_sync' | 'unsynced';
+  syncedAt: number | null;
+  revokedCount: number;
+  failClosedActive: boolean;
+}
+
 export interface AdminApiKeyServerStatus {
   secretConfigured: boolean;
   staticEnvKeysConfigured: boolean;
   lastUsedByKeyId: Record<string, number>;
+  revocationStatus?: AdminApiKeyRevocationStatus;
 }
 
 export async function fetchAdminApiKeyStatus(): Promise<AdminApiKeyServerStatus> {
@@ -601,6 +609,16 @@ export async function fetchAdminApiKeyStatus(): Promise<AdminApiKeyServerStatus>
         : `Failed to check API key status (${res.status}).`
     );
   }
+  const rs = payload?.revocationStatus;
+  const revocationStatus: AdminApiKeyRevocationStatus | undefined =
+    rs && typeof rs === 'object' && typeof rs.source === 'string'
+      ? {
+          source: rs.source as AdminApiKeyRevocationStatus['source'],
+          syncedAt: typeof rs.syncedAt === 'number' ? rs.syncedAt : null,
+          revokedCount: typeof rs.revokedCount === 'number' ? rs.revokedCount : 0,
+          failClosedActive: Boolean(rs.failClosedActive),
+        }
+      : undefined;
   return {
     secretConfigured: Boolean(payload?.secretConfigured),
     staticEnvKeysConfigured: Boolean(payload?.staticEnvKeysConfigured),
@@ -608,6 +626,7 @@ export async function fetchAdminApiKeyStatus(): Promise<AdminApiKeyServerStatus>
       payload?.lastUsedByKeyId && typeof payload.lastUsedByKeyId === 'object'
         ? (payload.lastUsedByKeyId as Record<string, number>)
         : {},
+    revocationStatus,
   };
 }
 

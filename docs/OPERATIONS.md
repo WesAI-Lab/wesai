@@ -99,8 +99,16 @@ Service configuration:
 - Build: `npm install --include=dev && npm run build`
 - Start: `npx tsx server.ts`
 - Required secrets: `GEMINI_API_KEY`
-- Optional secrets: `GEMINI_API_KEY_2`, `GEMINI_API_KEY_3`, `GEMINI_API_KEYS`, `GROQ_API_KEY`, `GROQ_MODEL`, `ADMIN_EMAILS`, `WESAI_API_KEY_SECRET`, `WESAI_ADMIN_API_KEYS`
+- Optional secrets: `GEMINI_API_KEY_2`, `GEMINI_API_KEY_3`, `GEMINI_API_KEYS`, `GROQ_API_KEY`, `GROQ_MODEL`, `ADMIN_EMAILS`, `WESAI_API_KEY_SECRET`, `WESAI_ADMIN_API_KEYS`, `WESAI_REVOKED_KEYS_FILE`, `WESAI_FIRESTORE_SYNC_TOKEN`
 - Required environment: `NODE_ENV=production` (`APP_URL=https://wesai.onrender.com`)
+
+### Follow-Up: Automated API-Key Revocation Boot Sync (Deferred)
+
+- By default, revoked API key IDs are persisted to an atomic local ledger (`.data/revoked-api-keys.json`, mode `0600`) and automatically synced from Firestore REST when an admin loads or mutates **Admin & Quotas → API Keys**.
+- When `WESAI_API_KEY_SECRET` is configured and a fresh container starts with no synced ledger yet, API-key verification fails closed with `503` until synced.
+- To enable automatic sync on cold boot without waiting for an admin page visit (to configure later):
+  - `WESAI_REVOKED_KEYS_FILE`: Optional persistent disk path for the revoked-key ledger (e.g., on a mounted Render disk).
+  - `WESAI_FIRESTORE_SYNC_TOKEN`: Optional short-lived/service bearer token authorized to read `adminApiKeys` via Firestore REST at server startup.
 
 After deployment:
 

@@ -26,6 +26,7 @@ import {
   createRequestLoggerMiddleware,
   redactStringSecrets,
 } from './utils/requestLogger';
+import { initializeRevocationStore } from './utils/adminApiKeyServer';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -54,6 +55,8 @@ app.use('/api/jobs', rateLimiters.geminiHelper);
 app.use('/api/vscode-extension/auth', rateLimiters.vscodeAuth);
 app.get('/api/vscode-extension/context', rateLimiters.geminiHelper);
 app.use('/api/vscode-extension/sessions', rateLimiters.geminiHelper);
+app.use('/v1', rateLimiters.openaiCompat);
+app.post('/api/mcp', rateLimiters.mcp);
 app.use(express.json({ limit: '50mb' }));
 
 // Read current caller's daily quota usage (hydrated from Firestore for signed-in users)
@@ -121,6 +124,19 @@ async function startServer() {
         event: 'gemini_api_key_missing',
         message:
           'GEMINI_API_KEY is not configured; Gemini API routes will return an error until it is set.',
+      })
+    );
+  }
+
+  const revocationStatus = await initializeRevocationStore();
+  if (revocationStatus.failClosedActive) {
+    console.warn(
+      JSON.stringify({
+        ts: new Date().toISOString(),
+        level: 'warn',
+        event: 'api_key_revocation_unsynced',
+        message:
+          'WESAI_API_KEY_SECRET is set but no revocation ledger or WESAI_FIRESTORE_SYNC_TOKEN was loaded at startup; signed API keys will fail closed (503) until synced via Admin -> API Keys.',
       })
     );
   }

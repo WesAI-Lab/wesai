@@ -30,6 +30,7 @@ import {
   type OpenTabFilePayload,
 } from './openTabsContext';
 import {
+  containsToolCallTag,
   DEFAULT_MAX_TOOL_ROUNDS,
   formatToolCallSummary,
   formatToolResultsMessage,
@@ -1042,8 +1043,10 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
                 const display = stripToolBlocksForDisplay(latestRawText, true);
                 if (display) {
                   this.postMessage({ type: 'streamChunk', text: display });
-                } else if (latestRawText.includes('<wesai_tool')) {
+                } else if (containsToolCallTag(latestRawText)) {
                   this.postMessage({ type: 'streamStatus', status: 'Planning workspace tools…' });
+                } else if (latestRawText.includes('<wesai_tool_result')) {
+                  this.postMessage({ type: 'streamStatus', status: 'Waiting for response…' });
                 }
               } else if (event.type === 'fallback' && typeof event.toModel === 'string') {
                 this.postMessage({ type: 'streamStatus', status: `Switching to ${event.toModel}…` });
@@ -1062,9 +1065,11 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
         const cleanedText = stripToolBlocksForDisplay(latestRawText, false);
 
         if (toolCalls.length === 0 || round >= maxToolRounds) {
-          finalCleanText = cleanedText || (latestRawText.includes('<wesai_tool')
+          finalCleanText = cleanedText || (containsToolCallTag(latestRawText)
             ? 'Reached the maximum tool-call rounds for this turn. Ask me to continue if you want deeper inspection.'
-            : '(Empty response)');
+            : latestRawText.includes('<wesai_tool_result')
+              ? 'The model emitted raw tool-result tags instead of a final answer. Try sending your message again.'
+              : '(Empty response)');
           break;
         }
 
@@ -1847,6 +1852,58 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
       white-space: pre-wrap;
     }
 
+    .msg.user .msg-body.collapsible {
+      position: relative;
+      max-height: 112px;
+      overflow: hidden;
+    }
+
+    .msg.user .msg-body.collapsible::after {
+      content: '';
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 36px;
+      background: linear-gradient(to bottom, transparent, var(--wesai-surface));
+      pointer-events: none;
+    }
+
+    .msg.user .msg-body.collapsible.expanded {
+      max-height: 480px;
+      overflow-y: auto;
+    }
+
+    .msg.user .msg-body.collapsible.expanded::after {
+      display: none;
+    }
+
+    .msg-collapse-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-top: 2px;
+    }
+
+    .msg-collapse-btn {
+      padding: 2px 7px;
+      border: 1px solid var(--wesai-border);
+      border-radius: 5px;
+      background: transparent;
+      color: var(--wesai-subtle);
+      font-family: inherit;
+      font-size: 10.5px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+    }
+
+    .msg-collapse-btn:hover {
+      background: var(--wesai-hover);
+      color: var(--vscode-foreground);
+    }
+
     .msg-body p {
       margin: 0 0 8px;
     }
@@ -2172,6 +2229,8 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
       display: flex;
       flex-direction: column;
       gap: 2px;
+      max-height: 220px;
+      overflow-y: auto;
       font-family: var(--vscode-editor-font-family, monospace);
       font-size: 10.5px;
       word-break: break-word;
@@ -3665,6 +3724,69 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
       container.appendChild(row);
     }
 
+    function summarizeRawToolTag(rawTag) {
+      const s = String(rawTag || '').trim();
+      const isResult = /^<wesai_tool_result\\b/i.test(s);
+      const innerMatch = s.match(/^<wesai_tool(?:_result)?\\b[^>]*>([\\s\\S]*?)<\\/wesai_tool(?:_result)?>$/i);
+      const inner = innerMatch ? innerMatch[1].trim() : s;
+      const toolAttr = s.match(/\\btool="([^"]+)"/i);
+      if (toolAttr) {
+        return (isResult ? 'result · ' : 'call · ') + toolAttr[1];
+      }
+      try {
+        const cleaned = inner.replace(/^\`\`\`(?:json)?\\s*/i, '').replace(/\\s*\`\`\`$/i, '').trim();
+        const obj = JSON.parse(cleaned);
+        if (obj && typeof obj === 'object' && typeof obj.tool === 'string') {
+          const target = obj.args && typeof obj.args.path === 'string' ? ' ' + obj.args.path : '';
+          return (isResult ? 'result · ' : 'call · ') + obj.tool + target;
+        }
+      } catch {}
+      return (isResult ? 'result · ' : 'call · ') + inner.replace(/\\s+/g, ' ').slice(0, 96);
+    }
+
+    function splitRawToolBlocksForUi(rawText) {
+      const src = String(rawText || '');
+      if (!src || (src.indexOf('<wesai_tool') === -1 && src.indexOf('</wesai_tool') === -1)) {
+        return { cleanText: src, toolEntries: [] };
+      }
+      const fenceRe = /(\`\`\`[\\s\\S]*?\`\`\`|~~~[\\s\\S]*?~~~)/g;
+      const blockRe = /<wesai_tool(?:_result)?\\b[^>]*>[\\s\\S]*?<\\/wesai_tool(?:_result)?>/gi;
+      const orphanCloseRe = /<\\/wesai_tool(?:_result)?>/gi;
+      const parts = src.split(fenceRe);
+      const toolEntries = [];
+      const rebuilt = parts.map((part, idx) => {
+        if (idx % 2 === 1) return part;
+        const stripped = part.replace(blockRe, (match) => {
+          toolEntries.push(summarizeRawToolTag(match));
+          return '';
+        });
+        return stripped.replace(orphanCloseRe, '');
+      });
+      return {
+        cleanText: rebuilt.join('').replace(/\\n{3,}/g, '\\n\\n').trim(),
+        toolEntries,
+      };
+    }
+
+    function renderCollapsibleToolTrace(card, beforeNode, label, entries) {
+      if (!card || !Array.isArray(entries) || entries.length === 0) return null;
+      const traceEl = document.createElement('details');
+      traceEl.className = 'tool-trace';
+      const sumEl = document.createElement('summary');
+      sumEl.textContent = label + ' (' + entries.length + ')';
+      traceEl.appendChild(sumEl);
+      const listEl = document.createElement('div');
+      listEl.className = 'tool-trace-list';
+      for (const entry of entries) {
+        const row = document.createElement('div');
+        row.textContent = String(entry || '');
+        listEl.appendChild(row);
+      }
+      traceEl.appendChild(listEl);
+      card.insertBefore(traceEl, beforeNode || null);
+      return traceEl;
+    }
+
     function appendMessage(role, text, opts) {
       if (emptyStateEl && emptyStateEl.parentNode) {
         emptyStateEl.remove();
@@ -3725,15 +3847,76 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
       if (options.waiting) {
         showTypingState(body);
         card.dataset.rawText = '';
-      } else if (role === 'user') {
-        body.textContent = text;
-        card.dataset.rawText = text;
       } else {
-        renderMarkdownContent(body, text);
-        card.dataset.rawText = text;
+        const split = splitRawToolBlocksForUi(text);
+        if (split.toolEntries.length > 0) {
+          renderCollapsibleToolTrace(
+            card,
+            null,
+            role === 'user' ? 'Tool blocks' : 'Workspace tool output',
+            split.toolEntries
+          );
+        }
+        if (role === 'user') {
+          const userDisplay = split.cleanText || (split.toolEntries.length > 0 ? '' : text);
+          if (userDisplay) {
+            body.textContent = userDisplay;
+          } else {
+            body.style.display = 'none';
+          }
+          card.dataset.rawText = text;
+        } else {
+          renderMarkdownContent(body, split.cleanText || (split.toolEntries.length > 0 ? '' : text));
+          card.dataset.rawText = split.cleanText || text;
+        }
       }
 
-      card.appendChild(body);
+      if (body.style.display !== 'none') {
+        card.appendChild(body);
+      }
+      if (!options.waiting && role === 'user' && body.style.display !== 'none') {
+        const userTextForStats = body.textContent || '';
+        const normLines = userTextForStats.replace(/\\r\\n/g, '\\n').split('\\n').length;
+        const charCount = userTextForStats.length;
+        if (charCount >= 520 || normLines >= 9) {
+          body.classList.add('collapsible');
+          const charLabel =
+            charCount >= 1000
+              ? (charCount / 1000).toFixed(charCount >= 10000 ? 0 : 1).replace(/\\.0$/, '') + 'k chars'
+              : charCount + ' chars';
+          const statsLabel = normLines + ' lines · ' + charLabel;
+
+          const row = document.createElement('div');
+          row.className = 'msg-collapse-row';
+
+          const toggleBtn = document.createElement('button');
+          toggleBtn.type = 'button';
+          toggleBtn.className = 'msg-collapse-btn';
+          toggleBtn.setAttribute('aria-expanded', 'false');
+          toggleBtn.textContent = 'Show full (' + statsLabel + ')';
+          toggleBtn.addEventListener('click', () => {
+            const expanded = body.classList.toggle('expanded');
+            toggleBtn.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+            toggleBtn.textContent = expanded ? 'Show less' : 'Show full (' + statsLabel + ')';
+          });
+
+          const copyBtn = document.createElement('button');
+          copyBtn.type = 'button';
+          copyBtn.className = 'msg-action-btn';
+          copyBtn.textContent = 'Copy';
+          copyBtn.addEventListener('click', () => {
+            const val = card.dataset.rawText || '';
+            if (!val) return;
+            vscode.postMessage({ type: 'copyCode', code: val });
+            copyBtn.textContent = 'Copied';
+            setTimeout(() => { copyBtn.textContent = 'Copy'; }, 1400);
+          });
+
+          row.appendChild(toggleBtn);
+          row.appendChild(copyBtn);
+          card.appendChild(row);
+        }
+      }
       messagesEl.appendChild(card);
       scrollToBottom(true);
       return body;
@@ -4199,7 +4382,16 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
         }
       } else if (msg.type === 'streamDone') {
         if (streamingBody) {
-          const finalVal = msg.text || '(Empty response)';
+          const split = splitRawToolBlocksForUi(msg.text || '');
+          if (streamingBody.parentNode && split.toolEntries.length > 0 && !streamingBody.parentNode.querySelector('.tool-trace')) {
+            renderCollapsibleToolTrace(
+              streamingBody.parentNode,
+              streamingBody,
+              'Workspace tool output',
+              split.toolEntries
+            );
+          }
+          const finalVal = split.cleanText || (split.toolEntries.length > 0 ? '' : (msg.text || '(Empty response)'));
           if (streamingBody.parentNode) streamingBody.parentNode.dataset.rawText = finalVal;
           renderMarkdownContent(streamingBody, finalVal);
           scrollToBottom(false);

@@ -1,3 +1,4 @@
+import { extractManifestPackageDependencies } from './artifactDependencyUtils';
 import { parseArtifactManifest } from './artifactManifestUtils';
 import { buildZipBytes, type ZipEntryInput } from './zipBuilder';
 
@@ -17,27 +18,6 @@ function slugifyAppName(rawTitle: string): string {
     .replace(/^-+|-+$/g, '')
     .slice(0, 48);
   return cleaned || 'react-mini-app';
-}
-
-function detectManifestDependencies(files: ReadonlyArray<{ content: string }>): Record<string, string> {
-  const deps: Record<string, string> = {
-    react: '^19.0.0',
-    'react-dom': '^19.0.0',
-  };
-  const combined = files.map((f) => f.content).join('\n');
-  if (/from\s+['"]lucide-react['"]/.test(combined)) {
-    deps['lucide-react'] = '^0.480.0';
-  }
-  if (/from\s+['"]recharts['"]/.test(combined)) {
-    deps.recharts = '^2.15.0';
-  }
-  if (/from\s+['"]clsx['"]/.test(combined)) {
-    deps.clsx = '^2.1.1';
-  }
-  if (/from\s+['"]date-fns['"]/.test(combined)) {
-    deps['date-fns'] = '^4.1.0';
-  }
-  return deps;
 }
 
 export function isMultiFileManifestArtifact(
@@ -63,6 +43,7 @@ export function buildMultiFileAppZipPackage(params: {
   );
   const existingPaths = new Set(manifest.files.map((f) => f.path.toLowerCase()));
   const entries: ZipEntryInput[] = [];
+  const extractedDeps = extractManifestPackageDependencies(manifest.files);
 
   for (const file of manifest.files) {
     entries.push({
@@ -82,7 +63,7 @@ export function buildMultiFileAppZipPackage(params: {
         build: 'vite build',
         preview: 'vite preview',
       },
-      dependencies: detectManifestDependencies(manifest.files),
+      dependencies: extractedDeps.dependencies,
       devDependencies: {
         '@vitejs/plugin-react': '^4.3.4',
         typescript: '^5.7.2',
@@ -117,6 +98,10 @@ export function buildMultiFileAppZipPackage(params: {
 
   if (!existingPaths.has('readme.md')) {
     const fileList = manifest.files.map((f) => `- \`${f.path}\``).join('\n');
+    const unpinnedSection =
+      extractedDeps.unpinnedPackages.length > 0
+        ? `\n## Unpinned Dependencies to Review\nThese imported packages were added with \`"latest"\` because they are not in the built-in pinned version catalog. Verify compatible versions after \`npm install\`:\n${extractedDeps.unpinnedPackages.map((pkg) => `- \`${pkg}\``).join('\n')}\n`
+        : '';
     entries.push({
       path: `${slug}/README.md`,
       content: `# ${baseTitle}
@@ -128,7 +113,7 @@ Exported multi-file React mini-app bundle.
 
 ## Files Included
 ${fileList}
-
+${unpinnedSection}
 ## Run Locally
 \`\`\`bash
 npm install

@@ -19,6 +19,7 @@ import {
   loadAdminApiKeysFromFirestore,
   revokeAdminApiKey,
   syncRevokedAdminApiKeys,
+  type AdminApiKeyRevocationStatus,
 } from '../../services/adminService';
 import {
   ADMIN_API_KEY_EXPIRY_OPTIONS,
@@ -67,6 +68,7 @@ const AdminApiKeysTab: React.FC = () => {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [secretConfigured, setSecretConfigured] = useState(true);
   const [staticEnvKeysConfigured, setStaticEnvKeysConfigured] = useState(false);
+  const [revocationStatus, setRevocationStatus] = useState<AdminApiKeyRevocationStatus | null>(null);
 
   // Create form state
   const [label, setLabel] = useState('');
@@ -101,13 +103,29 @@ const AdminApiKeysTab: React.FC = () => {
       ]);
       setSecretConfigured(statusRes.secretConfigured);
       setStaticEnvKeysConfigured(statusRes.staticEnvKeysConfigured);
+      if (statusRes.revocationStatus) {
+        setRevocationStatus(statusRes.revocationStatus);
+      }
 
       // Sync any revoked IDs loaded from Firestore so server blocks them immediately
       const revokedIds = records.filter((r) => r.revokedAt !== null).map((r) => r.id);
       const syncedLastUsed =
-        revokedIds.length > 0
+        revokedIds.length > 0 || statusRes.revocationStatus?.source === 'unsynced'
           ? await syncRevokedAdminApiKeys(revokedIds)
           : statusRes.lastUsedByKeyId;
+      if (revokedIds.length > 0 || statusRes.revocationStatus?.source === 'unsynced') {
+        setRevocationStatus((prev) =>
+          prev
+            ? {
+                ...prev,
+                source: 'admin_sync',
+                syncedAt: Date.now(),
+                revokedCount: Math.max(prev.revokedCount, revokedIds.length),
+                failClosedActive: false,
+              }
+            : null
+        );
+      }
 
       const merged = records.map((rec) => {
         const liveUsed = syncedLastUsed[rec.id];
@@ -256,6 +274,27 @@ const AdminApiKeysTab: React.FC = () => {
               )}
             </p>
           </div>
+        </div>
+      )}
+
+      {revocationStatus?.failClosedActive && (
+        <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-xs text-amber-800 dark:text-amber-200 flex items-start justify-between gap-3">
+          <div className="flex items-start gap-2.5 min-w-0">
+            <AlertTriangle size={15} className="shrink-0 mt-0.5" aria-hidden="true" />
+            <div className="space-y-1">
+              <p className="font-semibold">Revocation sync required after server restart</p>
+              <p className="leading-relaxed opacity-90">
+                Signed API keys are paused (<code className="font-mono">503</code>) until revoked key IDs finish syncing. Set <code className="font-mono">WESAI_FIRESTORE_SYNC_TOKEN</code> or mount a persistent <code className="font-mono">WESAI_REVOKED_KEYS_FILE</code> for automatic boot sync.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => void refreshKeys(true)}
+            className="px-3 py-1.5 rounded-lg border border-amber-500/40 text-xs font-medium hover:bg-amber-500/10 whitespace-nowrap shrink-0"
+          >
+            Sync Now
+          </button>
         </div>
       )}
 

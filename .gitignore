@@ -26,6 +26,7 @@ coverage
 .firebase/
 .vercel/
 .cache/
+.data/
 
 # Local admin reports
 wesai-admin-report-2026-12-25.json

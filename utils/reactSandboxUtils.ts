@@ -6,41 +6,47 @@ import {
   type ArtifactManifest,
 } from './artifactManifestUtils';
 
+import {
+  NODE_BUILTIN_MODULES,
+  PINNED_SANDBOX_PACKAGES as PINNED_PACKAGE_VERSIONS,
+  REACT_PINNED_VERSION,
+  extractAllModuleSpecifiers,
+} from './artifactDependencyUtils';
+
 const JSX_LANGS = new Set(['jsx', 'tsx']);
 const JS_TS_LANGS = new Set(['js', 'javascript', 'mjs', 'cjs', 'ts', 'typescript', 'mts', 'cts', 'jsx', 'tsx']);
 
-const REACT_PINNED_VERSION = '19.1.0';
-const PINNED_PACKAGE_VERSIONS: Record<string, string> = {
-  'lucide-react': '0.555.0',
-  clsx: '2.1.1',
-  uuid: '13.0.0',
-  recharts: '2.15.3',
-  'date-fns': '4.1.0',
-  'framer-motion': '12.15.0',
-};
+export const REACT_SANDBOX_CSP_CONTENT = [
+  "default-src 'none'",
+  "script-src 'unsafe-inline' https://esm.sh https://cdn.tailwindcss.com",
+  "style-src 'unsafe-inline' https://esm.sh https://cdn.tailwindcss.com",
+  "img-src data: blob:",
+  "font-src data: blob: https://esm.sh",
+  "connect-src 'none'",
+  "media-src data: blob:",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "form-action 'none'",
+].join('; ');
+
+const REACT_ERROR_CARD_CSP_CONTENT = [
+  "default-src 'none'",
+  "script-src 'unsafe-inline'",
+  "style-src 'unsafe-inline'",
+  "connect-src 'none'",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "form-action 'none'",
+].join('; ');
+
+export function buildReactSandboxCspMeta(errorCardOnly = false): string {
+  const policy = errorCardOnly ? REACT_ERROR_CARD_CSP_CONTENT : REACT_SANDBOX_CSP_CONTENT;
+  return `<meta http-equiv="Content-Security-Policy" content="${policy}" />`;
+}
 
 export function getPinnedSandboxPackageVersions(): Readonly<Record<string, string>> {
   return PINNED_PACKAGE_VERSIONS;
 }
-
-const NODE_BUILTIN_MODULES = new Set([
-  'fs',
-  'path',
-  'os',
-  'crypto',
-  'http',
-  'https',
-  'net',
-  'tls',
-  'child_process',
-  'stream',
-  'zlib',
-  'util',
-  'events',
-  'buffer',
-  'worker_threads',
-  'readline',
-]);
 
 function normalizeExt(fileName?: string | null): string {
   if (!fileName) return '';
@@ -131,16 +137,7 @@ function restoreStringsAndComments(masked: string, tokens: string[]): string {
  * comments and string literals inside component bodies.
  */
 export function extractImportSpecifiers(code: string): string[] {
-  const noComments = code.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '');
-  const specs = new Set<string>();
-  const importFromRegex =
-    /(?:^|\n)[ \t]*import[ \t]+(?:['"]([^'"]+)['"]|(?:type[ \t]+)?(?:[^;'"]|\n)*?\bfrom[ \t]+['"]([^'"]+)['"])/g;
-  let match: RegExpExecArray | null;
-  while ((match = importFromRegex.exec(noComments)) !== null) {
-    const spec = (match[1] || match[2] || '').trim();
-    if (spec) specs.add(spec);
-  }
-  return Array.from(specs);
+  return extractAllModuleSpecifiers(code);
 }
 
 export function findUnsupportedImports(code: string): UnsupportedImportsResult {
@@ -341,6 +338,7 @@ function buildErrorCardHtml(
 <html lang="en"${isDark ? ' class="dark"' : ''}>
   <head>
     <meta charset="utf-8" />
+    ${buildReactSandboxCspMeta(true)}
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>${escapeHtml(title)}</title>
     ${consoleInterceptorScript}
@@ -462,6 +460,7 @@ try {
 <html lang="en"${htmlClass}>
   <head>
     <meta charset="utf-8" />
+    ${buildReactSandboxCspMeta(false)}
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>${escapeHtml(title)}</title>
     <script type="importmap">${safeImportMapJson}</script>
@@ -786,6 +785,7 @@ if (__mountEl && __RootComponent) {
 <html lang="en"${htmlClass}>
   <head>
     <meta charset="utf-8" />
+    ${buildReactSandboxCspMeta(false)}
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>${escapeHtml(title)}</title>
     <script type="importmap">${safeImportMapJson}</script>

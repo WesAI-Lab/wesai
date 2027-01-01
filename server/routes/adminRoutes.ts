@@ -43,11 +43,13 @@ import {
 } from '../../utils/adminApiKeyUtils';
 import {
   getApiKeyLastUsedSnapshot,
+  getRevocationStatusSnapshot,
   hasStaticEnvKeysConfigured,
   isApiKeySecretConfigured,
   issueSignedAdminApiKey,
   markApiKeyRevoked,
   syncRevokedApiKeyIds,
+  syncRevokedKeysFromFirestoreRest,
 } from '../../utils/adminApiKeyServer';
 
 const VALID_API_KEY_EXPIRIES = new Set<AdminApiKeyExpiry>(['30d', '90d', 'never']);
@@ -240,10 +242,15 @@ export function createAdminRouter(
   router.get('/api-keys/status', async (req, res) => {
     const admin = await requireVerifiedAdmin(req, res);
     if (!admin) return;
+    const token = extractBearerToken(req);
+    if (token) {
+      await syncRevokedKeysFromFirestoreRest({ idToken: token, source: 'admin_sync' });
+    }
     res.json({
       secretConfigured: isApiKeySecretConfigured(),
       staticEnvKeysConfigured: hasStaticEnvKeysConfigured(),
       lastUsedByKeyId: getApiKeyLastUsedSnapshot(),
+      revocationStatus: getRevocationStatusSnapshot(),
     });
   });
 
@@ -287,8 +294,12 @@ export function createAdminRouter(
     if (!admin) return;
 
     const rawIds = Array.isArray(req.body?.ids) ? req.body.ids.slice(0, 200) : [];
-    const added = syncRevokedApiKeyIds(rawIds);
-    res.json({ synced: added, lastUsedByKeyId: getApiKeyLastUsedSnapshot() });
+    const added = syncRevokedApiKeyIds(rawIds, { source: 'admin_sync' });
+    res.json({
+      synced: added,
+      lastUsedByKeyId: getApiKeyLastUsedSnapshot(),
+      revocationStatus: getRevocationStatusSnapshot(),
+    });
   });
 
   router.post('/api-keys/:id/revoke', async (req, res) => {
@@ -301,7 +312,12 @@ export function createAdminRouter(
       return;
     }
     markApiKeyRevoked(keyId);
-    res.json({ revoked: true, id: keyId, revokedAt: Date.now() });
+    res.json({
+      revoked: true,
+      id: keyId,
+      revokedAt: Date.now(),
+      revocationStatus: getRevocationStatusSnapshot(),
+    });
   });
 
   router.post('/probe-quotas', async (req, res) => {

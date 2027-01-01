@@ -198,6 +198,18 @@ export function createAuthAndQuotaService(options: AuthAndQuotaServiceOptions = 
       resolveIdentity: resolveRequestIdentity,
       message: 'Too many VS Code authentication attempts. Please wait a moment and try again.',
     }),
+    openaiCompat: createRateLimiter({
+      limit: 60,
+      windowMs: 60_000,
+      resolveIdentity: resolveRequestIdentity,
+      message: 'Rate limit exceeded for /v1 API. Please wait a moment and try again.',
+    }),
+    mcp: createRateLimiter({
+      limit: 60,
+      windowMs: 60_000,
+      resolveIdentity: resolveRequestIdentity,
+      message: 'Rate limit exceeded for MCP endpoint. Please wait a moment and try again.',
+    }),
   };
 
   return {
