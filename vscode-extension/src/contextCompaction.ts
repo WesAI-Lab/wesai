@@ -2,8 +2,8 @@ export const DEFAULT_CONTEXT_BUDGET_TOKENS = 32_000;
 export const MIN_CONTEXT_BUDGET_TOKENS = 8_000;
 export const MAX_CONTEXT_BUDGET_TOKENS = 128_000;
 
-export const MANUAL_COMPACT_THRESHOLD_RATIO = 0.6;
-export const AUTO_COMPACT_THRESHOLD_RATIO = 0.85;
+export const MANUAL_COMPACT_THRESHOLD_RATIO = 0.5;
+export const AUTO_COMPACT_THRESHOLD_RATIO = 0.75;
 export const KEEP_RECENT_MESSAGES = 6;
 
 export type ContextUsageLevel = 'ok' | 'warn' | 'high';

@@ -5,6 +5,10 @@ export const DEFAULT_EXCLUDED_CONTEXT_PATTERNS: readonly string[] = [
   '*.key',
   'credentials*',
   'secrets*',
+  'id_rsa*',
+  '*.p12',
+  '*.pfx',
+  '*service-account*.json',
 ];
 
 export interface ContextFilterMatch {

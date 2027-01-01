@@ -69,6 +69,7 @@ interface ChatHistoryMessage {
   displayText?: string;
   contextLabel?: string;
   mode?: WesAIMode;
+  toolsActive?: boolean;
   type?: 'text' | 'error';
 }
 
@@ -717,12 +718,14 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
     content: string;
     contextLabel?: string;
     mode?: WesAIMode;
+    toolsActive?: boolean;
   }> {
     return this.history.map((item) => ({
       role: item.role,
       content: item.displayText ?? item.content,
       contextLabel: item.contextLabel,
       mode: item.mode,
+      toolsActive: item.toolsActive,
     }));
   }
 
@@ -843,15 +846,18 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
       await this.compactContext(false);
     }
 
+    const displayContextLabel = workspaceToolsActive
+      ? contextLabel
+        ? `${contextLabel} · Tools`
+        : 'Code Tools'
+      : contextLabel;
+
     this.postMessage({
       type: 'streamStart',
       userText: prompt,
-      contextLabel: workspaceToolsActive
-        ? contextLabel
-          ? `${contextLabel} · Tools`
-          : 'Code Tools'
-        : contextLabel,
+      contextLabel: displayContextLabel,
       mode,
+      toolsActive: workspaceToolsActive,
     });
 
     const loopHistory: Array<{
@@ -1043,8 +1049,9 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
           role: 'user',
           content: payloadMessage,
           displayText: prompt,
-          contextLabel,
+          contextLabel: displayContextLabel,
           mode,
+          toolsActive: workspaceToolsActive,
           type: 'text',
         },
         {
@@ -1052,6 +1059,7 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
           content: finalText,
           displayText: finalText,
           mode,
+          toolsActive: workspaceToolsActive,
           type: 'text',
         }
       );
@@ -2632,7 +2640,7 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
         id="excludedPatternsInput"
         class="settings-textarea mono"
         rows="2"
-        placeholder=".env, .env.*, *.pem, *.key, credentials*, secrets*"
+        placeholder=".env, .env.*, *.pem, *.key, credentials*, secrets*, id_rsa*, *.p12, *.pfx, *service-account*.json"
       ></textarea>
       <div class="settings-hint">Comma or newline separated globs blocked from auto-attaching and tools.</div>
     </div>
@@ -2653,9 +2661,9 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
     <div class="settings-field">
       <label class="settings-checkbox-row" for="autoCompactContextInput">
         <input type="checkbox" id="autoCompactContextInput" checked />
-        <span>Auto-compact context at 85%</span>
+        <span>Auto-compact context at 75%</span>
       </label>
-      <div class="settings-hint">Summarizes older turns into a short technical brief before hitting your token budget. Suggests manual compact at 60%.</div>
+      <div class="settings-hint">Summarizes older turns into a short technical brief before hitting your token budget. Suggests manual compact at 50%.</div>
     </div>
     <div class="settings-actions">
       <div class="settings-actions-left">
@@ -3586,7 +3594,7 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
       if (role === 'model' && options.mode && MODE_LABELS[options.mode]) {
         const meta = document.createElement('span');
         meta.className = 'msg-meta';
-        meta.textContent = '· ' + MODE_LABELS[options.mode];
+        meta.textContent = '· ' + MODE_LABELS[options.mode] + (options.toolsActive ? ' · Tools' : '');
         author.appendChild(meta);
       }
 
@@ -3682,6 +3690,9 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
       scrollToBottom(true);
     }
 
+    let lastSubmittedText = '';
+    let lastSubmittedAt = 0;
+
     document.getElementById('composerForm').addEventListener('submit', (e) => {
       e.preventDefault();
       if (isStreaming) {
@@ -3690,6 +3701,12 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
       }
       const prompt = promptInputEl.value.trim();
       if (!prompt) return;
+      const now = Date.now();
+      if (prompt === lastSubmittedText && now - lastSubmittedAt < 450) {
+        return;
+      }
+      lastSubmittedText = prompt;
+      lastSubmittedAt = now;
       promptInputEl.value = '';
       autoGrowTextarea();
       const canIncludeEditor =
@@ -3706,6 +3723,7 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
 
     promptInputEl.addEventListener('input', autoGrowTextarea);
     promptInputEl.addEventListener('keydown', (e) => {
+      if (e.isComposing || e.keyCode === 229) return;
       if (e.key === 'Enter' && !e.shiftKey) {
         e.preventDefault();
         document.getElementById('composerForm').requestSubmit();
@@ -4036,13 +4054,18 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
             appendMessage(item.role === 'user' ? 'user' : 'model', item.content || '', {
               contextLabel: item.contextLabel,
               mode: item.mode,
+              toolsActive: Boolean(item.toolsActive),
             });
           }
         }
       } else if (msg.type === 'streamStart') {
         appendMessage('user', msg.userText || '', { contextLabel: msg.contextLabel });
         streamingRawText = '';
-        streamingBody = appendMessage('model', '', { mode: msg.mode, waiting: true });
+        streamingBody = appendMessage('model', '', {
+          mode: msg.mode,
+          toolsActive: Boolean(msg.toolsActive),
+          waiting: true,
+        });
         setStreamingState(true);
       } else if (msg.type === 'streamStatus') {
         statusLineEl.textContent = msg.status || '';

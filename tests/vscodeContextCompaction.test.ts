@@ -20,33 +20,33 @@ test('estimateTokens and normalizeContextBudgetTokens clamp safely', () => {
   assert.equal(normalizeContextBudgetTokens(48000.9), 48000);
 });
 
-test('computeContextUsage transitions cleanly through ok, warn (60%), and high (85%) levels', () => {
+test('computeContextUsage transitions cleanly through ok, warn (50%), and high (75%) levels', () => {
   const mkMsg = (chars: number, role: 'user' | 'model' = 'user') => ({
     role,
     content: 'a'.repeat(chars),
   });
 
-  // 20k chars ≈ 5k tokens on a 10k budget => 50% (ok)
+  // 16k chars = 4k tokens on a 10k budget => 40% (ok)
   const okSnap = computeContextUsage({
-    history: [mkMsg(10000), mkMsg(10000, 'model')],
+    history: [mkMsg(8000), mkMsg(8000, 'model')],
     budgetTokens: 10000,
   });
   assert.equal(okSnap.level, 'ok');
   assert.equal(okSnap.shouldSuggestCompact, false);
   assert.equal(okSnap.shouldAutoCompact, false);
 
-  // 26k chars ≈ 6.5k tokens on a 10k budget => 65% (warn, suggests compact)
+  // 22k chars = 5.5k tokens on a 10k budget => 55% (warn, suggests compact)
   const warnSnap = computeContextUsage({
-    history: [mkMsg(9000), mkMsg(9000, 'model'), mkMsg(8000)],
+    history: [mkMsg(8000), mkMsg(8000, 'model'), mkMsg(6000)],
     budgetTokens: 10000,
   });
   assert.equal(warnSnap.level, 'warn');
   assert.equal(warnSnap.shouldSuggestCompact, true);
   assert.equal(warnSnap.shouldAutoCompact, false);
 
-  // 36k chars ≈ 9k tokens on a 10k budget with >6 messages => 90% (high, auto-compact)
+  // 32k chars = 8k tokens on a 10k budget with >6 messages => 80% (high, auto-compact)
   const highSnap = computeContextUsage({
-    history: Array.from({ length: 8 }, (_, i) => mkMsg(4500, i % 2 === 0 ? 'user' : 'model')),
+    history: Array.from({ length: 8 }, (_, i) => mkMsg(4000, i % 2 === 0 ? 'user' : 'model')),
     budgetTokens: 10000,
     keepRecentCount: 6,
   });

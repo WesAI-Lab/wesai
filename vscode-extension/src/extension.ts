@@ -406,17 +406,35 @@ export function activate(context: vscode.ExtensionContext): void {
       return;
     }
     const excluded = getExcludedPatternsFromConfig();
-    const [statusRes, diffRes] = await Promise.all([
+    const [statusRes, unstagedRes, stagedRes] = await Promise.all([
       runGitStatusSummary(folder),
-      runGitDiffSummary(folder, {}, excluded),
+      runGitDiffSummary(folder, { staged: false }, excluded),
+      runGitDiffSummary(folder, { staged: true }, excluded),
     ]);
-    if (!statusRes.ok && !diffRes.ok) {
+    if (!statusRes.ok && !unstagedRes.ok && !stagedRes.ok) {
       vscode.window.showWarningMessage(statusRes.output || 'Could not inspect git changes.');
+      return;
+    }
+    const hasUnstaged = unstagedRes.ok && unstagedRes.summary !== 'no diff';
+    const hasStaged = stagedRes.ok && stagedRes.summary !== 'no diff';
+    const hasStatusChanges = statusRes.ok && statusRes.summary !== 'clean';
+    if (!hasUnstaged && !hasStaged && !hasStatusChanges) {
+      vscode.window.showInformationMessage(
+        'No staged, unstaged, or untracked git changes to review.'
+      );
       return;
     }
     await vscode.commands.executeCommand('workbench.view.extension.wesai');
     await sidebarProvider.runPromptWithContext(
-      `Review my current git changes for bugs, edge cases, security issues, and regressions. Read surrounding files with tools if helpful.\n\nGit Status:\n${statusRes.output}\n\nGit Diff:\n${diffRes.output}`,
+      [
+        'Review my current git changes (staged and unstaged) for bugs, edge cases, security issues, and regressions. Read surrounding files with tools if helpful.',
+        '',
+        `Git Status:\n${statusRes.output}`,
+        '',
+        `Staged Diff (git diff --cached):\n${stagedRes.output}`,
+        '',
+        `Unstaged Diff (git diff):\n${unstagedRes.output}`,
+      ].join('\n'),
       undefined,
       { useTools: true }
     );

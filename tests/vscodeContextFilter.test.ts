@@ -24,6 +24,13 @@ test('default excluded patterns block .env, .env.*, *.pem, *.key, credentials*, 
     'secrets.ts',
     'secrets.yaml',
     'deploy/secrets/tokens.txt',
+    'config/.env',
+    'server/secrets.json',
+    'id_rsa',
+    'keys/id_rsa.pub',
+    'certs/app.p12',
+    'certs/app.pfx',
+    'gcp/my-service-account-key.json',
   ];
 
   for (const file of blockedFiles) {

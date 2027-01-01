@@ -2,7 +2,7 @@
   "name": "wesai-vscode",
   "displayName": "WesAI for VS Code",
   "description": "Stream WesAI AI coding, reasoning, search, and diagnostics fixes directly inside your VS Code sidebar and editor.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "wesai",
   "engines": {
     "vscode": "^1.90.0"
@@ -166,9 +166,13 @@
             "*.pem",
             "*.key",
             "credentials*",
-            "secrets*"
+            "secrets*",
+            "id_rsa*",
+            "*.p12",
+            "*.pfx",
+            "*service-account*.json"
           ],
-          "description": "Glob patterns excluded from automatic active-file context sharing (for example .env, *.pem, *.key, credentials*, secrets*)."
+          "description": "Glob patterns excluded from automatic active-file context sharing and workspace tools."
         },
         "wesai.enableWorkspaceTools": {
           "type": "boolean",
@@ -199,12 +203,12 @@
           "default": 32000,
           "minimum": 8000,
           "maximum": 128000,
-          "description": "Target conversation token budget shown in the context meter. Suggests compacting at 60% and auto-compacts at 85%."
+          "description": "Target conversation token budget shown in the context meter. Suggests compacting at 50% and auto-compacts at 75%."
         },
         "wesai.autoCompactContext": {
           "type": "boolean",
           "default": true,
-          "description": "Automatically compact older turns into a short technical brief when conversation context reaches 85% of the budget."
+          "description": "Automatically compact older turns into a short technical brief when conversation context reaches 75% of the budget."
         }
       }
     }
@@ -213,7 +217,7 @@
     "compile": "tsc -p ./",
     "watch": "tsc -watch -p ./",
     "package": "npx @vscode/vsce package",
-    "install-extension": "code --install-extension wesai-vscode-0.1.0.vsix"
+    "install-extension": "code --install-extension wesai-vscode-0.2.0.vsix"
   },
   "devDependencies": {
     "@types/vscode": "^1.90.0",
