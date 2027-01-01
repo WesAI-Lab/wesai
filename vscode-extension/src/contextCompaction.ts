@@ -5,8 +5,37 @@ export const MAX_CONTEXT_BUDGET_TOKENS = 128_000;
 export const MANUAL_COMPACT_THRESHOLD_RATIO = 0.5;
 export const AUTO_COMPACT_THRESHOLD_RATIO = 0.75;
 export const KEEP_RECENT_MESSAGES = 6;
+export const MINIMUM_COMPACT_SAVINGS_TOKENS = 200;
 
 export type ContextUsageLevel = 'ok' | 'warn' | 'high';
+
+/**
+ * Replaces large embedded VS Code active-file / open-tab code blocks with compact stubs
+ * when storing past turns in conversation history so giant files do not pin the context
+ * meter near 100% or force endless auto-compaction loops.
+ */
+export function compactAttachedFileBlocks(text: string): string {
+  if (!text) return '';
+  let out = text;
+
+  const activeFileBlockRe =
+    /Active VS Code (selection|file) \(([^,\n]+),\s*lines\s*([\d-]+)[^)]*\):\n`{3,}[^\n]*\n[\s\S]*?(?=\n\n(?:Open tab file \d+\/\d+ \(|Active VS Code (?:selection|file) \()|$)/g;
+  out = out.replace(
+    activeFileBlockRe,
+    (_m, kind, filePath, lineRange) =>
+      `[Previously attached ${kind}: ${filePath.trim()} (lines ${lineRange.trim()}) — omitted from history to save tokens; use read_file if still needed.]`
+  );
+
+  const openTabBlockRe =
+    /Open tab file \d+\/\d+ \(([^,\n]+),\s*lines\s*([\d-]+)[^)]*\):\n`{3,}[^\n]*\n[\s\S]*?(?=\n\n(?:Open tab file \d+\/\d+ \(|Active VS Code (?:selection|file) \()|$)/g;
+  out = out.replace(
+    openTabBlockRe,
+    (_m, filePath, lineRange) =>
+      `[Previously attached open tab: ${filePath.trim()} (lines ${lineRange.trim()}) — omitted from history to save tokens; use read_file if still needed.]`
+  );
+
+  return out;
+}
 
 export interface CompactableMessage {
   role: 'user' | 'model';
