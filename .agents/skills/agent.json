@@ -1,0 +1,13 @@
+{
+	"Grill Me (Option-Based Interview)": {
+		"prefix": "grill",
+		"description": "Ask the agent to grill you with short multiple-choice options before writing code",
+		"body": [
+			"Grill me before writing any code on this ${1|feature,bugfix,refactor,architecture,security review,UI/UX polish|}.",
+			"Scope: ${2|single file,multi-file,full stack,extension + server|}.",
+			"Ask me ${3|3,4,5|} short, high-signal questions grounded in this repo.",
+			"Format each question with 2-4 labeled options (A, B, C, D), mark your pick with (Recommended), and wait for my reply (e.g. 1A 2B 3C) before writing any code.",
+			"Goal / context: ${4:describe what you want to build or fix}$0"
+		]
+	}
+}

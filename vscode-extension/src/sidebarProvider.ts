@@ -1049,6 +1049,7 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
                   this.postMessage({ type: 'streamStatus', status: 'Waiting for response…' });
                 }
               } else if (event.type === 'fallback' && typeof event.toModel === 'string') {
+                latestRawText = '';
                 this.postMessage({ type: 'streamStatus', status: `Switching to ${event.toModel}…` });
               } else if (event.type === 'done' && typeof event.text === 'string') {
                 latestRawText = event.text;
@@ -1226,6 +1227,8 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
   <style>
     :root {
       --wesai-accent: #14b8a6;
+      --wesai-brand: #34d399;
+      --wesai-brand-alt: #22d3ee;
       --wesai-border: var(--vscode-panel-border, rgba(128, 128, 128, 0.22));
       --wesai-subtle: var(--vscode-descriptionForeground);
       --wesai-surface: var(--vscode-input-background);
@@ -2234,6 +2237,194 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
       font-family: var(--vscode-editor-font-family, monospace);
       font-size: 10.5px;
       word-break: break-word;
+    }
+
+    /* Interactive Choice Cards */
+    .choice-group {
+      margin: 10px 0;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .choice-card {
+      border: 1px solid var(--wesai-border);
+      border-radius: 8px;
+      background: var(--wesai-surface);
+      padding: 8px 9px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .choice-question {
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 1.4;
+      color: var(--vscode-foreground);
+    }
+
+    .choice-num {
+      color: var(--wesai-brand);
+      margin-right: 4px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .choice-options {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .choice-option {
+      width: 100%;
+      text-align: left;
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      padding: 6px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--wesai-border);
+      background: transparent;
+      color: var(--vscode-foreground);
+      font-family: inherit;
+      font-size: 11.5px;
+      line-height: 1.4;
+      cursor: pointer;
+      transition: background 120ms ease, border-color 120ms ease;
+    }
+
+    .choice-option:hover {
+      background: var(--wesai-hover);
+    }
+
+    .choice-option:focus-visible {
+      outline: 2px solid var(--wesai-brand);
+      outline-offset: 1px;
+    }
+
+    .choice-option.recommended {
+      border-color: rgba(52, 211, 153, 0.5);
+      background: rgba(52, 211, 153, 0.08);
+    }
+
+    .choice-option.recommended:hover {
+      background: rgba(52, 211, 153, 0.14);
+    }
+
+    .choice-option.selected {
+      border-color: var(--wesai-brand);
+      background: rgba(52, 211, 153, 0.18);
+    }
+
+    .choice-key {
+      flex-shrink: 0;
+      width: 18px;
+      height: 18px;
+      border-radius: 4px;
+      border: 1px solid var(--wesai-border);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--wesai-subtle);
+      margin-top: 1px;
+    }
+
+    .choice-option.recommended .choice-key {
+      border-color: rgba(52, 211, 153, 0.65);
+      color: var(--wesai-brand);
+    }
+
+    .choice-option.selected .choice-key {
+      border-color: var(--wesai-brand);
+      background: var(--wesai-brand);
+      color: #020202;
+    }
+
+    .choice-label-wrap {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 4px 6px;
+    }
+
+    .choice-rec-tag {
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--wesai-brand);
+      letter-spacing: 0.01em;
+      white-space: nowrap;
+    }
+
+    .choice-actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      padding-top: 2px;
+    }
+
+    .choice-preview {
+      font-size: 10.5px;
+      color: var(--wesai-subtle);
+      font-family: var(--vscode-editor-font-family, monospace);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      min-width: 0;
+    }
+
+    .choice-btn-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-left: auto;
+    }
+
+    .choice-btn-secondary {
+      padding: 4px 8px;
+      border-radius: 5px;
+      border: 1px solid rgba(52, 211, 153, 0.45);
+      background: transparent;
+      color: var(--wesai-brand);
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .choice-btn-secondary:hover:not(:disabled) {
+      background: rgba(52, 211, 153, 0.12);
+    }
+
+    .choice-btn-primary {
+      padding: 4px 10px;
+      border-radius: 5px;
+      border: 1px solid var(--wesai-brand);
+      background: var(--wesai-brand);
+      color: #020202;
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .choice-btn-primary:hover:not(:disabled) {
+      background: var(--wesai-brand-alt);
+      border-color: var(--wesai-brand-alt);
+    }
+
+    .choice-btn-primary:disabled,
+    .choice-btn-secondary:disabled {
+      opacity: 0.45;
+      cursor: default;
     }
 
     .settings-checkbox-row {
@@ -3787,6 +3978,325 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
       return traceEl;
     }
 
+    function parseChoiceOptionLine(line) {
+      const m = String(line || '').trim().match(/^(?:[-*]\\s*)?(?:\\*\\*)?([A-D])[).:](?:\\*\\*)?\\s+(.+)$/);
+      if (!m) return null;
+      const key = m[1];
+      let label = m[2].trim();
+      const recRe = /(?:\\s*[–—-]?\\s*(?:\\*\\*|\\*)?\\(recommended\\)(?:\\*\\*|\\*)?\\s*)$/i;
+      const hasInlineRec = /\\(recommended\\)/i.test(label);
+      if (hasInlineRec) {
+        label = label.replace(recRe, '').replace(/\\(recommended\\)/gi, '').trim();
+      }
+      label = label.replace(/^\\*\\*(.*)\\*\\*$/, '$1').trim();
+      return { key, label: label || m[2].trim(), recommended: hasInlineRec };
+    }
+
+    function cleanChoiceQuestionPrompt(line) {
+      let s = String(line || '').trim();
+      let explicitNum = null;
+      const numMatch = s.match(/^(?:\\*\\*)?(\\d{1,2})[.)](?:\\*\\*)?\\s+(.+)$/);
+      if (numMatch) {
+        explicitNum = parseInt(numMatch[1], 10);
+        s = numMatch[2].trim();
+      }
+      s = s.replace(/^#{1,4}\\s+/, '');
+      s = s.replace(/^\\*\\*(.+)\\*\\*$/, '$1').replace(/^\\*(.+)\\*$/, '$1').trim();
+      return { explicitNum, text: s };
+    }
+
+    function parseInteractiveChoices(rawText) {
+      const lines = String(rawText || '').replace(/\\r\\n/g, '\\n').split('\\n');
+      const blocks = [];
+      let proseBuf = [];
+      let inFence = false;
+      let fenceChar = '';
+      let fenceLen = 0;
+
+      const flushProse = () => {
+        if (proseBuf.length === 0) return;
+        const text = proseBuf.join('\\n');
+        proseBuf = [];
+        if (text.trim()) blocks.push({ type: 'markdown', text });
+      };
+
+      let i = 0;
+      while (i < lines.length) {
+        const line = lines[i];
+        const fenceMatch = line.match(/^ {0,3}(\`{3,}|~{3,})/);
+        if (fenceMatch) {
+          if (!inFence) {
+            inFence = true;
+            fenceChar = fenceMatch[1][0];
+            fenceLen = fenceMatch[1].length;
+          } else if (fenceMatch[1][0] === fenceChar && fenceMatch[1].length >= fenceLen) {
+            inFence = false;
+          }
+          proseBuf.push(line);
+          i += 1;
+          continue;
+        }
+        if (inFence) {
+          proseBuf.push(line);
+          i += 1;
+          continue;
+        }
+
+        const firstOpt = parseChoiceOptionLine(line);
+        if (firstOpt && firstOpt.key === 'A') {
+          const opts = [firstOpt];
+          let j = i + 1;
+          const expectedKeys = ['A', 'B', 'C', 'D'];
+          while (j < lines.length && opts.length < 4) {
+            const nextTrim = lines[j].trim();
+            if (!nextTrim) {
+              break;
+            }
+            const nextOpt = parseChoiceOptionLine(nextTrim);
+            if (nextOpt && nextOpt.key === expectedKeys[opts.length]) {
+              opts.push(nextOpt);
+              j += 1;
+            } else {
+              break;
+            }
+          }
+
+          if (opts.length >= 2) {
+            // Pull the nearest non-empty line above as the question prompt
+            let qIdx = proseBuf.length - 1;
+            while (qIdx >= 0 && !proseBuf[qIdx].trim()) qIdx -= 1;
+            let qPrompt = '';
+            let explicitNum = null;
+            if (qIdx >= 0) {
+              const candidate = proseBuf[qIdx].trim();
+              const looksLikeIntro = /questions?.*:$/i.test(candidate);
+              if (!looksLikeIntro && candidate.length <= 280) {
+                const cleanedQ = cleanChoiceQuestionPrompt(candidate);
+                qPrompt = cleanedQ.text;
+                explicitNum = cleanedQ.explicitNum;
+                proseBuf = proseBuf.slice(0, qIdx);
+              }
+            }
+            flushProse();
+            blocks.push({
+              type: 'question',
+              explicitNum,
+              prompt: qPrompt || 'Choose an option:',
+              options: opts,
+            });
+            i = j;
+            continue;
+          }
+        }
+
+        proseBuf.push(line);
+        i += 1;
+      }
+      flushProse();
+
+      // Group adjacent questions into a single interactive choice card set
+      const grouped = [];
+      let qGroup = [];
+      const flushQuestions = () => {
+        if (qGroup.length === 0) return;
+        const numbered = qGroup.map((q, idx) => ({
+          number: q.explicitNum || idx + 1,
+          prompt: q.prompt,
+          options: q.options,
+        }));
+        grouped.push({ type: 'choices', questions: numbered });
+        qGroup = [];
+      };
+      for (const b of blocks) {
+        if (b.type === 'question') {
+          qGroup.push(b);
+        } else {
+          flushQuestions();
+          grouped.push(b);
+        }
+      }
+      flushQuestions();
+
+      const hasChoices = grouped.some((b) => b.type === 'choices');
+      return { hasChoices, segments: grouped };
+    }
+
+    function submitPromptText(rawPrompt) {
+      const prompt = String(rawPrompt || '').trim();
+      if (!prompt || isStreaming) return false;
+      const now = Date.now();
+      if (prompt === lastSubmittedText && now - lastSubmittedAt < 450) {
+        return false;
+      }
+      lastSubmittedText = prompt;
+      lastSubmittedAt = now;
+      const canIncludeEditor =
+        includeEditorEl.checked && !(activeEditorContext && activeEditorContext.excludedByFilter);
+      vscode.postMessage({
+        type: 'sendPrompt',
+        prompt,
+        mode: currentMode,
+        includeEditor: canIncludeEditor,
+        selectedTabUris: Array.from(selectedTabUris),
+        useTools: Boolean(btnToolsToggleEl.getAttribute('aria-pressed') === 'true' && !btnToolsToggleEl.disabled),
+      });
+      return true;
+    }
+
+    function renderChoiceGroupElement(questions) {
+      const wrapper = document.createElement('div');
+      wrapper.className = 'choice-group';
+      const selections = new Map();
+      const optionBtnsByQ = new Map();
+
+      const hasAnyRecommended = questions.some((q) => q.options.some((o) => o.recommended));
+
+      const formatReply = () => {
+        const parts = [];
+        for (const q of questions) {
+          const picked = selections.get(q.number);
+          if (picked) parts.push(String(q.number) + picked);
+        }
+        return parts.join(' ');
+      };
+
+      const previewEl = document.createElement('span');
+      previewEl.className = 'choice-preview';
+      const sendBtn = document.createElement('button');
+      sendBtn.type = 'button';
+      sendBtn.className = 'choice-btn-primary';
+      sendBtn.textContent = 'Send Answers';
+      sendBtn.disabled = true;
+
+      const syncUi = () => {
+        for (const q of questions) {
+          const picked = selections.get(q.number);
+          const btns = optionBtnsByQ.get(q.number) || [];
+          for (const entry of btns) {
+            const isSel = picked === entry.key;
+            entry.btn.classList.toggle('selected', isSel);
+            entry.btn.setAttribute('aria-pressed', isSel ? 'true' : 'false');
+          }
+        }
+        const reply = formatReply();
+        previewEl.textContent = reply ? 'Reply: ' + reply : 'Click options to answer';
+        sendBtn.disabled = !reply || isStreaming;
+      };
+
+      for (const q of questions) {
+        const card = document.createElement('div');
+        card.className = 'choice-card';
+
+        const qTitle = document.createElement('div');
+        qTitle.className = 'choice-question';
+        const numSpan = document.createElement('span');
+        numSpan.className = 'choice-num';
+        numSpan.textContent = String(q.number) + '.';
+        qTitle.appendChild(numSpan);
+        qTitle.appendChild(document.createTextNode(q.prompt));
+        card.appendChild(qTitle);
+
+        const optList = document.createElement('div');
+        optList.className = 'choice-options';
+        const btns = [];
+
+        for (const opt of q.options) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'choice-option' + (opt.recommended ? ' recommended' : '');
+          btn.setAttribute('aria-pressed', 'false');
+
+          const keyEl = document.createElement('span');
+          keyEl.className = 'choice-key';
+          keyEl.textContent = opt.key;
+          btn.appendChild(keyEl);
+
+          const labelWrap = document.createElement('span');
+          labelWrap.className = 'choice-label-wrap';
+          const textEl = document.createElement('span');
+          textEl.textContent = opt.label;
+          labelWrap.appendChild(textEl);
+          if (opt.recommended) {
+            const recTag = document.createElement('span');
+            recTag.className = 'choice-rec-tag';
+            recTag.textContent = 'Recommended';
+            labelWrap.appendChild(recTag);
+          }
+          btn.appendChild(labelWrap);
+
+          btn.addEventListener('click', () => {
+            if (selections.get(q.number) === opt.key) {
+              selections.delete(q.number);
+            } else {
+              selections.set(q.number, opt.key);
+            }
+            syncUi();
+          });
+
+          btns.push({ key: opt.key, btn });
+          optList.appendChild(btn);
+        }
+
+        optionBtnsByQ.set(q.number, btns);
+        card.appendChild(optList);
+        wrapper.appendChild(card);
+      }
+
+      const actionsRow = document.createElement('div');
+      actionsRow.className = 'choice-actions';
+      actionsRow.appendChild(previewEl);
+
+      const btnRow = document.createElement('div');
+      btnRow.className = 'choice-btn-row';
+
+      if (hasAnyRecommended) {
+        const recBtn = document.createElement('button');
+        recBtn.type = 'button';
+        recBtn.className = 'choice-btn-secondary';
+        recBtn.textContent = 'Pick Recommended';
+        recBtn.addEventListener('click', () => {
+          for (const q of questions) {
+            const rec = q.options.find((o) => o.recommended);
+            if (rec) selections.set(q.number, rec.key);
+          }
+          syncUi();
+        });
+        btnRow.appendChild(recBtn);
+      }
+
+      sendBtn.addEventListener('click', () => {
+        const reply = formatReply();
+        if (!reply) return;
+        submitPromptText(reply);
+      });
+
+      btnRow.appendChild(sendBtn);
+      actionsRow.appendChild(btnRow);
+      wrapper.appendChild(actionsRow);
+      syncUi();
+      return wrapper;
+    }
+
+    function renderModelMessageContent(container, rawText) {
+      const parsed = parseInteractiveChoices(rawText);
+      if (!parsed.hasChoices) {
+        renderMarkdownContent(container, rawText);
+        return;
+      }
+      container.replaceChildren();
+      for (const seg of parsed.segments) {
+        if (seg.type === 'choices') {
+          container.appendChild(renderChoiceGroupElement(seg.questions));
+        } else if (seg.text && seg.text.trim()) {
+          const mdWrap = document.createElement('div');
+          renderMarkdownContent(mdWrap, seg.text);
+          while (mdWrap.firstChild) {
+            container.appendChild(mdWrap.firstChild);
+          }
+        }
+      }
+    }
+
     function appendMessage(role, text, opts) {
       if (emptyStateEl && emptyStateEl.parentNode) {
         emptyStateEl.remove();
@@ -3866,7 +4376,7 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
           }
           card.dataset.rawText = text;
         } else {
-          renderMarkdownContent(body, split.cleanText || (split.toolEntries.length > 0 ? '' : text));
+          renderModelMessageContent(body, split.cleanText || (split.toolEntries.length > 0 ? '' : text));
           card.dataset.rawText = split.cleanText || text;
         }
       }
@@ -4381,6 +4891,7 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
           scrollToBottom(stickBottom);
         }
       } else if (msg.type === 'streamDone') {
+        setStreamingState(false);
         if (streamingBody) {
           const split = splitRawToolBlocksForUi(msg.text || '');
           if (streamingBody.parentNode && split.toolEntries.length > 0 && !streamingBody.parentNode.querySelector('.tool-trace')) {
@@ -4393,12 +4904,11 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
           }
           const finalVal = split.cleanText || (split.toolEntries.length > 0 ? '' : (msg.text || '(Empty response)'));
           if (streamingBody.parentNode) streamingBody.parentNode.dataset.rawText = finalVal;
-          renderMarkdownContent(streamingBody, finalVal);
+          renderModelMessageContent(streamingBody, finalVal);
           scrollToBottom(false);
         }
         streamingBody = null;
         streamingRawText = '';
-        setStreamingState(false);
       } else if (msg.type === 'streamStopped') {
         if (streamingBody && !streamingRawText && streamingBody.parentNode) {
           streamingBody.parentNode.remove();

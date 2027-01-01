@@ -700,6 +700,13 @@ export class StreamAggregator {
   private _toolCalls: any[] = [];
   private _usage = { inputTokens: 0, outputTokens: 0, totalTokens: 0 };
 
+  reset() {
+    this._fullText = '';
+    this._uniqueSourcesMap.clear();
+    this._toolCalls = [];
+    this._usage = { inputTokens: 0, outputTokens: 0, totalTokens: 0 };
+  }
+
   append(chunk: GenerateContentResponse) {
     if (chunk.text) {
       this._fullText += chunk.text;

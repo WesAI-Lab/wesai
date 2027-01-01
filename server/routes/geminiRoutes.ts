@@ -308,16 +308,20 @@ export function createGeminiRouter(
           maxRetries: attemptTargets.length > 1 ? 1 : MAX_RETRIES,
           baseDelayMs: attemptTargets.length > 1 ? 400 : BASE_RETRY_DELAY_MS,
         },
-        openStream: (target) => {
+        openStream: async (target) => {
           const { slotId, model } = decodeAttemptTarget(target);
           const bundle = bundleBySlot.get(slotId) ?? bundles[0];
-          return establishChatStream(
+          const stream = await establishChatStream(
             bundle.ai,
             model,
             historyParts,
             stripUnsupportedModelConfig(model, chatConfig),
             parts
           );
+          // Clear any partial output from a failed prior attempt so fallback text never splices onto it.
+          aggregator.reset();
+          lastChunkEmitTime = 0;
+          return stream;
         },
         onChunk: (chunk) => {
           aggregator.append(chunk as GenerateContentResponse);
