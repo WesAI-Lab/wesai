@@ -2347,10 +2347,7 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
     .choice-label-wrap {
       flex: 1;
       min-width: 0;
-      display: flex;
-      flex-wrap: wrap;
-      align-items: baseline;
-      gap: 4px 6px;
+      display: block;
     }
 
     .choice-option code.inline,
@@ -2360,6 +2357,11 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
     }
 
     .choice-rec-tag {
+      flex-shrink: 0;
+      margin-left: auto;
+      padding-left: 6px;
+      margin-top: 2px;
+      align-self: flex-start;
       font-size: 10px;
       font-weight: 600;
       color: var(--wesai-brand);
@@ -4223,13 +4225,13 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
           const textEl = document.createElement('span');
           appendInlineMarkdown(textEl, opt.label);
           labelWrap.appendChild(textEl);
+          btn.appendChild(labelWrap);
           if (opt.recommended) {
             const recTag = document.createElement('span');
             recTag.className = 'choice-rec-tag';
             recTag.textContent = 'Recommended';
-            labelWrap.appendChild(recTag);
+            btn.appendChild(recTag);
           }
-          btn.appendChild(labelWrap);
 
           btn.addEventListener('click', () => {
             if (selections.get(q.number) === opt.key) {
