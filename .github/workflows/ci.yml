@@ -40,9 +40,6 @@ jobs:
       - name: Run smoke tests
         run: npm test
 
-      - name: Run smoke tests
-        run: npm test
-
       - name: Notify Slack
         if: always()
 
