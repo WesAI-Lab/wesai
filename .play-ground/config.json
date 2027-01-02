@@ -1,0 +1,11 @@
+{
+  "environment": "sandbox",
+  "apiBaseUrl": "https://example.invalid/api",
+  "timeoutMs": 3000,
+  "maxRetries": 3,
+  "featureFlags": {
+    "strictMode": false,
+    "enableCache": true,
+    "verboseLogs": true
+  }
+}

@@ -1,0 +1,12 @@
+[2027-01-02T08:40:01Z] INFO  Starting sandbox check suite (4 files)
+[2027-01-02T08:40:01Z] INFO  Loaded config: environment=sandbox timeoutMs=3000 maxRetries=3
+[2027-01-02T08:40:02Z] INFO  Running pricing checks...
+[2027-01-02T08:40:02Z] FAIL  free shipping at exact threshold ($50.00): expected shippingCents=0, got 795
+[2027-01-02T08:40:02Z] FAIL  clamp discount over 100%: expected totalCents>=0, got -2005
+[2027-01-02T08:40:03Z] INFO  Running retry checks...
+[2027-01-02T08:40:03Z] WARN  backoff attempt 5 computed delayMs=4800 (exceeds maxDelayMs=2000)
+[2027-01-02T08:40:03Z] WARN  config.featureFlags.verboseLogs is true in sandbox check
+[2027-01-02T08:40:03Z] INFO  Summary: 2 failed, 2 warnings, 0 unhandled exceptions
+[2027-01-02T08:40:03Z] INFO  Hint: inspect .play-ground/pricing.ts and .play-ground/retry.ts
+[2027-01-02T08:40:03Z] INFO  Next step: propose minimal patches with replace_in_file
+[2027-01-02T08:40:03Z] INFO  Verification: re-check edge cases after approval

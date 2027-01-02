@@ -480,7 +480,7 @@ export const VSCodeExtensionPage: React.FC<VSCodeExtensionPageProps> = ({
           <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
             <div className="lg:col-span-7 space-y-4">
               <p className="font-mono text-xs font-medium tracking-wide text-zinc-600 dark:text-zinc-400">
-                WesAI IDE Starter · v0.1.0 · VS Code ^1.90.0 · Node Extension Host
+                WesAI IDE Starter · VS Code · Node Extension Host
               </p>
               <h1 className="text-3xl sm:text-4xl font-semibold tracking-tight text-zinc-950 dark:text-white leading-[1.15]">
                 WesAI for VS Code
