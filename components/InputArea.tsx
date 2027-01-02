@@ -224,6 +224,21 @@ const InputArea: React.FC<InputAreaProps> = ({
     requestAnimationFrame(() => textareaRef.current?.focus());
   }, [onSelectSkill, setText, textareaRef]);
 
+  const handleInsertSlashTemplate = React.useCallback(
+    (template: string) => {
+      setText(template);
+      requestAnimationFrame(() => {
+        const el = textareaRef.current;
+        if (el) {
+          el.focus();
+          const end = template.length;
+          el.setSelectionRange(end, end);
+        }
+      });
+    },
+    [setText, textareaRef]
+  );
+
   const slashCommands = React.useMemo(
     () =>
       buildSlashCommands({
@@ -289,6 +304,7 @@ const InputArea: React.FC<InputAreaProps> = ({
               onClearThread();
             }
           : undefined,
+        onInsertTemplate: handleInsertSlashTemplate,
         customSkills,
         builtInSkills: SKILL_TEMPLATES,
       }),
@@ -309,6 +325,7 @@ const InputArea: React.FC<InputAreaProps> = ({
       onToggleRecall,
       workspaceRecallEnabled,
       onClearThread,
+      handleInsertSlashTemplate,
       customSkills,
     ]
   );
@@ -644,6 +661,7 @@ const InputArea: React.FC<InputAreaProps> = ({
                     }
                   : undefined
               }
+              onInsertTemplate={handleInsertSlashTemplate}
               customSkills={customSkills}
               builtInSkills={SKILL_TEMPLATES}
               selectedIndex={slashSelectedIndex}

@@ -18,6 +18,8 @@ import {
   Wand2,
   Power,
   FileSpreadsheet,
+  HelpCircle,
+  BookmarkCheck,
 } from 'lucide-react';
 import { AppMode, Skill } from '../types';
 import { BLANK_SANDBOX_PRESETS, type BlankSandboxPreset } from '../utils/sandboxModeUtils';
@@ -48,6 +50,7 @@ export interface BuildSlashCommandsParams {
   onToggleRecall?: () => void;
   workspaceRecallEnabled?: boolean;
   onClearThread?: () => void;
+  onInsertTemplate?: (template: string) => void;
   customSkills: Skill[];
   builtInSkills: Skill[];
 }
@@ -67,6 +70,7 @@ export function buildSlashCommands({
   onToggleRecall,
   workspaceRecallEnabled = true,
   onClearThread,
+  onInsertTemplate,
   customSkills,
   builtInSkills,
 }: BuildSlashCommandsParams): SlashCommand[] {
@@ -260,6 +264,41 @@ export function buildSlashCommands({
     });
   }
 
+  if (onInsertTemplate) {
+    list.push({
+      id: 'template-grill',
+      name: '/grill',
+      description: 'Grill me with A–D options before writing code',
+      category: 'tool',
+      icon: HelpCircle,
+      execute: () =>
+        onInsertTemplate(
+          [
+            'Grill me before writing any code on this feature/bugfix.',
+            'Ask me 4 short, high-signal questions grounded in this conversation and repo.',
+            'Format each question with 2-4 labeled options (A, B, C, D), mark your pick with (Recommended) (vary the recommended letter across options), and wait for my reply (e.g. 1A 2B 3C) before writing any code.',
+            'Goal / context: ',
+          ].join('\n')
+        ),
+    });
+    list.push({
+      id: 'template-grillmem',
+      name: '/grillmem',
+      description: 'Grill me with options before saving a rule to memory',
+      category: 'tool',
+      icon: BookmarkCheck,
+      execute: () =>
+        onInsertTemplate(
+          [
+            'Grill me before saving this rule/preference/workflow.',
+            'Ask me 3-4 short, high-signal questions grounded in what you already remember.',
+            'Format each question with 2-4 labeled options (A, B, C, D), mark your pick with (Recommended) (vary the recommended letter across options), and wait for my reply (e.g. 1A 2B 3C) before saving anything.',
+            'Save candidate: ',
+          ].join('\n')
+        ),
+    });
+  }
+
   for (const skill of customSkills) {
     list.push({
       id: `skill-${skill.id}`,
@@ -313,6 +352,7 @@ interface SlashCommandMenuProps {
   onToggleRecall?: () => void;
   workspaceRecallEnabled?: boolean;
   onClearThread?: () => void;
+  onInsertTemplate?: (template: string) => void;
   customSkills: Skill[];
   builtInSkills: Skill[];
   anchorRef?: React.RefObject<HTMLElement | null>;
@@ -338,6 +378,7 @@ export const SlashCommandMenu: React.FC<SlashCommandMenuProps> = ({
   onToggleRecall,
   workspaceRecallEnabled = true,
   onClearThread,
+  onInsertTemplate,
   customSkills,
   builtInSkills,
   selectedIndex,
@@ -362,6 +403,7 @@ export const SlashCommandMenu: React.FC<SlashCommandMenuProps> = ({
         onToggleRecall,
         workspaceRecallEnabled,
         onClearThread,
+        onInsertTemplate,
         customSkills,
         builtInSkills,
       }),
@@ -380,6 +422,7 @@ export const SlashCommandMenu: React.FC<SlashCommandMenuProps> = ({
       onToggleRecall,
       workspaceRecallEnabled,
       onClearThread,
+      onInsertTemplate,
       customSkills,
       builtInSkills,
     ]
