@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import * as path from 'node:path';
 import { promisify } from 'node:util';
 import * as vscode from 'vscode';
@@ -6,12 +6,18 @@ import { matchExcludedContextFile } from './contextFilter';
 import { previewAndApplyFileEdit } from './diffPreview';
 import { applyExactSearchReplace } from './manifestScaffold';
 import {
+  formatWorkspaceSnapshotBlock,
+  summarizePackageJson,
+} from './workspaceSnapshot';
+import {
   DEFAULT_GIT_DIFF_MAX_CHARS,
   DEFAULT_READ_FILE_MAX_CHARS,
   isIgnoredWorkspaceRelativePath,
+  MAX_COMMAND_OUTPUT_CHARS,
   normalizeSafeRelativePath,
   sliceLinesWithNumbers,
   truncateWithNotice,
+  validateRunCommandArgs,
   type ParsedToolCall,
   type WorkspaceToolResult,
 } from './workspaceToolProtocol';
@@ -510,6 +516,255 @@ export interface WorkspaceEditStager {
   }): Promise<{ addedLines: number; removedLines: number }>;
 }
 
+export interface CommandApprovalPrompter {
+  requestApproval(params: {
+    command: string;
+    cwdRel: string;
+    timeoutSec: number;
+    highRisk: boolean;
+    signal?: AbortSignal;
+  }): Promise<'allow' | 'deny'>;
+}
+
+export async function collectWorkspaceSnapshot(excludedPatterns: string[]): Promise<string> {
+  const folder = getPrimaryWorkspaceFolder();
+  if (!folder) return '';
+
+  try {
+    const uris = await vscode.workspace.findFiles(
+      new vscode.RelativePattern(folder, '**/*'),
+      DEFAULT_EXCLUDE_GLOB,
+      400
+    );
+
+    const files: string[] = [];
+    let hiddenCount = 0;
+    for (const uri of uris) {
+      const rel = path.relative(folder.uri.fsPath, uri.fsPath).replace(/\\/g, '/');
+      if (!rel || isIgnoredWorkspaceRelativePath(rel)) continue;
+      if (matchExcludedContextFile(rel, excludedPatterns).excluded) {
+        hiddenCount += 1;
+        continue;
+      }
+      files.push(rel);
+    }
+    files.sort((a, b) => a.localeCompare(b));
+
+    let packageSummary: string | null = null;
+    try {
+      const pkgUri = vscode.Uri.joinPath(folder.uri, 'package.json');
+      const pkgBytes = await vscode.workspace.fs.readFile(pkgUri);
+      packageSummary = summarizePackageJson(Buffer.from(pkgBytes).toString('utf8'));
+    } catch {
+      packageSummary = null;
+    }
+
+    let hasGit = false;
+    try {
+      await vscode.workspace.fs.stat(vscode.Uri.joinPath(folder.uri, '.git'));
+      hasGit = true;
+    } catch {
+      hasGit = false;
+    }
+
+    const diag = collectWorkspaceDiagnosticsSummary(excludedPatterns, { maxItems: 1 });
+    return formatWorkspaceSnapshotBlock({
+      workspaceName: folder.name,
+      files,
+      totalFiles: files.length,
+      hiddenCount,
+      packageSummary,
+      errorCount: diag.errorCount,
+      warningCount: diag.warningCount,
+      hasGit,
+      maxFiles: 60,
+    });
+  } catch {
+    return '';
+  }
+}
+
+async function runShellCommand(
+  folder: vscode.WorkspaceFolder,
+  args: Record<string, unknown>,
+  commandPrompter?: CommandApprovalPrompter,
+  signal?: AbortSignal
+): Promise<WorkspaceToolResult> {
+  const validated = validateRunCommandArgs(args);
+  if (validated.ok === false) {
+    return {
+      tool: 'run_command',
+      ok: false,
+      summary: 'invalid args',
+      output: validated.error,
+    };
+  }
+
+  const rootFsPath = path.resolve(folder.uri.fsPath);
+  const cwdFsPath =
+    validated.cwdRel === '.' ? rootFsPath : path.resolve(rootFsPath, validated.cwdRel);
+  const relCheck = path.relative(rootFsPath, cwdFsPath);
+  if (relCheck.startsWith('..') || path.isAbsolute(relCheck)) {
+    return {
+      tool: 'run_command',
+      ok: false,
+      summary: 'blocked cwd',
+      output: `Working directory escapes workspace root: "${validated.cwdRel}".`,
+    };
+  }
+
+  if (!commandPrompter) {
+    return {
+      tool: 'run_command',
+      ok: false,
+      summary: 'approval unavailable',
+      output: 'Command execution requires interactive user approval, which is unavailable right now.',
+    };
+  }
+
+  if (signal?.aborted) {
+    return {
+      tool: 'run_command',
+      ok: false,
+      summary: 'cancelled',
+      output: 'Command cancelled before execution.',
+    };
+  }
+
+  const decision = await commandPrompter.requestApproval({
+    command: validated.command,
+    cwdRel: validated.cwdRel,
+    timeoutSec: validated.timeoutSec,
+    highRisk: validated.highRisk,
+    signal,
+  });
+
+  if (decision !== 'allow' || signal?.aborted) {
+    return {
+      tool: 'run_command',
+      ok: false,
+      summary: signal?.aborted ? 'cancelled' : 'denied',
+      output: signal?.aborted
+        ? 'Command cancelled before execution.'
+        : `User denied running command: ${validated.command}. Do not claim it ran.`,
+    };
+  }
+
+  const startedAt = Date.now();
+  return new Promise<WorkspaceToolResult>((resolve) => {
+    let combined = '';
+    let truncated = false;
+    let settled = false;
+    let timedOut = false;
+    let aborted = false;
+
+    const appendOutput = (chunk: Buffer | string) => {
+      const text = typeof chunk === 'string' ? chunk : chunk.toString('utf8');
+      if (!text) return;
+      combined += text;
+      // Keep the tail where compiler/test errors normally appear
+      if (combined.length > MAX_COMMAND_OUTPUT_CHARS * 2) {
+        combined = combined.slice(-MAX_COMMAND_OUTPUT_CHARS);
+        truncated = true;
+      }
+    };
+
+    const child = spawn(validated.command, {
+      cwd: cwdFsPath,
+      shell: true,
+      windowsHide: true,
+      env: { ...process.env, CI: 'true', NO_COLOR: '1' },
+    });
+
+    const killChild = () => {
+      try {
+        child.kill('SIGTERM');
+        setTimeout(() => {
+          try {
+            if (!child.killed) child.kill('SIGKILL');
+          } catch {
+            // Process already exited
+          }
+        }, 1500).unref?.();
+      } catch {
+        // Process already exited
+      }
+    };
+
+    const timeoutHandle = setTimeout(() => {
+      timedOut = true;
+      killChild();
+    }, validated.timeoutMs);
+
+    const onAbort = () => {
+      aborted = true;
+      killChild();
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+
+    const finish = (result: WorkspaceToolResult) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeoutHandle);
+      signal?.removeEventListener('abort', onAbort);
+      resolve(result);
+    };
+
+    child.stdout?.on('data', appendOutput);
+    child.stderr?.on('data', appendOutput);
+
+    child.on('error', (err) => {
+      finish({
+        tool: 'run_command',
+        ok: false,
+        summary: 'spawn error',
+        output: `Failed to execute command: ${err instanceof Error ? err.message : String(err)}`,
+      });
+    });
+
+    child.on('close', (code) => {
+      const elapsedSec = ((Date.now() - startedAt) / 1000).toFixed(1);
+      let body = combined.trim();
+      if (body.length > MAX_COMMAND_OUTPUT_CHARS) {
+        body = `... [earlier output omitted]\n${body.slice(-MAX_COMMAND_OUTPUT_CHARS)}`;
+        truncated = true;
+      }
+      if (!body) {
+        body = '(no output)';
+      } else if (truncated && !body.startsWith('... [')) {
+        body = `... [earlier output omitted]\n${body}`;
+      }
+
+      if (aborted) {
+        finish({
+          tool: 'run_command',
+          ok: false,
+          summary: `cancelled (${elapsedSec}s)`,
+          output: `Command cancelled after ${elapsedSec}s.\n\n${body}`,
+        });
+        return;
+      }
+      if (timedOut) {
+        finish({
+          tool: 'run_command',
+          ok: false,
+          summary: `timeout (${validated.timeoutSec}s)`,
+          output: `Command timed out after ${validated.timeoutSec}s.\n\n${body}`,
+        });
+        return;
+      }
+
+      const exitCode = typeof code === 'number' ? code : -1;
+      finish({
+        tool: 'run_command',
+        ok: exitCode === 0,
+        summary: `exit ${exitCode} (${elapsedSec}s)`,
+        output: `Command: ${validated.command}\nCWD: ${validated.cwdRel}\nExit code: ${exitCode} (${elapsedSec}s)\n\n${body}`,
+      });
+    });
+  });
+}
+
 async function runReplaceInFile(
   folder: vscode.WorkspaceFolder,
   args: Record<string, unknown>,
@@ -675,7 +930,11 @@ async function runWriteFile(
 export async function executeWorkspaceTool(
   call: ParsedToolCall,
   excludedPatterns: string[],
-  editStager?: WorkspaceEditStager
+  editStager?: WorkspaceEditStager,
+  options?: {
+    commandPrompter?: CommandApprovalPrompter;
+    signal?: AbortSignal;
+  }
 ): Promise<WorkspaceToolResult> {
   const folder = getPrimaryWorkspaceFolder();
   if (!folder) {
@@ -704,6 +963,8 @@ export async function executeWorkspaceTool(
       return runReplaceInFile(folder, call.args, excludedPatterns, editStager);
     case 'write_file':
       return runWriteFile(folder, call.args, excludedPatterns, editStager);
+    case 'run_command':
+      return runShellCommand(folder, call.args, options?.commandPrompter, options?.signal);
     default:
       return {
         tool: call.tool,

@@ -56,10 +56,13 @@ import {
   type WorkspaceToolResult,
 } from './workspaceToolProtocol';
 import {
+  collectWorkspaceSnapshot,
   executeWorkspaceTool,
   getActiveWorkspaceName,
+  type CommandApprovalPrompter,
   type WorkspaceEditStager,
 } from './workspaceTools';
+import { stripWorkspaceSnapshotBlock } from './workspaceSnapshot';
 import {
   buildCompactedHistoryPrefix,
   buildCompactionPrompt,
@@ -125,6 +128,14 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
   private isCompacting = false;
   private lastCompactedHistoryLen = -1;
   private pendingChanges = new Map<string, PendingFileChange>();
+  private pendingCommandApproval: {
+    id: string;
+    command: string;
+    cwdRel: string;
+    timeoutSec: number;
+    highRisk: boolean;
+    resolve: (decision: 'allow' | 'deny') => void;
+  } | null = null;
 
   constructor(
     private readonly context: vscode.ExtensionContext,
@@ -235,12 +246,20 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
       if (type === 'stopStream') {
         this.activeAbortController?.abort();
         this.activeAbortController = null;
+        this.resolvePendingCommandApproval(null, 'deny');
         this.postMessage({ type: 'streamStopped' });
+        return;
+      }
+      if (type === 'approvePendingCommand') {
+        const id = typeof msg.id === 'string' ? msg.id : null;
+        const decision = msg.decision === 'allow' ? 'allow' : 'deny';
+        this.resolvePendingCommandApproval(id, decision);
         return;
       }
       if (type === 'clearHistory') {
         this.activeAbortController?.abort();
         this.activeAbortController = null;
+        this.resolvePendingCommandApproval(null, 'deny');
         this.history = [];
         this.compactedSummary = '';
         this.lastCompactedHistoryLen = -1;
@@ -917,6 +936,12 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
     if (openTabsBlock) {
       contextSections.push(openTabsBlock);
     }
+    if (workspaceToolsActive) {
+      const snapshotBlock = await collectWorkspaceSnapshot(excludedPatterns);
+      if (snapshotBlock) {
+        contextSections.push(snapshotBlock);
+      }
+    }
     const payloadMessage =
       contextSections.length > 0 ? `${prompt}\n\n${contextSections.join('\n\n')}` : prompt;
 
@@ -1214,9 +1239,18 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
 
           this.postMessage({
             type: 'streamStatus',
-            status: `Running ${summaryLabel}…`,
+            status:
+              call.tool === 'run_command'
+                ? 'Waiting for command approval…'
+                : `Running ${summaryLabel}…`,
           });
-          const res = await executeWorkspaceTool(call, excludedPatterns, editStager);
+          const commandPrompter: CommandApprovalPrompter = {
+            requestApproval: (req) => this.requestCommandApproval(req),
+          };
+          const res = await executeWorkspaceTool(call, excludedPatterns, editStager, {
+            commandPrompter,
+            signal: controller.signal,
+          });
           roundResults.push(res);
           if (isReadOnly && res.ok) {
             readOnlyCache.set(cacheKey, { round, outputLen: res.output.length, ok: res.ok });
@@ -1265,8 +1299,10 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
       }
 
       const finalText = finalCleanText || '(Empty response)';
-      // Persist compact file stubs in history so giant attached files never pin the context meter
-      const historyUserContent = compactAttachedFileBlocks(payloadMessage);
+      // Persist compact file stubs in history so giant attached files and snapshots never pin the context meter
+      const historyUserContent = stripWorkspaceSnapshotBlock(
+        compactAttachedFileBlocks(payloadMessage)
+      );
       this.history.push(
         {
           role: 'user',
@@ -1356,6 +1392,63 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
       language: language || 'plaintext',
     });
     await vscode.window.showTextDocument(doc, { preview: false });
+  }
+
+  private requestCommandApproval(params: {
+    command: string;
+    cwdRel: string;
+    timeoutSec: number;
+    highRisk: boolean;
+    signal?: AbortSignal;
+  }): Promise<'allow' | 'deny'> {
+    // Cancel any stale approval prompt before showing a new one
+    this.resolvePendingCommandApproval(null, 'deny');
+    if (params.signal?.aborted) {
+      return Promise.resolve('deny');
+    }
+
+    return new Promise<'allow' | 'deny'>((resolve) => {
+      const id = crypto.randomUUID();
+      let done = false;
+      const finish = (decision: 'allow' | 'deny') => {
+        if (done) return;
+        done = true;
+        params.signal?.removeEventListener('abort', onAbort);
+        if (this.pendingCommandApproval?.id === id) {
+          this.pendingCommandApproval = null;
+        }
+        this.postMessage({ type: 'pendingCommandApproval', item: null });
+        resolve(decision);
+      };
+      const onAbort = () => finish('deny');
+      params.signal?.addEventListener('abort', onAbort, { once: true });
+
+      this.pendingCommandApproval = {
+        id,
+        command: params.command,
+        cwdRel: params.cwdRel,
+        timeoutSec: params.timeoutSec,
+        highRisk: params.highRisk,
+        resolve: finish,
+      };
+      this.postMessage({
+        type: 'pendingCommandApproval',
+        item: {
+          id,
+          command: params.command,
+          cwdRel: params.cwdRel,
+          timeoutSec: params.timeoutSec,
+          highRisk: params.highRisk,
+        },
+      });
+    });
+  }
+
+  private resolvePendingCommandApproval(id: string | null, decision: 'allow' | 'deny'): void {
+    const current = this.pendingCommandApproval;
+    if (!current) return;
+    if (id && current.id !== id) return;
+    current.resolve(decision);
   }
 
   private syncPendingChangesToWebview(): void {
@@ -2516,6 +2609,56 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
       background: rgba(244, 63, 94, 0.1);
     }
 
+    /* Command Approval Bar */
+    .command-bar {
+      margin: 0 10px 6px;
+      border-radius: var(--wesai-radius);
+      border: 1px solid rgba(34, 211, 238, 0.42);
+      background: var(--vscode-sideBar-background, rgba(18, 18, 18, 0.94));
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+
+    .command-bar.high-risk {
+      border-color: rgba(245, 158, 11, 0.65);
+    }
+
+    .command-bar[hidden] {
+      display: none;
+    }
+
+    .command-body {
+      padding: 6px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .command-code {
+      margin: 0;
+      padding: 5px 7px;
+      border-radius: 5px;
+      border: 1px solid var(--wesai-border);
+      background: rgba(0, 0, 0, 0.28);
+      color: var(--vscode-foreground);
+      font-family: var(--vscode-editor-font-family, monospace);
+      font-size: 11px;
+      line-height: 1.4;
+      white-space: pre-wrap;
+      word-break: break-word;
+      max-height: 72px;
+      overflow-y: auto;
+    }
+
+    .command-meta {
+      font-size: 10.5px;
+      color: var(--wesai-subtle);
+    }
+
+    .command-bar.high-risk .command-meta {
+      color: #fbbf24;
+    }
+
     .pending-list {
       max-height: 140px;
       overflow-y: auto;
@@ -3508,6 +3651,20 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
     >Compact</button>
   </div>
 
+  <div class="command-bar" id="commandBar" hidden>
+    <div class="pending-head">
+      <span class="pending-summary" id="commandBarTitle">Run command?</span>
+      <div class="pending-head-actions">
+        <button type="button" class="pending-btn apply" id="btnApproveCommand">Run</button>
+        <button type="button" class="pending-btn reject" id="btnDenyCommand">Deny</button>
+      </div>
+    </div>
+    <div class="command-body">
+      <pre class="command-code" id="commandBarCode"></pre>
+      <div class="command-meta" id="commandBarMeta"></div>
+    </div>
+  </div>
+
   <div class="pending-bar" id="pendingBar" hidden>
     <div class="pending-head">
       <span class="pending-summary" id="pendingSummary">0 files changed</span>
@@ -3669,6 +3826,13 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
     const pendingListEl = document.getElementById('pendingList');
     const btnApplyAllPendingEl = document.getElementById('btnApplyAllPending');
     const btnRejectAllPendingEl = document.getElementById('btnRejectAllPending');
+    const commandBarEl = document.getElementById('commandBar');
+    const commandBarTitleEl = document.getElementById('commandBarTitle');
+    const commandBarCodeEl = document.getElementById('commandBarCode');
+    const commandBarMetaEl = document.getElementById('commandBarMeta');
+    const btnApproveCommandEl = document.getElementById('btnApproveCommand');
+    const btnDenyCommandEl = document.getElementById('btnDenyCommand');
+    let activePendingCommandId = '';
     const settingsSavedBadgeEl = document.getElementById('settingsSavedBadge');
     const modePickerEl = document.getElementById('modePicker');
     const modeTriggerEl = document.getElementById('modeTrigger');
@@ -5356,6 +5520,38 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
     btnRejectAllPendingEl.addEventListener('click', () => {
       vscode.postMessage({ type: 'rejectAllPendingChanges' });
     });
+    btnApproveCommandEl.addEventListener('click', () => {
+      if (!activePendingCommandId) return;
+      vscode.postMessage({ type: 'approvePendingCommand', id: activePendingCommandId, decision: 'allow' });
+    });
+    btnDenyCommandEl.addEventListener('click', () => {
+      if (!activePendingCommandId) return;
+      vscode.postMessage({ type: 'approvePendingCommand', id: activePendingCommandId, decision: 'deny' });
+    });
+
+    function renderPendingCommandBar(item) {
+      if (!item || !item.id) {
+        activePendingCommandId = '';
+        commandBarEl.hidden = true;
+        commandBarEl.classList.remove('high-risk');
+        commandBarCodeEl.textContent = '';
+        commandBarMetaEl.textContent = '';
+        return;
+      }
+      activePendingCommandId = String(item.id);
+      const highRisk = Boolean(item.highRisk);
+      commandBarEl.hidden = false;
+      commandBarEl.classList.toggle('high-risk', highRisk);
+      commandBarTitleEl.textContent = highRisk ? 'Caution: review command' : 'Run command?';
+      commandBarCodeEl.textContent = String(item.command || '');
+      commandBarMetaEl.textContent =
+        'cwd: ' + (item.cwdRel || '.') + ' · timeout: ' + (item.timeoutSec || 60) + 's' + (highRisk ? ' · Potentially destructive' : '');
+      if (highRisk) {
+        btnDenyCommandEl.focus();
+      } else {
+        btnApproveCommandEl.focus();
+      }
+    }
 
     function renderPendingChangesBar(items) {
       if (!Array.isArray(items) || items.length === 0) {
@@ -5564,6 +5760,8 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
         }
       } else if (msg.type === 'pendingChanges') {
         renderPendingChangesBar(msg.items);
+      } else if (msg.type === 'pendingCommandApproval') {
+        renderPendingCommandBar(msg.item);
       } else if (msg.type === 'authStatus') {
         const signingIn = Boolean(msg.signingIn);
         btnDrawerSignInEl.disabled = signingIn;

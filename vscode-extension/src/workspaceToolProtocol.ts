@@ -6,7 +6,8 @@ export type WorkspaceToolName =
   | 'git_status'
   | 'git_diff'
   | 'replace_in_file'
-  | 'write_file';
+  | 'write_file'
+  | 'run_command';
 
 export const ALLOWED_WORKSPACE_TOOLS: readonly WorkspaceToolName[] = [
   'list_files',
@@ -17,6 +18,7 @@ export const ALLOWED_WORKSPACE_TOOLS: readonly WorkspaceToolName[] = [
   'git_diff',
   'replace_in_file',
   'write_file',
+  'run_command',
 ];
 
 const TOOL_NAME_SET = new Set<string>(ALLOWED_WORKSPACE_TOOLS);
@@ -39,6 +41,9 @@ export const MAX_TOOL_CALLS_PER_ROUND = 12;
 export const PRUNE_TOOL_RESULT_MIN_CHARS = 4_000;
 export const DEFAULT_READ_FILE_MAX_CHARS = 100_000;
 export const DEFAULT_GIT_DIFF_MAX_CHARS = 60_000;
+export const DEFAULT_COMMAND_TIMEOUT_MS = 60_000;
+export const MAX_COMMAND_TIMEOUT_MS = 120_000;
+export const MAX_COMMAND_OUTPUT_CHARS = 16_000;
 export const LIGHTWEIGHT_CHAT_CONTEXT_CHARS = 20_000;
 
 export function pruneOlderToolResults(
@@ -110,12 +115,16 @@ Available tools:
    args: { "path": string, "search": string, "replace": string }
 8. write_file — propose creating a new file or replacing a file (stages a diff in the Pending Changes review bar)
    args: { "path": string, "content": string }
+9. run_command — run a shell command inside the workspace AFTER explicit user approval (e.g. npm install, npm test, tsc --noEmit, npm run build)
+   args: { "command": string, "cwd"?: string, "timeoutSec"?: number (default 60, max 120) }
 
 Rules:
+- You may receive an automatic <workspace_snapshot> block on the first message (file tree, package.json summary, diagnostics count, git status). Use it directly instead of re-running list_files / read_file package.json / git_status just to orient yourself.
 - If an attached file says "truncated", call read_file immediately to inspect the missing lines—never ask the user to paste the rest.
 - Always read a file before calling replace_in_file so "search" matches verbatim and uniquely.
 - Prefer replace_in_file for small surgical edits; use write_file for new files.
 - Staged edits are NOT written to disk until the user clicks Apply / Apply All in the Pending Changes bar. Never claim an edit is already saved on disk or applied if rejected/failed.
+- run_command pauses for user approval (Run / Deny). Never claim a command ran or succeeded if it was denied, timed out, or returned a non-zero exit code.
 - Do not re-read files or line ranges already returned in this turn, and never claim a file is staged unless it appears in the Current Pending Changes bar.
 - You may emit multiple <wesai_tool> calls in one turn to gather context or stage multiple edits in parallel.
 - After emitting tool calls, stop and wait for <wesai_tool_result> messages before giving your final answer.
@@ -162,11 +171,7 @@ export function parseToolCalls(text: string): ParsedToolCall[] {
     const toolName = typeof obj.tool === 'string' ? obj.tool.trim() : '';
     if (!TOOL_NAME_SET.has(toolName)) continue;
 
-    const rawArgs = obj.args;
-    const args =
-      rawArgs && typeof rawArgs === 'object' && !Array.isArray(rawArgs)
-        ? (rawArgs as Record<string, unknown>)
-        : {};
+    const args = normalizeParsedToolArgs(toolName as WorkspaceToolName, obj);
 
     calls.push({
       tool: toolName as WorkspaceToolName,
@@ -175,6 +180,77 @@ export function parseToolCalls(text: string): ParsedToolCall[] {
     });
   }
   return calls;
+}
+
+function pickStringAlias(args: Record<string, unknown>, aliases: readonly string[]): string | undefined {
+  for (const key of aliases) {
+    const val = args[key];
+    if (typeof val === 'string' && val.length > 0) {
+      return val;
+    }
+  }
+  return undefined;
+}
+
+function normalizeParsedToolArgs(
+  tool: WorkspaceToolName,
+  obj: Record<string, unknown>
+): Record<string, unknown> {
+  const rawArgs = obj.args;
+  let args: Record<string, unknown>;
+  if (rawArgs && typeof rawArgs === 'object' && !Array.isArray(rawArgs)) {
+    args = { ...(rawArgs as Record<string, unknown>) };
+  } else {
+    args = {};
+    for (const [k, v] of Object.entries(obj)) {
+      if (k !== 'tool' && k !== 'args') {
+        args[k] = v;
+      }
+    }
+  }
+
+  if (
+    tool === 'read_file' ||
+    tool === 'replace_in_file' ||
+    tool === 'write_file' ||
+    tool === 'get_diagnostics' ||
+    tool === 'git_diff'
+  ) {
+    if (typeof args.path !== 'string' || !args.path.trim()) {
+      const alias = pickStringAlias(args, ['filePath', 'file', 'target']);
+      if (alias) args.path = alias;
+    }
+  }
+
+  if (tool === 'search_text') {
+    if (typeof args.query !== 'string' || !args.query.trim()) {
+      const alias = pickStringAlias(args, ['pattern', 'text', 'search', 'keyword']);
+      if (alias) args.query = alias;
+    }
+  }
+
+  if (tool === 'replace_in_file') {
+    if (typeof args.search !== 'string' || !args.search) {
+      const alias = pickStringAlias(args, ['old', 'oldText', 'old_text', 'find']);
+      if (alias) args.search = alias;
+    }
+    if (typeof args.replace !== 'string') {
+      const alias = pickStringAlias(args, ['new', 'newText', 'new_text', 'replacement']);
+      if (alias !== undefined) args.replace = alias;
+    }
+  }
+
+  if (tool === 'write_file' && typeof args.content !== 'string') {
+    const alias = pickStringAlias(args, ['text', 'code']);
+    if (alias !== undefined) args.content = alias;
+  }
+
+  if (tool === 'run_command' && (typeof args.command !== 'string' || !args.command.trim())) {
+    const alias = pickStringAlias(args, ['cmd']);
+    if (alias) args.command = alias;
+  }
+
+  return args;
 }
 
 export function stripToolBlocksForDisplay(text: string, isStreaming = false): string {
@@ -230,7 +306,71 @@ export function formatToolCallSummary(call: ParsedToolCall): string {
     const target = typeof a.path === 'string' ? a.path.trim() : '(missing path)';
     return `write_file ${target}`;
   }
+  if (call.tool === 'run_command') {
+    const cmd = typeof a.command === 'string' ? a.command.replace(/\s+/g, ' ').trim() : '(missing command)';
+    const shortCmd = cmd.length > 56 ? `${cmd.slice(0, 53)}…` : cmd;
+    return `run_command \`${shortCmd}\``;
+  }
   return 'git_status';
+}
+
+const HIGH_RISK_COMMAND_PATTERNS: readonly RegExp[] = [
+  /\brm\s+-[a-z]*r[a-z]*f|\brm\s+-[a-z]*f[a-z]*r/i,
+  /\brmdir\s+\/s|\bdel\s+.*\/s/i,
+  /\bgit\s+reset\s+--hard\b/i,
+  /\bgit\s+clean\s+-[a-z]*f/i,
+  /\bgit\s+push\b.*(?:--force|\s-f\b)/i,
+  /\b(?:mkfs|fdisk|diskpart|format\s+[a-z]:)\b/i,
+  /\bdd\s+if=/i,
+  /\b(?:curl|wget)\b[^|]*\|\s*(?:sh|bash|zsh|pwsh|powershell)\b/i,
+  /\b(?:iex|invoke-expression)\b/i,
+  /\bdrop\s+(?:table|database)\b/i,
+];
+
+export function isHighRiskCommand(command: string): boolean {
+  if (!command) return false;
+  return HIGH_RISK_COMMAND_PATTERNS.some((re) => re.test(command));
+}
+
+export function validateRunCommandArgs(
+  args: Record<string, unknown>
+):
+  | { ok: true; command: string; cwdRel: string; timeoutSec: number; timeoutMs: number; highRisk: boolean }
+  | { ok: false; error: string } {
+  const rawCmd = typeof args.command === 'string' ? args.command.trim() : '';
+  if (!rawCmd) {
+    return { ok: false, error: 'Missing required argument: command.' };
+  }
+  if (rawCmd.includes('\0')) {
+    return { ok: false, error: 'Command contains invalid null bytes.' };
+  }
+  if (rawCmd.length > 500) {
+    return { ok: false, error: 'Command is too long (max 500 characters).' };
+  }
+  if (rawCmd.split(/\r?\n/).length > 3) {
+    return { ok: false, error: 'Multi-line scripts are not allowed; run a single command line.' };
+  }
+
+  const rawCwd = typeof args.cwd === 'string' && args.cwd.trim() ? args.cwd.trim() : '.';
+  const cwdRel = normalizeSafeRelativePath(rawCwd);
+  if (!cwdRel) {
+    return { ok: false, error: `Invalid or unsafe working directory: "${rawCwd}".` };
+  }
+
+  const rawTimeout =
+    typeof args.timeoutSec === 'number' && Number.isFinite(args.timeoutSec)
+      ? Math.floor(args.timeoutSec)
+      : Math.round(DEFAULT_COMMAND_TIMEOUT_MS / 1000);
+  const timeoutSec = Math.max(5, Math.min(Math.round(MAX_COMMAND_TIMEOUT_MS / 1000), rawTimeout));
+
+  return {
+    ok: true,
+    command: rawCmd,
+    cwdRel,
+    timeoutSec,
+    timeoutMs: timeoutSec * 1000,
+    highRisk: isHighRiskCommand(rawCmd),
+  };
 }
 
 export function formatToolResultsMessage(

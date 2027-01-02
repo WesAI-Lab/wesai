@@ -202,3 +202,23 @@ test('parseToolCalls and formatToolCallSummary support replace_in_file and write
   assert.equal(formatToolCallSummary(calls[1]), 'write_file src/NewTool.tsx');
 });
 
+test('parseToolCalls normalizes flat top-level args and common field aliases', () => {
+  const raw = [
+    '<wesai_tool>{"tool":"search_text","query":"api("}</wesai_tool>',
+    '<wesai_tool>{"tool":"search_text","args":{"pattern":"fetch("}}</wesai_tool>',
+    '<wesai_tool>{"tool":"replace_in_file","file":"vite.config.ts","old":"a","new":"b"}</wesai_tool>',
+    '<wesai_tool>{"tool":"run_command","cmd":"npm test"}</wesai_tool>',
+    '<wesai_tool>{"tool":"replace_in_file","args":{"path":"x.ts","search":"drop","replace":""}}</wesai_tool>',
+  ].join('\n');
+
+  const calls = parseToolCalls(raw);
+  assert.equal(calls.length, 5);
+  assert.equal(calls[0].args.query, 'api(');
+  assert.equal(calls[1].args.query, 'fetch(');
+  assert.equal(calls[2].args.path, 'vite.config.ts');
+  assert.equal(calls[2].args.search, 'a');
+  assert.equal(calls[2].args.replace, 'b');
+  assert.equal(calls[3].args.command, 'npm test');
+  assert.equal(calls[4].args.replace, '');
+});
+
