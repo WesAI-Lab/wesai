@@ -166,6 +166,7 @@ export async function runStreamWithFallback<TChunk>(params: {
   onFallback?: (info: { fromModel: string; toModel: string; error: unknown }) => void;
   onFatalError: (err: unknown) => void;
   isNonFallbackError?: (err: unknown) => boolean;
+  isRetryable?: (err: unknown, hasNextTarget: boolean) => boolean;
   retry?: {
     maxRetries: number;
     baseDelayMs: number;
@@ -179,6 +180,7 @@ export async function runStreamWithFallback<TChunk>(params: {
 
   for (let i = 0; i < params.models.length; i += 1) {
     const model = params.models[i];
+    const hasNextTarget = i + 1 < params.models.length;
     if (params.signal.aborted) {
       return { completed: false, aborted: true };
     }
@@ -191,7 +193,10 @@ export async function runStreamWithFallback<TChunk>(params: {
           baseDelayMs: params.retry?.baseDelayMs ?? 1000,
           maxDelayMs: params.retry?.maxDelayMs ?? 4000,
           signal: params.signal,
-          isRetryable: isTransientGeminiError,
+          isRetryable: (err) =>
+            params.isRetryable
+              ? params.isRetryable(err, hasNextTarget)
+              : isTransientGeminiError(err),
           sleepFn: params.retry?.sleepFn,
         }
       );

@@ -231,12 +231,13 @@ export function createGeminiCore() {
       } catch (err: any) {
         lastError = err;
         const parsedMsg = parseGeminiError(err);
-        const { isQuota, isAuthOrBilling } = classifyGeminiFailure(err, parsedMsg);
+        const { isQuota, isAuthOrBilling, cooldownMs } = classifyGeminiFailure(err, parsedMsg);
         geminiKeyPool.recordFailure({
           slotId: plan.slot.slotId,
           model: plan.model,
           isQuotaError: isQuota,
           isAuthOrBillingError: isAuthOrBilling,
+          cooldownMs,
           errorSummary: parsedMsg.slice(0, 140),
         });
         recordGeminiCall({
@@ -353,12 +354,13 @@ export function createGeminiCore() {
       } catch (err: any) {
         lastError = err;
         const parsedMsg = parseGeminiError(err);
-        const { isQuota, isAuthOrBilling } = classifyGeminiFailure(err, parsedMsg);
+        const { isQuota, isAuthOrBilling, cooldownMs } = classifyGeminiFailure(err, parsedMsg);
         geminiKeyPool.recordFailure({
           slotId: plan.slot.slotId,
           model: plan.model,
           isQuotaError: isQuota,
           isAuthOrBillingError: isAuthOrBilling,
+          cooldownMs,
           errorSummary: parsedMsg.slice(0, 140),
         });
         recordGeminiCall({
@@ -393,13 +395,54 @@ export function createGeminiCore() {
 
 export type GeminiCore = ReturnType<typeof createGeminiCore>;
 
+export function extractGeminiRetryCooldownMs(err: any, parsedMsg = ''): number | undefined {
+  const rawMsg = String(err?.message || '');
+  const combined = `${rawMsg}\n${parsedMsg}`;
+  const lower = combined.toLowerCase();
+
+  // Explicit daily or zero-quota exhaustion should cool down for the max 10 minutes
+  if (
+    /limit:\s*0\b/i.test(combined) ||
+    lower.includes('perday') ||
+    lower.includes('per day') ||
+    lower.includes('daily quota')
+  ) {
+    return 10 * 60_000;
+  }
+
+  // Gemini RetryInfo ("retryDelay":"38s") or prose ("Please retry in 24.5s")
+  const delayMatch =
+    combined.match(/"retrydelay"\s*:\s*"(\d+(?:\.\d+)?)s"/i) ||
+    combined.match(/retry\s+in\s+(\d+(?:\.\d+)?)s/i);
+  if (delayMatch) {
+    const seconds = Number(delayMatch[1]);
+    if (Number.isFinite(seconds) && seconds > 0) {
+      return Math.max(5_000, Math.min(10 * 60_000, Math.ceil(seconds * 1000)));
+    }
+  }
+
+  const retryAfterHeader =
+    typeof err?.headers?.get === 'function' ? err.headers.get('retry-after') : undefined;
+  if (retryAfterHeader) {
+    const sec = Number(retryAfterHeader);
+    if (Number.isFinite(sec) && sec > 0) {
+      return Math.max(5_000, Math.min(10 * 60_000, Math.ceil(sec * 1000)));
+    }
+  }
+
+  return undefined;
+}
+
 export function classifyGeminiFailure(err: any, parsedMsg: string) {
   const lowerRaw = String(err?.message || '').toLowerCase();
   const isQuota =
     err?.status === 429 ||
     parsedMsg.startsWith('QUOTA_ERROR') ||
     lowerRaw.includes('resource_exhausted') ||
-    lowerRaw.includes('quota');
+    lowerRaw.includes('quota') ||
+    lowerRaw.includes('rate limit') ||
+    lowerRaw.includes('too many requests') ||
+    /\b429\b/.test(lowerRaw);
   const isAuthOrBilling =
     parsedMsg.startsWith('PROTOCOL_ERROR') ||
     parsedMsg.startsWith('PROJECT_ERROR') ||
@@ -408,7 +451,8 @@ export function classifyGeminiFailure(err: any, parsedMsg: string) {
     err?.status === 403 ||
     lowerRaw.includes('api_key_invalid') ||
     lowerRaw.includes('permission_denied');
-  return { isQuota, isAuthOrBilling };
+  const cooldownMs = isQuota ? extractGeminiRetryCooldownMs(err, parsedMsg) : undefined;
+  return { isQuota, isAuthOrBilling, cooldownMs };
 }
 
 export function isImageIntent(text: string): boolean {

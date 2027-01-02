@@ -47,7 +47,9 @@ import {
   formatToolCallSummary,
   formatToolResultsMessage,
   LIGHTWEIGHT_CHAT_CONTEXT_CHARS,
+  MAX_TOOL_CALLS_PER_ROUND,
   parseToolCalls,
+  PRUNE_TOOL_RESULT_MIN_CHARS,
   pruneOlderToolResults,
   stripToolBlocksForDisplay,
   WORKSPACE_TOOL_SYSTEM_PROMPT,
@@ -1023,13 +1025,22 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
 
     try {
       const toolTraceEntries: string[] = [];
+      const readOnlyTools = new Set([
+        'list_files',
+        'read_file',
+        'search_text',
+        'get_diagnostics',
+        'git_status',
+        'git_diff',
+      ]);
+      const readOnlyCache = new Map<string, { round: number; outputLen: number; ok: boolean }>();
       let currentMessage = payloadMessage;
       let finalCleanText = '';
       let round = 0;
 
       while (round <= maxToolRounds) {
         const outboundHistory = workspaceToolsActive
-          ? pruneOlderToolResults(loopHistory, 1)
+          ? pruneOlderToolResults(loopHistory, 4)
           : loopHistory;
         let response = await sendChatRequest(
           currentMessage,
@@ -1108,7 +1119,19 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
                 }
               } else if (event.type === 'fallback' && typeof event.toModel === 'string') {
                 latestRawText = '';
-                this.postMessage({ type: 'streamStatus', status: `Switching to ${event.toModel}…` });
+                const fromLabel =
+                  typeof event.fromModel === 'string' && event.fromModel ? event.fromModel : '';
+                const reasonText =
+                  event.reason === 'quota_cooldown'
+                    ? fromLabel
+                      ? `Rate limit on ${fromLabel} → switching to ${event.toModel}…`
+                      : `Rate limit hit → switching to ${event.toModel}…`
+                    : event.reason === 'key_rotation'
+                      ? `Rotating key for ${event.toModel}…`
+                      : event.reason === 'groq_fallback'
+                        ? `Gemini busy → switching to ${event.toModel}…`
+                        : `Switching to ${event.toModel}…`;
+                this.postMessage({ type: 'streamStatus', status: reasonText });
               } else if (event.type === 'done' && typeof event.text === 'string') {
                 latestRawText = event.text;
               } else if (event.type === 'error') {
@@ -1158,17 +1181,66 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
           },
         };
         const roundResults: WorkspaceToolResult[] = [];
-        for (const call of toolCalls.slice(0, 6)) {
+        const callsToRun = toolCalls.slice(0, MAX_TOOL_CALLS_PER_ROUND);
+        const skippedCalls = toolCalls.slice(MAX_TOOL_CALLS_PER_ROUND);
+
+        for (const call of callsToRun) {
           if (controller.signal.aborted) break;
           const summaryLabel = formatToolCallSummary(call);
+          const isReadOnly = readOnlyTools.has(call.tool);
+          const sortedArgEntries = Object.entries(call.args).sort(([a], [b]) => a.localeCompare(b));
+          const cacheKey = isReadOnly ? `${call.tool}:${JSON.stringify(sortedArgEntries)}` : '';
+          const cached = cacheKey ? readOnlyCache.get(cacheKey) : undefined;
+          const stillVisibleInContext =
+            cached &&
+            (round - cached.round <= 4 || cached.outputLen <= PRUNE_TOOL_RESULT_MIN_CHARS);
+
+          if (cached && stillVisibleInContext) {
+            const cachedRes: WorkspaceToolResult = {
+              tool: call.tool,
+              ok: cached.ok,
+              summary: 'cached',
+              output:
+                'This exact tool call was already executed earlier in this turn and its result is still present above. Do not repeat it; proceed with your edits or final answer.',
+            };
+            roundResults.push(cachedRes);
+            toolTraceEntries.push(`✓ ${summaryLabel} · cached`);
+            this.postMessage({
+              type: 'streamToolTrace',
+              entries: [...toolTraceEntries],
+            });
+            continue;
+          }
+
           this.postMessage({
             type: 'streamStatus',
             status: `Running ${summaryLabel}…`,
           });
           const res = await executeWorkspaceTool(call, excludedPatterns, editStager);
           roundResults.push(res);
+          if (isReadOnly && res.ok) {
+            readOnlyCache.set(cacheKey, { round, outputLen: res.output.length, ok: res.ok });
+          } else if (!isReadOnly && res.ok) {
+            readOnlyCache.clear();
+          }
           const traceEntry = `${res.ok ? '✓' : '✕'} ${summaryLabel} · ${res.summary}`;
           toolTraceEntries.push(traceEntry);
+          this.postMessage({
+            type: 'streamToolTrace',
+            entries: [...toolTraceEntries],
+          });
+        }
+
+        for (const call of skippedCalls) {
+          if (controller.signal.aborted) break;
+          const summaryLabel = formatToolCallSummary(call);
+          roundResults.push({
+            tool: call.tool,
+            ok: false,
+            summary: `skipped (cap ${MAX_TOOL_CALLS_PER_ROUND})`,
+            output: `NOT EXECUTED: This round exceeded the ${MAX_TOOL_CALLS_PER_ROUND}-tool-call cap. Re-emit this <wesai_tool> call in the next round to execute it. Do not claim it succeeded or was staged.`,
+          });
+          toolTraceEntries.push(`✕ ${summaryLabel} · skipped (cap ${MAX_TOOL_CALLS_PER_ROUND})`);
           this.postMessage({
             type: 'streamToolTrace',
             entries: [...toolTraceEntries],
@@ -1186,7 +1258,9 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
           { role: 'user', content: currentMessage, type: 'text' },
           { role: 'model', content: latestRawText, type: 'text' }
         );
-        currentMessage = formatToolResultsMessage(roundResults);
+        currentMessage = formatToolResultsMessage(roundResults, {
+          pendingFiles: Array.from(this.pendingChanges.keys()),
+        });
         round += 1;
       }
 

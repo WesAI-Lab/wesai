@@ -119,3 +119,31 @@ test('GeminiKeyPoolManager cools down auth/billing failing keys and encodes/deco
     model: 'gemini-3.5-flash-lite',
   });
 });
+
+test('GeminiKeyPoolManager escalates consecutive 429 cooldowns, honors cooldownMs hints, and resets on success', () => {
+  let now = 5_000_000;
+  const pool = new GeminiKeyPoolManager({ now: () => now, quotaCooldownMs: 60_000 });
+  const slots = loadGeminiKeySlotsFromEnv({ GEMINI_API_KEY: 'key-one' });
+
+  // 1st 429 -> 60s
+  pool.recordFailure({ slotId: 'key-1', model: 'gemini-helium', isQuotaError: true });
+  assert.equal(pool.getSnapshot(slots).activeModelCooldowns[0].cooldownRemainingSec, 60);
+
+  // 2nd consecutive 429 -> 120s
+  pool.recordFailure({ slotId: 'key-1', model: 'gemini-helium', isQuotaError: true });
+  assert.equal(pool.getSnapshot(slots).activeModelCooldowns[0].cooldownRemainingSec, 120);
+
+  // Explicit hint (e.g. RetryInfo 25s) overrides default escalation
+  pool.recordFailure({
+    slotId: 'key-1',
+    model: 'gemini-helium',
+    isQuotaError: true,
+    cooldownMs: 25_000,
+  });
+  assert.equal(pool.getSnapshot(slots).activeModelCooldowns[0].cooldownRemainingSec, 25);
+
+  // Success resets consecutive streak back to 60s
+  pool.recordSuccess('key-1', 'gemini-helium');
+  pool.recordFailure({ slotId: 'key-1', model: 'gemini-helium', isQuotaError: true });
+  assert.equal(pool.getSnapshot(slots).activeModelCooldowns[0].cooldownRemainingSec, 60);
+});

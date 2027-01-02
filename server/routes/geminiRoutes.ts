@@ -308,6 +308,15 @@ export function createGeminiRouter(
           maxRetries: attemptTargets.length > 1 ? 1 : MAX_RETRIES,
           baseDelayMs: attemptTargets.length > 1 ? 400 : BASE_RETRY_DELAY_MS,
         },
+        isRetryable: (err, hasNextTarget) => {
+          if (!isTransientGeminiError(err)) return false;
+          if (hasNextTarget) {
+            const parsedMsg = parseGeminiError(err);
+            const { isQuota, isAuthOrBilling } = classifyGeminiFailure(err, parsedMsg);
+            if (isQuota || isAuthOrBilling) return false;
+          }
+          return true;
+        },
         openStream: async (target) => {
           const { slotId, model } = decodeAttemptTarget(target);
           const bundle = bundleBySlot.get(slotId) ?? bundles[0];
@@ -360,12 +369,13 @@ export function createGeminiRouter(
         onError: (target, err: any, latencyMs) => {
           const { slotId, model } = decodeAttemptTarget(target);
           const parsedMsg = parseGeminiError(err);
-          const { isQuota, isAuthOrBilling } = classifyGeminiFailure(err, parsedMsg);
+          const { isQuota, isAuthOrBilling, cooldownMs } = classifyGeminiFailure(err, parsedMsg);
           geminiKeyPool.recordFailure({
             slotId,
             model,
             isQuotaError: isQuota,
             isAuthOrBillingError: isAuthOrBilling,
+            cooldownMs,
             errorSummary: parsedMsg,
           });
           recordGeminiCall({

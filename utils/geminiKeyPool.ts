@@ -99,6 +99,7 @@ interface SlotRuntimeState {
   lastError?: string;
   authBlockedUntil: number;
   modelCooldowns: Map<string, number>;
+  modelConsecutiveQuota: Map<string, number>;
 }
 
 export class GeminiKeyPoolManager {
@@ -128,6 +129,7 @@ export class GeminiKeyPoolManager {
         lastUsedAt: null,
         authBlockedUntil: 0,
         modelCooldowns: new Map(),
+        modelConsecutiveQuota: new Map(),
       };
       this.slotStates.set(slotId, state);
     }
@@ -226,6 +228,7 @@ export class GeminiKeyPoolManager {
     state.authBlockedUntil = 0;
     state.lastError = undefined;
     state.modelCooldowns.delete(model);
+    state.modelConsecutiveQuota.delete(model);
   }
 
   public recordFailure(params: {
@@ -246,10 +249,15 @@ export class GeminiKeyPoolManager {
 
     if (params.isQuotaError) {
       state.quotaErrors429 += 1;
-      const duration = Math.max(
-        5_000,
-        Math.min(10 * 60_000, params.cooldownMs ?? this.quotaCooldownMs)
-      );
+      const consecutive = (state.modelConsecutiveQuota.get(params.model) ?? 0) + 1;
+      state.modelConsecutiveQuota.set(params.model, consecutive);
+      const escalatedDefaultMs =
+        this.quotaCooldownMs * Math.pow(2, Math.min(consecutive - 1, 4));
+      const requestedMs =
+        typeof params.cooldownMs === 'number' && Number.isFinite(params.cooldownMs)
+          ? params.cooldownMs
+          : escalatedDefaultMs;
+      const duration = Math.max(5_000, Math.min(10 * 60_000, requestedMs));
       state.modelCooldowns.set(params.model, now + duration);
     }
 

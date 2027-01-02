@@ -209,6 +209,36 @@ describe('runStreamWithFallback (SSE cancellation & fallback)', () => {
     assert.deepEqual(fallbacks, [{ fromModel: 'primary', toModel: 'fallback' }]);
     assert.equal(chunks.join(''), 'hello world');
   });
+
+  it('fails over immediately without retrying the same model when isRetryable skips on hasNextTarget', async () => {
+    const opened: string[] = [];
+    const fallbacks: Array<{ fromModel: string; toModel: string }> = [];
+
+    const result = await runStreamWithFallback<string>({
+      models: ['primary', 'fallback'],
+      signal: new AbortController().signal,
+      retry: { maxRetries: 2, baseDelayMs: 1, sleepFn: async () => {} },
+      isRetryable: (err, hasNextTarget) => isTransientGeminiError(err) && !hasNextTarget,
+      openStream: async (model) => {
+        opened.push(model);
+        if (model === 'primary') {
+          throw Object.assign(new Error('429 RESOURCE_EXHAUSTED'), { status: 429 });
+        }
+        return (async function* () {
+          yield 'switched immediately';
+        })();
+      },
+      onChunk: () => {},
+      onComplete: () => {},
+      onError: () => {},
+      onFallback: ({ fromModel, toModel }) => fallbacks.push({ fromModel, toModel }),
+      onFatalError: () => assert.fail('Should not call onFatalError'),
+    });
+
+    assert.equal(result.completed, true);
+    assert.deepEqual(opened, ['primary', 'fallback']);
+    assert.deepEqual(fallbacks, [{ fromModel: 'primary', toModel: 'fallback' }]);
+  });
 });
 
 describe('attachLiveBridge (Live WS cleanup & resilience)', () => {

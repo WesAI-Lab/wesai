@@ -128,16 +128,26 @@ test('formatToolCallSummary, formatToolResultsMessage, and truncateWithNotice fo
   });
   assert.equal(summary, 'read_file src/index.ts (L10–L50)');
 
-  const msg = formatToolResultsMessage([
-    {
-      tool: 'git_status',
-      ok: true,
-      summary: '1 changed',
-      output: 'M src/index.ts',
-    },
-  ]);
+  const msg = formatToolResultsMessage(
+    [
+      {
+        tool: 'git_status',
+        ok: true,
+        summary: '1 changed',
+        output: 'M src/index.ts',
+      },
+    ],
+    { pendingFiles: ['package.json', 'src/index.css'] }
+  );
   assert.ok(msg.includes('<wesai_tool_result tool="git_status" status="ok" summary="1 changed">'));
   assert.ok(msg.includes('M src/index.ts'));
+  assert.ok(msg.includes('Current Pending Changes bar (2): package.json, src/index.css.'));
+
+  const emptyPendingMsg = formatToolResultsMessage(
+    [{ tool: 'list_files', ok: true, summary: '1 file', output: 'App.tsx' }],
+    { pendingFiles: [] }
+  );
+  assert.ok(emptyPendingMsg.includes('Current Pending Changes bar (0): none.'));
 
   const capped = truncateWithNotice('abcdefghij', 4, 'capped');
   assert.equal(capped.truncated, true);
@@ -145,13 +155,17 @@ test('formatToolCallSummary, formatToolResultsMessage, and truncateWithNotice fo
   assert.ok(capped.text.includes('[capped]'));
 });
 
-test('pruneOlderToolResults trims earlier tool dumps while preserving the latest round', () => {
+test('pruneOlderToolResults keeps small older results and trims large older dumps', () => {
+  const hugeOldDump = `VERY_LONG_OLD_DUMP_${'x'.repeat(4500)}`;
   const history = [
     { role: 'user' as const, content: 'Fix bug', type: 'text' as const },
     { role: 'model' as const, content: '<wesai_tool>{"tool":"read_file","args":{"path":"a.ts"}}</wesai_tool>', type: 'text' as const },
     {
       role: 'user' as const,
-      content: '<wesai_tool_result tool="read_file" status="ok" summary="L1-L200/200">\nVERY_LONG_OLD_DUMP\n</wesai_tool_result>',
+      content: [
+        '<wesai_tool_result tool="list_files" status="ok" summary="3 files">\nApp.tsx\nindex.css\n</wesai_tool_result>',
+        `<wesai_tool_result tool="read_file" status="ok" summary="L1-L200/200">\n${hugeOldDump}\n</wesai_tool_result>`,
+      ].join('\n\n'),
       type: 'text' as const,
     },
     { role: 'model' as const, content: '<wesai_tool>{"tool":"read_file","args":{"path":"b.ts"}}</wesai_tool>', type: 'text' as const },
@@ -163,11 +177,12 @@ test('pruneOlderToolResults trims earlier tool dumps while preserving the latest
   ];
 
   const pruned = pruneOlderToolResults(history, 1);
-  assert.ok(!pruned[2].content.includes('VERY_LONG_OLD_DUMP'));
+  assert.ok(pruned[2].content.includes('App.tsx\nindex.css'));
+  assert.ok(!pruned[2].content.includes('VERY_LONG_OLD_DUMP_'));
   assert.ok(pruned[2].content.includes('Output pruned from earlier round'));
   assert.ok(pruned[4].content.includes('FRESH_LATEST_DUMP'));
   // Original array must stay immutable
-  assert.ok(history[2].content.includes('VERY_LONG_OLD_DUMP'));
+  assert.ok(history[2].content.includes('VERY_LONG_OLD_DUMP_'));
 });
 
 test('parseToolCalls and formatToolCallSummary support replace_in_file and write_file', () => {

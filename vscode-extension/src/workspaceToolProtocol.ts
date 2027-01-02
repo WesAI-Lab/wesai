@@ -35,13 +35,16 @@ export interface WorkspaceToolResult {
 }
 
 export const DEFAULT_MAX_TOOL_ROUNDS = 6;
+export const MAX_TOOL_CALLS_PER_ROUND = 12;
+export const PRUNE_TOOL_RESULT_MIN_CHARS = 4_000;
 export const DEFAULT_READ_FILE_MAX_CHARS = 100_000;
 export const DEFAULT_GIT_DIFF_MAX_CHARS = 60_000;
 export const LIGHTWEIGHT_CHAT_CONTEXT_CHARS = 20_000;
 
 export function pruneOlderToolResults(
   history: ReadonlyArray<{ role: 'user' | 'model'; content: string; type: 'text' | 'error' }>,
-  keepFullLatestCount = 1
+  keepFullLatestCount = 4,
+  minPruneChars = PRUNE_TOOL_RESULT_MIN_CHARS
 ): Array<{ role: 'user' | 'model'; content: string; type: 'text' | 'error' }> {
   const toolResultMsgIndices: number[] = [];
   for (let i = 0; i < history.length; i++) {
@@ -58,9 +61,13 @@ export function pruneOlderToolResults(
   return history.map((item, idx) => {
     if (!indicesToPrune.has(idx)) return { ...item };
     const pruned = item.content.replace(
-      /<wesai_tool_result\s+tool="([^"]+)"\s+status="([^"]+)"\s+summary="([^"]*)">[\s\S]*?<\/wesai_tool_result>/gi,
-      (_match, tool, status, summary) =>
-        `<wesai_tool_result tool="${tool}" status="${status}" summary="${summary}">\n[Output pruned from earlier round to save context tokens. Re-run ${tool} only if you still need exact lines.]\n</wesai_tool_result>`
+      /<wesai_tool_result\s+tool="([^"]+)"\s+status="([^"]+)"\s+summary="([^"]*)">([\s\S]*?)<\/wesai_tool_result>/gi,
+      (match, tool, status, summary, body) => {
+        if (String(body).length <= minPruneChars) {
+          return match;
+        }
+        return `<wesai_tool_result tool="${tool}" status="${status}" summary="${summary}">\n[Output pruned from earlier round to save context tokens. Re-run ${tool} only if you still need exact lines.]\n</wesai_tool_result>`;
+      }
     );
     return { ...item, content: pruned };
   });
@@ -109,6 +116,7 @@ Rules:
 - Always read a file before calling replace_in_file so "search" matches verbatim and uniquely.
 - Prefer replace_in_file for small surgical edits; use write_file for new files.
 - Staged edits are NOT written to disk until the user clicks Apply / Apply All in the Pending Changes bar. Never claim an edit is already saved on disk or applied if rejected/failed.
+- Do not re-read files or line ranges already returned in this turn, and never claim a file is staged unless it appears in the Current Pending Changes bar.
 - You may emit multiple <wesai_tool> calls in one turn to gather context or stage multiple edits in parallel.
 - After emitting tool calls, stop and wait for <wesai_tool_result> messages before giving your final answer.
 - Once you have enough context, answer concisely without emitting any <wesai_tool> tags. Cite exact file paths and line numbers.
@@ -225,13 +233,21 @@ export function formatToolCallSummary(call: ParsedToolCall): string {
   return 'git_status';
 }
 
-export function formatToolResultsMessage(results: WorkspaceToolResult[]): string {
+export function formatToolResultsMessage(
+  results: WorkspaceToolResult[],
+  options: { pendingFiles?: string[] } = {}
+): string {
   const blocks = results.map((res) => {
     const statusAttr = res.ok ? 'ok' : 'error';
     const safeSummary = res.summary.replace(/"/g, "'");
     return `<wesai_tool_result tool="${res.tool}" status="${statusAttr}" summary="${safeSummary}">\n${res.output}\n</wesai_tool_result>`;
   });
-  return `${blocks.join('\n\n')}\n\nContinue using the tool output above. Call more <wesai_tool> blocks if you still need files, or provide your final answer.`;
+  const pendingLine = Array.isArray(options.pendingFiles)
+    ? `\n\nCurrent Pending Changes bar (${options.pendingFiles.length}): ${
+        options.pendingFiles.length > 0 ? options.pendingFiles.join(', ') : 'none'
+      }. Only report files listed here as staged.`
+    : '';
+  return `${blocks.join('\n\n')}${pendingLine}\n\nContinue using the tool output above. Call more <wesai_tool> blocks if you still need files, or provide your final answer.`;
 }
 
 export function normalizeSafeRelativePath(rawPath: string): string | null {
