@@ -5,9 +5,20 @@ export interface SlashCommandItem {
   template: string;
   placeholderLabel: string;
   autoEnableTools?: boolean;
+  autopilot?: boolean;
 }
 
 export const SLASH_COMMANDS: readonly SlashCommandItem[] = [
+  {
+    id: 'autopilot',
+    label: '/autopilot',
+    description: 'Do it all, stage edits in Pending Changes & report',
+    template:
+      'Autopilot mode: inspect the relevant files, pick the safest recommended approach for any trade-offs without pausing for questions, stage every edit in Pending Changes using replace_in_file/write_file (do not claim saved to disk), check diagnostics if helpful, and finish with a concise report of every staged change.\nTask: ',
+    placeholderLabel: 'Task',
+    autoEnableTools: true,
+    autopilot: true,
+  },
   {
     id: 'grill',
     label: '/grill',
@@ -87,6 +98,7 @@ export function expandSlashCommand(rawInput: string): {
   command?: SlashCommandItem;
   text: string;
   autoEnableTools?: boolean;
+  autopilot?: boolean;
 } {
   const trimmed = rawInput.trim();
   const match = trimmed.match(/^\/([a-z0-9_-]+)(?:\s+([\s\S]*))?$/i);
@@ -107,5 +119,6 @@ export function expandSlashCommand(rawInput: string): {
     command,
     text,
     autoEnableTools: Boolean(command.autoEnableTools),
+    autopilot: Boolean(command.autopilot),
   };
 }

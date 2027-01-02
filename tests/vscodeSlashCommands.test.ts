@@ -37,8 +37,16 @@ test('expandSlashCommand expands /grill, /grillmem, and /fix cleanly with option
   const fix = expandSlashCommand('/fix pricing.ts');
   assert.equal(fix.matched, true);
   assert.equal(fix.autoEnableTools, true);
+  assert.equal(fix.autopilot, false);
   assert.ok(fix.text.includes('Pending Changes'));
   assert.ok(fix.text.endsWith('Target / issue: pricing.ts'));
+
+  const autopilot = expandSlashCommand('/autopilot harden retry.ts and add unit tests');
+  assert.equal(autopilot.matched, true);
+  assert.equal(autopilot.autoEnableTools, true);
+  assert.equal(autopilot.autopilot, true);
+  assert.ok(autopilot.text.includes('Autopilot mode'));
+  assert.ok(autopilot.text.endsWith('Task: harden retry.ts and add unit tests'));
 
   // Unknown slash tokens stay untouched
   const unknown = expandSlashCommand('/unknown arg');

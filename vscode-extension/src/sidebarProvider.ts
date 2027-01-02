@@ -102,6 +102,7 @@ interface LastRequestState {
   editorCtx?: EditorContextPayload;
   openTabsCtx?: OpenTabFilePayload[];
   useTools?: boolean;
+  autopilot?: boolean;
 }
 
 const MAX_CUSTOM_INSTRUCTIONS_CHARS = 4000;
@@ -195,8 +196,9 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
         const editorCtx = rawCtx && !rawCtx.excludedByFilter ? rawCtx : undefined;
         const openTabsCtx =
           selectedTabUris.length > 0 ? await this.readSelectedOpenTabs(selectedTabUris) : [];
-        const useTools = Boolean(msg.useTools || expanded.autoEnableTools);
-        await this.streamPrompt(expanded.text, mode, editorCtx, openTabsCtx, useTools);
+        const useTools = Boolean(msg.useTools || expanded.autoEnableTools || msg.autopilot);
+        const autopilot = Boolean(msg.autopilot || expanded.autopilot);
+        await this.streamPrompt(expanded.text, mode, editorCtx, openTabsCtx, useTools, autopilot);
         return;
       }
       if (type === 'retryLast') {
@@ -206,7 +208,8 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
           this.lastRequest.mode,
           this.lastRequest.editorCtx,
           this.lastRequest.openTabsCtx,
-          Boolean(this.lastRequest.useTools)
+          Boolean(this.lastRequest.useTools),
+          Boolean(this.lastRequest.autopilot)
         );
         return;
       }
@@ -841,7 +844,8 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
     mode: WesAIMode,
     editorCtx?: EditorContextPayload,
     openTabsCtx: OpenTabFilePayload[] = [],
-    useTools = false
+    useTools = false,
+    autopilot = false
   ): Promise<void> {
     const rawSafeEditorCtx = editorCtx && !editorCtx.excludedByFilter ? editorCtx : undefined;
     const safeOpenTabsCtx = Array.isArray(openTabsCtx)
@@ -882,6 +886,7 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
       editorCtx: rawSafeEditorCtx,
       openTabsCtx: safeOpenTabsCtx,
       useTools,
+      autopilot,
     };
 
     let fbSession = await getValidFirebaseSession(this.context.secrets, serverUrl);
@@ -914,16 +919,12 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
       contextSections.length > 0 ? `${prompt}\n\n${contextSections.join('\n\n')}` : prompt;
 
     const rawMaxRounds = config.get<number>('maxToolRounds', DEFAULT_MAX_TOOL_ROUNDS);
+    const configuredMaxRounds =
+      typeof rawMaxRounds === 'number' && Number.isFinite(rawMaxRounds)
+        ? Math.floor(rawMaxRounds)
+        : DEFAULT_MAX_TOOL_ROUNDS;
     const maxToolRounds = workspaceToolsActive
-      ? Math.max(
-          1,
-          Math.min(
-            12,
-            typeof rawMaxRounds === 'number' && Number.isFinite(rawMaxRounds)
-              ? Math.floor(rawMaxRounds)
-              : DEFAULT_MAX_TOOL_ROUNDS
-          )
-        )
+      ? Math.max(1, Math.min(12, autopilot ? Math.max(configuredMaxRounds, 10) : configuredMaxRounds))
       : 0;
 
     const baseInstruction =
@@ -932,6 +933,17 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
     if (workspaceToolsActive) {
       instructionParts.push(
         `Active VS Code workspace folder: "${workspaceName}".\n\n${WORKSPACE_TOOL_SYSTEM_PROMPT}`
+      );
+    }
+    if (autopilot && workspaceToolsActive) {
+      instructionParts.push(
+        [
+          'Autopilot Mode (Stage & Report):',
+          '- Complete the full task autonomously without stopping for clarifying questions. Pick the safest, most idiomatic option for any minor ambiguity and note your assumption briefly in the final report.',
+          '- Inspect all relevant files first, then stage every code change via replace_in_file or write_file into the Pending Changes review bar (do NOT claim files are already saved to disk).',
+          '- Check get_diagnostics when helpful before finishing.',
+          '- End with a concise report listing: (1) each staged file path, (2) what changed per file, (3) any assumptions/trade-offs chosen, and (4) suggested follow-up checks.',
+        ].join('\n')
       );
     }
     if (additionalInstructions) {
@@ -951,8 +963,10 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
 
     const displayContextLabel = workspaceToolsActive
       ? contextLabel
-        ? `${contextLabel} · Tools`
-        : 'Code Tools'
+        ? `${contextLabel} · ${autopilot ? 'Autopilot' : 'Tools'}`
+        : autopilot
+          ? 'Autopilot'
+          : 'Code Tools'
       : contextLabel;
 
     this.postMessage({
@@ -2702,9 +2716,27 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
 
     .choice-btn-row {
       display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
       align-items: center;
       gap: 6px;
       margin-left: auto;
+    }
+
+    .choice-btn-autopilot {
+      padding: 4px 8px;
+      border-radius: 5px;
+      border: 1px solid rgba(34, 211, 238, 0.45);
+      background: rgba(34, 211, 238, 0.1);
+      color: var(--wesai-brand-alt);
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .choice-btn-autopilot:hover {
+      background: rgba(34, 211, 238, 0.2);
     }
 
     .choice-btn-secondary {
@@ -4384,10 +4416,19 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
       if (!m) return null;
       const key = m[1];
       let label = m[2].trim();
-      const recRe = /(?:\\s*[–—-]?\\s*(?:\\*\\*|\\*)?\\(recommended\\)(?:\\*\\*|\\*)?\\s*)$/i;
+      const recRe = /(?:\\s*[–—-]?\\s*(?:\\*{1,4})?\\(recommended\\)(?:\\*{1,4})?\\s*)$/i;
+      const inlineRecRe = /(?:\\*{1,4}\\s*)?\\(recommended\\)(?:\\s*\\*{1,4})?/gi;
       const hasInlineRec = /\\(recommended\\)/i.test(label);
       if (hasInlineRec) {
-        label = label.replace(recRe, '').replace(/\\(recommended\\)/gi, '').trim();
+        label = label
+          .replace(recRe, '')
+          .replace(inlineRecRe, ' ')
+          .replace(/^(?:\\s*\\*{2,})+\\s+/, '')
+          .replace(/\\s+(?:\\*{2,}\\s*)+$/, '')
+          .replace(/^\\s*[–—-]\\s+/, '')
+          .replace(/\\s*[–—-]\\s*$/, '')
+          .replace(/\\s{2,}/g, ' ')
+          .trim();
       }
       label = label.replace(/^\\*\\*(.*)\\*\\*$/, '$1').trim();
       return { key, label: label || m[2].trim(), recommended: hasInlineRec };
@@ -4522,7 +4563,7 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
       return { hasChoices, segments: grouped };
     }
 
-    function submitPromptText(rawPrompt) {
+    function submitPromptText(rawPrompt, opts) {
       const prompt = String(rawPrompt || '').trim();
       if (!prompt || isStreaming) return false;
       const now = Date.now();
@@ -4531,6 +4572,13 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
       }
       lastSubmittedText = prompt;
       lastSubmittedAt = now;
+      const forceTools = Boolean(opts && opts.useTools);
+      const isAutopilot = Boolean(opts && opts.autopilot);
+      if (forceTools && !btnToolsToggleEl.disabled && btnToolsToggleEl.getAttribute('aria-pressed') !== 'true') {
+        btnToolsToggleEl.setAttribute('aria-pressed', 'true');
+        btnToolsToggleEl.classList.add('has-selection');
+        btnToolsToggleEl.textContent = 'Tools: On';
+      }
       const canIncludeEditor =
         includeEditorEl.checked && !(activeEditorContext && activeEditorContext.excludedByFilter);
       vscode.postMessage({
@@ -4539,7 +4587,11 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
         mode: currentMode,
         includeEditor: canIncludeEditor,
         selectedTabUris: Array.from(selectedTabUris),
-        useTools: Boolean(btnToolsToggleEl.getAttribute('aria-pressed') === 'true' && !btnToolsToggleEl.disabled),
+        useTools: Boolean(
+          !btnToolsToggleEl.disabled &&
+            (forceTools || btnToolsToggleEl.getAttribute('aria-pressed') === 'true')
+        ),
+        autopilot: isAutopilot,
       });
       return true;
     }
@@ -4664,6 +4716,28 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
         });
         btnRow.appendChild(recBtn);
       }
+
+      const autoBtn = document.createElement('button');
+      autoBtn.type = 'button';
+      autoBtn.className = 'choice-btn-autopilot';
+      autoBtn.textContent = 'Autopilot';
+      autoBtn.title = 'Apply recommended picks, stage all edits in Pending Changes, and report the summary';
+      autoBtn.addEventListener('click', () => {
+        const picks = [];
+        for (const q of questions) {
+          const chosen = selections.get(q.number);
+          const rec = q.options.find((o) => o.recommended);
+          if (chosen) picks.push(q.number + chosen);
+          else if (rec) picks.push(q.number + rec.key);
+        }
+        const pickNote = picks.length > 0 ? ' with ' + picks.join(' ') : '';
+        const autopilotPrompt =
+          'Autopilot' +
+          pickNote +
+          ' — proceed end-to-end using workspace tools, stage every edit in Pending Changes (do not claim saved to disk), verify diagnostics if helpful, and report a concise summary of all staged changes.';
+        submitPromptText(autopilotPrompt, { useTools: true, autopilot: true });
+      });
+      btnRow.appendChild(autoBtn);
 
       sendBtn.addEventListener('click', () => {
         const reply = formatReply();
