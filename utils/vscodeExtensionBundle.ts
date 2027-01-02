@@ -32,7 +32,7 @@ function walkDirectory(dirPath: string, prefix = ''): Array<{ relativePath: stri
 export function collectExtensionBundleFiles(
   projectRootDir: string,
   serverUrl?: string
-): { serverUrl: string; files: ExtensionBundleFile[] } {
+): { name: string; version: string; serverUrl: string; files: ExtensionBundleFile[] } {
   const extDir = path.join(projectRootDir, 'vscode-extension');
   if (!existsSync(extDir)) {
     throw new Error('VS Code extension starter directory not found.');
@@ -40,12 +40,16 @@ export function collectExtensionBundleFiles(
 
   const resolvedServerUrl = sanitizeExtensionServerUrl(serverUrl);
   const rawEntries = walkDirectory(extDir);
+  let extensionName = 'wesai-vscode';
+  let extensionVersion = '0.0.0';
 
   const files: ExtensionBundleFile[] = rawEntries.map(({ relativePath, fullPath }) => {
     let content = readFileSync(fullPath, 'utf8');
     if (relativePath === 'package.json') {
       try {
         const parsed = JSON.parse(content) as {
+          name?: unknown;
+          version?: unknown;
           contributes?: {
             configuration?: {
               properties?: {
@@ -54,6 +58,12 @@ export function collectExtensionBundleFiles(
             };
           };
         };
+        if (typeof parsed.name === 'string' && parsed.name.trim()) {
+          extensionName = parsed.name.trim();
+        }
+        if (typeof parsed.version === 'string' && parsed.version.trim()) {
+          extensionVersion = parsed.version.trim();
+        }
         const serverUrlProp = parsed?.contributes?.configuration?.properties?.['wesai.serverUrl'];
         if (serverUrlProp) {
           serverUrlProp.default = resolvedServerUrl;
@@ -70,7 +80,7 @@ export function collectExtensionBundleFiles(
     };
   });
 
-  return { serverUrl: resolvedServerUrl, files };
+  return { name: extensionName, version: extensionVersion, serverUrl: resolvedServerUrl, files };
 }
 
 export function buildExtensionBundleZip(

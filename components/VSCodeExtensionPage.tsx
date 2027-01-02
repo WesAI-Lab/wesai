@@ -262,14 +262,14 @@ export const VSCodeExtensionPage: React.FC<VSCodeExtensionPageProps> = ({
     []
   );
 
-  const packageVsixSnippet = useMemo(
-    () =>
-      [
-        'npm run compile && npm run package',
-        'code --install-extension wesai-vscode-0.1.0.vsix',
-      ].join('\n'),
-    []
-  );
+  const packageVsixSnippet = useMemo(() => {
+    const extName = bundle?.name || 'wesai-vscode';
+    const extVersion = bundle?.version || '<version>';
+    return [
+      'npm run compile && npm run package',
+      `code --install-extension ${extName}-${extVersion}.vsix`,
+    ].join('\n');
+  }, [bundle?.name, bundle?.version]);
 
   const copyText = async (id: string, value: string) => {
     try {
@@ -587,7 +587,13 @@ export const VSCodeExtensionPage: React.FC<VSCodeExtensionPageProps> = ({
                 </p>
               </div>
 
-              <div className="pt-2 border-t border-zinc-200/80 dark:border-white/10 grid grid-cols-2 gap-4 text-xs">
+              <div className="pt-2 border-t border-zinc-200/80 dark:border-white/10 grid grid-cols-3 gap-4 text-xs">
+                <div>
+                  <p className="text-zinc-500 dark:text-zinc-400">Version</p>
+                  <p className="mt-0.5 font-mono text-zinc-900 dark:text-zinc-100 tabular-nums truncate">
+                    {bundle?.version ? `v${bundle.version}` : '—'}
+                  </p>
+                </div>
                 <div>
                   <p className="text-zinc-500 dark:text-zinc-400">Stream Endpoint</p>
                   <p className="mt-0.5 font-mono text-zinc-900 dark:text-zinc-100 truncate">
