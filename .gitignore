@@ -27,6 +27,7 @@ coverage
 .vercel/
 .cache/
 .data/
+public/assets/aistudio/
 
 # Local admin reports
 wesai-admin-report-2026-12-25.json
