@@ -499,10 +499,22 @@ export async function runGitDiffSummary(
   }
 }
 
+export interface WorkspaceEditStager {
+  getStagedContent(relPath: string): string | undefined;
+  stageEdit(params: {
+    relPath: string;
+    targetUri: vscode.Uri;
+    exists: boolean;
+    originalContent: string;
+    proposedContent: string;
+  }): Promise<{ addedLines: number; removedLines: number }>;
+}
+
 async function runReplaceInFile(
   folder: vscode.WorkspaceFolder,
   args: Record<string, unknown>,
-  excludedPatterns: string[]
+  excludedPatterns: string[],
+  editStager?: WorkspaceEditStager
 ): Promise<WorkspaceToolResult> {
   const rawPath = typeof args.path === 'string' ? args.path.trim() : '';
   const searchText = typeof args.search === 'string' ? args.search : '';
@@ -526,7 +538,7 @@ async function runReplaceInFile(
     };
   }
 
-  let originalText: string;
+  let diskText: string;
   try {
     const rawBytes = await vscode.workspace.fs.readFile(resolved.uri);
     if (isBinaryBuffer(rawBytes)) {
@@ -537,7 +549,7 @@ async function runReplaceInFile(
         output: `"${resolved.relPath}" is a binary file and cannot be patched.`,
       };
     }
-    originalText = Buffer.from(rawBytes).toString('utf8');
+    diskText = Buffer.from(rawBytes).toString('utf8');
   } catch (err) {
     return {
       tool: 'replace_in_file',
@@ -547,13 +559,30 @@ async function runReplaceInFile(
     };
   }
 
-  const patched = applyExactSearchReplace(originalText, searchText, replaceText);
+  const baseText = editStager?.getStagedContent(resolved.relPath) ?? diskText;
+  const patched = applyExactSearchReplace(baseText, searchText, replaceText);
   if (!patched.ok) {
     return {
       tool: 'replace_in_file',
       ok: false,
       summary: 'patch mismatch',
       output: patched.error,
+    };
+  }
+
+  if (editStager) {
+    const stats = await editStager.stageEdit({
+      relPath: resolved.relPath,
+      targetUri: resolved.uri,
+      exists: true,
+      originalContent: diskText,
+      proposedContent: patched.nextText,
+    });
+    return {
+      tool: 'replace_in_file',
+      ok: true,
+      summary: `staged (+${stats.addedLines} -${stats.removedLines})`,
+      output: `Staged edit to "${resolved.relPath}" in the Pending Changes review bar (+${stats.addedLines} -${stats.removedLines} lines). The user can inspect the diff and click Apply or Reject (or Apply All / Reject All). Do not claim the file has already been saved to disk.`,
     };
   }
 
@@ -576,7 +605,8 @@ async function runReplaceInFile(
 async function runWriteFile(
   folder: vscode.WorkspaceFolder,
   args: Record<string, unknown>,
-  excludedPatterns: string[]
+  excludedPatterns: string[],
+  editStager?: WorkspaceEditStager
 ): Promise<WorkspaceToolResult> {
   const rawPath = typeof args.path === 'string' ? args.path.trim() : '';
   const content = typeof args.content === 'string' ? args.content : null;
@@ -599,6 +629,33 @@ async function runWriteFile(
     };
   }
 
+  if (editStager) {
+    let exists = false;
+    let originalContent = '';
+    try {
+      const rawBytes = await vscode.workspace.fs.readFile(resolved.uri);
+      exists = true;
+      originalContent = Buffer.from(rawBytes).toString('utf8');
+    } catch {
+      exists = false;
+    }
+
+    const stats = await editStager.stageEdit({
+      relPath: resolved.relPath,
+      targetUri: resolved.uri,
+      exists,
+      originalContent,
+      proposedContent: content,
+    });
+    const label = exists ? 'staged' : 'new';
+    return {
+      tool: 'write_file',
+      ok: true,
+      summary: `${label} (+${stats.addedLines} -${stats.removedLines})`,
+      output: `Staged ${exists ? 'update' : 'new file'} "${resolved.relPath}" in the Pending Changes review bar (+${stats.addedLines} -${stats.removedLines} lines). The user can inspect the diff and click Apply or Reject (or Apply All / Reject All). Do not claim the file has already been saved to disk.`,
+    };
+  }
+
   const outcome = await previewAndApplyFileEdit({
     targetUri: resolved.uri,
     displayPath: resolved.relPath,
@@ -617,7 +674,8 @@ async function runWriteFile(
 
 export async function executeWorkspaceTool(
   call: ParsedToolCall,
-  excludedPatterns: string[]
+  excludedPatterns: string[],
+  editStager?: WorkspaceEditStager
 ): Promise<WorkspaceToolResult> {
   const folder = getPrimaryWorkspaceFolder();
   if (!folder) {
@@ -643,9 +701,9 @@ export async function executeWorkspaceTool(
     case 'git_diff':
       return runGitDiffSummary(folder, call.args, excludedPatterns);
     case 'replace_in_file':
-      return runReplaceInFile(folder, call.args, excludedPatterns);
+      return runReplaceInFile(folder, call.args, excludedPatterns, editStager);
     case 'write_file':
-      return runWriteFile(folder, call.args, excludedPatterns);
+      return runWriteFile(folder, call.args, excludedPatterns, editStager);
     default:
       return {
         tool: call.tool,

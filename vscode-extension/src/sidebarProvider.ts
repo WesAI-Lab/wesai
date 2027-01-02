@@ -5,9 +5,17 @@ import {
   normalizeExcludedPatterns,
 } from './contextFilter';
 import {
+  applyPendingFileChangeToDisk,
+  closePreviewTabsForPath,
+  openDiffPreviewForContent,
   previewCodeBlockAgainstActiveEditor,
   scaffoldManifestIntoWorkspace,
+  type PendingFileChange,
 } from './diffPreview';
+import {
+  computeLineDiffStats,
+  type PendingFileChangeSummary,
+} from './pendingChanges';
 import {
   AUTH_TOKEN_SECRET_KEY,
   clearFirebaseSession,
@@ -41,7 +49,11 @@ import {
   WORKSPACE_TOOL_SYSTEM_PROMPT,
   type WorkspaceToolResult,
 } from './workspaceToolProtocol';
-import { executeWorkspaceTool, getActiveWorkspaceName } from './workspaceTools';
+import {
+  executeWorkspaceTool,
+  getActiveWorkspaceName,
+  type WorkspaceEditStager,
+} from './workspaceTools';
 import {
   buildCompactedHistoryPrefix,
   buildCompactionPrompt,
@@ -105,6 +117,7 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
   private compactedSummary = '';
   private isCompacting = false;
   private lastCompactedHistoryLen = -1;
+  private pendingChanges = new Map<string, PendingFileChange>();
 
   constructor(
     private readonly context: vscode.ExtensionContext,
@@ -151,6 +164,7 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
           history: this.toWebviewHistory(),
           activeSessionId: this.activeSessionId,
         });
+        this.syncPendingChangesToWebview();
         const existingSession = await getStoredFirebaseSession(this.context.secrets);
         if (existingSession) {
           void this.refreshFirebaseContext(false).catch(() => {
@@ -254,6 +268,26 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
             ? [...DEFAULT_EXCLUDED_CONTEXT_PATTERNS]
             : normalizeExcludedPatterns(rawExcluded);
         await previewCodeBlockAgainstActiveEditor(msg.code, excludedPatterns);
+        return;
+      }
+      if (type === 'openPendingDiff' && typeof msg.relPath === 'string') {
+        await this.openPendingDiff(msg.relPath);
+        return;
+      }
+      if (type === 'applyPendingChange' && typeof msg.relPath === 'string') {
+        await this.applyPendingChange(msg.relPath);
+        return;
+      }
+      if (type === 'rejectPendingChange' && typeof msg.relPath === 'string') {
+        await this.rejectPendingChange(msg.relPath);
+        return;
+      }
+      if (type === 'applyAllPendingChanges') {
+        await this.applyAllPendingChanges();
+        return;
+      }
+      if (type === 'rejectAllPendingChanges') {
+        await this.rejectAllPendingChanges();
         return;
       }
       if (type === 'scaffoldManifest' && typeof msg.code === 'string') {
@@ -1074,6 +1108,31 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
           break;
         }
 
+        const editStager: WorkspaceEditStager = {
+          getStagedContent: (relPath) => this.pendingChanges.get(relPath)?.proposedContent,
+          stageEdit: async ({ relPath, targetUri, exists, originalContent, proposedContent }) => {
+            const isFirstPending = this.pendingChanges.size === 0;
+            const stats = computeLineDiffStats(originalContent, proposedContent);
+            this.pendingChanges.set(relPath, {
+              relPath,
+              targetUri,
+              exists,
+              originalContent,
+              proposedContent,
+              addedLines: stats.addedLines,
+              removedLines: stats.removedLines,
+            });
+            this.syncPendingChangesToWebview();
+            await openDiffPreviewForContent({
+              targetUri,
+              displayPath: relPath,
+              exists,
+              proposedContent,
+              preserveFocus: !isFirstPending,
+            });
+            return stats;
+          },
+        };
         const roundResults: WorkspaceToolResult[] = [];
         for (const call of toolCalls.slice(0, 6)) {
           if (controller.signal.aborted) break;
@@ -1082,7 +1141,7 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
             type: 'streamStatus',
             status: `Running ${summaryLabel}…`,
           });
-          const res = await executeWorkspaceTool(call, excludedPatterns);
+          const res = await executeWorkspaceTool(call, excludedPatterns, editStager);
           roundResults.push(res);
           const traceEntry = `${res.ok ? '✓' : '✕'} ${summaryLabel} · ${res.summary}`;
           toolTraceEntries.push(traceEntry);
@@ -1199,6 +1258,89 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
       language: language || 'plaintext',
     });
     await vscode.window.showTextDocument(doc, { preview: false });
+  }
+
+  private syncPendingChangesToWebview(): void {
+    const items: PendingFileChangeSummary[] = Array.from(this.pendingChanges.values()).map((c) => ({
+      relPath: c.relPath,
+      exists: c.exists,
+      addedLines: c.addedLines,
+      removedLines: c.removedLines,
+    }));
+    this.postMessage({ type: 'pendingChanges', items });
+  }
+
+  private async openPendingDiff(relPath: string): Promise<void> {
+    const change = this.pendingChanges.get(relPath);
+    if (!change) return;
+    await openDiffPreviewForContent({
+      targetUri: change.targetUri,
+      displayPath: change.relPath,
+      exists: change.exists,
+      proposedContent: change.proposedContent,
+      preserveFocus: false,
+    });
+  }
+
+  private async applyPendingChange(relPath: string): Promise<void> {
+    const change = this.pendingChanges.get(relPath);
+    if (!change) return;
+    const outcome = await applyPendingFileChangeToDisk(change, { focusEditor: true });
+    if (outcome.applied) {
+      this.pendingChanges.delete(relPath);
+      this.syncPendingChangesToWebview();
+      this.postMessage({ type: 'streamStatus', status: `Applied ${relPath}` });
+    } else {
+      vscode.window.showWarningMessage(`Could not apply "${relPath}": ${outcome.reason}`);
+    }
+  }
+
+  private async rejectPendingChange(relPath: string): Promise<void> {
+    if (!this.pendingChanges.has(relPath)) return;
+    this.pendingChanges.delete(relPath);
+    await closePreviewTabsForPath(relPath);
+    this.syncPendingChangesToWebview();
+  }
+
+  private async applyAllPendingChanges(): Promise<void> {
+    const pending = Array.from(this.pendingChanges.values());
+    if (pending.length === 0) return;
+
+    let appliedCount = 0;
+    const failures: string[] = [];
+    for (let i = 0; i < pending.length; i += 1) {
+      const change = pending[i];
+      const outcome = await applyPendingFileChangeToDisk(change, {
+        focusEditor: i === pending.length - 1,
+      });
+      if (outcome.applied) {
+        this.pendingChanges.delete(change.relPath);
+        appliedCount += 1;
+      } else {
+        failures.push(`${change.relPath}: ${outcome.reason}`);
+      }
+    }
+    this.syncPendingChangesToWebview();
+
+    if (failures.length > 0) {
+      vscode.window.showWarningMessage(
+        `Applied ${appliedCount} file(s); ${failures.length} failed (${failures[0]}).`
+      );
+    } else {
+      this.postMessage({
+        type: 'streamStatus',
+        status: `Applied ${appliedCount} file${appliedCount === 1 ? '' : 's'}`,
+      });
+    }
+  }
+
+  private async rejectAllPendingChanges(): Promise<void> {
+    const paths = Array.from(this.pendingChanges.keys());
+    this.pendingChanges.clear();
+    for (const relPath of paths) {
+      await closePreviewTabsForPath(relPath);
+    }
+    this.syncPendingChangesToWebview();
   }
 
   private postMessage(payload: Record<string, unknown>): void {
@@ -2194,6 +2336,166 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
       color: var(--vscode-editorError-foreground, #f14c4c);
     }
 
+    /* Pending Changes Review Bar (Copilot Agent style) */
+    .pending-bar {
+      margin: 0 10px 6px;
+      border-radius: var(--wesai-radius);
+      border: 1px solid rgba(52, 211, 153, 0.34);
+      background: var(--vscode-sideBar-background, rgba(18, 18, 18, 0.92));
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+
+    .pending-bar[hidden] {
+      display: none;
+    }
+
+    .pending-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 6px 8px;
+      border-bottom: 1px solid var(--wesai-border);
+    }
+
+    .pending-summary {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--vscode-foreground);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .pending-head-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+
+    .pending-btn {
+      border: 1px solid var(--wesai-border);
+      background: transparent;
+      color: var(--vscode-foreground);
+      font-family: inherit;
+      font-size: 10.5px;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 5px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+    }
+
+    .pending-btn:hover {
+      background: var(--wesai-hover);
+    }
+
+    .pending-btn.apply {
+      background: var(--wesai-brand);
+      border-color: var(--wesai-brand);
+      color: #020202;
+    }
+
+    .pending-btn.apply:hover {
+      background: var(--wesai-brand-alt);
+      border-color: var(--wesai-brand-alt);
+    }
+
+    .pending-btn.reject {
+      color: var(--wesai-subtle);
+    }
+
+    .pending-btn.reject:hover {
+      border-color: rgba(244, 63, 94, 0.5);
+      color: #fb7185;
+      background: rgba(244, 63, 94, 0.1);
+    }
+
+    .pending-list {
+      max-height: 140px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .pending-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 5px 8px;
+      border-top: 1px solid rgba(128, 128, 128, 0.12);
+    }
+
+    .pending-row:first-child {
+      border-top: none;
+    }
+
+    .pending-file-btn {
+      flex: 1;
+      min-width: 0;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 0;
+      border: none;
+      background: transparent;
+      color: var(--vscode-foreground);
+      font-family: var(--vscode-editor-font-family, monospace);
+      font-size: 11px;
+      text-align: left;
+      cursor: pointer;
+    }
+
+    .pending-file-btn:hover .pending-file-name {
+      color: var(--wesai-brand);
+      text-decoration: underline;
+    }
+
+    .pending-file-name {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .pending-new-tag {
+      font-size: 9.5px;
+      font-weight: 700;
+      color: var(--wesai-brand);
+      flex-shrink: 0;
+      letter-spacing: 0.03em;
+    }
+
+    .diff-stat-add {
+      color: var(--wesai-brand);
+      font-family: var(--vscode-editor-font-family, monospace);
+      font-size: 10.5px;
+      font-variant-numeric: tabular-nums;
+      flex-shrink: 0;
+    }
+
+    .diff-stat-del {
+      color: #fb7185;
+      font-family: var(--vscode-editor-font-family, monospace);
+      font-size: 10.5px;
+      font-variant-numeric: tabular-nums;
+      flex-shrink: 0;
+    }
+
+    .pending-row-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+
     .compact-btn:disabled {
       opacity: 0.45;
       cursor: default;
@@ -3028,6 +3330,17 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
     >Compact</button>
   </div>
 
+  <div class="pending-bar" id="pendingBar" hidden>
+    <div class="pending-head">
+      <span class="pending-summary" id="pendingSummary">0 files changed</span>
+      <div class="pending-head-actions">
+        <button type="button" class="pending-btn apply" id="btnApplyAllPending" title="Apply all staged changes to disk">Apply All</button>
+        <button type="button" class="pending-btn reject" id="btnRejectAllPending" title="Discard all staged changes">Reject All</button>
+      </div>
+    </div>
+    <div class="pending-list" id="pendingList"></div>
+  </div>
+
   <div class="composer-wrap">
     <form class="composer" id="composerForm">
       <div class="context-bar">
@@ -3172,6 +3485,11 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
     const contextMeterFillEl = document.getElementById('contextMeterFill');
     const contextMeterLabelEl = document.getElementById('contextMeterLabel');
     const btnCompactContextEl = document.getElementById('btnCompactContext');
+    const pendingBarEl = document.getElementById('pendingBar');
+    const pendingSummaryEl = document.getElementById('pendingSummary');
+    const pendingListEl = document.getElementById('pendingList');
+    const btnApplyAllPendingEl = document.getElementById('btnApplyAllPending');
+    const btnRejectAllPendingEl = document.getElementById('btnRejectAllPending');
     const settingsSavedBadgeEl = document.getElementById('settingsSavedBadge');
     const modePickerEl = document.getElementById('modePicker');
     const modeTriggerEl = document.getElementById('modeTrigger');
@@ -4704,6 +5022,113 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
       if (btnCompactContextEl.disabled) return;
       vscode.postMessage({ type: 'compactContext' });
     });
+    btnApplyAllPendingEl.addEventListener('click', () => {
+      vscode.postMessage({ type: 'applyAllPendingChanges' });
+    });
+    btnRejectAllPendingEl.addEventListener('click', () => {
+      vscode.postMessage({ type: 'rejectAllPendingChanges' });
+    });
+
+    function renderPendingChangesBar(items) {
+      if (!Array.isArray(items) || items.length === 0) {
+        pendingBarEl.hidden = true;
+        pendingListEl.replaceChildren();
+        return;
+      }
+      pendingBarEl.hidden = false;
+      const totalAdd = items.reduce((sum, item) => sum + (Number(item.addedLines) || 0), 0);
+      const totalDel = items.reduce((sum, item) => sum + (Number(item.removedLines) || 0), 0);
+      pendingSummaryEl.replaceChildren();
+      const countSpan = document.createElement('span');
+      countSpan.textContent = items.length + (items.length === 1 ? ' file changed' : ' files changed');
+      pendingSummaryEl.appendChild(countSpan);
+      if (totalAdd > 0) {
+        const addSpan = document.createElement('span');
+        addSpan.className = 'diff-stat-add';
+        addSpan.textContent = '+' + totalAdd;
+        pendingSummaryEl.appendChild(addSpan);
+      }
+      if (totalDel > 0) {
+        const delSpan = document.createElement('span');
+        delSpan.className = 'diff-stat-del';
+        delSpan.textContent = '-' + totalDel;
+        pendingSummaryEl.appendChild(delSpan);
+      }
+
+      btnApplyAllPendingEl.textContent = items.length === 1 ? 'Apply' : 'Apply All';
+      btnRejectAllPendingEl.textContent = items.length === 1 ? 'Reject' : 'Reject All';
+
+      pendingListEl.replaceChildren();
+      for (const item of items) {
+        const relPath = String(item.relPath || '');
+        const row = document.createElement('div');
+        row.className = 'pending-row';
+
+        const fileBtn = document.createElement('button');
+        fileBtn.type = 'button';
+        fileBtn.className = 'pending-file-btn';
+        fileBtn.title = 'Inspect diff for ' + relPath;
+        fileBtn.addEventListener('click', () => {
+          vscode.postMessage({ type: 'openPendingDiff', relPath });
+        });
+
+        const nameSpan = document.createElement('span');
+        nameSpan.className = 'pending-file-name';
+        nameSpan.textContent = relPath;
+        fileBtn.appendChild(nameSpan);
+
+        if (!item.exists) {
+          const newTag = document.createElement('span');
+          newTag.className = 'pending-new-tag';
+          newTag.textContent = 'NEW';
+          fileBtn.appendChild(newTag);
+        }
+
+        if (item.addedLines > 0) {
+          const a = document.createElement('span');
+          a.className = 'diff-stat-add';
+          a.textContent = '+' + item.addedLines;
+          fileBtn.appendChild(a);
+        }
+        if (item.removedLines > 0) {
+          const d = document.createElement('span');
+          d.className = 'diff-stat-del';
+          d.textContent = '-' + item.removedLines;
+          fileBtn.appendChild(d);
+        }
+
+        const actions = document.createElement('div');
+        actions.className = 'pending-row-actions';
+
+        if (items.length > 1) {
+          const applyBtn = document.createElement('button');
+          applyBtn.type = 'button';
+          applyBtn.className = 'pending-btn apply';
+          applyBtn.textContent = 'Apply';
+          applyBtn.title = 'Apply changes to ' + relPath;
+          applyBtn.addEventListener('click', () => {
+            vscode.postMessage({ type: 'applyPendingChange', relPath });
+          });
+
+          const rejectBtn = document.createElement('button');
+          rejectBtn.type = 'button';
+          rejectBtn.className = 'pending-btn reject';
+          rejectBtn.textContent = '×';
+          rejectBtn.title = 'Discard changes to ' + relPath;
+          rejectBtn.setAttribute('aria-label', 'Reject ' + relPath);
+          rejectBtn.addEventListener('click', () => {
+            vscode.postMessage({ type: 'rejectPendingChange', relPath });
+          });
+
+          actions.appendChild(applyBtn);
+          actions.appendChild(rejectBtn);
+        }
+
+        row.appendChild(fileBtn);
+        row.appendChild(actions);
+        pendingListEl.appendChild(row);
+      }
+    }
     document.getElementById('btnResetPatterns').addEventListener('click', () => {
       vscode.postMessage({ type: 'resetExcludedPatterns' });
     });
@@ -4806,6 +5231,8 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
           btnCompactContextEl.classList.toggle('suggest', msg.usage.level === 'warn');
           btnCompactContextEl.classList.toggle('urgent', msg.usage.level === 'high');
         }
+      } else if (msg.type === 'pendingChanges') {
+        renderPendingChangesBar(msg.items);
       } else if (msg.type === 'authStatus') {
         const signingIn = Boolean(msg.signingIn);
         btnDrawerSignInEl.disabled = signingIn;

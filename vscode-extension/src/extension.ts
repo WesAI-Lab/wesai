@@ -51,6 +51,7 @@ function getActiveEditorContext(): EditorContextPayload | undefined {
   if (!editor) return undefined;
 
   const doc = editor.document;
+  if (!ALLOWED_TAB_SCHEMES.has(doc.uri.scheme)) return undefined;
   const fileName = vscode.workspace.asRelativePath(doc.uri, false);
   const filterMatch = matchExcludedContextFile(fileName, getExcludedPatternsFromConfig());
   if (filterMatch.excluded) {
@@ -96,7 +97,7 @@ function warnIfExcluded(editorCtx: EditorContextPayload): boolean {
 
 function getActiveFileDiagnosticsSummary(): string | undefined {
   const editor = vscode.window.activeTextEditor;
-  if (!editor) return undefined;
+  if (!editor || !ALLOWED_TAB_SCHEMES.has(editor.document.uri.scheme)) return undefined;
   const diagnostics = vscode.languages
     .getDiagnostics(editor.document.uri)
     .filter(
