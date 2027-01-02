@@ -9,5 +9,16 @@
 			"Format each question with 2-4 labeled options (A, B, C, D), mark your pick with (Recommended), and wait for my reply (e.g. 1A 2B 3C) before writing any code.",
 			"Goal / context: ${4:describe what you want to build or fix}$0"
 		]
+	},
+	"Grill Me (Memory Save)": {
+		"prefix": "grillmem",
+		"description": "Grill me with options before saving a rule to memory",
+		"body": [
+			"Grill me before saving this ${1|rule,preference,project status,boundary,workflow|}.",
+			"Scope: ${2|this thread only,until I say stop,permanent rule,dated snapshot|}.",
+			"Ask me ${3|3,4,5|} short, high-signal questions grounded in what you already remember.",
+			"Format each question with 2-4 labeled options (A, B, C, D), mark your pick with (Recommended), and wait for my reply (e.g. 1A 2B 3C) before saving anything.",
+			"Save candidate: ${4:what I just told you}$0"
+		]
 	}
 }

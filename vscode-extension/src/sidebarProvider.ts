@@ -17,6 +17,10 @@ import {
   type PendingFileChangeSummary,
 } from './pendingChanges';
 import {
+  expandSlashCommand,
+  SLASH_COMMANDS,
+} from './slashCommands';
+import {
   AUTH_TOKEN_SECRET_KEY,
   clearFirebaseSession,
   fetchCloudSessionMessages,
@@ -186,12 +190,13 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
             )
           : [];
         if (!prompt) return;
+        const expanded = expandSlashCommand(prompt);
         const rawCtx = includeEditor ? this.getEditorContext() : undefined;
         const editorCtx = rawCtx && !rawCtx.excludedByFilter ? rawCtx : undefined;
         const openTabsCtx =
           selectedTabUris.length > 0 ? await this.readSelectedOpenTabs(selectedTabUris) : [];
-        const useTools = Boolean(msg.useTools);
-        await this.streamPrompt(prompt, mode, editorCtx, openTabsCtx, useTools);
+        const useTools = Boolean(msg.useTools || expanded.autoEnableTools);
+        await this.streamPrompt(expanded.text, mode, editorCtx, openTabsCtx, useTools);
         return;
       }
       if (type === 'retryLast') {
@@ -267,7 +272,11 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
           rawExcluded === undefined
             ? [...DEFAULT_EXCLUDED_CONTEXT_PATTERNS]
             : normalizeExcludedPatterns(rawExcluded);
-        await previewCodeBlockAgainstActiveEditor(msg.code, excludedPatterns);
+        await previewCodeBlockAgainstActiveEditor(
+          msg.code,
+          excludedPatterns,
+          typeof msg.language === 'string' ? msg.language : undefined
+        );
         return;
       }
       if (type === 'openPendingDiff' && typeof msg.relPath === 'string') {
@@ -649,6 +658,7 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
       isSigningIn: this.isSigningIn,
       customInstructions,
       excludedContextPatterns,
+      slashCommands: SLASH_COMMANDS,
     });
     this.syncContextUsageToWebview();
   }
@@ -2749,9 +2759,71 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
 
     /* Composer */
     .composer-wrap {
+      position: relative;
       padding: 8px 10px 10px;
       border-top: 1px solid var(--wesai-border);
       flex-shrink: 0;
+    }
+
+    .slash-menu {
+      position: absolute;
+      left: 10px;
+      right: 10px;
+      bottom: calc(100% - 4px);
+      z-index: 40;
+      display: flex;
+      flex-direction: column;
+      border-radius: var(--wesai-radius);
+      border: 1px solid rgba(52, 211, 153, 0.36);
+      background: var(--vscode-sideBar-background, #121212);
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+      overflow: hidden;
+      max-height: 220px;
+      overflow-y: auto;
+    }
+
+    .slash-menu[hidden] {
+      display: none;
+    }
+
+    .slash-item {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      width: 100%;
+      padding: 7px 10px;
+      border: none;
+      border-top: 1px solid rgba(128, 128, 128, 0.12);
+      background: transparent;
+      color: var(--vscode-foreground);
+      font-family: inherit;
+      font-size: 11.5px;
+      text-align: left;
+      cursor: pointer;
+    }
+
+    .slash-item:first-child {
+      border-top: none;
+    }
+
+    .slash-item:hover,
+    .slash-item.active {
+      background: rgba(52, 211, 153, 0.14);
+    }
+
+    .slash-item-cmd {
+      font-family: var(--vscode-editor-font-family, monospace);
+      font-weight: 700;
+      color: var(--wesai-brand);
+      flex-shrink: 0;
+    }
+
+    .slash-item-desc {
+      color: var(--wesai-subtle);
+      font-size: 11px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
 
     .composer {
@@ -3342,6 +3414,7 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
   </div>
 
   <div class="composer-wrap">
+    <div class="slash-menu" id="slashMenu" role="listbox" aria-label="Slash commands" hidden></div>
     <form class="composer" id="composerForm">
       <div class="context-bar">
         <label class="context-toggle" id="contextToggleLabel">
@@ -3379,7 +3452,7 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
       <textarea
         id="promptInput"
         rows="2"
-        placeholder="Ask anything about your code…"
+        placeholder="Ask anything… or type / for commands"
       ></textarea>
       <div class="composer-footer">
         <div class="footer-controls">
@@ -3511,6 +3584,7 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
     const btnSelectAllTabsEl = document.getElementById('btnSelectAllTabs');
     const btnClearTabsEl = document.getElementById('btnClearTabs');
     const btnCloseTabsEl = document.getElementById('btnCloseTabs');
+    const slashMenuEl = document.getElementById('slashMenu');
     const promptInputEl = document.getElementById('promptInput');
     const btnSendEl = document.getElementById('btnSend');
     const btnSendLabelEl = document.getElementById('btnSendLabel');
@@ -4037,7 +4111,7 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
       diffBtn.textContent = 'Preview Diff';
       diffBtn.title = 'Compare against the active editor file or selection before applying';
       diffBtn.addEventListener('click', () => {
-        vscode.postMessage({ type: 'previewDiff', code });
+        vscode.postMessage({ type: 'previewDiff', code, language: lang || '' });
       });
 
       const tabBtn = document.createElement('button');
@@ -4832,9 +4906,115 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
       });
     });
 
-    promptInputEl.addEventListener('input', autoGrowTextarea);
+    let slashCommandsCatalog = [];
+    let activeSlashMatches = [];
+    let activeSlashIndex = 0;
+
+    function closeSlashMenu() {
+      activeSlashMatches = [];
+      activeSlashIndex = 0;
+      slashMenuEl.hidden = true;
+      slashMenuEl.replaceChildren();
+    }
+
+    function applySlashCommand(cmd) {
+      if (!cmd) return;
+      promptInputEl.value = cmd.template || (cmd.label + ' ');
+      if (cmd.autoEnableTools && !btnToolsToggleEl.disabled && btnToolsToggleEl.getAttribute('aria-pressed') !== 'true') {
+        btnToolsToggleEl.setAttribute('aria-pressed', 'true');
+        btnToolsToggleEl.classList.add('has-selection');
+        btnToolsToggleEl.textContent = 'Tools: On';
+      }
+      closeSlashMenu();
+      autoGrowTextarea();
+      promptInputEl.focus();
+      const endPos = promptInputEl.value.length;
+      promptInputEl.setSelectionRange(endPos, endPos);
+    }
+
+    function updateSlashMenu() {
+      if (!Array.isArray(slashCommandsCatalog) || slashCommandsCatalog.length === 0) {
+        closeSlashMenu();
+        return;
+      }
+      const val = promptInputEl.value;
+      const m = val.match(/^\\/([a-z0-9_-]*)$/i);
+      if (!m) {
+        closeSlashMenu();
+        return;
+      }
+      const query = m[1].toLowerCase();
+      activeSlashMatches = query
+        ? slashCommandsCatalog.filter(
+            (c) =>
+              String(c.id || '').toLowerCase().startsWith(query) ||
+              String(c.description || '').toLowerCase().includes(query)
+          )
+        : slashCommandsCatalog.slice();
+      if (activeSlashMatches.length === 0) {
+        closeSlashMenu();
+        return;
+      }
+      if (activeSlashIndex >= activeSlashMatches.length) {
+        activeSlashIndex = 0;
+      }
+      slashMenuEl.replaceChildren();
+      activeSlashMatches.forEach((cmd, idx) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.role = 'option';
+        btn.className = 'slash-item' + (idx === activeSlashIndex ? ' active' : '');
+        btn.setAttribute('aria-selected', idx === activeSlashIndex ? 'true' : 'false');
+        btn.addEventListener('mousedown', (ev) => {
+          ev.preventDefault();
+          applySlashCommand(cmd);
+        });
+        const labelSpan = document.createElement('span');
+        labelSpan.className = 'slash-item-cmd';
+        labelSpan.textContent = cmd.label || ('/' + cmd.id);
+        const descSpan = document.createElement('span');
+        descSpan.className = 'slash-item-desc';
+        descSpan.textContent = cmd.description || '';
+        btn.appendChild(labelSpan);
+        btn.appendChild(descSpan);
+        slashMenuEl.appendChild(btn);
+      });
+      slashMenuEl.hidden = false;
+    }
+
+    promptInputEl.addEventListener('input', () => {
+      autoGrowTextarea();
+      updateSlashMenu();
+    });
+    promptInputEl.addEventListener('blur', () => {
+      closeSlashMenu();
+    });
     promptInputEl.addEventListener('keydown', (e) => {
       if (e.isComposing || e.keyCode === 229) return;
+      if (!slashMenuEl.hidden && activeSlashMatches.length > 0) {
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          activeSlashIndex = (activeSlashIndex + 1) % activeSlashMatches.length;
+          updateSlashMenu();
+          return;
+        }
+        if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          activeSlashIndex = (activeSlashIndex - 1 + activeSlashMatches.length) % activeSlashMatches.length;
+          updateSlashMenu();
+          return;
+        }
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          closeSlashMenu();
+          return;
+        }
+        if (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey)) {
+          e.preventDefault();
+          applySlashCommand(activeSlashMatches[activeSlashIndex]);
+          return;
+        }
+      }
       if (e.key === 'Enter' && !e.shiftKey) {
         e.preventDefault();
         document.getElementById('composerForm').requestSubmit();
@@ -5150,6 +5330,9 @@ export class WesAISidebarProvider implements vscode.WebviewViewProvider {
     window.addEventListener('message', (event) => {
       const msg = event.data || {};
       if (msg.type === 'settings') {
+        if (Array.isArray(msg.slashCommands)) {
+          slashCommandsCatalog = msg.slashCommands;
+        }
         hostLabelEl.textContent = formatHost(msg.serverUrl);
         const authDesc = msg.firebaseUser
           ? ' (Google: ' + msg.firebaseUser.email + ')'

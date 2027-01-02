@@ -218,7 +218,8 @@ export async function previewAndApplyFileEdit(params: {
 
 export async function previewCodeBlockAgainstActiveEditor(
   code: string,
-  excludedPatterns: string[]
+  excludedPatterns: string[],
+  language?: string
 ): Promise<void> {
   const editor = vscode.window.activeTextEditor;
   if (!editor) {
@@ -246,7 +247,7 @@ export async function previewCodeBlockAgainstActiveEditor(
     proposedFull = full.slice(0, startOffset) + code + full.slice(endOffset);
     title = `WesAI Diff (Selection): ${relPath}`;
   } else {
-    const resolved = resolveSnippetDiffReplacement(full, code);
+    const resolved = resolveSnippetDiffReplacement(full, code, language);
     if (resolved.kind === 'already_present') {
       vscode.window.showInformationMessage(
         `This snippet is already present in "${relPath}".`

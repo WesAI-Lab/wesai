@@ -153,18 +153,142 @@ function reindentSnippetToMatch(snippetLines: string[], targetIndent: string): s
   });
 }
 
+function isDiffLanguage(language?: string): boolean {
+  const norm = (language || '').trim().toLowerCase();
+  return norm === 'diff' || norm === 'patch' || norm === 'udiff';
+}
+
+function parseUnifiedDiffBlock(
+  snippetText: string
+): { oldLines: string[]; newLines: string[] } | null {
+  const rawLines = snippetText.replace(/\r\n/g, '\n').replace(/\n+$/, '').split('\n');
+  const oldLines: string[] = [];
+  const newLines: string[] = [];
+  let hasMinus = false;
+  let hasPlus = false;
+
+  for (const line of rawLines) {
+    if (
+      line.startsWith('diff --git ') ||
+      line.startsWith('index ') ||
+      line.startsWith('--- ') ||
+      line.startsWith('+++ ') ||
+      line.startsWith('@@')
+    ) {
+      continue;
+    }
+    if (line.startsWith('-')) {
+      hasMinus = true;
+      oldLines.push(line.slice(1));
+    } else if (line.startsWith('+')) {
+      hasPlus = true;
+      newLines.push(line.slice(1));
+    } else if (line.startsWith(' ')) {
+      const ctx = line.slice(1);
+      oldLines.push(ctx);
+      newLines.push(ctx);
+    } else {
+      oldLines.push(line);
+      newLines.push(line);
+    }
+  }
+
+  if (!hasMinus && !hasPlus) return null;
+  if (oldLines.length === 0 && newLines.length === 0) return null;
+  return { oldLines, newLines };
+}
+
+function findTrimmedLineSequence(haystack: string[], needle: string[]): number[] {
+  if (needle.length === 0 || needle.length > haystack.length) return [];
+  const trimmedNeedle = needle.map((l) => l.trim());
+  const trimmedHaystack = haystack.map((l) => l.trim());
+  const matches: number[] = [];
+
+  for (let i = 0; i <= trimmedHaystack.length - trimmedNeedle.length; i += 1) {
+    let ok = true;
+    for (let j = 0; j < trimmedNeedle.length; j += 1) {
+      if (trimmedHaystack[i + j] !== trimmedNeedle[j]) {
+        ok = false;
+        break;
+      }
+    }
+    if (ok) matches.push(i);
+  }
+  return matches;
+}
+
+function countDelimiterDelta(line: string): number {
+  let delta = 0;
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i];
+    if (ch === '(' || ch === '{' || ch === '[') delta += 1;
+    else if (ch === ')' || ch === '}' || ch === ']') delta -= 1;
+  }
+  return delta;
+}
+
 /**
  * Safely determines how a chat code block should be diffed against an active editor file
  * when the user has not highlighted a selection.
  */
 export function resolveSnippetDiffReplacement(
   fullText: string,
-  snippetText: string
+  snippetText: string,
+  language?: string
 ): SnippetDiffResolution {
   const eol = fullText.includes('\r\n') ? '\r\n' : '\n';
   const normalizedFull = fullText.replace(/\r\n/g, '\n');
   const normalizedSnippet = snippetText.replace(/\r\n/g, '\n').replace(/\n+$/, '');
   if (!normalizedSnippet.trim()) {
+    return { kind: 'needs_selection' };
+  }
+
+  const origLines = normalizedFull.split('\n');
+
+  // 0. Unified diff / patch fenced blocks: match oldLines cleanly and replace with newLines
+  //    (never paste raw '-' / '+' markers into source files).
+  const looksLikeDiff =
+    isDiffLanguage(language) ||
+    (/(?:^|\n)-(?!-|\s*$)/.test(normalizedSnippet) &&
+      /(?:^|\n)\+(?!\+|\s*$)/.test(normalizedSnippet));
+  if (looksLikeDiff) {
+    const parsedDiff = parseUnifiedDiffBlock(normalizedSnippet);
+    if (!parsedDiff) {
+      return { kind: 'needs_selection' };
+    }
+    const oldMatches = findTrimmedLineSequence(origLines, parsedDiff.oldLines);
+    if (oldMatches.length === 1) {
+      const startIdx = oldMatches[0];
+      const endIdx = startIdx + parsedDiff.oldLines.length - 1;
+      const baseIndent = getLeadingIndent(origLines[startIdx]);
+      const baseOldIndentLen = getLeadingIndent(parsedDiff.oldLines[0] ?? '').length;
+      const replacementLines = parsedDiff.newLines.map((line) => {
+        if (!line.trim()) return '';
+        const lineIndentLen = getLeadingIndent(line).length;
+        const extraSpaces = Math.max(0, lineIndentLen - baseOldIndentLen);
+        return baseIndent + ' '.repeat(extraSpaces) + line.trimStart();
+      });
+      const nextLines = [
+        ...origLines.slice(0, startIdx),
+        ...replacementLines,
+        ...origLines.slice(endIdx + 1),
+      ];
+      const joined = nextLines.join('\n');
+      return {
+        kind: 'patch',
+        proposedFull: eol === '\r\n' ? joined.replace(/\n/g, '\r\n') : joined,
+        startLine: startIdx + 1,
+        endLine: endIdx + 1,
+      };
+    }
+
+    if (oldMatches.length === 0 && parsedDiff.newLines.length > 0) {
+      const alreadyMatches = findTrimmedLineSequence(origLines, parsedDiff.newLines);
+      if (alreadyMatches.length > 0) {
+        return { kind: 'already_present' };
+      }
+    }
+
     return { kind: 'needs_selection' };
   }
 
@@ -175,7 +299,6 @@ export function resolveSnippetDiffReplacement(
     return { kind: 'already_present' };
   }
 
-  const origLines = normalizedFull.split('\n');
   const snippetLines = normalizedSnippet.split('\n');
 
   // 2. Clearly a full-file replacement
@@ -218,25 +341,25 @@ export function resolveSnippetDiffReplacement(
   }
 
   if (bestIdx >= 0 && bestScore >= 0.6 && bestScore - secondScore >= 0.15) {
-    // Expand endIdx if the matched statement spans multiple lines matching snippet's closing delimiter
+    // Expand endIdx if the matched statement spans multiple lines, stopping as soon as
+    // delimiter depth returns to 0 and a terminating ';' or '}' is reached.
     let endIdx = bestIdx;
     const snippetLastTrimmed = (snippetLines[snippetLines.length - 1] ?? '').trim();
     const snippetOpensMulti = snippetLines.length > 1;
     const startLineTrimmed = origLines[bestIdx].trim();
-    const startAlreadyClosed =
-      /[;}]$/.test(startLineTrimmed) &&
-      (startLineTrimmed.match(/\(/g)?.length ?? 0) <= (startLineTrimmed.match(/\)/g)?.length ?? 0) &&
-      (startLineTrimmed.match(/\{/g)?.length ?? 0) <= (startLineTrimmed.match(/\}/g)?.length ?? 0);
+    let depth = countDelimiterDelta(origLines[bestIdx]);
+    const startAlreadyClosed = depth <= 0 && /[;}]$/.test(startLineTrimmed);
 
     if (snippetOpensMulti && !startAlreadyClosed) {
       const maxScan = Math.min(origLines.length - 1, bestIdx + Math.max(snippetLines.length + 4, 10));
       for (let j = bestIdx + 1; j <= maxScan; j += 1) {
         const trimmed = origLines[j].trim();
+        depth += countDelimiterDelta(origLines[j]);
         endIdx = j;
         if (snippetLastTrimmed && trimmed === snippetLastTrimmed) {
           break;
         }
-        if (/[;}]$/.test(trimmed) && (trimmed.endsWith(');') || trimmed.endsWith('};') || trimmed === '}' || trimmed === ');')) {
+        if (depth <= 0 && /[;}]$/.test(trimmed)) {
           break;
         }
       }

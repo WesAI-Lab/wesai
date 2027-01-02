@@ -107,3 +107,48 @@ test('resolveSnippetDiffReplacement patches small snippets surgically and refuse
     { kind: 'needs_selection' }
   );
 });
+
+test('resolveSnippetDiffReplacement parses diff fenced blocks cleanly without eating return statement or pasting +/- markers', () => {
+  const pricing = [
+    '  const subtotalCents = items.reduce((s, n) => s + n, 0);',
+    '  const discountCents = Math.round(subtotalCents * (discountPercent / 100));',
+    '  const afterDiscount = subtotalCents - discountCents;',
+    '',
+    '  const shippingCents =',
+    '    afterDiscount > FREE_SHIPPING_THRESHOLD_CENTS ? 0 : FLAT_SHIPPING_CENTS;',
+    '',
+    '  return {',
+    '    subtotalCents,',
+    '    discountCents,',
+    '    shippingCents,',
+    '    totalCents: afterDiscount + shippingCents,',
+    '  };',
+    '}',
+  ].join('\n');
+
+  const diffSnippet = [
+    '  const shippingCents =',
+    '-   afterDiscount > FREE_SHIPPING_THRESHOLD_CENTS ? 0 : FLAT_SHIPPING_CENTS;',
+    '+   afterDiscount >= FREE_SHIPPING_THRESHOLD_CENTS ? 0 : FLAT_SHIPPING_CENTS;',
+  ].join('\n');
+
+  const res = resolveSnippetDiffReplacement(pricing, diffSnippet, 'diff');
+  assert.equal(res.kind, 'patch');
+  if (res.kind === 'patch') {
+    assert.equal(res.startLine, 5);
+    assert.equal(res.endLine, 6);
+    assert.ok(res.proposedFull.includes('    afterDiscount >= FREE_SHIPPING_THRESHOLD_CENTS ? 0 : FLAT_SHIPPING_CENTS;'));
+    assert.ok(res.proposedFull.includes('return {'));
+    assert.ok(res.proposedFull.includes('totalCents: afterDiscount + shippingCents,'));
+    assert.ok(!res.proposedFull.includes('\n-'));
+    assert.ok(!res.proposedFull.includes('\n+'));
+  }
+
+  // Already-applied diff block returns already_present instead of failing destructively
+  if (res.kind === 'patch') {
+    assert.deepEqual(
+      resolveSnippetDiffReplacement(res.proposedFull, diffSnippet, 'diff'),
+      { kind: 'already_present' }
+    );
+  }
+});
